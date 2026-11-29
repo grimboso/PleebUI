@@ -16,5 +16,4 @@ Skins.Register("Blizzard_TimeManager", "StopwatchFrame", {
       -- Blizzard swaps the play/pause texture; retain its native normal and hover slots.
     end
   end,
-  manageControls = false,
 })

@@ -1,4 +1,5 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
+if ns.Client.IsForever then return end
 
 local Addon = ns.Addon
 

@@ -178,7 +178,9 @@ function UFHealth.Construct(frame)
   healthBar.colorSelection = true
   healthBar.colorReaction = true
   healthBar.colorHealth = nil
-  healthBar.Override = UFHealth.UpdateHealth
+  if not ns.Client.IsForever then
+    healthBar.Override = UFHealth.UpdateHealth
+  end
 
   UFHealPrediction.Construct(healthBar)
 end

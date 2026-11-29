@@ -1373,6 +1373,10 @@ local function BuildAuraPreviewFrame(box, canvas, context)
     statusIndicator:Hide()
   end
 
+  if ns.UFTargetComboPoints then
+    ns.UFTargetComboPoints.Preview(frame, context.unitKey == "target" and frameDB.showComboPoints == true)
+  end
+
   context.frame = frame
   context.health = health
   context.power = power

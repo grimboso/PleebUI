@@ -14,7 +14,7 @@ local Pixel = ns.Pixel
 
 local CreateFrame = CreateFrame
 local GetCursorPosition = GetCursorPosition
-local InCombatLockdown = InCombatLockdown
+
 local issecretvalue = issecretvalue
 local UIParent = UIParent
 local ipairs = ipairs
@@ -50,6 +50,7 @@ local enabled = false
 local editing = false
 local ready = false
 local pendingLayout = false
+local pendingOrderLayout = false
 local profileDB
 local groupFrames = {}
 local activeGroups = {}
@@ -79,7 +80,7 @@ local STRUCTURE_RESTRICTION_TYPES = {
 flushFrame:Hide()
 
 local function IsStructureLocked()
-  return InCombatLockdown()
+  return next(activeRestrictions) ~= nil or PCMRuntime:IsDataRestricted()
 end
 
 local function GetDB()
@@ -222,8 +223,7 @@ local function ResolveBarLayout(group)
   return type(group.layout) == "table" and group.layout or EMPTY_LAYOUT
 end
 
-local function PlanIconGrid(records, style)
-  local count = #records
+function GroupManager:PlanIconGrid(count, style)
   local size = math.max(8, math.min(96, Pixel.Round(tonumber(style.iconSize) or 36)))
   local spacing = math.max(-20, math.min(40, Pixel.Round(tonumber(style.spacing) or 2)))
   local columns = math.max(0, math.min(40, math.floor(tonumber(style.columns) or 0)))
@@ -290,7 +290,7 @@ local function PlanIcons(group, records)
     end
     return plan
   end
-  return PlanIconGrid(records, style)
+  return GroupManager:PlanIconGrid(#records, style)
 end
 
 local function PlanBars(group, records)
@@ -506,6 +506,7 @@ local function UpdateDynamicBoundsDriver()
 
   -- UNIT_AURA payloads can be secret; bounds invalidation does not read them.
   dynamicBoundsEventFrame:RegisterUnitEvent("UNIT_AURA", "player", "target")
+  dynamicBoundsEventFrame:RegisterUnitEvent("UNIT_TARGETABLE_CHANGED", "player", "target")
   dynamicBoundsEventFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
   dynamicBoundsEventFrame:RegisterEvent("PLAYER_TOTEM_UPDATE")
 end
@@ -669,9 +670,75 @@ local function AddRuntimeRecords(target)
   end
 end
 
+function GroupManager:CanReorderDefaultBuff(group, record)
+  return group.isDefault == true
+    and group.defaultViewerKey == "BuffIconCooldownViewer"
+    and record.viewerKey == "BuffIconCooldownViewer"
+    and type(record.entry.cooldownID) == "string"
+end
+
+function GroupManager:CanReorderRecord(group, record)
+  return group.isDefault ~= true
+    or (group.arrangeWithPleebUI == true and group.defaultViewerKey == record.viewerKey)
+    or self:CanReorderDefaultBuff(group, record)
+end
+
+function GroupManager:GetOrderDirections(group)
+  if group.kind == "BAR" then
+    local style = ResolveBarLayout(group)
+    if style.orientation ~= "VERTICAL" then
+      if style.growthDirection == "UP" then
+        return "Move down", "Move up"
+      end
+      return "Move up", "Move down"
+    end
+    if style.growthDirection == "LEFT" then
+      return "Move right", "Move left"
+    end
+  elseif group.defaultViewerKey ~= "EssentialCooldownViewer"
+    and group.defaultViewerKey ~= "UtilityCooldownViewer"
+    and ResolveIconLayout(group).growth == "LEFT"
+  then
+    return "Move right", "Move left"
+  end
+  return "Move left", "Move right"
+end
+
+local function ApplyCustomBuffPositions(group)
+  local positions = group.data.customBuffPositions
+  if type(positions) ~= "table" then
+    return
+  end
+
+  local records = group.records
+  local positioned = {}
+  for index = #records, 1, -1 do
+    local record = records[index]
+    local position = tonumber(positions[GetRecordKey(record)])
+    if position and position >= 1 and GroupManager:CanReorderDefaultBuff(group.data, record) then
+      positioned[#positioned + 1] = { record = table.remove(records, index), position = math.floor(position) }
+    end
+  end
+
+  table_sort(positioned, function(first, second)
+    if first.position == second.position then
+      return first.record.entry.viewerOrder < second.record.entry.viewerOrder
+    end
+    return first.position < second.position
+  end)
+
+  local previous = 0
+  for index = 1, #positioned do
+    local entry = positioned[index]
+    local position = math.min(#records + 1, math.max(previous + 1, entry.position))
+    table.insert(records, position, entry.record)
+    previous = position
+  end
+end
+
 local function SortGroupRecords(group)
   local order = {}
-  if group.data.isDefault ~= true then
+  if group.data.isDefault ~= true or group.data.arrangeWithPleebUI == true then
     for index = 1, #(group.data.members or {}) do
       order[group.data.members[index]] = index
     end
@@ -697,6 +764,12 @@ local function SortGroupRecords(group)
     end
     return (first.entry.viewerOrder or 0) < (second.entry.viewerOrder or 0)
   end)
+
+  if group.data.isDefault and group.data.defaultViewerKey == "BuffIconCooldownViewer"
+    and group.data.arrangeWithPleebUI ~= true
+  then
+    ApplyCustomBuffPositions(group)
+  end
 end
 
 local function RebuildActiveGroups()
@@ -962,6 +1035,87 @@ local function CreateCustomGroup(kind, x, y, name)
   return group
 end
 
+local function MoveDefaultBuff(record, group, insertIndex)
+  local records = group.records
+  local ordered = {}
+  for index = 1, #records do
+    if records[index] ~= record then
+      ordered[#ordered + 1] = records[index]
+    end
+  end
+  table.insert(ordered, math.max(1, math.min(#ordered + 1, insertIndex)), record)
+
+  local positions = group.data.customBuffPositions
+  if type(positions) ~= "table" then
+    positions = {}
+    group.data.customBuffPositions = positions
+  end
+  for index = 1, #ordered do
+    local entry = ordered[index]
+    if GroupManager:CanReorderDefaultBuff(group.data, entry) then
+      positions[GetRecordKey(entry)] = index
+    end
+  end
+end
+
+local function RequestOrderLayout(groupID)
+  pendingOrderLayout = true
+  GroupManager:RequestLayout(true, groupID)
+end
+
+function GroupManager:SetDefaultArrangement(groupID, arrangeWithPleebUI)
+  local group = GetDB().byID[groupID]
+  if IsStructureLocked() or not group or group.isDefault ~= true
+    or arrangeWithPleebUI == (group.arrangeWithPleebUI == true)
+  then
+    return
+  end
+
+  if arrangeWithPleebUI and group.arrangeWithPleebUI == nil then
+    local activeGroup = activeGroups[groupID]
+    if not activeGroup then
+      return
+    end
+    wipe(group.members)
+    for _, record in ipairs(activeGroup.records) do
+      if record.viewerKey == group.defaultViewerKey then
+        group.members[#group.members + 1] = GetRecordKey(record)
+      end
+    end
+  end
+
+  group.arrangeWithPleebUI = arrangeWithPleebUI == true
+  RequestOrderLayout(groupID)
+end
+
+local function MoveDefaultRecord(record, group, insertIndex)
+  local recordKey = GetRecordKey(record)
+  local activeKeys = {}
+  local order = {}
+  for _, entry in ipairs(group.records) do
+    if entry.viewerKey == group.data.defaultViewerKey then
+      local key = GetRecordKey(entry)
+      activeKeys[key] = true
+      if key ~= recordKey then
+        order[#order + 1] = key
+      end
+    end
+  end
+  table.insert(order, math.max(1, math.min(#order + 1, insertIndex)), recordKey)
+
+  local nextIndex = 1
+  local members = group.data.members
+  for index, key in ipairs(members) do
+    if activeKeys[key] then
+      members[index] = order[nextIndex]
+      nextIndex = nextIndex + 1
+    end
+  end
+  for index = nextIndex, #order do
+    members[#members + 1] = order[index]
+  end
+end
+
 local function MoveRecord(recordKey, groupID, insertIndex)
   local db = GetDB()
   local record = activeRecordsByKey[recordKey]
@@ -974,9 +1128,18 @@ local function MoveRecord(recordKey, groupID, insertIndex)
     if record.viewerKey ~= "ConsumableTracker" and target.defaultViewerKey ~= record.viewerKey then
       return false
     end
+    if insertIndex and record.__puiPCMGroupID == groupID then
+      if target.arrangeWithPleebUI == true and record.viewerKey == target.defaultViewerKey then
+        MoveDefaultRecord(record, activeGroups[groupID], insertIndex)
+        RequestOrderLayout(groupID)
+        return true
+      elseif GroupManager:CanReorderDefaultBuff(target, record) then
+        MoveDefaultBuff(record, activeGroups[groupID], insertIndex)
+      end
+    end
     RemoveMemberFromOrders(db, recordKey)
     db.assignments[recordKey] = record.viewerKey == "ConsumableTracker" and groupID or nil
-    GroupManager:RequestLayout(true, groupID)
+    RequestOrderLayout(groupID)
     return true
   end
 
@@ -1003,7 +1166,7 @@ local function MoveRecord(recordKey, groupID, insertIndex)
   table.insert(orderedKeys, insertIndex, recordKey)
   target.members = orderedKeys
   db.assignments[recordKey] = groupID
-  GroupManager:RequestLayout(true, groupID)
+  RequestOrderLayout(groupID)
   return true
 end
 
@@ -1032,6 +1195,10 @@ local function FinishHandleDrag(handle)
     return
   end
 
+  if target.data.isDefault and record.__puiPCMGroupID == target.id then
+    GroupManager:RefreshEditHandles()
+    return
+  end
   MoveRecord(recordKey, target.id, GetInsertIndex(target, x, y, recordKey))
 end
 
@@ -1111,11 +1278,17 @@ function GroupManager:Flush()
     flushFrame:SetShown(dynamicBoundsRefreshPasses > 0)
     return
   end
+  if pendingOrderLayout and IsStructureLocked() then
+    flushFrame:SetShown(dynamicBoundsRefreshPasses > 0)
+    return
+  end
   if ns.PCM_IsTransitionPending() or ns.PCMCatalog:GetGeneration() == 0 then
     flushFrame:Hide()
     return
   end
+  local orderChanged = pendingOrderLayout
   pendingLayout = false
+  pendingOrderLayout = false
   RebuildActiveGroups()
   wipe(dynamicBoundsRows)
   wipe(dynamicBoundsRecords)
@@ -1144,6 +1317,9 @@ function GroupManager:Flush()
   AbilityRuntime:SetGroupLayoutReady(ready)
   AuraRuntime:SetGroupLayoutReady(ready)
   self:RefreshEditHandles()
+  if orderChanged then
+    ns.PCMPreview.Refresh()
+  end
   FlushOptionsTreeChange()
   flushFrame:SetShown(pendingLayout or dynamicBoundsRefreshPasses > 0)
 end
@@ -1337,6 +1513,7 @@ function GroupManager:Disable()
   enabled = false
   ready = false
   pendingLayout = false
+  pendingOrderLayout = false
   profileDB = nil
   editing = false
   flushFrame:Hide()
@@ -1382,11 +1559,22 @@ PCMRuntime:RegisterSubscriber("GroupManager", {
     elseif editing then
       HideEditHandles()
     end
+
+    if (event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED"
+      or event == "ADDON_RESTRICTION_STATE_CHANGED")
+      and ns.Flags.__puiPCM_OptionsOpen
+    then
+      local path = ns._PUIActiveOptionsPath
+      if path and path[1] == "CooldownManager" and path[2] == "groups" then
+        NotifyOptionsChanged()
+      end
+    end
   end,
 })
 
 flushFrame:SetScript("OnUpdate", function()
-  if pendingLayout then
+  local orderDeferred = pendingOrderLayout and IsStructureLocked()
+  if pendingLayout and not orderDeferred then
     GroupManager:Flush()
     if pendingLayout then
       return
@@ -1397,7 +1585,7 @@ flushFrame:SetScript("OnUpdate", function()
     dynamicBoundsRefreshPasses = dynamicBoundsRefreshPasses - 1
   end
   flushFrame:SetShown(enabled and (
-    dynamicBoundsRefreshPasses > 0 or pendingLayout
+    dynamicBoundsRefreshPasses > 0 or (pendingLayout and not orderDeferred)
   ))
 end)
 
@@ -1416,6 +1604,11 @@ GroupManager.CreateGroup = P:Def("GroupManager:CreateGroup", GroupManager.Create
 GroupManager.CreateGroupForRecord = P:Def("GroupManager:CreateGroupForRecord", GroupManager.CreateGroupForRecord)
 GroupManager.RenameGroup = P:Def("GroupManager:RenameGroup", GroupManager.RenameGroup)
 GroupManager.DeleteGroup = P:Def("GroupManager:DeleteGroup", GroupManager.DeleteGroup)
+GroupManager.PlanIconGrid = P:Def("GroupManager:PlanIconGrid", GroupManager.PlanIconGrid)
+GroupManager.CanReorderDefaultBuff = P:Def("GroupManager:CanReorderDefaultBuff", GroupManager.CanReorderDefaultBuff)
+GroupManager.CanReorderRecord = P:Def("GroupManager:CanReorderRecord", GroupManager.CanReorderRecord)
+GroupManager.GetOrderDirections = P:Def("GroupManager:GetOrderDirections", GroupManager.GetOrderDirections)
+GroupManager.SetDefaultArrangement = P:Def("GroupManager:SetDefaultArrangement", GroupManager.SetDefaultArrangement)
 GroupManager.MoveRecord = P:Def("GroupManager:MoveRecord", GroupManager.MoveRecord)
 GroupManager.ClearRecordAssignment = P:Def("GroupManager:ClearRecordAssignment", GroupManager.ClearRecordAssignment)
 GroupManager.GetRecordGroupID = P:Def("GroupManager:GetRecordGroupID", GroupManager.GetRecordGroupID)

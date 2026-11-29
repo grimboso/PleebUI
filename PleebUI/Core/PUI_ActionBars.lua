@@ -3,7 +3,9 @@ local _, ns = ...
 local Addon = ns.Addon
 
 ns.ActionBarsDefaults = {
+  char = { spellRanks = {} },
   profile = {
+    upgradeSpellRanks = true,
     movers = {},
 
     lockActionBars = true,

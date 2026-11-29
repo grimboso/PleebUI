@@ -147,6 +147,14 @@ function Tags.RegisterOUFTags()
   end)
 
   if ns.Client.IsForever then
+    local methods = oUF.Tags.Methods
+    local dead = methods.dead
+    RegisterTag(oUF, "pui:partyhp", "UNIT_HEALTH UNIT_MAXHEALTH PLAYER_FLAGS_CHANGED", function(unit, _, healthTag)
+      if not dead(unit) then
+        return methods[healthTag](unit)
+      end
+    end)
+
     -- The player power element drives these tags directly after updating the bar.
     for _, name in ipairs({ "curpp", "maxpp", "perpp", "pui:curpp", "pui:maxpp" }) do
       RegisterTag(oUF, "pui:power:" .. name, "", oUF.Tags.Methods[name])

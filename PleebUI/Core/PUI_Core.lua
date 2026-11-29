@@ -123,7 +123,19 @@ local DB_DEFAULTS = {
     debug          = false,
     childAddons = { ["*"] = true },
 
-    blizzardFonts = {},
+    blizzardFonts = {
+      chatBubbles = {
+        skinEnabled = false,
+        background = true,
+        backgroundColor = { 0.08, 0.06, 0.12 },
+        backgroundOpacity = 0.8,
+        paddingX = 12,
+        paddingY = 7,
+        border = true,
+        borderColor = { 0.75, 0.71, 0.83 },
+        borderSize = 1,
+      },
+    },
     movementWarning = {
       enabled = false,
       x = 0,

@@ -118,7 +118,6 @@ end
 Skins.Register("Blizzard_PlayerChoice", "PlayerChoiceFrame", {
   label = "Player choices",
   category = "Choices",
-  manageControls = false,
   install = function(frame)
     Skins.Surface(frame)
     Theme.WidgetSkins.CloseButton(frame.CloseButton)

@@ -1946,6 +1946,7 @@ function DamageMeters:ApplyWindowConfiguration()
 
   self:CompileCombatWindowRouting()
   self:RefreshThreatWindows()
+  if ns.Client.IsForever then ns.DamageMeterCastHistory:Refresh() end
 
   local selection = self.breakdownSelection
   if selection then

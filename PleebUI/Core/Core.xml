@@ -60,5 +60,8 @@
   <Script file="Widgets\PUI_AuraWidget.lua"/>
   <Script file="Widgets\PUI_BarWidget.lua"/>
   <Script file="Widgets\PUI_Presentation.lua"/>
+  <Script file="PUI_FlightPathTimes.lua"/>
+  <Script file="PUI_FlightPathDistances.lua"/>
+  <Script file="PUI_FlightTimer.lua"/>
   <Script file="PUI_Quality.lua"/>
 </Ui>

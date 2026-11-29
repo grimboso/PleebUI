@@ -8,7 +8,7 @@ local UIParent = UIParent
 
 local unitRuntimes = {}
 local sequence = 0
-local targetDriver = CreateFrame("Frame")
+local refreshFrame = CreateFrame("Frame")
 
 local function EnsureUnitRuntime(unit)
   local runtime = unitRuntimes[unit]
@@ -23,7 +23,6 @@ local function EnsureUnitRuntime(unit)
   container:Hide()
 
   runtime = {
-    unit = unit,
     container = container,
     activeSlots = 0,
   }
@@ -31,14 +30,32 @@ local function EnsureUnitRuntime(unit)
   return runtime
 end
 
-local function UpdateTargetDriver()
-  local runtime = unitRuntimes.target
-  if runtime and runtime.activeSlots > 0 then
-    targetDriver:RegisterEvent("PLAYER_TARGET_CHANGED")
-    targetDriver:RegisterUnitEvent("UNIT_TARGETABLE_CHANGED", "target")
+local function UpdateRefreshEvents()
+  local player = unitRuntimes.player
+  local target = unitRuntimes.target
+  local playerActive = player and player.activeSlots > 0
+  local targetActive = target and target.activeSlots > 0
+
+  if playerActive then
+    refreshFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
   else
-    targetDriver:UnregisterEvent("PLAYER_TARGET_CHANGED")
-    targetDriver:UnregisterEvent("UNIT_TARGETABLE_CHANGED")
+    refreshFrame:UnregisterEvent("PLAYER_ENTERING_WORLD")
+  end
+
+  if targetActive then
+    refreshFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
+  else
+    refreshFrame:UnregisterEvent("PLAYER_TARGET_CHANGED")
+  end
+
+  if playerActive and targetActive then
+    refreshFrame:RegisterUnitEvent("UNIT_TARGETABLE_CHANGED", "player", "target")
+  elseif playerActive then
+    refreshFrame:RegisterUnitEvent("UNIT_TARGETABLE_CHANGED", "player")
+  elseif targetActive then
+    refreshFrame:RegisterUnitEvent("UNIT_TARGETABLE_CHANGED", "target")
+  else
+    refreshFrame:UnregisterEvent("UNIT_TARGETABLE_CHANGED")
   end
 end
 
@@ -46,10 +63,6 @@ local function UpdateUnitRuntime(runtime)
   local active = runtime.activeSlots > 0
   runtime.container:SetEnabled(active)
   runtime.container:SetShown(active)
-
-  if runtime.unit == "target" then
-    UpdateTargetDriver()
-  end
 end
 
 function AuraSlotDriver:CreateSlot(unit, filter, options)
@@ -91,6 +104,7 @@ function AuraSlotDriver:SetSlotActive(handle, active)
   end
 
   local runtime = handle.runtime
+  local wasActive = runtime.activeSlots > 0
   if active then
     runtime.activeSlots = runtime.activeSlots + 1
   else
@@ -104,22 +118,30 @@ function AuraSlotDriver:SetSlotActive(handle, active)
     ns.PCMAuraWidget.SetApplicationThresholdActive(handle.applicationThresholdParts, active)
   end
   UpdateUnitRuntime(runtime)
+  if wasActive ~= (runtime.activeSlots > 0) then
+    UpdateRefreshEvents()
+  end
 end
 
 function AuraSlotDriver:RefreshUnit(unit)
   local runtime = unitRuntimes[unit]
   if runtime and runtime.activeSlots > 0 then
-    UpdateUnitRuntime(runtime)
     runtime.container:UpdateAllAuras()
   end
 end
 
-targetDriver:SetScript("OnEvent", function()
-  AuraSlotDriver:RefreshUnit("target")
+refreshFrame:SetScript("OnEvent", function(_, event, unit)
+  if event == "UNIT_TARGETABLE_CHANGED" then
+    AuraSlotDriver:RefreshUnit(unit)
+  elseif event == "PLAYER_ENTERING_WORLD" then
+    AuraSlotDriver:RefreshUnit("player")
+  else
+    AuraSlotDriver:RefreshUnit("target")
+  end
 end)
 local P = select(1, ns.Pleebug:DropIn(AuraSlotDriver, { name = "PCM.AuraSlotDriver" }))
 EnsureUnitRuntime = P:Def("AuraSlotDriver.EnsureUnitRuntime", EnsureUnitRuntime)
-UpdateTargetDriver = P:Def("AuraSlotDriver.UpdateTargetDriver", UpdateTargetDriver)
+UpdateRefreshEvents = P:Def("AuraSlotDriver.UpdateRefreshEvents", UpdateRefreshEvents)
 UpdateUnitRuntime = P:Def("AuraSlotDriver.UpdateUnitRuntime", UpdateUnitRuntime)
 AuraSlotDriver.CreateSlot = P:Def("AuraSlotDriver:CreateSlot", AuraSlotDriver.CreateSlot)
 AuraSlotDriver.SetSlotFilter = P:Def("AuraSlotDriver:SetSlotFilter", AuraSlotDriver.SetSlotFilter)

@@ -7,6 +7,7 @@ local windows = {}
 local navigationBars = setmetatable({}, { __mode = "k" })
 local surfaces = setmetatable({}, { __mode = "k" })
 local surfaceRoles = setmetatable({}, { __mode = "k" })
+local textureSurfaces = setmetatable({}, { __mode = "k" })
 local styledTexts = setmetatable({}, { __mode = "k" })
 local htmlFonts = setmetatable({}, { __mode = "k" })
 local htmlFontCount = 0
@@ -61,9 +62,9 @@ function Skins.Font(text, role)
   end
 end
 
-function Skins.Chrome(frame)
+function Skins.Chrome(frame, textureOnly)
   if not frame then return end
-  if frame.SetBackdrop then frame:SetBackdrop(nil) end
+  if not textureOnly and frame.SetBackdrop then frame:SetBackdrop(nil) end
   Skins.Hide(frame.NineSlice)
   Skins.Hide(frame.BorderBox)
   Skins.Hide(frame.BG)
@@ -81,42 +82,47 @@ function Skins.Chrome(frame)
   Skins.Hide(frame.TitleBg)
 end
 
-function Skins.Surface(frame, control, borderless)
+function Skins.Surface(frame, control, borderless, textureOnly)
   if not frame then return end
   local host = surfaces[frame]
   if not host then
-    if frame.__puiUseTextureBackdrop == true then
+    textureSurfaces[frame] = textureOnly
+    if textureOnly or frame.__puiUseTextureBackdrop == true then
       host = frame
     else
       host = CreateFrame("Frame", nil, frame)
       host:SetAllPoints(frame)
-      host:SetFrameLevel(math.max(0, frame:GetFrameLevel() - 1))
+      local level = frame:GetFrameLevel()
+      if not issecretvalue(level) then
+        host:SetFrameLevel(math.max(0, level - 1))
+      end
       host:EnableMouse(false)
     end
     surfaces[frame] = host
   end
   surfaceRoles[frame] = borderless and (control and "flatControl" or "flatBackground") or (control and "control" or "background")
   local colors = Theme.GetColors()
-  Theme.SetSquareBackdrop(host, {
+  local setBackdrop = textureSurfaces[frame] and Theme.SetTextureBackdrop or Theme.SetSquareBackdrop
+  setBackdrop(host, {
     bg = control and colors.control or colors.background,
     border = borderless and transparentBorder or (control and colors.controlBorder or colors.border),
   }, Theme.GetEdgeSize())
   return host
 end
 
-function Skins.Panel(frame)
+function Skins.Panel(frame, textureOnly)
   if not frame then return end
-  Skins.Chrome(frame)
-  Skins.Surface(frame)
+  Skins.Chrome(frame, textureOnly)
+  Skins.Surface(frame, false, false, textureOnly)
 end
 
-function Skins.StripRegions(frame, keep)
+function Skins.StripRegions(frame, keep, textureOnly)
   for _, region in ipairs({ frame:GetRegions() }) do
     if region:IsObjectType("Texture") and not (keep and keep[region]) then
       Skins.Hide(region)
     end
   end
-  Skins.Panel(frame)
+  Skins.Panel(frame, textureOnly)
 end
 
 function Skins.Texts(frame)
@@ -266,8 +272,10 @@ function Skins.PositionSearchIcon(edit)
   if not icon then return end
   local leftInset = edit:GetTextInsets()
   local _, _, _, _, y = icon:GetPoint(1)
+  local width = icon:GetWidth()
+  if issecretvalue(leftInset) or issecretvalue(width) or issecretvalue(y) then return end
   icon:ClearAllPoints()
-  icon:SetPoint("LEFT", edit, "LEFT", (leftInset - icon:GetWidth()) / 2, y)
+  icon:SetPoint("LEFT", edit, "LEFT", (leftInset - width) / 2, y)
 end
 
 function Skins.EditBox(edit)
@@ -435,10 +443,14 @@ local function RefreshTabState(tab)
     local textWidth = text:GetStringWidth()
     local _, fontSize = text:GetFont()
     local oldWidth = tab:GetWidth()
-    if not issecretvalue(textWidth) and not issecretvalue(fontSize) and not issecretvalue(oldWidth) then
+    local height = state.height or tab:GetHeight()
+    if not issecretvalue(height) and not issecretvalue(textWidth)
+      and not issecretvalue(fontSize) and not issecretvalue(oldWidth)
+    then
+      state.height = height
       local width = textWidth + 32
       tab:SetWidth(width)
-      tab:SetHeight(math.max(state.height, fontSize + 12))
+      tab:SetHeight(math.max(height, fontSize + 12))
       if tab.GetTabSystem and oldWidth ~= width then tab:GetTabSystem():MarkDirty() end
     end
   end
@@ -460,7 +472,9 @@ function Skins.Tab(tab)
   Skins.Hide(tab:GetHighlightTexture())
   local state = styledTabs[tab]
   if not state then
-    state = { selection = tab:CreateTexture(nil, "BACKGROUND"), highlight = tab:CreateTexture(nil, "HIGHLIGHT"), height = tab:GetHeight() }
+    state = { selection = tab:CreateTexture(nil, "BACKGROUND"), highlight = tab:CreateTexture(nil, "HIGHLIGHT") }
+    local height = tab:GetHeight()
+    if not issecretvalue(height) then state.height = height end
     styledTabs[tab] = state
     state.selection:SetAllPoints(tab)
     state.highlight:SetAllPoints(tab)
@@ -488,10 +502,14 @@ function Skins.Tab(tab)
   RefreshTabState(tab)
 end
 
-function Skins.SideTab(tab)
+function Skins.SideTab(tab, surface)
   Skins.Hide(tab.Background)
   tab.Icon:RemoveMaskTexture(tab.Mask)
-  local surface = Skins.Surface(tab, true)
+  if surface then
+    Skins.Surface(surface, true, false, true)
+  else
+    surface = Skins.Surface(tab, true)
+  end
   surface:ClearAllPoints()
   surface:SetPoint("TOPLEFT", tab.Icon, "TOPLEFT", -1, 1)
   surface:SetPoint("BOTTOMRIGHT", tab.Icon, "BOTTOMRIGHT", 1, -1)
@@ -813,6 +831,7 @@ function Skins.Register(addonName, frameName, callbacks)
   windows[#windows + 1] = {
     addon = addonName,
     name = frameName,
+    relatedWindow = callbacks.relatedWindow,
     install = callbacks.install,
     onShow = callbacks.onShow,
     onTheme = callbacks.onTheme,
@@ -840,7 +859,10 @@ local function SkinWindow(window, frame)
 end
 
 local function ObserveWindow(window)
-  if not ns.BlizzardSkinOptions.IsEnabled(window.name) then return end
+  local options = ns.BlizzardSkinOptions
+  if not options.IsEnabled(window.name) and not (window.relatedWindow and options.IsEnabled(window.relatedWindow)) then
+    return
+  end
   local frame = _G
   for key in window.name:gmatch("[^.]+") do
     frame = frame[key]
@@ -880,7 +902,8 @@ function Skins.RefreshTheme(refreshWindows)
       local isControl = role == "control" or role == "flatControl"
       local isBorderless = role == "flatControl" or role == "flatBackground"
 
-      Theme.SetSquareBackdrop(host, {
+      local setBackdrop = textureSurfaces[frame] and Theme.SetTextureBackdrop or Theme.SetSquareBackdrop
+      setBackdrop(host, {
         bg = role == "accent" and colors.accent or (isControl and colors.control or colors.background),
         border = isBorderless and transparentBorder or (isControl and colors.controlBorder or colors.border),
       }, edge)

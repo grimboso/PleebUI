@@ -562,7 +562,7 @@ local function Collect(root)
         end
       elseif widget.type == "TabGroup" and widget.__puiCustomTabHost then
         for _, button in ipairs(widget.__puiCustomTabHost.__puiButtons) do
-          Navigation.RegisterFrame(button, "tabs", "tab:" .. tostring(button.__puiValue), widget, widget)
+          Navigation.RegisterFrame(button, "tabs", "tab:" .. tostring(button.__puiValue), widget, widget, nil, button.__puiTabFocusActions)
         end
       end
     end

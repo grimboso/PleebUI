@@ -1,24 +1,24 @@
 local _, ns = ...
-local Skins = ns.BlizzardSkins
+local Theme = ns.Theme
+local chrome
 
-Skins.Register("Blizzard_TokenUI", "CurrencyTransferMenu", {
-  install = function(frame)
-    Skins.Shell(frame)
-    local content = frame.Content
-    Skins.Dropdown(content.SourceSelector.Dropdown)
-    Skins.Button(content.AmountSelector.MaxQuantityButton)
-    Skins.EditBox(content.AmountSelector.InputBox)
-    Skins.Button(content.ConfirmButton)
-    Skins.Button(content.CancelButton)
-    Skins.Font(content.SourceSelector.SourceLabel)
-    ns.Theme.ApplyFont(content.SourceSelector.PlayerName, "body")
-    Skins.Font(content.AmountSelector.TransferAmountLabel)
-    for _, preview in ipairs({ content.SourceBalancePreview, content.PlayerBalancePreview }) do
-      Skins.Icon(preview.BalanceInfo.CurrencyIcon)
-      ns.Theme.ApplyFont(preview.Label, "body")
-      ns.Theme.ApplyFont(preview.BalanceInfo.Amount, "body")
-    end
-    -- Native fees, warnings, loading and transaction celebration remain intact.
+local function PaintBorder()
+  Theme.SetTextureBackdrop(chrome, { bg = { 0, 0, 0, 0 }, border = Theme.GetColors().border }, Theme.GetEdgeSize())
+end
+
+ns.BlizzardSkins.Register("Blizzard_TokenUI", "CurrencyTransferMenu", {
+  installOnLoad = true,
+  controlsParent = function(frame)
+    -- Keep transaction widgets and their callbacks native.
+    chrome = CreateFrame("Frame", nil, UIParent)
+    chrome:Hide()
+    chrome:SetPoint("TOPLEFT", frame, "TOPLEFT", -2, 2)
+    chrome:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 2, -2)
+    local strata, level = frame:GetFrameStrata(), frame:GetFrameLevel()
+    if not issecretvalue(strata) then chrome:SetFrameStrata(strata) end
+    if not issecretvalue(level) then chrome:SetFrameLevel(level) end
+    PaintBorder()
+    return chrome
   end,
-  manageControls = false,
+  onTheme = PaintBorder,
 })

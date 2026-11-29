@@ -4277,7 +4277,7 @@ local function EnsureSelectionSurface()
   surface:SetAllPoints(UIParent)
   surface:SetFrameStrata("HIGH")
   surface:SetFrameLevel(0)
-  surface:EnableMouse(true)
+  surface:EnableMouse(false)
   surface:Hide()
 
   local box = CreateFrame("Frame", "PUI_EditModeSelectionBox", UIParent, "BackdropTemplate")
@@ -4379,8 +4379,16 @@ local function EnsureSelectionSurface()
     end
   end)
 
+  surface:SetScript("OnShow", function(self)
+    self:EnableMouse(ns.Flags.IsEditing == true)
+  end)
+
   surface:SetScript("OnHide", function(self)
+    self:EnableMouse(false)
     StopSelection(self, false)
+    if ns.Flags.IsEditing then
+      Addon:SetEditMode(false)
+    end
   end)
 
   return surface
@@ -6557,76 +6565,6 @@ function FrameUtil.SetKeyboardMovementEnabled(enable, noPersist)
   ns.TestMode:QueueToolbarRefresh()
 end
 
-local function ApplyObjectiveTrackerMoverPosition(mover, tracker)
-  if InCombatLockdown() then
-    return
-  end
-
-  local scale = UIParent:GetEffectiveScale() / tracker:GetEffectiveScale()
-  local x = (mover:GetRight() - UIParent:GetRight()) * scale
-  local y = (mover:GetTop() - UIParent:GetTop()) * scale
-  tracker:ClearAllPoints()
-  tracker:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", x, y)
-end
-
-local function SaveObjectiveTrackerMoverPosition(mover, tracker)
-  local manager = _G.EditModeManagerFrame
-  if InCombatLockdown() or not manager or not manager:IsInitialized() then
-    return
-  end
-
-  tracker:ClearFrameSnap()
-  ApplyObjectiveTrackerMoverPosition(mover, tracker)
-  tracker:OnSystemPositionChange()
-  tracker:UpdateHeight()
-  manager:SaveLayoutChanges()
-end
-
-function FrameUtil._EnsureObjectiveTrackerMover()
-  local tracker = _G.ObjectiveTrackerFrame
-  local manager = _G.EditModeManagerFrame
-  if not tracker or not manager or not manager:IsInitialized() then
-    return
-  end
-
-  FrameUtil:EnsureGhostMover("ObjectiveTracker", {
-    label = "Objective Tracker",
-    moduleKey = "objectiveTracker",
-    moduleLabel = "Objective Tracker",
-    useOverlayDrag = true,
-    smartSnap = {
-      family = "positionOnly",
-    },
-    liveFrame = function()
-      return tracker
-    end,
-    getSize = function(_, liveFrame)
-      local scale = liveFrame:GetEffectiveScale() / UIParent:GetEffectiveScale()
-      return liveFrame:GetWidth() * scale, liveFrame.Header:GetHeight() * scale
-    end,
-    getPoint = function(_, liveFrame)
-      local right, top = liveFrame:GetRight(), liveFrame:GetTop()
-      if right and top then
-        local scale = liveFrame:GetEffectiveScale() / UIParent:GetEffectiveScale()
-        return "TOPRIGHT", UIParent, "TOPRIGHT", right * scale - UIParent:GetRight(), top * scale - UIParent:GetTop()
-      end
-      return liveFrame:GetPoint(1)
-    end,
-    shouldShow = function()
-      return ns.Flags.IsEditing == true
-    end,
-    savePosition = function(mover)
-      SaveObjectiveTrackerMoverPosition(mover, tracker)
-    end,
-    onDragStop = function()
-      FrameUtil:RefreshGhostMover("ObjectiveTracker")
-    end,
-    onDragUpdate = function(mover)
-      ApplyObjectiveTrackerMoverPosition(mover, tracker)
-    end,
-  })
-end
-
 function FrameUtil.RegisterEditModeParticipant(key, participant, order)
   if type(key) ~= "string"
     or key == ""
@@ -6685,6 +6623,9 @@ function FrameUtil.OnEditModeChanged(enable)
   enable = not not enable
 
   if not enable then
+    if FrameUtil._selectionSurface then
+      FrameUtil._selectionSurface:Hide()
+    end
     ns.TestMode:SetActive(false, "edit-mode")
   end
 
@@ -6698,9 +6639,6 @@ function FrameUtil.OnEditModeChanged(enable)
   end
 
   FrameUtil._InitEditModeConfig()
-  if enable then
-    FrameUtil._EnsureObjectiveTrackerMover()
-  end
   FrameUtil:RefreshAllGhostMovers()
   FrameUtil.RefreshMoverLayering()
 
@@ -6716,7 +6654,6 @@ function FrameUtil.OnEditModeChanged(enable)
   if not enable then
     _G.wipe(SmartSnapQuickSettingsExpanded)
     ns.EditModeQuickSettings:Hide()
-    EnsureSelectionSurface():SetShown(false)
     FrameUtil._ClearSelection()
     ClearSmartSnapCandidate(nil)
     ClearFrameSnapFeedback()

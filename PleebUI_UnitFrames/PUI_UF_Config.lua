@@ -7548,6 +7548,21 @@ local function UFCB_BuildUnitBaseLeafSpecs(unitKey, opts)
       inInstances = ClassificationOption("classificationInInstances", "Show in instances", 20),
     })
     indicators.classification.arg = { puiExplicit = true }
+    if ns.UFTargetComboPoints then
+      indicators.comboPoints = UFCB_BuildInlineArgsGroup("Combo points", 20, {
+        enabled = {
+          type = "toggle",
+          name = "Show combo points",
+          order = 10,
+          get = function() return UF:GetConfigUnit(unitKey).showComboPoints == true end,
+          set = function(_, value)
+            UF:GetConfigUnit(unitKey).showComboPoints = value
+            Addon:ApplyOptionsChange("UnitFrames", { mode = "indicators", unit = unitKey })
+          end,
+        },
+      })
+      indicators.comboPoints.arg = { puiExplicit = true }
+    end
   end
   local specs = UFCB_BuildFrameLeafSpecs(general,
     UFCB_BuildUnitTextArgs(unitKey, "name"), UFCB_BuildUnitTextArgs(unitKey, "health"),

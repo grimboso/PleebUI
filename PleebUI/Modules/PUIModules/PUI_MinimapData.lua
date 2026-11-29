@@ -100,7 +100,9 @@ local function BuildQuickMenu(_, rootDescription)
   end)
   game:CreateButton(_G.SPELLBOOK, _G.PlayerSpellsUtil.ToggleSpellBookFrame)
   game:CreateButton(_G.TALENTS_BUTTON, _G.PlayerSpellsUtil.ToggleClassTalentFrame)
-  game:CreateButton(_G.QUESTLOG_BUTTON, _G.ToggleQuestLog)
+  if not ns.Client.IsForever then
+    game:CreateButton(_G.QUESTLOG_BUTTON, _G.ToggleQuestLog)
+  end
   game:CreateButton(_G.LFG_TITLE, _G.ToggleLFDParentFrame)
   game:CreateButton(_G.COLLECTIONS, _G.ToggleCollectionsJournal)
   game:CreateButton(_G.ACHIEVEMENT_BUTTON, _G.ToggleAchievementFrame)
@@ -266,6 +268,7 @@ local dragGhost
 local draggedButton
 
 local HANDLE_SIZE = 20
+local TOGGLE_COLUMNS = ns.Client.IsForever and 1 or 0
 local COLLAPSE_SECONDS = 20
 
 local _bucketExpanded = false
@@ -285,7 +288,7 @@ local function _BucketScheduleAutoCollapse()
     return
   end
   _bucketAutoCollapseTimer = C_Timer.NewTimer(COLLAPSE_SECONDS, function()
-    if PUIBucket and PUIBucket.__puiHandle and PUIBucket.__puiHandle:IsMouseOver() then
+    if PUIBucket.__puiToggle:IsMouseOver() then
       _BucketScheduleAutoCollapse()
       return
     end
@@ -415,6 +418,7 @@ end
 local function LooksLikeButton(frame)
   if ShouldIgnore(frame) then return false end
   local name = frame:GetName()
+  if ns.Client.IsForever and not name and not frame:IsObjectType("Button") then return false end
 
   -- Fast-path: many addons use obvious names even if scripts are on subregions.
   if name and (name:find("Minimap", 1, true) or name:find("MiniMap", 1, true)) then
@@ -680,6 +684,7 @@ local function FinishButtonDrag()
     local row = math.max(0, math.min(_GetMinimapProfile().pinnedAddonRows - 1,
       math.floor((addonPanel:GetTop() - y / scale - MARGIN + BTN_PAD / 2) / (BTN_SIZE + BTN_PAD))))
     local slot = row * cols + col + 1
+    if row > 0 then slot = slot - TOGGLE_COLUMNS end
     local visibleIndex = 0
     local beforeKey
     for i = 1, #pinnedButtons do
@@ -721,7 +726,7 @@ local function EnsureArrangementOverlay(btn)
     _G.GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     _G.GameTooltip:AddLine(btn.__puiBucketKey:gsub("^LibDBIcon10_", ""), 1, 1, 1)
     _G.GameTooltip:AddLine("Drag between Pinned addons and the toolbox.", 0.7, 0.7, 0.7)
-    _G.GameTooltip:AddLine("Right-click the toolbox arrow when finished.", 0.7, 0.7, 0.7)
+    _G.GameTooltip:AddLine("Right-click the toolbox toggle when finished.", 0.7, 0.7, 0.7)
     _G.GameTooltip:Show()
   end)
   overlay:SetScript("OnLeave", function() _G.GameTooltip:Hide() end)
@@ -1033,12 +1038,10 @@ LayoutButtons = function()
   local mmw = Minimap:GetWidth()
   local cols = math.max(1, math.floor((mmw - MARGIN * 2 + BTN_PAD) / (BTN_SIZE + BTN_PAD)))
   local pinnedRows = profile.pinnedAddonRows
-  local capacity = cols * pinnedRows
+  local capacity = pinnedRows > 0 and cols * pinnedRows - TOGGLE_COLUMNS or 0
   local addonPanel = PUIBucket.__puiAddonPanel
   local panel = PUIBucket.__puiPanel
   PUIBucket.__puiColumns = cols
-  PUIBucket.__puiHandle:SetSize(HANDLE_SIZE, HANDLE_SIZE)
-  PUIBucket:SetSize(HANDLE_SIZE, HANDLE_SIZE)
 
   wipe(pinnedButtons)
   wipe(overflowButtons)
@@ -1079,10 +1082,17 @@ LayoutButtons = function()
     _arrangingButtons and 0.7 or 0.12, _arrangingButtons and 1 or 0.12, 1)
 
   local overflowTop = pinnedHeight > 0 and pinnedHeight - MARGIN or 0
-  local rows = math.max(1, math.ceil(#overflowButtons / cols))
+  local overflowToggleColumns = pinnedRows == 0 and TOGGLE_COLUMNS or 0
+  local rows = math.max(1, math.ceil((#overflowButtons + overflowToggleColumns) / cols))
   local overflowHeight = MARGIN * 2 + rows * BTN_SIZE + (rows - 1) * BTN_PAD
-  addonPanel:SetSize(mmw, _bucketExpanded and overflowTop + overflowHeight or pinnedHeight)
-  addonPanel:SetShown(pinnedRows > 0 or _bucketExpanded)
+  if pinnedRows == 0 and not _bucketExpanded and TOGGLE_COLUMNS > 0 then
+    local togglePanelSize = BTN_SIZE + MARGIN * 2
+    addonPanel:SetSize(togglePanelSize, togglePanelSize)
+    addonPanel:Show()
+  else
+    addonPanel:SetSize(mmw, _bucketExpanded and overflowTop + overflowHeight or pinnedHeight)
+    addonPanel:SetShown(pinnedRows > 0 or _bucketExpanded)
+  end
 
   panel:ClearAllPoints()
   panel:SetPoint("TOPLEFT", addonPanel, "TOPLEFT", 0, -overflowTop)
@@ -1092,10 +1102,13 @@ LayoutButtons = function()
   for group = 1, 2 do
     local list = group == 1 and pinnedButtons or overflowButtons
     local parent = group == 1 and addonPanel or panel
+    local toggleColumns = group == 1 and TOGGLE_COLUMNS or overflowToggleColumns
     for i = 1, #list do
       local btn = list[i]
-      local col = (i - 1) % cols
-      local row = math.floor((i - 1) / cols)
+      local slot = i - 1
+      if slot >= cols - toggleColumns then slot = slot + toggleColumns end
+      local col = slot % cols
+      local row = math.floor(slot / cols)
       btn.__puiOrigFuncs.SetParent(btn, parent)
       btn.__puiOrigFuncs.ClearAllPoints(btn)
       btn.__puiOrigFuncs.SetPoint(btn, "TOPLEFT", parent, "TOPLEFT",
@@ -1153,39 +1166,50 @@ function MinimapData.InitializePUIBucket()
   if not _IsBucketEnabled() then return end
   if not Minimap then return end
 
-  PUIBucket = CreateFrame("Frame", "PleebUI_MinimapPUIBucket", _G.MinimapCluster)
+  local belowMap = ns.Client.IsForever
+  local parent = belowMap and Minimap or _G.MinimapCluster
+  PUIBucket = CreateFrame("Frame", "PleebUI_MinimapPUIBucket", parent)
   PUIBucket:SetFrameStrata("HIGH")
   PUIBucket:SetFrameLevel(1)
-  PUIBucket:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", -2, 2)
+  PUIBucket:SetSize(HANDLE_SIZE, HANDLE_SIZE)
+  -- Keep the Forever toggle outside the minimap's mouse and zoom hit areas.
+  PUIBucket:SetPoint(belowMap and "TOPRIGHT" or "BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", belowMap and 0 or -2, belowMap and -2 or 2)
 
-  -- Keep the handle on the bucket's strata when the minimap is raised.
-  local handle = CreateFrame("Frame", nil, PUIBucket, "BackdropTemplate")
-  PUIBucket.__puiHandle = handle
-  handle:SetFrameLevel(PUIBucket:GetFrameLevel() + 1)
-  handle:SetPoint("TOPRIGHT", PUIBucket, "TOPRIGHT", 0, 0)
-  handle:SetSize(HANDLE_SIZE, HANDLE_SIZE)
-  handle:SetBackdrop({
+  local addonPanel = CreateFrame("Frame", nil, PUIBucket, "BackdropTemplate")
+  PUIBucket.__puiAddonPanel = addonPanel
+  if belowMap then
+    addonPanel:SetPoint("TOPRIGHT", PUIBucket, "TOPRIGHT")
+  else
+    addonPanel:SetPoint("TOPLEFT", Minimap, "BOTTOMLEFT")
+  end
+  addonPanel:SetBackdrop({
     bgFile = "Interface\\Buttons\\WHITE8x8",
     edgeFile = "Interface\\Buttons\\WHITE8x8",
     edgeSize = 1,
     insets = { left = 1, right = 1, top = 1, bottom = 1 },
   })
-  handle:SetBackdropColor(0.06, 0.06, 0.06, 0.90)
-  handle:SetBackdropBorderColor(0.12, 0.12, 0.12, 1)
+  addonPanel:SetBackdropColor(0.06, 0.06, 0.06, 0.90)
+  addonPanel:SetBackdropBorderColor(0.12, 0.12, 0.12, 1)
 
-  handle:EnableMouse(true)
-  handle:SetScript("OnEnter", function()
-    _BucketCancelAutoCollapse()
-  end)
-  handle:SetScript("OnLeave", function()
-    _BucketScheduleAutoCollapse()
-  end)
-
-  -- Toggle button
-  local toggle = CreateFrame("Button", nil, handle)
+  local toggleParent = belowMap and addonPanel or PUIBucket
+  local toggle = CreateFrame("Button", nil, toggleParent, "BackdropTemplate")
   PUIBucket.__puiToggle = toggle
-  toggle:SetAllPoints(handle)
-  toggle:SetFrameLevel(handle:GetFrameLevel() + 1)
+  if belowMap then
+    toggle:SetSize(HANDLE_SIZE, HANDLE_SIZE)
+    local inset = MARGIN + (BTN_SIZE - HANDLE_SIZE) / 2
+    toggle:SetPoint("TOPRIGHT", addonPanel, "TOPRIGHT", -inset, -inset)
+  else
+    toggle:SetAllPoints(PUIBucket)
+  end
+  toggle:SetFrameLevel(toggleParent:GetFrameLevel() + 2)
+  toggle:SetBackdrop({
+    bgFile = "Interface\\Buttons\\WHITE8x8",
+    edgeFile = "Interface\\Buttons\\WHITE8x8",
+    edgeSize = 1,
+    insets = { left = 1, right = 1, top = 1, bottom = 1 },
+  })
+  toggle:SetBackdropColor(0.06, 0.06, 0.06, 0.90)
+  toggle:SetBackdropBorderColor(0.12, 0.12, 0.12, 1)
   toggle:EnableMouse(true)
   toggle:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
@@ -1210,18 +1234,6 @@ function MinimapData.InitializePUIBucket()
     _G.GameTooltip:Hide()
     _BucketScheduleAutoCollapse()
   end)
-
-  local addonPanel = CreateFrame("Frame", nil, PUIBucket, "BackdropTemplate")
-  PUIBucket.__puiAddonPanel = addonPanel
-  addonPanel:SetPoint("TOPLEFT", Minimap, "BOTTOMLEFT", 0, 0)
-  addonPanel:SetBackdrop({
-    bgFile = "Interface\\Buttons\\WHITE8x8",
-    edgeFile = "Interface\\Buttons\\WHITE8x8",
-    edgeSize = 1,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-  })
-  addonPanel:SetBackdropColor(0.06, 0.06, 0.06, 0.90)
-  addonPanel:SetBackdropBorderColor(0.12, 0.12, 0.12, 1)
 
   dragGhost = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
   dragGhost:SetFrameStrata("TOOLTIP")

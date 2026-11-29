@@ -8821,7 +8821,7 @@ local function _PCM_BuildGroupEntryArgs(groupID, record, order)
   local recordKey = entry.catalogKey
   local kind = record.viewerKey == "BuffBarCooldownViewer" and "BAR" or "ICON"
   local groupData = ns.PCMGroupManager:GetGroups().byID[groupID]
-  local isDefaultGroup = groupData and groupData.isDefault == true
+  local groupManager = ns.PCMGroupManager
   local placementArgs = {
     group = {
       type = "select",
@@ -8857,7 +8857,7 @@ local function _PCM_BuildGroupEntryArgs(groupID, record, order)
     },
   }
 
-  if isDefaultGroup then
+  if not groupManager:CanReorderRecord(groupData, record) then
     placementArgs.orderSource = {
       type = "description",
       name = record.viewerKey == "ConsumableTracker"
@@ -8866,9 +8866,26 @@ local function _PCM_BuildGroupEntryArgs(groupID, record, order)
       order = 2,
     }
   else
+    placementArgs.moveStatus = {
+      type = "description",
+      order = 4,
+      hidden = function()
+        local group = groupManager:GetActiveGroup(groupID)
+        local secondRecord = group and group.records[2]
+        return not _PCM_IsGroupStructureLocked() and secondRecord
+          and (not groupData.isDefault or secondRecord.viewerKey == record.viewerKey)
+      end,
+      name = function()
+        if _PCM_IsGroupStructureLocked() then
+          return "Icon order is locked while the game restricts addon access."
+        end
+        return "Add another entry to this group to change the order."
+      end,
+    }
+    local previousLabel, nextLabel = groupManager:GetOrderDirections(groupData)
     placementArgs.moveUp = {
       type = "execute",
-      name = "Move up",
+      name = previousLabel,
       order = 2,
       disabled = function()
         return order <= 1 or _PCM_IsGroupStructureLocked()
@@ -8879,11 +8896,13 @@ local function _PCM_BuildGroupEntryArgs(groupID, record, order)
     }
     placementArgs.moveDown = {
       type = "execute",
-      name = "Move down",
+      name = nextLabel,
       order = 3,
       disabled = function()
-        local group = ns.PCMGroupManager:GetActiveGroup(groupID)
-        return _PCM_IsGroupStructureLocked() or not group or order >= #group.records
+        local group = groupManager:GetActiveGroup(groupID)
+        local nextRecord = group and group.records[order + 1]
+        return _PCM_IsGroupStructureLocked() or not nextRecord
+          or (groupData.isDefault and nextRecord.viewerKey ~= record.viewerKey)
       end,
       func = function()
         ns.PCMGroupManager:MoveRecord(recordKey, groupID, order + 1)
@@ -9223,6 +9242,17 @@ local function _PCM_BuildDefaultGroupSettings(group)
     args = _PCM_BuildBuffBarsTabArgs()
   end
   args.tracking = args.tracking or { type = "group", name = "Tracking", order = 1, args = {} }
+  args.tracking.args.arrangeWith = {
+    type = "select", name = "Arrange with", order = 8,
+    desc = "Choose PleebUI to rearrange entries in the preview.",
+    values = { BLIZZARD = "Blizzard CDM", PLEEBUI = "PleebUI" },
+    sorting = { "BLIZZARD", "PLEEBUI" },
+    disabled = _PCM_IsGroupStructureLocked,
+    get = function() return group.arrangeWithPleebUI and "PLEEBUI" or "BLIZZARD" end,
+    set = function(_, value)
+      ns.PCMGroupManager:SetDefaultArrangement(group.id, value == "PLEEBUI")
+    end,
+  }
   args.tracking.args.nativeTracking = {
     type = "execute", name = "Edit tracked spells", order = 10,
     desc = "Open Blizzard's tracking and reminder sound settings.",
@@ -9277,6 +9307,7 @@ local function _PCM_BuildGroupNode(groupID, group, order, buildContent, activePa
     name = group.name,
     order = order,
     childGroups = "tab",
+    arg = { puiSingleRowTabs = true },
     args = args,
   }
 end
@@ -9372,7 +9403,7 @@ local function _PCM_BuildUnifiedManagerArgs(activeKey, activePath)
     }
     overviewArgs.information = {
       type = "description", order = 20,
-      name = "Default groups follow the tracking and order in /cdm. Custom groups use their own order. Use Groups to arrange entries and /cdm to change native tracking or reminder sounds.",
+      name = "Choose how to arrange each default group in Groups. Use /cdm to manage Blizzard tracking and reminder sounds.",
     }
   end
 
@@ -9983,8 +10014,11 @@ Addon:RegisterOptionsSection("CooldownManager", PCMOptionsProvider, 50, "Pleeb C
   pageHelp = "100% preview zoom matches the in-game widget size. Click an icon to open its settings.",
   page = {
     previewWidth = 380,
-    previewHeight = 360,
-    previewAlwaysShown = false,
+    previewHeight = 180,
+    previewAlwaysShown = function(path)
+      local group = path[2] == "groups" and ns.PCMGroupManager:GetGroups().byID[path[3]]
+      return group and group.isDefault == true
+    end,
     buildPreview = ns.PCMPreview.Build,
   },
 })

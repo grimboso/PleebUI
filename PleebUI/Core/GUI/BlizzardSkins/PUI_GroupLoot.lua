@@ -1,9 +1,29 @@
 local _, ns = ...
 local Skins = ns.BlizzardSkins
+local GroupLoot = {}
+ns.GroupLootSkins = GroupLoot
+local scales = setmetatable({}, { __mode = "k" })
+
+local function ScaleRollFrame(frame, factor)
+  local base = scales[frame] or frame:GetScale()
+  if issecretvalue(base) then return end
+  scales[frame] = base
+  ns.BlizzardWindowControls.SetScale(frame, base * factor)
+end
+
+function GroupLoot.SetScale(factor)
+  if not GroupLootContainer or InputUtil.IsGamepadUIEnabled() then return end
+  if factor == 1 and not scales[GroupLootContainer] then return end
+  ScaleRollFrame(GroupLootContainer, factor)
+  for index = 1, 4 do
+    ScaleRollFrame(_G["GroupLootFrame" .. index], factor)
+  end
+end
 
 local function RaiseRollTimer(frame)
   -- This unprotected status bar is lowered by Blizzard's OnShow below our shell.
-  frame.Timer:SetFrameLevel(frame:GetFrameLevel() + 1)
+  local level = frame:GetFrameLevel()
+  if not issecretvalue(level) then frame.Timer:SetFrameLevel(level + 1) end
 end
 
 local function RefreshRollColors(frame)
@@ -14,6 +34,8 @@ end
 local rollAnchor
 local hasRollPosition = false
 local activeDrag
+local nativeRollAnchors = setmetatable({}, { __mode = "k" })
+local rollLayoutQueued = false
 
 local function StopRollDragging(control)
   if activeDrag ~= control then return end
@@ -22,23 +44,49 @@ local function StopRollDragging(control)
   activeDrag = nil
 end
 
-local function ApplyRollPosition(container)
-  if not hasRollPosition or InputUtil.IsGamepadUIEnabled() then return end
-  -- Keep Blizzard's slot order and spacing around our movable origin.
-  for _, frame in pairs(container.rollFrames) do
-    local point, relativeTo, relativePoint, x, y = frame:GetPoint(1)
-    if relativeTo == container then
-      frame:ClearAllPoints()
-      frame:SetPoint(point, rollAnchor, relativePoint, x, y)
+local function ApplyRollPosition()
+  if InCombatLockdown() then
+    rollAnchor:RegisterEvent("PLAYER_REGEN_ENABLED")
+    return
+  end
+  if hasRollPosition and not InputUtil.IsGamepadUIEnabled() then
+    -- Keep Blizzard's slot order and spacing around our movable origin.
+    for _, frame in pairs(GroupLootContainer.rollFrames) do
+      local point, relativeTo, relativePoint, x, y = frame:GetPoint(1)
+      if not issecretvalue(point) and not issecretvalue(relativeTo) and not issecretvalue(relativePoint)
+        and not issecretvalue(x) and not issecretvalue(y) and relativeTo == GroupLootContainer then
+        if ns.BlizzardWindowControls.SetAnchor(frame, point, rollAnchor, relativePoint, x, y, true) then
+          nativeRollAnchors[frame] = { point, relativeTo, relativePoint, x, y }
+        end
+      end
+    end
+  else
+    for frame, anchor in pairs(nativeRollAnchors) do
+      local _, relativeTo = frame:GetPoint(1)
+      if not issecretvalue(relativeTo) then
+        if relativeTo ~= rollAnchor
+          or ns.BlizzardWindowControls.SetAnchor(frame, anchor[1], anchor[2], anchor[3], anchor[4], anchor[5], true) then
+          nativeRollAnchors[frame] = nil
+        end
+      end
     end
   end
+end
+
+local function QueueRollPosition(container)
+  if container ~= GroupLootContainer or not hasRollPosition or rollLayoutQueued then return end
+  rollLayoutQueued = true
+  C_Timer.After(0, function()
+    rollLayoutQueued = false
+    ApplyRollPosition()
+  end)
 end
 
 local function ResetRollPosition()
   if not hasRollPosition then return end
   if activeDrag then StopRollDragging(activeDrag) end
   hasRollPosition = false
-  GroupLootContainer_Update(GroupLootContainer)
+  ApplyRollPosition()
 end
 
 local function InstallRollDragging(frame)
@@ -48,7 +96,11 @@ local function InstallRollDragging(frame)
     rollAnchor:SetMovable(true)
     rollAnchor:SetClampedToScreen(true)
     rollAnchor:SetDontSavePosition(true)
-    Skins.Hook(_G, "GroupLootContainer_Update", ApplyRollPosition)
+    rollAnchor:SetScript("OnEvent", function(self, event)
+      self:UnregisterEvent(event)
+      ApplyRollPosition()
+    end)
+    Skins.Hook(_G, "GroupLootContainer_Update", QueueRollPosition)
     EventRegistry:RegisterCallback("EditMode.Enter", ResetRollPosition, rollAnchor)
     EventRegistry:RegisterCallback("EditMode.SavedLayouts", ResetRollPosition, rollAnchor)
     ns.FrameUtil.RegisterEditModeParticipant("LootRollDragging", {
@@ -60,7 +112,8 @@ local function InstallRollDragging(frame)
 
   local drag = CreateFrame("Frame", nil, frame)
   drag:SetAllPoints(frame.Name)
-  drag:SetFrameLevel(frame:GetFrameLevel() + 5)
+  local level = frame:GetFrameLevel()
+  if not issecretvalue(level) then drag:SetFrameLevel(level + 5) end
   drag:EnableMouse(true)
   drag:RegisterForDrag("LeftButton")
   drag:SetScript("OnDragStart", function(control)
@@ -75,7 +128,7 @@ local function InstallRollDragging(frame)
     activeDrag = control
     control:RegisterEvent("PLAYER_REGEN_DISABLED")
     rollAnchor:StartMoving()
-    ApplyRollPosition(GroupLootContainer)
+    ApplyRollPosition()
   end)
   drag:SetScript("OnDragStop", StopRollDragging)
   drag:SetScript("OnMouseUp", StopRollDragging)

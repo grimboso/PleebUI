@@ -78,6 +78,5 @@ for _, target in ipairs({
     label = target[3], category = target[4],
     install = InstallIconSelector,
     onShow = RefreshIconSelector,
-    manageControls = false,
   })
 end

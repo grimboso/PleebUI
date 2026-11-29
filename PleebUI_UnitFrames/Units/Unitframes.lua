@@ -1386,6 +1386,9 @@ function UF:RefreshUnitFrame(frame, unit, cfg, opts, mode)
 
   self:RestoreFrameElements(frame, frame.__unit)
   UFMouseover.ApplyScripts(frame)
+  if state.unit == "target" and ns.UFTargetComboPoints then
+    ns.UFTargetComboPoints.Configure(frame, state.config.showComboPoints == true)
+  end
 
   if mode == "visibility" then
     self:ApplyFramePosition(frame, state)

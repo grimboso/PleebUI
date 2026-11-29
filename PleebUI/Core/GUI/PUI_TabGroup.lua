@@ -64,6 +64,60 @@ end
 _PUI_EnsureCustomTabHost = PUI_OptionsProfiler:Def("_PUI_EnsureCustomTabHost", _PUI_EnsureCustomTabHost)
 
 
+local function RevealTab(button)
+  local viewport = button:GetParent():GetParent()
+  local offset = viewport:GetHorizontalScroll()
+  local width = viewport:GetWidth()
+  local left = button.__puiTabOffset
+  local right = left + button:GetWidth()
+  if left < offset or button:GetWidth() >= width then
+    offset = left
+  elseif right > offset + width then
+    offset = right - width
+  end
+  viewport:SetHorizontalScroll(math.max(0, math.min(viewport:GetHorizontalScrollRange(), offset)))
+end
+
+local TAB_SCROLL_FOCUS = { focus = RevealTab }
+
+local function EnsureTabScroll(host)
+  if host.__puiTabScroll then
+    return host.__puiTabScroll
+  end
+
+  local viewport = CreateFrame("ScrollFrame", nil, host)
+  local content = CreateFrame("Frame", nil, viewport)
+  content:SetSize(1, 1)
+  viewport:SetScrollChild(content)
+  viewport:EnableMouseWheel(true)
+
+  local function Scroll(direction)
+    local offset = viewport:GetHorizontalScroll() + direction * math.max(32, viewport:GetWidth() * 0.75)
+    viewport:SetHorizontalScroll(math.max(0, math.min(viewport:GetHorizontalScrollRange(), offset)))
+  end
+
+  viewport:SetScript("OnMouseWheel", function(_, delta)
+    Scroll(-delta)
+  end)
+
+  local function CreateArrow(label, point, direction)
+    local button = CreateFrame("Button", nil, host, "UIPanelButtonTemplate")
+    button:SetPoint(point, host, point)
+    button:SetText(label)
+    button:SetScript("OnClick", function()
+      Scroll(direction)
+    end)
+    return button
+  end
+
+  local left = CreateArrow("<", "TOPLEFT", -1)
+  local right = CreateArrow(">", "TOPRIGHT", 1)
+  viewport:SetPoint("TOPLEFT", left, "TOPRIGHT", 2, 0)
+  viewport:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT", -2, 0)
+  host.__puiTabScroll = { viewport = viewport, content = content, left = left, right = right }
+  return host.__puiTabScroll
+end
+
 local function _PUI_EnsureCustomTabButton(host, index)
   local btn = host.__puiButtons[index]
   if btn then
@@ -186,11 +240,18 @@ _PUI_UpdateTabGroupSelection = PUI_OptionsProfiler:Def("_PUI_UpdateTabGroupSelec
   end
 
   local selectedValue = _PUI_GetSelectedTabValue(widget)
+  local revealSelected = host.__puiSelectedTabValue ~= selectedValue or host.__puiRevealSelectedTab
+  host.__puiSelectedTabValue = selectedValue
+  host.__puiRevealSelectedTab = nil
 
   for i = 1, #tablist do
     local btn = host.__puiButtons[i]
     if btn then
-      _PUI_StyleCustomTabButton(btn, btn.__puiValue == selectedValue)
+      local selected = btn.__puiValue == selectedValue
+      _PUI_StyleCustomTabButton(btn, selected)
+      if selected and revealSelected and btn.__puiTabFocusActions then
+        RevealTab(btn)
+      end
     end
   end
 end)
@@ -286,13 +347,34 @@ local function _PUI_LayoutCustomTabStrip(widget, geometryOnly)
   local assignedWidth = 0
   local x = 0
   local y = 0
-  local wrapTabs = totalDesiredWidth + (tabCount - 1) * gap > available
+  local user = widget:GetUserDataTable()
+  local arg = user.option and user.option.arg
+  local singleRow = user.appName == "PleebUI" and type(arg) == "table" and arg.puiSingleRowTabs == true
+  local needsMoreWidth = totalDesiredWidth + (tabCount - 1) * gap > available
+  local wrapTabs = needsMoreWidth and not singleRow
+  local scrollTabs = needsMoreWidth and singleRow
+  local scroll = scrollTabs and EnsureTabScroll(host) or host.__puiTabScroll
+  local tabParent = scrollTabs and scroll.content or host
+
+  if scroll then
+    local arrowWidth = math.min(tabHeight, math.floor(available / 4))
+    Pixel.Size(scroll.left, arrowWidth, tabHeight)
+    Pixel.Size(scroll.right, arrowWidth, tabHeight)
+    scroll.left:SetShown(scrollTabs)
+    scroll.right:SetShown(scrollTabs)
+    scroll.viewport:SetShown(scrollTabs)
+    if scrollTabs then
+      Pixel.Size(scroll.content, totalDesiredWidth + (tabCount - 1) * gap, tabHeight)
+    end
+  end
 
   for i = 1, tabCount do
     local btn = host.__puiButtons[i]
     local tabWidth
 
-    if wrapTabs then
+    if scrollTabs then
+      tabWidth = desiredWidths[i]
+    elseif wrapTabs then
       tabWidth = math.min(available, desiredWidths[i])
       if x > 0 and x + tabWidth > available then
         x = 0
@@ -306,14 +388,16 @@ local function _PUI_LayoutCustomTabStrip(widget, geometryOnly)
 
     assignedWidth = assignedWidth + tabWidth
 
-    if not sizingOnly then
-      btn:SetParent(host)
+    if not sizingOnly or btn:GetParent() ~= tabParent then
+      btn:SetParent(tabParent)
       btn:SetFrameStrata(host:GetFrameStrata())
-      btn:SetFrameLevel(host:GetFrameLevel() + 1)
+      btn:SetFrameLevel(tabParent:GetFrameLevel() + 1)
     end
+    btn.__puiTabOffset = x
+    btn.__puiTabFocusActions = scrollTabs and TAB_SCROLL_FOCUS or nil
     Pixel.Size(btn, tabWidth, tabHeight)
     btn:ClearAllPoints()
-    Pixel.Point(btn, "TOPLEFT", host, "TOPLEFT", x, -y)
+    Pixel.Point(btn, "TOPLEFT", tabParent, "TOPLEFT", x, -y)
     if not sizingOnly then
       btn:SetAlpha(btn.__puiDisabled and 0.45 or 1)
       btn:EnableMouse(not btn.__puiDisabled)
@@ -332,6 +416,7 @@ local function _PUI_LayoutCustomTabStrip(widget, geometryOnly)
       btn.__puiValue = nil
       btn.__puiWidget = nil
       btn.__puiDisabled = nil
+      btn.__puiTabFocusActions = nil
     end
   end
 
@@ -352,7 +437,11 @@ local function _PUI_LayoutCustomTabStrip(widget, geometryOnly)
     host:Show()
   end
 
-  if not geometryOnly then
+  if scrollTabs then
+    scroll.viewport:UpdateScrollChildRect()
+    host.__puiRevealSelectedTab = true
+  end
+  if not geometryOnly or scrollTabs then
     _PUI_UpdateTabGroupSelection(widget)
   end
   widget.__puiTabLayoutInProgress = nil

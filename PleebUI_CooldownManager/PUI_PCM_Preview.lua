@@ -6,6 +6,7 @@ ns.PCMPreview = PCMPreview
 local _G = _G
 local CreateFrame = _G.CreateFrame
 local GetTime = _G.GetTime
+local IsMouseButtonDown = _G.IsMouseButtonDown
 local C_Spell = _G.C_Spell
 local InCombatLockdown = _G.InCombatLockdown
 local issecretvalue = _G.issecretvalue
@@ -34,6 +35,7 @@ local PCMPresentation = ns.PCMPresentation
 local AuraWidget = ns.PCMAuraWidget
 local IconSkin = ns.IconSkin
 local IconSettings = ns.PCMIconSettings
+local GroupManager = ns.PCMGroupManager
 local Round = ns.Pixel.Round
 local DB = ns.PCM_DBExports
 local Cooldowns = ns.Modules.CooldownManager
@@ -253,6 +255,170 @@ local function PCMPreview_ApplyBackdrop(frame, background, border, thickness)
   }, PCMPreview_Clamp(thickness or Theme.GetEdgeSize(), 1, 6))
 end
 
+local function PCMPreview_GetGroupEntries(viewerKey, groupID)
+  local catalogEntries = IconSettings:GetViewerEntries(viewerKey)
+  local group = GroupManager:GetActiveGroup(groupID)
+  if not group then
+    return catalogEntries
+  end
+
+  local entries = {}
+  for _, record in ipairs(group.records) do
+    if record.viewerKey == viewerKey then
+      entries[#entries + 1] = record.entry
+    end
+  end
+  return entries, group
+end
+
+local function PCMPreview_ApplyOrderSlot(frame, slot)
+  frame:ClearAllPoints()
+  frame:SetPoint(unpack(slot.anchor))
+  frame:SetSize(slot.width, slot.height)
+end
+
+local function PCMPreview_CancelOrderDrag(box)
+  local drag = box.__puiPCMOrderDrag
+  if not drag then
+    return
+  end
+  box.__puiPCMOrderDrag = nil
+  for index, frame in ipairs(drag.frames) do
+    PCMPreview_ApplyOrderSlot(frame, drag.slots[index])
+  end
+  drag.frame:SetFrameLevel(drag.level)
+end
+
+local function PCMPreview_HasCurrentOrder(order)
+  local previous = order.group
+  local group = GroupManager:GetActiveGroup(previous.id)
+  if not group or group.data ~= previous.data or group.data.arrangeWithPleebUI ~= true then
+    return false
+  end
+  if group == previous then
+    return true
+  end
+
+  -- A layout pass can rebuild the group without changing the entries on screen.
+  local index = 0
+  for _, record in ipairs(group.records) do
+    if record.viewerKey == group.data.defaultViewerKey then
+      index = index + 1
+      local entry = order.entries[index]
+      if not entry or record.entry.catalogKey ~= entry.catalogKey then
+        return false
+      end
+    end
+  end
+  if index ~= #order.entries then
+    return false
+  end
+
+  order.group = group
+  return true
+end
+
+local function PCMPreview_UpdateOrderDrag(box)
+  local drag = box.__puiPCMOrderDrag
+  if not drag then
+    return
+  end
+  if GroupManager:IsStructureLocked() or not PCMPreview_HasCurrentOrder(drag.order) then
+    PCMPreview_CancelOrderDrag(box)
+    return
+  end
+
+  local cursorX, cursorY = GetCursorPosition()
+  local scale = drag.content:GetEffectiveScale()
+  local x, y = cursorX / scale, cursorY / scale
+  local left, bottom = drag.content:GetLeft(), drag.content:GetBottom()
+  local width, height = drag.content:GetSize()
+  if not left or not bottom or width <= 0 or height <= 0 then
+    PCMPreview_CancelOrderDrag(box)
+    return
+  end
+  drag.inside = x >= left and x <= left + width and y >= bottom and y <= bottom + height
+
+  local closest, distance = drag.from, math.huge
+  for index, slot in ipairs(drag.slots) do
+    local dx, dy = x - slot.x, y - slot.y
+    local candidateDistance = dx * dx + dy * dy
+    if candidateDistance < distance then
+      closest, distance = index, candidateDistance
+    end
+  end
+
+  if closest ~= drag.to then
+    local slotIndex = 1
+    for index, frame in ipairs(drag.frames) do
+      if index ~= drag.from then
+        if slotIndex == closest then
+          slotIndex = slotIndex + 1
+        end
+        PCMPreview_ApplyOrderSlot(frame, drag.slots[slotIndex])
+        slotIndex = slotIndex + 1
+      end
+    end
+    drag.to = closest
+  end
+
+  local insetX = math_min(drag.slots[drag.from].width / 2, width / 2)
+  local insetY = math_min(drag.slots[drag.from].height / 2, height / 2)
+  drag.frame:ClearAllPoints()
+  drag.frame:SetPoint(
+    "CENTER", drag.content, "BOTTOMLEFT",
+    PCMPreview_Clamp(x - left, insetX, width - insetX),
+    PCMPreview_Clamp(y - bottom, insetY, height - insetY)
+  )
+end
+
+local function PCMPreview_StartOrderDrag(box, order)
+  if GroupManager:IsStructureLocked() or box.__puiPCMOrderDrag or not PCMPreview_HasCurrentOrder(order) then
+    return
+  end
+
+  local frames, slots = {}, {}
+  for index = 1, #order.entries do
+    local frame = order.items[index].frame
+    local x, y = frame:GetCenter()
+    if not x or not y then
+      return
+    end
+    frames[index] = frame
+    slots[index] = {
+      x = x, y = y,
+      anchor = { frame:GetPoint() },
+      width = frame:GetWidth(),
+      height = frame:GetHeight(),
+    }
+  end
+
+  local frame = frames[order.index]
+  box.__puiPCMOrderDrag = {
+    order = order,
+    content = frame:GetParent(),
+    from = order.index, to = order.index,
+    frames = frames, slots = slots,
+    frame = frame, level = frame:GetFrameLevel(),
+  }
+  frame:SetFrameLevel(frame:GetFrameLevel() + 50)
+  PCMPreview_UpdateOrderDrag(box)
+end
+
+local function PCMPreview_FinishOrderDrag(box)
+  PCMPreview_UpdateOrderDrag(box)
+  local drag = box.__puiPCMOrderDrag
+  if not drag then
+    return
+  end
+
+  PCMPreview_CancelOrderDrag(box)
+  if drag.inside and drag.from ~= drag.to then
+    local order = drag.order
+    GroupManager:MoveRecord(order.entries[drag.from].catalogKey, order.group.id, drag.to)
+  end
+end
+
 local function PCMPreview_Navigate(box, path, sectionKey, optionKey)
   PreviewBox.NavigateToOption(
     box.__puiPCMPreviewAddon or Addon,
@@ -269,11 +435,23 @@ local function PCMPreview_SetInteraction(
   path,
   sectionKey,
   optionKey,
-  beforeNavigate
+  beforeNavigate,
+  orderGroup,
+  orderItems,
+  orderIndex,
+  orderEntries
 )
+  local box = interaction.__puiPCMPreviewBox
+  local draggable = orderGroup and orderGroup.data.arrangeWithPleebUI == true
+    and box.__puiPCMPreviewGroupID == orderGroup.id and #orderEntries > 1
+  local order = draggable and {
+    group = orderGroup, items = orderItems, index = orderIndex, entries = orderEntries,
+  }
   interaction:SetPreviewInteractionOptions({
     title = title,
-    description = description,
+    description = draggable and "Drag to rearrange. Click to open settings." or description,
+    draggable = draggable == true,
+    onDragStart = order and function() PCMPreview_StartOrderDrag(box, order) end,
     onClick = function()
       if beforeNavigate then
         beforeNavigate()
@@ -653,8 +831,6 @@ end
 
 local function PCMPreview_LayoutViewerIcons(panel, icons, config, viewerKey, borderThickness)
   local content = panel.__puiPCMPreviewContent
-  local availableWidth = math_max(1, content:GetWidth())
-  local availableHeight = math_max(1, content:GetHeight())
   local count = math_min(
     #icons,
     math_max(0, panel.__puiPCMPreviewVisibleIconCount or #icons)
@@ -702,100 +878,16 @@ local function PCMPreview_LayoutViewerIcons(panel, icons, config, viewerKey, bor
     return
   end
 
-  local row1Count = math_floor(config.columns)
-
-  if row1Count <= 0 then
-    row1Count = count
-  end
-
-  row1Count = math_min(count, math_max(1, row1Count))
-
-  local row2Count = math_max(0, count - row1Count)
-  local row1ConfiguredSize = config.iconSize
-
-  if config.widthMode == "fixed" then
-    row1ConfiguredSize = (
-      config.fixedWidth - (row1Count - 1) * config.spacing
-    ) / row1Count
-
-    local onePixel = ns.Pixel.GetOnePixel()
-    row1ConfiguredSize = math_floor(row1ConfiguredSize / onePixel) * onePixel
-  end
-
-  row1ConfiguredSize = math_max(1, row1ConfiguredSize)
-
-  local row2ConfiguredSize = row1ConfiguredSize
-  if row2Count > 0 and config.widthMode == "fixed" then
-    local fittedRow2Size = (
-      config.fixedWidth - (row2Count - 1) * config.spacing
-    ) / row2Count
-
-    row2ConfiguredSize = math_min(row1ConfiguredSize, fittedRow2Size)
-
-    local onePixel = ns.Pixel.GetOnePixel()
-    row2ConfiguredSize = math_floor(row2ConfiguredSize / onePixel) * onePixel
-    row2ConfiguredSize = math_max(1, row2ConfiguredSize)
-  end
-
+  local plan = GroupManager:PlanIconGrid(count, config)
   local displayScale = PCMPreview_GetDisplayScale(panel)
-  local row1Size = math_max(4, Round(row1ConfiguredSize * displayScale))
-  local row2Size = math_max(4, Round(row2ConfiguredSize * displayScale))
-  local spacing = Round(config.spacing * displayScale)
-
-  local function GetRowPlacement(rowCount, iconSize)
-    if rowCount <= 0 then
-      return 0, 1
-    end
-
-    local rowWidth = rowCount * iconSize + (rowCount - 1) * spacing
-
-    if config.growth == "RIGHT" then
-      return Round((availableWidth - iconSize) * 0.5), 1
-    elseif config.growth == "LEFT" then
-      return Round((availableWidth - iconSize) * 0.5), -1
-    end
-
-    return Round((availableWidth - rowWidth) * 0.5), 1
-  end
-
-  local row1StartX, row1Direction = GetRowPlacement(row1Count, row1Size)
-  local row2StartX, row2Direction = GetRowPlacement(row2Count, row2Size)
-  local totalHeight = row1Size
-
-  if row2Count > 0 then
-    totalHeight = totalHeight + spacing + row2Size
-  end
-
-  local topY = -Round(math_max(0, (availableHeight - totalHeight) * 0.5))
-  local row1Y = topY
-  local row2Y = topY - row1Size - spacing
-
-  if row2Count > 0 and config.rowGrowth == "UP" then
-    row2Y = topY
-    row1Y = topY - row2Size - spacing
-  end
-
   for index = 1, count do
-    local icon = icons[index]
-    local size
-    local x
-    local y
-
-    if index <= row1Count then
-      size = row1Size
-      x = row1StartX + (index - 1) * (row1Size + spacing) * row1Direction
-      y = row1Y
-    else
-      local row2Index = index - row1Count
-      size = row2Size
-      x = row2StartX + (row2Index - 1) * (row2Size + spacing) * row2Direction
-      y = row2Y
-    end
-
-    icon.frame:ClearAllPoints()
-    icon.frame:SetPoint("TOPLEFT", content, "TOPLEFT", Round(x), y)
-    icon.frame:SetSize(size, size)
-    icon.frame:Show()
+    local frame = icons[index].frame
+    local item = plan.items[index]
+    frame:ClearAllPoints()
+    frame:SetPoint("CENTER", content, "CENTER", Round(item.x * displayScale), Round(item.y * displayScale))
+    local size = math_max(4, Round(item.width * displayScale))
+    frame:SetSize(size, size)
+    frame:Show()
   end
 end
 
@@ -815,7 +907,7 @@ local function PCMPreview_ConfigureViewerPanel(box, panel, definition, root)
     or { 0, 0, 0, 0.35 }
   local glowConfig = type(root.glow) == "table" and root.glow or {}
   local glowColor = glowConfig.color or { 0.95, 0.95, 0.32, 1 }
-  local entries = IconSettings:GetViewerEntries(viewerKey)
+  local entries, group = PCMPreview_GetGroupEntries(viewerKey, definition.tab)
   local selectedEntry = IconSettings:GetSelectedEntry(viewerKey)
 
   PCMPreview_EnsureIconCount(box, panel, #entries)
@@ -1003,7 +1095,11 @@ local function PCMPreview_ConfigureViewerPanel(box, panel, definition, root)
       iconOverridePath,
       nil,
       nil,
-      SelectIcon
+      SelectIcon,
+      group,
+      panel.__puiPCMPreviewIcons,
+      index,
+      entries
     )
 
 
@@ -1032,7 +1128,7 @@ local function PCMPreview_ConfigureBuffIconPanel(box, panel, root, pcmRoot)
   local countFont = PCMPreview_GetFontConfig(root, viewerKey, "cooldown")
   local stackFont = PCMPreview_GetFontConfig(root, viewerKey, "charge")
   local displayScale = PCMPreview_GetDisplayScale(panel)
-  local entries = IconSettings:GetViewerEntries(viewerKey)
+  local entries, group = PCMPreview_GetGroupEntries(viewerKey, "buff-icons")
   local selectedEntry = IconSettings:GetSelectedEntry(viewerKey)
 
   PCMPreview_EnsureIconCount(box, panel, #entries)
@@ -1147,13 +1243,17 @@ local function PCMPreview_ConfigureBuffIconPanel(box, panel, root, pcmRoot)
       iconOverridePath,
       nil,
       nil,
-      SelectIcon
+      SelectIcon,
+      group,
+      panel.__puiPCMPreviewIcons,
+      index,
+      entries
     )
 
   end
 end
 
-local function PCMPreview_ConfigureBuffBarPanel(panel, style)
+local function PCMPreview_ConfigureBuffBarPanel(box, panel, style)
   style = type(style) == "table" and style or {}
   local config = type(style.buffBar) == "table" and style.buffBar or {}
   local colors = Theme.GetColors()
@@ -1175,8 +1275,9 @@ local function PCMPreview_ConfigureBuffBarPanel(panel, style)
   local fillColor = style.buffBarColor or colors.accent
   local borderColor = config.borderColor or { 0.20, 0.20, 0.24, 1 }
   local borderThickness = PCMPreview_Clamp(config.borderThickness or 2, 0, 6)
-  local entries = IconSettings:GetViewerEntries("BuffBarCooldownViewer")
-  local grow = config.layoutMode == "GROW"
+  local entries, group = PCMPreview_GetGroupEntries("BuffBarCooldownViewer", "buff-bars")
+  local arranging = group and group.data.arrangeWithPleebUI == true
+  local grow = config.layoutMode == "GROW" and not arranging
   local displayCount = 0
   for index = 1, #entries do
     if not grow or index % 3 ~= 2 then
@@ -1313,6 +1414,14 @@ local function PCMPreview_ConfigureBuffBarPanel(panel, style)
     Theme.ApplyFont(bar.valueText, "tiny", math_max(4, displayThickness * 0.42), "OUTLINE")
 
     bar.label:SetText(entry.name or ("Spell " .. tostring(entry.spellID or index)))
+    if not bar.orderInteraction then
+      bar.orderInteraction = PCMPreview_CreateInteraction(box, bar.frame, bar.frame, bar.frame:GetFrameLevel() + 30)
+    end
+    PCMPreview_SetInteraction(
+      bar.orderInteraction, entry.name, "Click to open settings.",
+      PCMPreview_GetEntryPath(entry, "buff-bars"), nil, nil, nil,
+      group, panel.__puiPCMPreviewBars, index, entries
+    )
     bar.valueText:SetText("12")
     bar.__puiPCMPreviewMode = "duration"
     bar.__puiPCMPreviewDuration = 15 + index * 4
@@ -3190,7 +3299,7 @@ local function PCMPreview_Configure(box)
   elseif panelKey == "buffs" then
     PCMPreview_ConfigureBuffIconPanel(box, panels.buffs, DB.GetProfileBuffsDB(), DB.GetPCMRoot())
   elseif panelKey == "buffBars" then
-    PCMPreview_ConfigureBuffBarPanel(panels.buffBars, DB.GetStyleDB())
+    PCMPreview_ConfigureBuffBarPanel(box, panels.buffBars, DB.GetStyleDB())
   elseif panelKey == "consumables" then
     PCMPreview_ConfigureConsumablesPanel(box, panels.consumables)
   elseif panelKey == "custom" then
@@ -3549,6 +3658,14 @@ local function PCMPreview_UpdateAnimation(box)
 end
 
 local function PCMPreview_OnUpdate(box, elapsed)
+  if box.__puiPCMOrderDrag then
+    -- The preview frame owns release detection because the dragged button moves.
+    if IsMouseButtonDown("LeftButton") then
+      PCMPreview_UpdateOrderDrag(box)
+    else
+      PCMPreview_FinishOrderDrag(box)
+    end
+  end
   box.__puiPCMPreviewPhase = (box.__puiPCMPreviewPhase or 0) + elapsed
   box.__puiPCMPreviewAnimationElapsed =
     (box.__puiPCMPreviewAnimationElapsed or 0) + elapsed
@@ -3567,6 +3684,7 @@ function PCMPreview.RefreshBox(box)
     return
   end
 
+  PCMPreview_CancelOrderDrag(box)
   PCMPreview_Configure(box)
   PCMPreview_UpdateAnimation(box)
 end
@@ -3592,6 +3710,7 @@ function PCMPreview.Build(addon, frame, shell, path)
 
     PCMPreview_EnsureContents(box)
     box:SetScript("OnUpdate", PCMPreview_OnUpdate)
+    box:HookScript("OnHide", PCMPreview_CancelOrderDrag)
 
     local canvas = box:GetCanvas()
     canvas:HookScript("OnSizeChanged", function()
@@ -3634,6 +3753,7 @@ function PCMPreview.Build(addon, frame, shell, path)
     end
   end
   box.__puiPCMPreviewPanelKey = panelKey or "essential"
+  box.__puiPCMPreviewGroupID = activeTab
   box.__puiPCMPreviewState = previewState
 
   for key, panel in pairs(box.__puiPCMPreviewPanels) do
@@ -3693,6 +3813,8 @@ PCMPreview_GetSafeSpellTexture = P:Def("GetSafeSpellTexture", PCMPreview_GetSafe
 PCMPreview_GetFontConfig = P:Def("GetFontConfig", PCMPreview_GetFontConfig)
 PCMPreview_ApplyFont = P:Def("ApplyFont", PCMPreview_ApplyFont)
 PCMPreview_ApplyBackdrop = P:Def("ApplyBackdrop", PCMPreview_ApplyBackdrop)
+PCMPreview_GetGroupEntries = P:Def("GetGroupEntries", PCMPreview_GetGroupEntries)
+PCMPreview_UpdateOrderDrag = P:Def("UpdateOrderDrag", PCMPreview_UpdateOrderDrag)
 PCMPreview_Navigate = P:Def("Navigate", PCMPreview_Navigate)
 PCMPreview_SetInteraction = P:Def("SetInteraction", PCMPreview_SetInteraction)
 PCMPreview_CreateInteraction = P:Def("CreateInteraction", PCMPreview_CreateInteraction)

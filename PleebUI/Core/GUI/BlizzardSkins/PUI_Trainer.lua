@@ -1,22 +1,28 @@
 local _, ns = ...
 local Skins = ns.BlizzardSkins
-local trainerRows = setmetatable({}, { __mode = "k" })
+local trainerServiceRows = setmetatable({}, { __mode = "k" })
 
-local function RepaintTrainerRow(row)
+local function RepaintTrainerServiceRow(row)
+  if not trainerServiceRows[row] then return end
   ns.Theme.ApplyFont(row.name, "body")
   ns.Theme.ApplyFont(row.subText, "body")
 end
 
 local function InstallTrainerRow(row)
-  if not trainerRows[row] then
-    trainerRows[row] = true
+  if row.buttonContext == "ButtonContext_TrainerUICategory" then
+    ns.Theme.ApplyFont(row.Label, "body")
+    return
+  end
+
+  if not trainerServiceRows[row] then
+    trainerServiceRows[row] = true
     Skins.IconButton(row, row.icon, true)
     Skins.Selection(row.selectedTex, 0.08)
     row.selectedTex:SetDrawLayer("BACKGROUND", 1)
     row.name:SetDrawLayer("OVERLAY", 2)
     row.subText:SetDrawLayer("OVERLAY", 2)
   end
-  RepaintTrainerRow(row)
+  RepaintTrainerServiceRow(row)
 end
 
 Skins.Register("Blizzard_TrainerUI", "ClassTrainerFrame", {
@@ -33,13 +39,11 @@ Skins.Register("Blizzard_TrainerUI", "ClassTrainerFrame", {
     Skins.Hide(ClassTrainerStatusBarRight)
     Skins.Hide(ClassTrainerStatusBarMiddle)
     InstallTrainerRow(frame.skillStepButton)
-    Skins.ScrollRows(frame.ScrollBox, InstallTrainerRow, RepaintTrainerRow)
-    Skins.Hook(_G, "ClassTrainerFrame_InitServiceButton", function(row)
-      if trainerRows[row] then RepaintTrainerRow(row) end
-    end)
+    Skins.ScrollRows(frame.ScrollBox, InstallTrainerRow, RepaintTrainerServiceRow)
+    Skins.Hook(_G, "ClassTrainerFrame_InitServiceButton", RepaintTrainerServiceRow)
   end,
   onShow = function(frame)
     InstallTrainerRow(frame.skillStepButton)
-    Skins.ScrollRows(frame.ScrollBox, InstallTrainerRow, RepaintTrainerRow)
+    Skins.ScrollRows(frame.ScrollBox, InstallTrainerRow, RepaintTrainerServiceRow)
   end,
 })

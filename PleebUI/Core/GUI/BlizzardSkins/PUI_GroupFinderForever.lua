@@ -64,7 +64,7 @@ local function PaintListing(frame)
 end
 
 Skins.Register("Blizzard_GroupFinder_VanillaStyle", "LFGParentFrame", {
-  label = "Looking for group", category = "Groups & loot", manageControls = false,
+  label = "Looking for group", category = "Groups & loot",
   install = function(frame)
     Skins.SideTab(frame.ListingTab)
     Skins.SideTab(frame.BrowsingTab)

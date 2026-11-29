@@ -15,5 +15,4 @@ Skins.Register("Blizzard_TokenUI", "CurrencyTransferLog", {
     Skins.ScrollBar(frame.ScrollBar)
   end,
   onShow = function(frame) Skins.ScrollRows(frame.ScrollBox, InstallRow, false) end,
-  manageControls = false,
 })

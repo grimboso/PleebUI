@@ -3,7 +3,6 @@ local Skins = ns.BlizzardSkins
 
 Skins.Register("Blizzard_GuildBankUI", "GuildBankFrame", {
   label = "Guild bank", category = "Bags",
-  manageControls = false,
   install = function(frame)
     Skins.StripRegions(frame, { [frame.Portrait] = true })
     Skins.Shell(frame)

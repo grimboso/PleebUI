@@ -7,7 +7,5 @@ Skins.Register("Blizzard_TokenUI", "TokenFramePopup", {
     Skins.Font(frame.Title, "header")
     Skins.CheckBox(frame.InactiveCheckbox)
     Skins.CheckBox(frame.BackpackCheckbox)
-    Skins.Button(frame.CurrencyTransferToggleButton)
   end,
-  manageControls = false,
 })

@@ -6,6 +6,7 @@ ns.DamageMetersDefaults = {
   profile = {
     enabled = true,
     visible = true,
+    castHistory = false,
     windowCount = 1,
     refreshRate = 1,
     headerHeight = 30,

@@ -6,7 +6,6 @@
 --   - Hide Blizzard's circular borders so the whole thing is square.
 --   - Override GetMinimapShape() so button placements use a square layout.
 --   - Provide an Edit Mode mover for the minimap anchor.
--- Credits to Unhalted to letting me learn from his addon and code
 
 
 local ADDON_NAME, ns = ...
@@ -21,6 +20,33 @@ local Pixel     = ns.Pixel
 
 local MinimapModule = Addon:NewModule("Minimap", "NumyAceEvent-3.0")
 ns.Registry.Minimap = MinimapModule
+
+local foreverLayout, foreverHolder
+local foreverLayoutWanted, foreverLayoutQueued
+local QueueForeverLayout
+local RegisterMinimapMover
+
+local function CapturePoints(frame)
+  local points = {}
+  for index = 1, frame:GetNumPoints() do points[index] = { frame:GetPoint(index) } end
+  return points
+end
+
+local function RestorePoints(frame, points)
+  frame:ClearAllPoints()
+  for _, point in ipairs(points) do frame:SetPoint(unpack(point, 1, 5)) end
+end
+
+local function CaptureGeometry(frame)
+  local width, height = frame:GetSize()
+  return { points = CapturePoints(frame), width = width, height = height, scale = frame:GetScale() }
+end
+
+local function RestoreGeometry(frame, geometry)
+  frame:SetScale(geometry.scale)
+  frame:SetSize(geometry.width, geometry.height)
+  RestorePoints(frame, geometry.points)
+end
 
 
 local P = select(1, ns.Pleebug:DropIn(MinimapModule, { name = "Modules.Minimap" }))
@@ -127,6 +153,11 @@ local function _SyncMinimapCompositeBounds(db)
 
   local extraH = boxOn and boxH or btH
   cluster:SetSize(base, base + extraH)
+  if foreverLayout then
+    foreverHolder:SetSize(base, base + extraH)
+    map:SetSize(base, base)
+    return
+  end
 
   local container = cluster.MinimapContainer
   if container then
@@ -292,11 +323,22 @@ local function ApplyMinimapAnchor(db)
     return
   end
 
+  if ns.Client.IsForever then
+    if not foreverLayout then return end
+    if InCombatLockdown() then
+      QueueForeverLayout(true)
+      return
+    end
+  end
+
   local x = db.x or 0
   local y = db.y or 0
+  if foreverLayout then
+    foreverHolder:ClearAllPoints()
+    foreverHolder:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", x, y)
+  end
 
-  -- Anchor the real Blizzard system frame directly.
-  -- We reserve extra height for the top box via cluster:SetSize() in ApplySquareMask().
+  -- Keep stock widgets aligned with the map and the clock box.
   cluster:ClearAllPoints()
   cluster:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", x, y)
 end
@@ -485,6 +527,27 @@ function MinimapModule:RefreshCoordinateUpdates(event)
   _ClockBox_UpdateCoords(box)
 end
 
+local function RestoreMinimapMailLayout()
+  local cluster = _G.MinimapCluster
+  local indicator = cluster and cluster.IndicatorFrame
+  local mail = indicator and indicator.MailFrame
+  if not mail or mail:IsForbidden() then return end
+  local original = mail.__pui_mailOrig
+  if not original then return end
+
+  mail.__pui_mailOrig = nil
+  mail.ignoreInLayout = original.ignoreInLayout
+  mail:SetFrameStrata(original.strata)
+  mail:SetFrameLevel(original.level)
+  if ns.Client.IsForever then
+    RestoreGeometry(mail, original.geometry)
+  else
+    mail:SetScale(original.scale)
+    RestorePoints(mail, original.points)
+  end
+  mail:GetParent():Layout()
+end
+
 local function ApplyClockCoordsBox(db, restore)
   local map = _G.Minimap
   if not map or map:IsForbidden() then
@@ -507,6 +570,7 @@ local function ApplyClockCoordsBox(db, restore)
   local showClock = db.hideClock ~= true
 
   if not enableBox then
+    RestoreMinimapMailLayout()
     _CancelClockCoordinateTicker(box)
     if restore and not box:IsShown() then return end
     box:Hide()
@@ -554,7 +618,6 @@ local function ApplyClockCoordsBox(db, restore)
     local cluster = _G.MinimapCluster
     local tracking = (cluster and cluster.Tracking) or nil
     local calendar = _G.GameTimeFrame
-    local mail = cluster and cluster.IndicatorFrame.MailFrame
 
     if tracking and not (tracking.IsForbidden and tracking:IsForbidden()) and tracking.__pui_trackOrig then
       local o = tracking.__pui_trackOrig
@@ -584,15 +647,6 @@ local function ApplyClockCoordsBox(db, restore)
         calendar.__pui_calOrig = nil
       end
       calendar.__pui_calBoxed = nil
-    end
-
-    if mail and not (mail.IsForbidden and mail:IsForbidden()) and mail.__pui_mailOrig then
-      local o = mail.__pui_mailOrig
-      mail:ClearAllPoints()
-      if o.p1 then
-        mail:SetPoint(o.p1, o.relTo, o.p2, o.x, o.y)
-      end
-      mail.__pui_mailBoxed = nil
     end
 
     if box.__pui_trackWrap then box.__pui_trackWrap:Hide() end
@@ -832,37 +886,31 @@ local function ApplyClockCoordsBox(db, restore)
     box.__pui_calWrap:Hide()
   end
 
-  -- Mail: bottom-left inside the box (so it does not sit behind the box).
   if mail then
     if not mail.__pui_mailOrig then
-      local p1, relTo, p2, x, y = mail:GetPoint(1)
-      mail.__pui_mailOrig = {
-        parent = mail:GetParent(),
-        p1 = p1, relTo = relTo, p2 = p2, x = x, y = y,
+      local original = {
+        strata = mail:GetFrameStrata(),
+        level = mail:GetFrameLevel(),
+        ignoreInLayout = mail.ignoreInLayout,
       }
+      if ns.Client.IsForever then
+        original.geometry = CaptureGeometry(mail)
+      else
+        original.points = CapturePoints(mail)
+        original.scale = mail:GetScale()
+      end
+      mail.__pui_mailOrig = original
+      -- The native mail update lays out the indicator row after setting visibility.
+      local indicator = mail:GetParent()
+      indicator:MarkIgnoreInLayout(mail)
+      if not ns.Client.IsForever then indicator:Layout() end
     end
 
-    -- IMPORTANT: Do NOT reparent MailFrame (Blizzard calls self:Layout() on it).
-    -- Just anchor it to our box and raise its level so it renders inside.
     mail:ClearAllPoints()
     mail:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", pad, pad)
-    mail.__pui_mailBoxed = true
-
-    if mail.SetFrameStrata and box.GetFrameStrata then
-      mail:SetFrameStrata(box:GetFrameStrata() or "MEDIUM")
-    end
-    if mail.SetFrameLevel and box.GetFrameLevel then
-      mail:SetFrameLevel((box:GetFrameLevel() or 0) + 20)
-    end
-
-    -- Keep the icon sized to the MailFrame without overriding Blizzard's unread-mail visibility.
-    if mail.SetSize then
-      mail:SetSize(iconSize, iconSize)
-    end
-
-    local icon = mail.MailIcon
-    icon:SetAllPoints(mail)
-    icon:SetAlpha(1)
+    mail:SetFrameStrata(box:GetFrameStrata())
+    mail:SetFrameLevel(box:GetFrameLevel() + 20)
+    mail:SetScale(iconSize / mail:GetWidth())
   end
 
   do
@@ -1186,6 +1234,14 @@ local function ApplySquareMask(db)
 
   local cluster = _G.MinimapCluster
 
+  if ns.Client.IsForever then
+    if not foreverLayout or InCombatLockdown() then
+      QueueForeverLayout(true)
+      return
+    end
+    foreverLayoutWanted = true
+  end
+
   -- Square mask (must be on the real Minimap)
   map:SetMaskTexture("Interface\\Buttons\\WHITE8X8")
   map:SetHitRectInsets(0, 0, 0, 0)
@@ -1232,6 +1288,7 @@ local function ApplySquareMask(db)
     if scale <= 0 then scale = 1 end
 
     cluster:SetScale(scale)
+    if foreverLayout then foreverHolder:SetScale(scale) end
     cluster.__pui_effectiveSize = tonumber(size) or base
 
     _SyncMinimapCompositeBounds(db)
@@ -1361,7 +1418,7 @@ local function RegisterDayNightMover(minimapMover)
 
       -- The map mover can reach its new position before the live map in a group drag.
       if minimapMover:IsShown() then
-        local _, _, left, bottom = GetMinimapMoverGeometry(cluster)
+        local _, _, left, bottom = GetMinimapMoverGeometry(foreverLayout and foreverHolder or cluster)
         local moverLeft, moverBottom = minimapMover:GetLeft(), minimapMover:GetBottom()
         if left and bottom and moverLeft and moverBottom then
           mapRight = mapRight + moverLeft - left - (UIParent:GetLeft() or 0)
@@ -1387,8 +1444,9 @@ local function RegisterDayNightMover(minimapMover)
   })
 end
 
-local function RegisterMinimapMover()
-  local mm = _G.MinimapCluster
+RegisterMinimapMover = function()
+  if ns.Client.IsForever and not foreverLayout then return end
+  local mm = foreverLayout and foreverHolder or _G.MinimapCluster
   if mm:IsForbidden() then
     return
   end
@@ -1493,6 +1551,153 @@ local function RegisterMinimapMover()
   RegisterDayNightMover(minimapMover)
 end
 
+if ns.Client.IsForever then
+  local combatWait = CreateFrame("Frame")
+
+  local function CaptureZoomButton(button)
+    return {
+      button = button,
+      points = CapturePoints(button),
+      level = button:GetFrameLevel(),
+      mouseClicks = button:IsMouseClickEnabled(),
+      mouseMotion = button:IsMouseMotionEnabled(),
+    }
+  end
+
+  local function ApplyForeverLayout()
+    foreverLayoutQueued = false
+    if InCombatLockdown() then
+      combatWait:RegisterEvent("PLAYER_REGEN_ENABLED")
+      return
+    end
+    combatWait:UnregisterAllEvents()
+
+    local map, cluster = _G.Minimap, _G.MinimapCluster
+    if not map or not cluster or map:IsForbidden() or cluster:IsForbidden() then return end
+
+    if not foreverLayoutWanted then
+      if not foreverLayout then return end
+      UpdateDayNightPosition(false)
+      ApplyAddonCompartmentVisibility(false)
+      ApplyClockCoordsBox(MinimapModule.db.profile, true)
+      local previous = foreverLayout
+      foreverLayout = nil
+      map:SetParent(previous.parent)
+      RestoreGeometry(map, previous.map)
+      RestoreGeometry(cluster, previous.cluster)
+      cluster:SetMouseClickEnabled(previous.clusterMouseClicks)
+      cluster:SetMouseMotionEnabled(previous.clusterMouseMotion)
+      RestorePoints(map.ZoomHitArea, previous.zoomHitAreaPoints)
+      for _, zoom in ipairs(previous.zoomButtons) do
+        RestorePoints(zoom.button, zoom.points)
+        zoom.button:SetFrameLevel(zoom.level)
+        zoom.button:SetMouseClickEnabled(zoom.mouseClicks)
+        zoom.button:SetMouseMotionEnabled(zoom.mouseMotion)
+      end
+      if previous.header then
+        local header = cluster.BorderTop
+        header:SetParent(previous.header.parent)
+        RestoreGeometry(header, previous.header.geometry)
+        header:SetFrameStrata(previous.header.strata)
+        header:SetFrameLevel(previous.header.level)
+        header:SetShown(previous.header.shown)
+      end
+      map:SetHitRectInsets(unpack(previous.hitInsets))
+      foreverHolder:Hide()
+      cluster.__pui_baseSize = nil
+      cluster.__pui_effectiveSize = nil
+      if cluster.__pui_mmBorder then cluster.__pui_mmBorder:Hide() end
+      MinimapBackdrop:SetShown(previous.backdropShown)
+      MinimapCompassTexture:SetShown(previous.compassShown)
+      cluster:UpdateMinimapConfig()
+      if _G.GetMinimapShape == PleebUI_GetMinimapShape then
+        _G.GetMinimapShape = OriginalGetMinimapShape
+      end
+      FrameUtil:RefreshGhostMover("Minimap")
+      return
+    end
+
+    if not foreverLayout then
+      if not foreverHolder then
+        foreverHolder = CreateFrame("Frame", nil, UIParent)
+        cluster:HookScript("OnShow", function()
+          if foreverLayout then foreverHolder:Show() end
+        end)
+        cluster:HookScript("OnHide", function()
+          if foreverLayout then foreverHolder:Hide() end
+        end)
+        hooksecurefunc(cluster, "UpdateMinimapConfig", function()
+          if foreverLayout then map:SetMaskTexture("Interface\\Buttons\\WHITE8X8") end
+        end)
+      end
+
+      foreverLayout = {
+        parent = map:GetParent(),
+        map = CaptureGeometry(map),
+        cluster = CaptureGeometry(cluster),
+        clusterMouseClicks = cluster:IsMouseClickEnabled(),
+        clusterMouseMotion = cluster:IsMouseMotionEnabled(),
+        hitInsets = { map:GetHitRectInsets() },
+        backdropShown = MinimapBackdrop:IsShown(),
+        compassShown = MinimapCompassTexture:IsShown(),
+        zoomHitAreaPoints = CapturePoints(map.ZoomHitArea),
+        zoomButtons = { CaptureZoomButton(map.ZoomIn), CaptureZoomButton(map.ZoomOut) },
+      }
+      local header = cluster.BorderTop
+      if header then
+        foreverLayout.header = {
+          parent = header:GetParent(),
+          geometry = CaptureGeometry(header),
+          strata = header:GetFrameStrata(),
+          level = header:GetFrameLevel(),
+          shown = header:IsShown(),
+        }
+      end
+      -- The cluster can resize on show. Only the map and individual controls need mouse input.
+      cluster:EnableMouse(false)
+      map:SetParent(foreverHolder)
+      map:SetScale(1)
+      map:ClearAllPoints()
+      map:SetPoint("BOTTOM", foreverHolder, "BOTTOM", 0, 0)
+
+      local zoomLevel = map:GetFrameLevel() + 10
+      local zoomIn, zoomOut = map.ZoomIn, map.ZoomOut
+      map.ZoomHitArea:ClearAllPoints()
+      map.ZoomHitArea:SetPoint("BOTTOMRIGHT", map, "BOTTOMRIGHT", -2, 2)
+      zoomOut:ClearAllPoints()
+      zoomOut:SetPoint("BOTTOMRIGHT", map, "BOTTOMRIGHT", -4, 4)
+      zoomIn:ClearAllPoints()
+      zoomIn:SetPoint("BOTTOMRIGHT", zoomOut, "TOPRIGHT", 0, 3)
+      for _, zoom in ipairs(foreverLayout.zoomButtons) do
+        zoom.button:SetFrameLevel(zoomLevel)
+        zoom.button:EnableMouse(true)
+      end
+
+      foreverHolder:SetShown(cluster:IsShown())
+    end
+
+    local db = MinimapModule.db.profile
+    _G.GetMinimapShape = PleebUI_GetMinimapShape
+    ApplySquareMask(db)
+    ApplyMinimapAnchor(db)
+    RegisterMinimapMover()
+    FrameUtil:RefreshGhostMover("Minimap")
+    FrameUtil.RefreshSmartSnapRuntimeLayout("Minimap")
+  end
+
+  QueueForeverLayout = function(wanted)
+    foreverLayoutWanted = wanted
+    if foreverLayoutQueued then return end
+    foreverLayoutQueued = true
+    C_Timer.After(0, ApplyForeverLayout)
+  end
+
+  combatWait:SetScript("OnEvent", function()
+    combatWait:UnregisterAllEvents()
+    QueueForeverLayout(foreverLayoutWanted)
+  end)
+end
+
 function MinimapModule:OnEditModeChanged(enable)
   if enable and self.db.profile.enabled then
     RegisterMinimapMover()
@@ -1543,26 +1748,16 @@ function MinimapModule:PLAYER_MAP_CHANGED(event, oldMapID, newMapID)
   self:RefreshCoordinateUpdates()
 end
 
-function MinimapModule:OnProfileChanged()
-  local db = self.db.profile
-
-  ns.MinimapData.Initialize()
-
-  if not db.enabled then
+local function StopMinimapLayout()
+  local cluster = _G.MinimapCluster
+  _CancelClockCoordinateTicker(cluster and cluster.__pui_clockBox)
+  if ns.Client.IsForever then
+    QueueForeverLayout(false)
+  else
+    RestoreMinimapMailLayout()
     UpdateDayNightPosition(false)
     ApplyAddonCompartmentVisibility(false)
-    if ns.Client.IsForever then
-      ApplyClockCoordsBox(db, true)
-    else
-      local cluster = _G.MinimapCluster
-      _CancelClockCoordinateTicker(cluster and cluster.__pui_clockBox)
-    end
-    return
   end
-
-  ApplySquareMask(db)
-  ApplyMinimapAnchor(db)
-  RegisterMinimapMover()
 end
 
 function MinimapModule:RefreshFromOptions(flags)
@@ -1571,14 +1766,7 @@ function MinimapModule:RefreshFromOptions(flags)
   ns.MinimapData.Initialize()
 
   if not db.enabled then
-    UpdateDayNightPosition(false)
-    ApplyAddonCompartmentVisibility(false)
-    if ns.Client.IsForever then
-      ApplyClockCoordsBox(db, true)
-    else
-      local cluster = _G.MinimapCluster
-      _CancelClockCoordinateTicker(cluster and cluster.__pui_clockBox)
-    end
+    StopMinimapLayout()
     return
   end
 
@@ -1664,15 +1852,14 @@ function MinimapModule:OnEnable()
 
 
   -- Only override once
-  if _G.GetMinimapShape ~= PleebUI_GetMinimapShape then
+  if not ns.Client.IsForever and _G.GetMinimapShape ~= PleebUI_GetMinimapShape then
     _G.GetMinimapShape = PleebUI_GetMinimapShape
   end
 
 end
 
 function MinimapModule:OnDisable()
-  UpdateDayNightPosition(false)
-  ApplyAddonCompartmentVisibility(false)
+  StopMinimapLayout()
   ns.MinimapData.SetBucketEnabled(false)
   self:UnregisterEvent("PLAYER_MAP_CHANGED")
   self:UnregisterEvent("PLAYER_ENTERING_WORLD")
@@ -1683,14 +1870,7 @@ function MinimapModule:OnDisable()
   self:UnregisterEvent("CHALLENGE_MODE_RESET")
   self.playerMapID = nil
 
-  if ns.Client.IsForever then
-    ApplyClockCoordsBox(self.db.profile, true)
-  else
-    local cluster = _G.MinimapCluster
-    _CancelClockCoordinateTicker(cluster and cluster.__pui_clockBox)
-  end
-
-  if _G.GetMinimapShape == PleebUI_GetMinimapShape and OriginalGetMinimapShape then
+  if not ns.Client.IsForever and _G.GetMinimapShape == PleebUI_GetMinimapShape and OriginalGetMinimapShape then
     _G.GetMinimapShape = OriginalGetMinimapShape
   end
 end
@@ -2104,7 +2284,6 @@ end
   MinimapModule.OnEditModeChanged = P:Def("MinimapModule.OnEditModeChanged", MinimapModule.OnEditModeChanged)
   HookMinimapEditModeReapply = P:Def("HookMinimapEditModeReapply", HookMinimapEditModeReapply)
   MinimapModule.PLAYER_MAP_CHANGED = P:Def("MinimapModule.PLAYER_MAP_CHANGED", MinimapModule.PLAYER_MAP_CHANGED)
-  MinimapModule.OnProfileChanged = P:Def("MinimapModule.OnProfileChanged", MinimapModule.OnProfileChanged)
   MinimapModule.RefreshFromOptions = P:Def("MinimapModule.RefreshFromOptions", MinimapModule.RefreshFromOptions)
   MinimapModule.RefreshFonts = P:Def("MinimapModule.RefreshFonts", MinimapModule.RefreshFonts)
   MinimapModule.OnEnable = P:Def("MinimapModule.OnEnable", MinimapModule.OnEnable)

@@ -61,7 +61,6 @@ end
 
 Skins.Register("Blizzard_UIPanels_Game", "BankFrame", {
   label = "Bank and Warband bank", category = "Bags",
-  manageControls = false,
   install = function(frame)
     Skins.Shell(frame)
     if not ns.Client.IsForever then Skins.TabSystem(frame.TabSystem) end
@@ -124,7 +123,6 @@ Skins.Register("Blizzard_UIPanels_Game", "BankFrame", {
 
 Skins.Register("Blizzard_UIPanels_Game", "BankCleanUpConfirmationPopup", {
   label = "Bank sorting confirmation", category = "Bags",
-  manageControls = false,
   install = function(frame)
     Skins.Panel(frame)
     Skins.Font(frame.Text)

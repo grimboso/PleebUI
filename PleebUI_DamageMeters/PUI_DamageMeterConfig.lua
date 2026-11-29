@@ -154,6 +154,18 @@ function DamageMeters:GetOptions()
               self:ApplySettings()
             end,
           },
+          castHistory = {
+            type = "toggle",
+            name = "Show cast history",
+            desc = "Show your recent successful casts beside the damage meters.",
+            order = 20,
+            hidden = not ns.Client.IsForever,
+            get = function() return self.db.profile.castHistory == true end,
+            set = function(_, value)
+              self.db.profile.castHistory = value
+              self:ApplySettings()
+            end,
+          },
           refreshRate = {
             type = "range",
             name = "Combat update interval (seconds)",

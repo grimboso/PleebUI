@@ -14,6 +14,7 @@ local P = select(1, ns.Pleebug:DropIn(UFIndicators, { name = "UnitFrames.Indicat
 local _G = _G
 local CreateFrame = _G.CreateFrame
 local UnitIsConnected = _G.UnitIsConnected
+local UnitIsDeadOrGhost = _G.UnitIsDeadOrGhost
 local type = _G.type
 local tonumber = _G.tonumber
 local pairs = _G.pairs
@@ -307,6 +308,14 @@ function UFIndicators.ConstructNativeStatusElements(frame, unit, cfg)
     end
   end
 
+  local showRaidMarker = not isGroupFrame and (isPlayer or unit == "target" or unit == "focus")
+  if showRaidMarker and not frame.RaidTargetIndicator then
+    local indicator = parent:CreateTexture(nil, "OVERLAY", nil, 6)
+    SetTexturePoint(indicator, "BOTTOM", frame, "TOP", 0, 1, 18)
+    indicator:Hide()
+    frame.RaidTargetIndicator = indicator
+  end
+
   if unit == "target" and not frame.QuestIndicator then
     frame.QuestIndicator = parent:CreateTexture(nil, "OVERLAY", nil, 6)
     frame.QuestIndicator:Hide()
@@ -420,45 +429,65 @@ function UFIndicators.UpdateOfflinePresentation(frame, isOffline)
   frame.PowerText:SetAlpha(isOffline and 0 or 1)
   frame.OfflineText:SetShown(isOffline)
   frame.healthBG:SetAlpha(isOffline and 0.75 or 1)
-  frame.Health:SetAlpha(isOffline and 0.35 or 1)
   frame.Power:SetAlpha(isOffline and 0.20 or 1)
   frame.TextureParent:SetAlpha(isOffline and 0.45 or 1)
 end
 
-local function RefreshOfflinePresentation(frame, event, unit, isConnected)
+local function RefreshGroupStatusPresentation(frame, event, unit, isConnected)
   if not unit or frame.__unit ~= unit then
     return
   end
 
-  if event ~= "UNIT_CONNECTION" then
-    isConnected = UnitIsConnected(unit)
+  local isOffline = frame.__puiOfflineState
+  if isOffline == nil or (event ~= "UNIT_HEALTH" and event ~= "PLAYER_FLAGS_CHANGED") then
+    if event ~= "UNIT_CONNECTION" then
+      isConnected = UnitIsConnected(unit)
+    end
+
+    isOffline = not isConnected
+    if frame.__puiOfflineState ~= isOffline then
+      UFIndicators.UpdateOfflinePresentation(frame, isOffline)
+    end
   end
 
-  local isOffline = not isConnected
-  if frame.__puiOfflineState ~= isOffline then
-    UFIndicators.UpdateOfflinePresentation(frame, isOffline)
+  local healthAlpha = isOffline and 0.35 or 1
+  if not isOffline and frame.__puiTrackPartyDeaths and UnitIsDeadOrGhost(unit) then
+    healthAlpha = 0
+  end
+  if frame.__puiHealthAlpha ~= healthAlpha then
+    frame.__puiHealthAlpha = healthAlpha
+    frame.Health:SetAlpha(healthAlpha)
   end
 end
 
-local function EnableOfflinePresentation(frame)
+local function EnableGroupStatusPresentation(frame)
   local groupKind = frame.__puiGroupKind
   if groupKind ~= "party" and groupKind ~= "raid" then
     return false
   end
 
-  frame:RegisterEvent("UNIT_CONNECTION", RefreshOfflinePresentation)
+  frame:RegisterEvent("UNIT_CONNECTION", RefreshGroupStatusPresentation)
+  frame.__puiTrackPartyDeaths = ns.Client.IsForever and groupKind == "party" and not frame.isChild
+  if frame.__puiTrackPartyDeaths then
+    frame:RegisterEvent("UNIT_HEALTH", RefreshGroupStatusPresentation)
+    frame:RegisterEvent("PLAYER_FLAGS_CHANGED", RefreshGroupStatusPresentation)
+  end
   return true
 end
 
-local function DisableOfflinePresentation(frame)
-  frame:UnregisterEvent("UNIT_CONNECTION", RefreshOfflinePresentation)
+local function DisableGroupStatusPresentation(frame)
+  frame:UnregisterEvent("UNIT_CONNECTION", RefreshGroupStatusPresentation)
+  if frame.__puiTrackPartyDeaths then
+    frame:UnregisterEvent("UNIT_HEALTH", RefreshGroupStatusPresentation)
+    frame:UnregisterEvent("PLAYER_FLAGS_CHANGED", RefreshGroupStatusPresentation)
+  end
 end
 
 oUF:AddElement(
-  "PUIOfflinePresentation",
-  RefreshOfflinePresentation,
-  EnableOfflinePresentation,
-  DisableOfflinePresentation
+  "PUIGroupStatusPresentation",
+  RefreshGroupStatusPresentation,
+  EnableGroupStatusPresentation,
+  DisableGroupStatusPresentation
 )
 
 function UFIndicators.ConfigureSharedUnitIndicators(frame, layout)

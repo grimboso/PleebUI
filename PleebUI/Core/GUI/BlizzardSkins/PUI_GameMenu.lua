@@ -42,7 +42,11 @@ local function _PUI_InstallGameMenuButtons()
   local menu = GameMenuFrame
 
   local settingsButton = CreateFrame("Button", "PleebUI_GameMenuButton", menu, "MainMenuFrameButtonTemplate")
-  settingsButton:SetSize(200, 35)
+  if ns.Client.IsForever then
+    settingsButton.layoutIndex = -2
+  else
+    settingsButton:SetSize(200, 35)
+  end
   settingsButton:SetText("PleebUI")
   WidgetSkins.UIButton(settingsButton)
   settingsButton:SetScript("OnClick", function()
@@ -63,7 +67,13 @@ local function _PUI_InstallGameMenuButtons()
   menu.__puiPleebUILogo = logo
 
   local testModeButton = CreateFrame("Button", "PleebUI_TestModeGameMenuButton", menu, "MainMenuFrameButtonTemplate")
-  testModeButton:SetSize(200, 35)
+  if ns.Client.IsForever then
+    testModeButton.layoutIndex = -1
+    testModeButton.topPadding = 4
+    testModeButton.bottomPadding = 12
+  else
+    testModeButton:SetSize(200, 35)
+  end
   testModeButton:SetText("PleebUI Test Mode")
   WidgetSkins.UIButton(testModeButton)
   testModeButton:SetScript("OnClick", function()
@@ -76,6 +86,26 @@ local function _PUI_InstallGameMenuButtons()
     Addon:SetEditMode(not Addon:IsEditMode())
   end)
   testModeButton:Hide()
+
+  hooksecurefunc(menu, "InitButtons", function(self)
+    Addon:Theme_SkinGameMenu(self)
+    if not ns.Client.IsForever then return end
+
+    local firstButton = self.buttons[1]
+    if InCombatLockdown() or not firstButton then
+      settingsButton:Hide()
+      testModeButton:Hide()
+      return
+    end
+
+    local width, height = firstButton:GetSize()
+    settingsButton:SetSize(width, height)
+    settingsButton:Show()
+    testModeButton:SetSize(width, height)
+    testModeButton:Show()
+  end)
+
+  if ns.Client.IsForever then return end
 
   hooksecurefunc(menu, "Layout", function()
     if InCombatLockdown() then
@@ -137,7 +167,4 @@ gameMenuEvents:RegisterEvent("PLAYER_LOGIN")
 gameMenuEvents:SetScript("OnEvent", function(self)
   self:UnregisterAllEvents()
   _PUI_InstallGameMenuButtons()
-  hooksecurefunc(GameMenuFrame, "InitButtons", function(menu)
-    Addon:Theme_SkinGameMenu(menu)
-  end)
 end)

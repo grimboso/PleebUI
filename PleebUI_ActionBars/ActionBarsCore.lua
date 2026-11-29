@@ -1828,6 +1828,9 @@ end
 
 function Core:RefreshAll(flags)
   flags = type(flags) == "table" and flags or { full = true }
+  if ns.Client.IsForever and flags.profile then
+    self:ApplySpellRankUpgrades(ActionBar:IsEnabled() and self:GetDB().upgradeSpellRanks)
+  end
 
   if InCombatLockdown() then
     self:QueueRefresh(flags)
@@ -1985,6 +1988,7 @@ function ActionBar:OnInitialize()
 end
 
 function ActionBar:OnEnable()
+  if ns.Client.IsForever then Core:ApplySpellRankUpgrades(Core:GetDB().upgradeSpellRanks) end
   self:RegisterEvent("PLAYER_ENTERING_WORLD", Core.DispatchEvent, Core)
   self:RegisterEvent("UPDATE_BINDINGS", Core.DispatchEvent, Core)
   self:RegisterEvent("GAME_PAD_ACTIVE_CHANGED", Core.DispatchEvent, Core)
@@ -2001,6 +2005,7 @@ function ActionBar:OnEnable()
 end
 
 function ActionBar:OnDisable()
+  if ns.Client.IsForever then Core:ApplySpellRankUpgrades(false) end
   self:UnregisterAllEvents()
   FrameScale:UnregisterScaleListener(ActionBarScaleChanged)
 

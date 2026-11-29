@@ -143,7 +143,6 @@ end
 Skins.Register("Blizzard_UIPanels_Game", "CharacterFrame", {
   install = InstallCharacterSheet,
   onTheme = PaintCharacterSheet,
-  manageControls = false,
 })
 
 local function SkinListRow(row)

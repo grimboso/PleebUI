@@ -19,7 +19,6 @@ local WHITE8 = "Interface\\Buttons\\WHITE8x8"
 local Bags = {}
 ns.Registry.Bags = Bags
 ns.BlizzardSkinOptions.Register("ContainerFrameCombinedBags")
-ns.BlizzardSkinOptions.Register("ContainerFrame6")
 
 local itemBorders = setmetatable({}, { __mode = "k" })
 local skinnedItemButtons = setmetatable({}, { __mode = "k" })
@@ -171,7 +170,6 @@ local function SkinItemButton(button)
   local frame = button:GetParent()
   local state = bagFrameStates[frame]
   if not state or not state.optionName then return end
-  if not ns.BlizzardSkinOptions.IsEnabled(state.optionName) then return end
 
   if InCombatLockdown() then
     pendingItemButtons[button] = true
@@ -213,8 +211,6 @@ local function ApplyBagFrameSkin(frame)
     return
   end
 
-  if not ns.BlizzardSkinOptions.IsEnabled(bagFrameStates[frame].optionName) then return end
-
   if InCombatLockdown() then
     Bags.themeRefreshPending = true
     return
@@ -233,45 +229,43 @@ local function ApplyBagFrameSkin(frame)
 
   SkinPortrait(frame)
   SkinMoneyFrame(frame)
-  if frame == _G.ContainerFrameCombinedBags or (ns.Client.IsForever and frame == _G.ContainerFrame1) then
+  if frame == _G.ContainerFrameCombinedBags or frame == _G.ContainerFrame1 then
     SkinSearchAndSort()
   end
   SkinCurrentItems(frame)
 end
 
 local function SetupBagSkins()
-  if not ns.BlizzardSkinOptions.IsEnabled("ContainerFrameCombinedBags") and not ns.BlizzardSkinOptions.IsEnabled("ContainerFrame6") then return end
   local frame = _G.ContainerFrameCombinedBags
-  local reagentFrame = _G.ContainerFrame6
   local itemButtonMixin = _G.ContainerFrameItemButtonMixin
-  if not frame or not reagentFrame or not itemButtonMixin then
+  if not frame or not itemButtonMixin then
     return
   end
 
-  if not Bags.itemButtonHooked then
-    Bags.itemButtonHooked = true
-    hooksecurefunc(itemButtonMixin, "Initialize", SkinItemButton)
-  end
-
   if not Bags.framesHooked then
-    Bags.framesHooked = true
-    GetBagFrameState(frame).optionName = "ContainerFrameCombinedBags"
-    GetBagFrameState(reagentFrame).optionName = "ContainerFrame6"
-    if ns.Client.IsForever then
-      for index = 1, NUM_CONTAINER_FRAMES do
-        local bag = _G["ContainerFrame" .. index]
-        GetBagFrameState(bag).optionName = "ContainerFrame" .. index
-      end
+    local options = ns.BlizzardSkinOptions
+    if options.IsEnabled("ContainerFrameCombinedBags") then
+      GetBagFrameState(frame).optionName = "ContainerFrameCombinedBags"
     end
-    for bag in pairs(bagFrameStates) do bag:HookScript("OnShow", ApplyBagFrameSkin) end
+    for index = 1, NUM_CONTAINER_FRAMES do
+      local name = "ContainerFrame" .. index
+      local bag = _G[name]
+      if bag and options.IsEnabled(name) then GetBagFrameState(bag).optionName = name end
+    end
+    if not next(bagFrameStates) then return end
+    Bags.framesHooked = true
+    hooksecurefunc(itemButtonMixin, "Initialize", SkinItemButton)
+    for bag, state in pairs(bagFrameStates) do
+      bag:HookScript("OnShow", ApplyBagFrameSkin)
+      ns.BlizzardWindowControls.Install(bag, nil, state.optionName)
+    end
   end
 
   if not Bags.scaleListenerRegistered then
     Bags.scaleListenerRegistered = true
     FrameScale:RegisterScaleListener(function() Bags:RefreshTheme() end)
-  else
-    Bags:RefreshTheme()
   end
+  Bags:RefreshTheme()
 end
 
 local function RefreshCurrentItemThemes(frame)
@@ -287,7 +281,6 @@ local function RefreshCurrentItemThemes(frame)
 end
 
 function Bags:RefreshTheme()
-  if not ns.BlizzardSkinOptions.IsEnabled("ContainerFrameCombinedBags") and not ns.BlizzardSkinOptions.IsEnabled("ContainerFrame6") then return end
   if InCombatLockdown() then
     self.themeRefreshPending = true
     return
@@ -313,21 +306,18 @@ end
 local driver = CreateFrame("Frame")
 driver:RegisterEvent("PLAYER_LOGIN")
 driver:RegisterEvent("ADDON_LOADED")
-driver:RegisterEvent("PLAYER_REGEN_ENABLED")
 driver:SetScript("OnEvent", function(self, event, arg1)
   if event == "PLAYER_LOGIN" then
-    if not ns.BlizzardSkinOptions.IsEnabled("ContainerFrameCombinedBags") and not ns.BlizzardSkinOptions.IsEnabled("ContainerFrame6") then
-      self:UnregisterAllEvents()
-      return
-    end
     SetupBagSkins()
     self:UnregisterEvent("PLAYER_LOGIN")
+    if Bags.framesHooked then self:RegisterEvent("PLAYER_REGEN_ENABLED") end
     return
   end
 
   if event == "ADDON_LOADED" then
     if arg1 == "Blizzard_UIPanels_Game" and Addon.db then
       SetupBagSkins()
+      if Bags.framesHooked then self:RegisterEvent("PLAYER_REGEN_ENABLED") end
     end
     return
   end

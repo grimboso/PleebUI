@@ -13,6 +13,7 @@ local function _PUI_HideStaticPopupTextures(popup)
     function(frame)
       return frame == itemFrame
         or frame == item
+        or frame == popup.MoneyFrame
         or frame == popup:GetExtraFrame()
         or frame == popup.insertedFrame
     end,

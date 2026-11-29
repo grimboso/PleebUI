@@ -1,5 +1,4 @@
 local _, ns = ...
-if not ns.Client.IsForever then return end
 local Skins = ns.BlizzardSkins
 
 local dialogs = { "CalendarViewHolidayFrame", "CalendarViewRaidFrame", "CalendarViewEventFrame", "CalendarCreateEventFrame",
@@ -36,20 +35,11 @@ local function PaintCalendar(frame)
   Skins.Texts(frame)
   Skins.Arrow(CalendarPrevMonthButton, "<")
   Skins.Arrow(CalendarNextMonthButton, ">")
-  for _, name in ipairs(dialogs) do
-    local dialog = _G[name]
-    Skins.Panel(dialog)
-    Skins.Texts(dialog)
-    if dialog.Header then
-      Skins.StripRegions(dialog.Header)
-      Skins.Texts(dialog.Header)
-    end
-  end
   Skins.Apply(_G, layout)
 end
 
 Skins.Register("Blizzard_Calendar", "CalendarFrame", {
-  label = "Calendar", category = "Windows", manageControls = false,
+  label = "Calendar", category = "Windows",
   install = function(frame)
     PaintCalendar(frame)
     for _, name in ipairs({ "CalendarCloseButton", "CalendarViewHolidayCloseButton", "CalendarViewRaidCloseButton",
@@ -76,3 +66,19 @@ Skins.Register("Blizzard_Calendar", "CalendarFrame", {
   end,
   onTheme = PaintCalendar,
 })
+
+local function PaintCalendarDialog(frame)
+  Skins.Panel(frame)
+  Skins.Texts(frame)
+  if frame.Header then
+    Skins.StripRegions(frame.Header)
+    Skins.Texts(frame.Header)
+  end
+end
+
+for _, name in ipairs(dialogs) do
+  Skins.Register("Blizzard_Calendar", name, {
+    install = PaintCalendarDialog,
+    onTheme = PaintCalendarDialog,
+  })
+end

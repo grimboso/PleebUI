@@ -5,5 +5,6 @@
   <Include file="..\..\Core\GUI\BlizzardSkins\BlizzardSkins.xml"/>
   <Script file="PUI_Bags.lua"/>
   <Script file="PUI_MenuBars.lua"/>
+  <Script file="PUI_HUDMovers.lua"/>
   <Script file="PUI_EnchantTargets.lua"/>
 </Ui>

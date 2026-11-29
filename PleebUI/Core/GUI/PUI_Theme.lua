@@ -1565,6 +1565,7 @@ _PUI_ApplyToFontObjectKeepSize = PUI_OptionsProfiler:Def("_PUI_ApplyToFontObject
 
 local function _PUI_ApplyToFontStringKeepSize(fs, fontPath, sizeDelta, forcedFlags)
   local _, curSize, curFlags = fs:GetFont()
+  if issecretvalue(curSize) or issecretvalue(curFlags) then return end
   local base = _PUI_GetBaseSize(fs, curSize)
 
   local delta = tonumber(sizeDelta) or 0
@@ -1761,20 +1762,6 @@ local function ApplyChat(db, area)
   end
 end
 ApplyChat = PUI_OptionsProfiler:Def("ApplyChat", ApplyChat)
-
-
-local function ApplyChatBubbles(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
-
-  local delta = _PUI_GetAreaDelta(db, area)
-  local flags = area.flags
-
-  if ChatBubbleFont then
-    _PUI_ApplyToFontObjectKeepSize(ChatBubbleFont, fontPath, delta, flags)
-  end
-end
-ApplyChatBubbles = PUI_OptionsProfiler:Def("ApplyChatBubbles", ApplyChatBubbles)
 
 
 local function ApplyRaidWarnings(db, area)
@@ -2053,7 +2040,6 @@ function Theme.ApplyBlizzardFonts(db)
   if bf.tooltips.enabled then ApplyTooltips(db, bf.tooltips) end
   if bf.friendsList.enabled then ApplyFriendsList(db, bf.friendsList) end
   if bf.chat.enabled then ApplyChat(db, bf.chat) end
-  if bf.chatBubbles.enabled then ApplyChatBubbles(db, bf.chatBubbles) end
   if bf.raidWarnings.enabled then ApplyRaidWarnings(db, bf.raidWarnings) end
   if bf.questText.enabled then ApplyQuestText(db, bf.questText) end
   if bf.objectives.enabled then ApplyObjectiveTracker(db, bf.objectives) end
@@ -2511,8 +2497,10 @@ Theme.SkinStatusBar = PUI_OptionsProfiler:Def("Theme.SkinStatusBar", Theme.SkinS
 
 Theme.StripIcon = StripIconFrameArt
 
+local textureBackdrops = setmetatable({}, { __mode = "k" })
+
 local function _PUI_EnsureTextureBackdrop(frame)
-  local backdrop = frame.__puiTextureBackdrop
+  local backdrop = textureBackdrops[frame]
   if backdrop then
     return backdrop
   end
@@ -2527,23 +2515,26 @@ local function _PUI_EnsureTextureBackdrop(frame)
 
 
   backdrop = {
-    background = CreateTexture(-8),
-    top = CreateTexture(-7),
-    bottom = CreateTexture(-7),
-    left = CreateTexture(-7),
-    right = CreateTexture(-7),
+    textures = {
+      background = CreateTexture(-8),
+      top = CreateTexture(-7),
+      bottom = CreateTexture(-7),
+      left = CreateTexture(-7),
+      right = CreateTexture(-7),
+    },
   }
-  frame.__puiTextureBackdrop = backdrop
+  textureBackdrops[frame] = backdrop
   return backdrop
 end
 _PUI_EnsureTextureBackdrop = PUI_OptionsProfiler:Def("_PUI_EnsureTextureBackdrop", _PUI_EnsureTextureBackdrop)
 
 
-local function _PUI_SetTextureBackdrop(frame, preset, edgeSize)
-  local backdrop = _PUI_EnsureTextureBackdrop(frame)
+function Theme.SetTextureBackdrop(frame, preset, edgeSize)
+  local state = _PUI_EnsureTextureBackdrop(frame)
+  local backdrop = state.textures
 
-  if frame.__puiTextureBackdropEdgeSize ~= edgeSize then
-    frame.__puiTextureBackdropEdgeSize = edgeSize
+  if state.edgeSize ~= edgeSize then
+    state.edgeSize = edgeSize
 
     backdrop.background:ClearAllPoints()
     Pixel.Point(backdrop.background, "TOPLEFT", frame, "TOPLEFT", 1, -1)
@@ -2591,7 +2582,7 @@ local function _PUI_SetTextureBackdrop(frame, preset, edgeSize)
   Pixel.SetVertexColor(backdrop.left, border[1], border[2], border[3], border[4])
   Pixel.SetVertexColor(backdrop.right, border[1], border[2], border[3], border[4])
 end
-_PUI_SetTextureBackdrop = PUI_OptionsProfiler:Def("_PUI_SetTextureBackdrop", _PUI_SetTextureBackdrop)
+Theme.SetTextureBackdrop = PUI_OptionsProfiler:Def("Theme.SetTextureBackdrop", Theme.SetTextureBackdrop)
 
 
 function Theme.SetSquareBackdrop(frame, preset, edgeSize)
@@ -2609,7 +2600,7 @@ function Theme.SetSquareBackdrop(frame, preset, edgeSize)
   local showBorder = edgeSize > 0
 
   if frame.__puiUseTextureBackdrop == true then
-    _PUI_SetTextureBackdrop(frame, preset, edgeSize)
+    Theme.SetTextureBackdrop(frame, preset, edgeSize)
     return
   end
 
@@ -2653,9 +2644,9 @@ function Theme.SetOptionsTooltipSkin(tooltip, enabled)
   if tooltip:IsForbidden() then return end
 
   if enabled ~= true then
-    local backdrop = tooltip.__puiTextureBackdrop
+    local backdrop = textureBackdrops[tooltip]
     if backdrop then
-      for _, texture in pairs(backdrop) do texture:Hide() end
+      for _, texture in pairs(backdrop.textures) do texture:Hide() end
     end
     if tooltip.__puiOptionsTooltipNineSliceAlpha ~= nil then
       tooltip.NineSlice:SetAlpha(tooltip.__puiOptionsTooltipNineSliceAlpha)
@@ -2672,7 +2663,7 @@ function Theme.SetOptionsTooltipSkin(tooltip, enabled)
 
   local colors = Theme.GetColors()
   local color = colors.background
-  _PUI_SetTextureBackdrop(tooltip, {
+  Theme.SetTextureBackdrop(tooltip, {
     bg = { color[1], color[2], color[3], 1 },
     border = colors.border,
   }, Theme.GetEdgeSize())

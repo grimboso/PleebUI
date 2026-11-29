@@ -247,6 +247,7 @@ local function _PUI_ClearOptionsProviderCache(rec)
 
   rec.__puiOptions = nil
   rec.__puiOptionsByPathKey = nil
+  rec.__puiSearchEntries = nil
 end
 _PUI_ClearOptionsProviderCache = PUI_OptionsProfiler:Def("_PUI_ClearOptionsProviderCache", _PUI_ClearOptionsProviderCache)
 
@@ -273,6 +274,9 @@ function Addon:InvalidateOptionsRender(sectionKey)
   local frame = Addon._OptionsWindow
   if frame then
     frame.__puiLastRenderedOptionsPathKey = nil
+    if frame.__puiRootNavSearchNormalized then
+      frame.__puiRootNavSignature = nil
+    end
   end
 end
 Addon.InvalidateOptionsRender = PUI_OptionsProfiler:Def("Addon.InvalidateOptionsRender", Addon.InvalidateOptionsRender)
@@ -1570,9 +1574,9 @@ end
 _PUI_GetOptionNodeSearchText = PUI_OptionsProfiler:Def("_PUI_GetOptionNodeSearchText", _PUI_GetOptionNodeSearchText)
 
 
-local function _PUI_SearchTextMatches(text, searchText)
-  for token in string.gmatch(searchText, "%S+") do
-    if not text:find(token, 1, true) then
+local function _PUI_SearchTextMatches(text, tokens)
+  for i = 1, #tokens do
+    if not text:find(tokens[i], 1, true) then
       return false
     end
   end
@@ -1580,27 +1584,6 @@ local function _PUI_SearchTextMatches(text, searchText)
   return true
 end
 _PUI_SearchTextMatches = PUI_OptionsProfiler:Def("_PUI_SearchTextMatches", _PUI_SearchTextMatches)
-
-
-local function _PUI_FilterRootRegistryNavNodes(nodes, searchText)
-  searchText = _PUI_NormalizeRootNavSearch(searchText)
-
-  if searchText == "" then
-    return nodes
-  end
-
-  local out = {}
-
-  for i = 1, #nodes do
-    local node = nodes[i]
-    if _PUI_SearchTextMatches(_PUI_GetRootNavNodeSearchText(node), searchText) then
-      out[#out + 1] = node
-    end
-  end
-
-  return out
-end
-_PUI_FilterRootRegistryNavNodes = PUI_OptionsProfiler:Def("_PUI_FilterRootRegistryNavNodes", _PUI_FilterRootRegistryNavNodes)
 
 
 local function _PUI_InsertRootNavSearchHeader(nodes)
@@ -1634,114 +1617,68 @@ end
 _PUI_InsertRootNavSearchHeader = PUI_OptionsProfiler:Def("_PUI_InsertRootNavSearchHeader", _PUI_InsertRootNavSearchHeader)
 
 
-local function _PUI_GetSearchRenderPath(path)
-  path = _PUI_CopySearchPath(path)
-
-  if not path then
-    return nil
-  end
-
-  if #path > 2 then
-    return { path[1], path[2] }
-  end
-
-  return path
+local function _PUI_NewRootNavSearchEntry(key, label, text, rank, targetPath, description, pageDescription, help)
+  return {
+    key = key,
+    name = label,
+    label = label,
+    searchText = text,
+    searchRank = rank,
+    meta = {
+      navDescription = description,
+      pageDescription = pageDescription,
+      pageHelp = help,
+      navHeight = 62,
+      navGap = 5,
+      searchResult = true,
+    },
+    __puiTargetPath = targetPath,
+  }
 end
-_PUI_GetSearchRenderPath = PUI_OptionsProfiler:Def("_PUI_GetSearchRenderPath", _PUI_GetSearchRenderPath)
+_PUI_NewRootNavSearchEntry = PUI_OptionsProfiler:Def("_PUI_NewRootNavSearchEntry", _PUI_NewRootNavSearchEntry)
 
 
-local function _PUI_AddDeepOptionsSearchResults(results, seen, rootNode, opt, key, path, labelPath, parentPath, parentLabels, searchText, depth)
-  if type(opt) ~= "table" or depth > 12 or opt.hidden == true then
+local function _PUI_IndexOptionsSearchTree(entries, opt, key, path, labels, depth)
+  if depth > 12 or opt.hidden == true then
     return
   end
 
   local isGroup = opt.type == "group" or type(opt.args) == "table"
-  local optionName = _PUI_GetOptionSearchName(key, opt)
-  local optionPath = _PUI_CopySearchPathWith(path, key)
-  local optionLabels = _PUI_CopySearchPath(parentLabels)
-  optionLabels[#optionLabels + 1] = optionName
-  local searchTextBlob = _PUI_GetOptionNodeSearchText(key, opt, optionLabels)
-  local matchesSearch = _PUI_SearchTextMatches(searchTextBlob, searchText)
-
-  if isGroup and matchesSearch then
-    local targetKey = table.concat(optionPath, "\031")
-    local resultKey = "__pui_search_group_" .. targetKey
-
-    if not seen[resultKey] then
-      local description = _PUI_SearchValue(opt.desc)
-      if description == "" then
-        description = _PUI_SearchValue(opt.description)
-      end
-      if description == "" then
-        description = _PUI_SearchValue(opt.pageDescription)
-      end
-      if description == "" then
-        description = "Open " .. table.concat(optionLabels, " / ")
-      end
-
-      results[#results + 1] = {
-        key = resultKey,
-        name = table.concat(optionLabels, " / "),
-        label = table.concat(optionLabels, " / "),
-        order = 1000 + #results,
-        parentKey = nil,
-        factory = nil,
-        meta = {
-          navDescription = description,
-          pageDescription = description,
-          pageHelp = "Open this settings group.",
-          navHeight = 62,
-          navGap = 5,
-          searchResult = true,
-        },
-        rec = nil,
-        __puiRenderPath = _PUI_GetSearchRenderPath(optionPath),
-        __puiSelectPath = optionPath,
-        __puiTargetPath = optionPath,
-      }
-
-      seen[resultKey] = true
-    end
-  elseif matchesSearch and PUI_COLUMN_WIDTH_OPTION_TYPES[opt.type] == true then
-    local targetKey = table.concat(optionPath, "\031")
-    local resultKey = "__pui_search_option_" .. targetKey
-
-    if not seen[resultKey] then
-      local breadcrumb = table.concat(optionLabels, " / ")
-      local description = _PUI_SearchValue(opt.desc)
-      if description == "" then
-        description = _PUI_SearchValue(opt.description)
-      end
-      if description == "" then
-        description = breadcrumb
-      end
-
-      results[#results + 1] = {
-        key = resultKey,
-        name = optionName,
-        label = optionName,
-        order = 2000 + #results,
-        parentKey = nil,
-        factory = nil,
-        meta = {
-          navDescription = breadcrumb,
-          pageDescription = description,
-          pageHelp = "Open and highlight this setting.",
-          navHeight = 62,
-          navGap = 5,
-          searchResult = true,
-        },
-        rec = nil,
-        __puiRenderPath = _PUI_GetSearchRenderPath(parentPath),
-        __puiSelectPath = _PUI_CopySearchPath(parentPath),
-        __puiFocusOptionKey = key,
-      }
-
-      seen[resultKey] = true
-    end
+  if not isGroup and PUI_COLUMN_WIDTH_OPTION_TYPES[opt.type] ~= true then
+    return
   end
 
-  if not isGroup or type(opt.args) ~= "table" then
+  local name = _PUI_GetOptionSearchName(key, opt)
+  local optionPath = _PUI_CopySearchPathWith(path, key)
+  local optionLabels = _PUI_CopySearchPathWith(labels, name)
+  local breadcrumb = table.concat(optionLabels, " / ")
+  local text = _PUI_GetOptionNodeSearchText(key, opt, optionLabels)
+  local description = _PUI_SearchValue(opt.desc)
+  if description == "" then
+    description = _PUI_SearchValue(opt.description)
+  end
+
+  if isGroup then
+    if description == "" then
+      description = _PUI_SearchValue(opt.pageDescription)
+    end
+    if description == "" then
+      description = "Open " .. breadcrumb
+    end
+    entries[#entries + 1] = _PUI_NewRootNavSearchEntry(
+      "__pui_search_group_" .. table.concat(optionPath, "\031"), breadcrumb, text, 1000,
+      optionPath, description, description, "Open this settings group."
+    )
+  else
+    local entry = _PUI_NewRootNavSearchEntry(
+      "__pui_search_option_" .. table.concat(optionPath, "\031"), name, text, 2000,
+      path, breadcrumb, description ~= "" and description or breadcrumb, "Open and highlight this setting."
+    )
+    entry.__puiFocusOptionKey = key
+    entries[#entries + 1] = entry
+  end
+
+  if type(opt.args) ~= "table" then
     return
   end
 
@@ -1757,24 +1694,63 @@ local function _PUI_AddDeepOptionsSearchResults(results, seen, rootNode, opt, ke
     end
   end
 
-  table.sort(childNodes, PUI_OptionsProfiler:DefCallback("_PUI_AddDeepOptionsSearchResults > table.sort", function(a, b)
+  table.sort(childNodes, PUI_OptionsProfiler:DefCallback("_PUI_IndexOptionsSearchTree > table.sort", function(a, b)
     if a.order == b.order then
-      return tostring(a.name) < tostring(b.name)
+      return a.name < b.name
     end
     return a.order < b.order
   end))
 
   for i = 1, #childNodes do
     local child = childNodes[i]
-    _PUI_AddDeepOptionsSearchResults(results, seen, rootNode, child.opt, child.key, optionPath, optionLabels, optionPath, optionLabels, searchText, depth + 1)
+    _PUI_IndexOptionsSearchTree(entries, child.opt, child.key, optionPath, optionLabels, depth + 1)
   end
 end
-_PUI_AddDeepOptionsSearchResults = PUI_OptionsProfiler:Def("_PUI_AddDeepOptionsSearchResults", _PUI_AddDeepOptionsSearchResults)
+_PUI_IndexOptionsSearchTree = PUI_OptionsProfiler:Def("_PUI_IndexOptionsSearchTree", _PUI_IndexOptionsSearchTree)
+
+
+local function _PUI_IndexRootNavProvider(node)
+  local meta = node.meta
+  local entries = {
+    _PUI_NewRootNavSearchEntry(
+      "__pui_search_root_" .. node.key, node.label, _PUI_GetRootNavNodeSearchText(node), 100, { node.key },
+      meta.navDescription or meta.pageDescription or meta.description or "",
+      meta.pageDescription or meta.navDescription or meta.description or "",
+      meta.pageHelp or meta.helpText or meta.help or "Open this page."
+    ),
+  }
+
+  if node.rec.getSearchEntries then
+    for _, entry in ipairs(node.rec.getSearchEntries()) do
+      entries[#entries + 1] = _PUI_NewRootNavSearchEntry(
+        "__pui_search_index_" .. table.concat(entry.path, "\031"), node.label .. " / " .. entry.label,
+        string.lower(node.label .. " " .. entry.label .. " " .. entry.keywords), 1000,
+        entry.path, entry.label, entry.label, "Open these settings."
+      )
+    end
+  else
+    local previousActivePath = ns._PUIActiveOptionsPath
+    local searchPath = {}
+    ns._PUIActiveOptionsPath = searchPath
+    local option = _PUI_CreateProviderOption(node, searchPath)
+    ns._PUIActiveOptionsPath = previousActivePath
+
+    if type(option.args) == "table" then
+      local rootPath, rootLabels = { node.key }, { node.label }
+      for childKey, childOpt in pairs(option.args) do
+        if type(childKey) == "string" and type(childOpt) == "table" then
+          _PUI_IndexOptionsSearchTree(entries, childOpt, childKey, rootPath, rootLabels, 1)
+        end
+      end
+    end
+  end
+
+  node.rec.__puiSearchEntries = entries
+end
+_PUI_IndexRootNavProvider = PUI_OptionsProfiler:Def("_PUI_IndexRootNavProvider", _PUI_IndexRootNavProvider)
 
 
 local function _PUI_GetRootRegistryNavNodes(searchText)
-  searchText = _PUI_NormalizeRootNavSearch(searchText)
-
   local roots = {}
   for _, node in ipairs(_PUI_GetSortedRegistryNodes()) do
     if not node.parentKey or node.parentKey == "" then
@@ -1786,78 +1762,41 @@ local function _PUI_GetRootRegistryNavNodes(searchText)
     return _PUI_BuildRootNavGroups(roots)
   end
 
-  local results = {}
-  local seen = {}
-
-  for _, node in ipairs(_PUI_FilterRootRegistryNavNodes(roots, searchText)) do
-    local resultKey = "__pui_search_root_" .. node.key
-    local meta = node.meta
-
-    results[#results + 1] = {
-      key = resultKey,
-      name = node.label,
-      label = node.label,
-      order = 100 + #results,
-      parentKey = nil,
-      factory = nil,
-      meta = {
-        navDescription = meta.navDescription or meta.pageDescription or meta.description or "",
-        pageDescription = meta.pageDescription or meta.navDescription or meta.description or "",
-        pageHelp = meta.pageHelp or meta.helpText or meta.help or "Open this page.",
-        navHeight = 62,
-        navGap = 5,
-        searchResult = true,
-      },
-      rec = nil,
-      __puiTargetPath = { node.key },
-    }
-
-    seen[resultKey] = true
+  for i = 1, #roots do
+    if not roots[i].rec.__puiSearchEntries then
+      return nil, roots
+    end
   end
 
-  for _, node in ipairs(roots) do
-    if node.rec.getSearchEntries then
-      for _, entry in ipairs(node.rec.getSearchEntries()) do
-        local searchBlob = string.lower(node.label .. " " .. entry.label .. " " .. entry.keywords)
-        if _PUI_SearchTextMatches(searchBlob, searchText) then
-          local resultKey = "__pui_search_index_" .. table.concat(entry.path, "\031")
-          if not seen[resultKey] then
-            local label = node.label .. " / " .. entry.label
-            results[#results + 1] = {
-              key = resultKey, name = label, label = label, order = 1000 + #results,
-              meta = {
-                navDescription = entry.label, pageDescription = entry.label,
-                pageHelp = "Open these settings.", navHeight = 62, navGap = 5, searchResult = true,
-              },
-              __puiTargetPath = entry.path,
-            }
-            seen[resultKey] = true
-          end
-        end
-      end
-    else
-      local previousActivePath = ns._PUIActiveOptionsPath
-      local searchPath = {}
-      ns._PUIActiveOptionsPath = searchPath
-      local option = _PUI_CreateProviderOption(node, searchPath)
-      ns._PUIActiveOptionsPath = previousActivePath
-      if type(option.args) == "table" then
-        local rootName = node.label
-        local rootPath = { node.key }
-        local rootLabels = { rootName }
+  local tokens = {}
+  for token in searchText:gmatch("%S+") do
+    tokens[#tokens + 1] = token
+  end
 
-        for childKey, childOpt in pairs(option.args) do
-          if type(childKey) == "string" and type(childOpt) == "table" then
-            _PUI_AddDeepOptionsSearchResults(results, seen, node, childOpt, childKey, rootPath, rootLabels, rootPath, rootLabels, searchText, 1)
-          end
-        end
+  local results, seen = {}, {}
+  for i = 1, #roots do
+    local entry = roots[i].rec.__puiSearchEntries[1]
+    if _PUI_SearchTextMatches(entry.searchText, tokens) then
+      entry.order = entry.searchRank + #results
+      results[#results + 1] = entry
+    end
+  end
+
+  for i = 1, #roots do
+    local entries = roots[i].rec.__puiSearchEntries
+    for j = 2, #entries do
+      local entry = entries[j]
+      if not seen[entry.key] and _PUI_SearchTextMatches(entry.searchText, tokens) then
+        entry.order = entry.searchRank + #results
+        results[#results + 1] = entry
+        seen[entry.key] = true
       end
     end
   end
 
   table.sort(results, PUI_OptionsProfiler:DefCallback("_PUI_GetRootRegistryNavNodes > table.sort", function(a, b)
     if a.order == b.order then
-      return tostring(a.label) < tostring(b.label)
+      return a.label < b.label
     end
     return a.order < b.order
   end))
@@ -2188,6 +2127,32 @@ end
 _PUI_UpdateRootNavSelection = PUI_OptionsProfiler:Def("_PUI_UpdateRootNavSelection", _PUI_UpdateRootNavSelection)
 
 
+local function _PUI_CancelRootNavSearchIndex(frame)
+  if frame.__puiRootNavSearchIndexTimer then
+    frame.__puiRootNavSearchIndexTimer:Cancel()
+    frame.__puiRootNavSearchIndexTimer = nil
+  end
+  frame.__puiOpenFirstSearchResult = nil
+end
+_PUI_CancelRootNavSearchIndex = PUI_OptionsProfiler:Def("_PUI_CancelRootNavSearchIndex", _PUI_CancelRootNavSearchIndex)
+
+
+local function _PUI_OpenFirstRootNavSearchResult(frame)
+  local host = frame.__puiRootNavHost
+  if not host or not host:IsShown() then
+    return
+  end
+
+  for _, button in ipairs(host.__puiButtons) do
+    if button:IsShown() and not button.__puiDisabled then
+      button:Click()
+      return
+    end
+  end
+end
+_PUI_OpenFirstRootNavSearchResult = PUI_OptionsProfiler:Def("_PUI_OpenFirstRootNavSearchResult", _PUI_OpenFirstRootNavSearchResult)
+
+
 local function _PUI_RefreshRootRegistryNav(frame)
 
   if not frame.__puiRootNavSearch then
@@ -2242,27 +2207,11 @@ local function _PUI_RefreshRootRegistryNav(frame)
     search:SetScript("OnEnterPressed", PUI_OptionsProfiler:DefCallback("_PUI_RefreshRootRegistryNav > search.SetScript OnEnterPressed", function(self)
       self:ClearFocus()
 
-      if _PUI_NormalizeRootNavSearch(self:GetText()) == "" then
-        return
-      end
-
-      local host = frame.__puiRootNavHost
-      if not host then
-        return
-      end
-
-      for i = 1, #host.__puiButtons do
-        local button = host.__puiButtons[i]
-        local node = button and button.__puiNode
-        local meta = node and _PUI_GetRootNavMeta(node)
-
-        if button
-          and button:IsShown()
-          and button.__puiDisabled ~= true
-          and (not meta or meta.navHeader ~= true)
-        then
-          button:Click()
-          return
+      if frame.__puiRootNavSearchNormalized then
+        if frame.__puiRootNavSearchIndexTimer then
+          frame.__puiOpenFirstSearchResult = true
+        else
+          _PUI_OpenFirstRootNavSearchResult(frame)
         end
       end
     end))
@@ -2273,19 +2222,16 @@ local function _PUI_RefreshRootRegistryNav(frame)
 
       self.__puiPlaceholder:SetShown(text == "")
 
-      if frame.__puiRootNavSearchText == text and frame.__puiRootNavSearchNormalized == normalized then
+      if normalized == (frame.__puiRootNavSearchNormalized or "") then
         return
       end
 
-      frame.__puiRootNavSearchText = text
+      frame.__puiRootNavSearchNormalized = normalized ~= "" and normalized or nil
+      frame.__puiOpenFirstSearchResult = nil
 
-      if frame.__puiRootNavSearchNormalized == normalized then
-        return
+      if normalized == "" then
+        _PUI_CancelRootNavSearchIndex(frame)
       end
-
-      frame.__puiRootNavSearchNormalized = normalized
-      frame.__puiRootNavSignature = nil
-
       if frame.__puiRootNavScroll then
         frame.__puiRootNavScroll:SetVerticalScroll(0)
       end
@@ -2322,10 +2268,36 @@ local function _PUI_RefreshRootRegistryNav(frame)
   search:SetPoint("TOPRIGHT", frame.__puiNavShell, "TOPRIGHT", -16, -16)
   search:Show()
 
-  local searchText = frame.__puiRootNavSearchText or ""
-  local nodes = _PUI_GetRootRegistryNavNodes(searchText)
+  local searchText = frame.__puiRootNavSearchNormalized or ""
+  local nodes, roots = _PUI_GetRootRegistryNavNodes(searchText)
 
-  if #nodes == 0 then
+  if roots and not frame.__puiRootNavSearchIndexTimer and frame:IsShown() then
+    local index = 0
+    local function IndexNextProvider()
+      frame.__puiRootNavSearchIndexTimer = nil
+      while index < #roots do
+        index = index + 1
+        local node = roots[index]
+        if optionsRegistry[node.key] == node.rec and not node.rec.__puiSearchEntries then
+          _PUI_IndexRootNavProvider(node)
+          frame.__puiRootNavSearchIndexTimer = C_Timer.NewTimer(0, IndexNextProvider)
+          return
+        end
+      end
+
+      _PUI_RefreshRootRegistryNav(frame)
+      if frame.__puiOpenFirstSearchResult and not frame.__puiRootNavSearchIndexTimer then
+        frame.__puiOpenFirstSearchResult = nil
+        _PUI_OpenFirstRootNavSearchResult(frame)
+      end
+    end
+    IndexNextProvider = PUI_OptionsProfiler:DefCallback("_PUI_RefreshRootRegistryNav > IndexNextProvider", IndexNextProvider)
+
+    -- Build one provider per timer tick to keep the initial scan off the keystroke handler.
+    frame.__puiRootNavSearchIndexTimer = C_Timer.NewTimer(0, IndexNextProvider)
+  end
+
+  if not nodes or #nodes == 0 then
     if frame.__puiRootNavHost then
       frame.__puiRootNavHost:Hide()
     end
@@ -2355,7 +2327,7 @@ local function _PUI_RefreshRootRegistryNav(frame)
     frame.__puiRootNavNoResults:SetParent(frame.__puiNavShell)
     frame.__puiRootNavNoResults:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 8, -18)
     frame.__puiRootNavNoResults:SetPoint("RIGHT", search, "RIGHT", -8, 0)
-    frame.__puiRootNavNoResults:SetText("No settings match your search.")
+    frame.__puiRootNavNoResults:SetText(nodes and "No settings match your search." or "Searching settings…")
     frame.__puiRootNavNoResults:Show()
     return
   end
@@ -2422,7 +2394,7 @@ local function _PUI_RefreshRootRegistryNav(frame)
   scroll:Show()
 
   local searchPanel = frame.__puiRootNavSearchPanel
-  if _PUI_NormalizeRootNavSearch(searchText) ~= "" then
+  if searchText ~= "" then
     if not searchPanel then
       searchPanel = CreateFrame("Frame", nil, navShell)
       searchPanel:EnableMouse(false)
@@ -2633,21 +2605,8 @@ local function _PUI_RefreshRootRegistryNav(frame)
         end
       end
 
-      if node and type(node.__puiRenderPath) == "table" and #node.__puiRenderPath > 0 then
-        local renderPath = _PUI_CopyOptionsPath(node.__puiRenderPath)
-        local selectPath = _PUI_CopyOptionsPath(node.__puiSelectPath or node.__puiRenderPath)
-        local targetPath = selectPath or renderPath
-
-        if node.__puiFocusOptionKey ~= nil then
-          ns.PreviewBox.NavigateToOption(
-            Addon,
-            targetPath,
-            nil,
-            node.__puiFocusOptionKey
-          )
-        else
-          Addon:OpenOptions(targetPath, false, true)
-        end
+      if node.__puiFocusOptionKey then
+        ns.PreviewBox.NavigateToOption(Addon, node.__puiTargetPath, nil, node.__puiFocusOptionKey)
         return
       end
 
@@ -3705,6 +3664,7 @@ local function _PUI_EnsureCustomOptionsFrame()
     frame:SetScript("OnHide", PUI_OptionsProfiler:DefCallback("_PUI_EnsureCustomOptionsFrame > frame.SetScript OnHide", function(self)
       ns.OptionsMotion.Reset()
       self:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+      _PUI_CancelRootNavSearchIndex(self)
 
       _PUI_RememberLastSectionFromPath(_PUI_GetCurrentOptionsPath())
       _PUI_SaveOptionsWindowState(self)
@@ -3849,7 +3809,9 @@ _PUI_RefreshCustomPageShell = PUI_OptionsProfiler:Def("_PUI_RefreshCustomPageShe
 
   shell:SetPreviewState(previewState)
 
-  local previewAlwaysShown = info.page.previewAlwaysShown == true
+  local alwaysShowPreview = info.page.previewAlwaysShown
+  local previewAlwaysShown = alwaysShowPreview == true
+    or (type(alwaysShowPreview) == "function" and alwaysShowPreview(info.path) == true)
   local previewEnabled = previewAlwaysShown or stateDB.previewBoxEnabled == true
   local wantsPreview = info.pageSupportsPreview and previewEnabled
 

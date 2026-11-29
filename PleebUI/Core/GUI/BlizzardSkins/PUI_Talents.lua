@@ -4,7 +4,10 @@ local isForever = ns.Client.IsForever
 
 local function RefreshTalentControlSurface(control, bg, border)
   local surface = Skins.Surface(control, true)
-  surface:SetFrameLevel(control:GetFrameLevel() + 1)
+  local level = control:GetFrameLevel()
+  if not issecretvalue(level) then
+    surface:SetFrameLevel(level + 1)
+  end
   ns.Theme.SetSquareBackdrop(surface, {
     bg = bg,
     border = border,
@@ -57,6 +60,30 @@ end
 
 
 
+local function PaintLoadoutMenu(dropdown, menu)
+  if menu:IsForbidden() then return end
+  local owner = menu:GetOwnerRegion()
+  if issecretvalue(owner) then return end
+  if not owner then
+    local root = Menu.GetManager():GetOpenMenu()
+    if not root then return end
+    owner = root:GetOwnerRegion()
+  end
+  if issecretvalue(owner) or owner ~= dropdown then return end
+
+  local color = ns.Theme.GetColors().control
+  for _, region in ipairs({ menu:GetRegions() }) do
+    if region:IsObjectType("Texture") then
+      local atlas = region:GetAtlas()
+      if not issecretvalue(atlas) and atlas == "common-dropdown-bg" then
+        region:SetColorTexture(color[1] * 0.7, color[2] * 0.7, color[3] * 0.7, 1)
+        region:SetAlpha(1)
+        return
+      end
+    end
+  end
+end
+
 Skins.Register("Blizzard_PlayerSpells", "PlayerSpellsFrame.TalentsFrame", {
   install = function(frame)
     if not isForever then
@@ -66,9 +93,17 @@ Skins.Register("Blizzard_PlayerSpells", "PlayerSpellsFrame.TalentsFrame", {
     Skins.Button(frame.ApplyButton, true)
     Skins.Button(frame.InspectCopyButton, true)
     Skins.Dropdown(frame.LoadSystem.Dropdown)
-    Skins.DropdownMenu(frame.LoadSystem.Dropdown)
+    if isForever then
+      -- Keep the native menu description in the talent configuration path.
+      EventRegistry:RegisterCallback("MenuProxy.OnShow", PaintLoadoutMenu, frame.LoadSystem.Dropdown)
+    else
+      Skins.DropdownMenu(frame.LoadSystem.Dropdown)
+    end
     Skins.EditBox(frame.SearchBox)
-    frame.LoadSystem.Dropdown:SetHeight(frame.SearchBox:GetHeight())
+    local searchHeight = frame.SearchBox:GetHeight()
+    if not issecretvalue(searchHeight) then
+      frame.LoadSystem.Dropdown:SetHeight(searchHeight)
+    end
     Skins.Button(frame.ResetButton, true)
     Skins.Button(frame.UndoButton, true)
     Skins.Font(frame.ClassCurrencyDisplay.CurrencyLabel, "header")

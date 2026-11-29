@@ -1,5 +1,4 @@
 local _, ns = ...
-if not ns.Client.IsForever then return end
 local Skins = ns.BlizzardSkins
 
 local layout = {
@@ -63,7 +62,6 @@ local function PaintIgnore(frame)
 end
 
 Skins.Register("Blizzard_FriendsFrame", "FriendsFrame.IgnoreListWindow", {
-  manageControls = false,
   install = function(frame)
     PaintIgnore(frame)
     Skins.ScrollRows(frame.ScrollBox, SkinRow, RepaintRow)
@@ -82,7 +80,6 @@ local function PaintFriendsFriends(frame)
 end
 
 Skins.Register("Blizzard_FriendsFrame", "FriendsFriendsFrame", {
-  manageControls = false,
   install = function(frame)
     PaintFriendsFriends(frame)
     Skins.ScrollRows(frame.ScrollBox, SkinRow, RepaintRow)
@@ -105,7 +102,7 @@ local function PaintAddFriend(frame)
 end
 
 Skins.Register("Blizzard_AddFriend", "AddFriendFrame", {
-  manageControls = false, install = PaintAddFriend, onTheme = PaintAddFriend,
+  install = PaintAddFriend, onTheme = PaintAddFriend,
 })
 
 local function PaintInvite(frame)
@@ -116,5 +113,48 @@ local function PaintInvite(frame)
 end
 
 Skins.Register("Blizzard_AddFriend", "BattleNetInviteFrame", {
-  manageControls = false, install = PaintInvite, onTheme = PaintInvite,
+  install = PaintInvite, onTheme = PaintInvite,
 })
+
+if not ns.Client.IsForever then
+  local socialLayout = {
+    Hide = { "TopFade", "BottomFade", "BattleNetBar.Background" },
+    Dropdown = { "BattleNetBar.ControlsContainer.OnlineStatusDropdown" },
+    Font = { "BattleNetBar.ControlsContainer.PersonalBattleTagDisplay.DisplayText" },
+  }
+
+  Skins.Register("Blizzard_SocialUI", "SocialUIFrame", {
+    install = function(frame)
+      Skins.Shell(frame)
+      Skins.Apply(frame, socialLayout)
+    end,
+  })
+
+  Skins.Register("Blizzard_SocialUI", "SocialUIFrame.IgnoreListFrame", {
+    install = function(frame)
+      Skins.Shell(frame)
+      Skins.Button(frame.BlockButton)
+      Skins.Button(frame.UnblockButton)
+    end,
+  })
+
+  Skins.Register("Blizzard_SocialUI", "SocialUIFrame.BattleNetBroadcastFrame", {
+    install = function(frame)
+      Skins.Hide(frame.Border)
+      Skins.Panel(frame)
+      Skins.Font(frame.Title)
+      Skins.EditBox(frame.EditBox)
+      Skins.Button(frame.UpdateButton)
+      Skins.Button(frame.CancelButton)
+    end,
+  })
+
+  Skins.Register("Blizzard_SocialUI", "SocialUIFrame.BattleNetUnavailableNoticeFrame", {
+    install = function(frame)
+      Skins.Hide(frame.Border)
+      Skins.Panel(frame)
+      Skins.Font(frame.Header.HeaderText)
+      Skins.Font(frame.Text)
+    end,
+  })
+end

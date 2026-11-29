@@ -21,7 +21,10 @@ local families = {
   } },
   { "InspectFrame", "Inspect", "Character & items" },
   { "LFGParentFrame", "Looking for group", "Groups & loot", { "LFGListingFrame", "LFGBrowseFrame", "LFGWhoListFrame" } },
-  { "FriendsFrame", "Friends", "Windows", { "FriendsFrame.IgnoreListWindow", "FriendsFriendsFrame", "AddFriendFrame", "BattleNetInviteFrame" } },
+  { "FriendsFrame", "Friends", "Windows", {
+    "FriendsFrame.IgnoreListWindow", "FriendsFriendsFrame", "AddFriendFrame", "BattleNetInviteFrame", "SocialUIFrame",
+    "SocialUIFrame.IgnoreListFrame", "SocialUIFrame.BattleNetBroadcastFrame", "SocialUIFrame.BattleNetUnavailableNoticeFrame",
+  } },
   { "PVEFrame", "Dungeons and raids", "Groups & loot", {
     "LFDRoleCheckPopup", "LFGDungeonReadyDialog", "LFGDungeonReadyStatus", "LFGInvitePopup",
     "LFGListApplicationDialog", "LFGListInviteDialog", "LFGReadyCheckPopup", "ReadyCheckListenerFrame",
@@ -42,6 +45,10 @@ local families = {
     "AuctionHouseFrame.ItemBuyFrame", "AuctionHouseFrame.ItemSellFrame", "AuctionHouseFrame.ItemSellList",
     "AuctionHouseFrame.WoWTokenResults", "AuctionHouseFrame.WoWTokenResults.GameTimeTutorial",
     "AuctionHouseFrame.WoWTokenSellFrame", "AuctionHouseMultisellProgressFrame",
+  } },
+  { "CalendarFrame", "Calendar", "Windows", {
+    "CalendarViewHolidayFrame", "CalendarViewRaidFrame", "CalendarViewEventFrame", "CalendarCreateEventFrame",
+    "CalendarMassInviteFrame", "CalendarEventPickerFrame", "CalendarTexturePickerFrame",
   } },
   { "ClassTrainerFrame", "Trainer", "Windows" },
   { "CollectionsJournal", "Collections", "Windows" },
@@ -85,8 +92,8 @@ local families = {
   { "StaticPopups", "Popups", "System" },
   { "TimeManagerFrame", "Clock, alarm and stopwatch", "System", { "StopwatchFrame" } },
 }
-if ns.Client.IsForever then
-  for index = 1, 7 do
+for index = 1, ns.Client.IsForever and 7 or 6 do
+  if index ~= 6 then
     families[1][4][#families[1][4] + 1] = "ContainerFrame" .. index
   end
 end
@@ -215,6 +222,7 @@ function Options:GetOptions()
       end
     end
   end
+  settings.args.chatBubbles = ns.ChatBubbleSkin:GetOptions()
   return settings
 end
 

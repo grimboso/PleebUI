@@ -453,6 +453,7 @@ local function NormalizeDB()
   q.acceptRoleCheckCommunityMembers = NormalizeBool(q.acceptRoleCheckCommunityMembers, false)
 
   q.entryCountdown = NormalizeBool(q.entryCountdown, false)
+  if ns.Client.IsForever then q.flightTimer = NormalizeBool(q.flightTimer, true) end
   q.disableScreenGlow = NormalizeBool(q.disableScreenGlow, false)
   q.disableScreenEffects = NormalizeBool(q.disableScreenEffects, false)
   q.customWeatherDensity = NormalizeBool(q.customWeatherDensity, false)
@@ -1191,7 +1192,9 @@ local function ApplyHideElements()
   -- IMPORTANT:
   -- ObjectiveTrackerFrame and ZoneAbilityFrame are UIParent managed.
   -- Never Show/Hide them (taints UIParentPanelManager). Ghost instead.
-  GhostManagedFrame(ObjectiveTrackerFrame, not not h.objectiveTracker)
+  ns.FrameUtil.SetFrameGhosted(ObjectiveTrackerFrame, not not h.objectiveTracker, {
+    reapplyOnShow = false,
+  })
   GhostManagedFrame(ZoneAbilityFrame, not not h.zoneAbility)
 end
 
@@ -1284,6 +1287,7 @@ function Quality:ApplyAll()
   EnsureRoleCheckDriver():RefreshState()
   EnsureDestroyDriver():RefreshState()
 
+  if ns.Client.IsForever then ns.ApplyFlightTimer(q.flightTimer) end
   ApplyMovieSkip(not not q.fasterMovieSkip)
   ApplyHideTalkingHead(not not q.hideTalkingHead)
   ApplyHideRestedZzz(not not q.hideRestedZzz)
@@ -1616,6 +1620,11 @@ local function QualityProvider(AddonObj)
       "Automatically sells poor-quality items. Hold Shift when opening a merchant to skip both merchant automations."
     automation.dialogs.args.easyItemDestroy.desc =
       "Automatically fills the required confirmation text when deleting an item. You still confirm the deletion."
+
+    if ns.Client.IsForever then
+      automation.loot.args.flightTimer = ToggleOption("Show flight-path timer", "flightTimer", 6)
+      automation.loot.args.flightTimer.desc = "Shows an estimated countdown to your destination."
+    end
 
     local interfaceSettings = automation.uiAndCamera
     automation.loot.name = "Everyday conveniences"

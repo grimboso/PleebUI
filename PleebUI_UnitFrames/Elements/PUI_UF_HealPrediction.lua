@@ -109,11 +109,13 @@ local function ApplyNativePredictionWidgets(frame)
   local healthBar = frame.Health
   local widgets = healthBar.__puiPredictionWidgets
   local incomingHeals, damageAbsorbs, healAbsorbs = GetPredictionFlags(frame)
-  local usePrediction = incomingHeals or damageAbsorbs or healAbsorbs
+  local useNativeHealth = incomingHeals or damageAbsorbs or healAbsorbs
+    or (ns.Client.IsForever and frame.__puiGroupKind == "party"
+      and not frame.isChild and not frame.__puiPresentationFrame and frame.config.hideHealth ~= true)
   local selectionChanged = (healthBar.HealingPlayer == widgets.healingPlayer) ~= incomingHeals
     or (healthBar.DamageAbsorb == widgets.damageAbsorb) ~= damageAbsorbs
     or (healthBar.HealAbsorb == widgets.healAbsorb) ~= healAbsorbs
-    or (healthBar.Override == nil) ~= usePrediction
+    or (healthBar.Override == nil) ~= useNativeHealth
   local initialized = frame.__puiUF_oUFInitialized == true
   local enabled = initialized and frame:IsElementEnabled("Health") == true
   local paused = enabled and frame:IsElementPaused("Health") == true
@@ -127,7 +129,7 @@ local function ApplyNativePredictionWidgets(frame)
   healthBar.DamageAbsorb = damageAbsorbs and widgets.damageAbsorb or nil
   healthBar.HealAbsorb = healAbsorbs and widgets.healAbsorb or nil
   healthBar.OverHealAbsorbIndicator = healAbsorbs and widgets.overHealAbsorbIndicator or nil
-  if usePrediction then
+  if useNativeHealth then
     healthBar.Override = nil
   else
     healthBar.Override = ns.UFHealth.UpdateHealth

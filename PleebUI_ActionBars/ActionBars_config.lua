@@ -1255,6 +1255,20 @@ local function ActionBarsOptionsProvider(Addon)
       },
     }
 
+    if ns.Client.IsForever then
+      shared.behavior.args.addon.args.upgradeSpellRanks = {
+        type = "toggle",
+        name = "Upgrade spell ranks",
+        desc = "Replace lower-rank spells on your action bars when a higher rank is learned.",
+        order = 20,
+        get = function() return Core:GetDB().upgradeSpellRanks end,
+        set = function(_, value)
+          Core:GetDB().upgradeSpellRanks = value
+          Core:ApplySpellRankUpgrades(value)
+        end,
+      }
+    end
+
     local function AddCustomizationControls(args, override, customSkin, barKey)
       args.sharedStatus = {
         type = "description",

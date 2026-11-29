@@ -277,6 +277,7 @@ UFDefaults.Player = {
 UFDefaults.Target = {
   target = {
     enabled = true,
+    showComboPoints = false,
     showClassification = true,
     classificationInInstances = false,
     width = 200,

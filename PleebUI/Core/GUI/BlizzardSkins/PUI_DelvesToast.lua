@@ -6,6 +6,7 @@ Skins.Register("Blizzard_DelvesToast", "DelvesToastFrame", {
   category = "Notifications",
   manageControls = false,
   install = function(frame)
+    ns.NotificationSkins.RegisterFrame(frame, frame:GetAlertContainer())
     Skins.StripRegions(frame)
     Skins.Font(frame.Text)
     frame.Text:ClearAllPoints()

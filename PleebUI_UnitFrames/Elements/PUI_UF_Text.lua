@@ -77,6 +77,20 @@ local SHORT_HEALTH_TAGS = {
 }
 local SHORT_DEFAULT_HEALTH_TAG = "[pui:curhp]/[maxhp]"
 
+local function BuildPartyHealthTags(currentTag)
+  local current = "[dead][pui:partyhp(" .. currentTag .. ")]"
+  return {
+    HIDE = "",
+    PERCENT = "[dead][pui:partyhp<$%(perhp)]",
+    CUR_PERCENT = current .. "[ - $>pui:partyhp<$%(perhp)]",
+    CUR = current,
+    CUR_MAX = current .. "[/$>pui:partyhp(maxhp)]",
+  }
+end
+
+local PARTY_HEALTH_TAGS = BuildPartyHealthTags("curhp")
+local SHORT_PARTY_HEALTH_TAGS = BuildPartyHealthTags("pui:curhp")
+
 local NAME_TAGS = {
   first = "[pui:name(first)]",
   last = "[pui:name(last)]",
@@ -909,10 +923,11 @@ function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
       )
     end
 
-    if showHealth then
-      Text.TagOrClearFrame(frame, frame.HealthText, healthTags[hpMode] or defaultHealthTag)
+    if ns.Client.IsForever and groupKind == "party" and not frame.isChild then
+      local partyHealthTags = shortenValues and SHORT_PARTY_HEALTH_TAGS or PARTY_HEALTH_TAGS
+      Text.TagOrClearFrame(frame, frame.HealthText, partyHealthTags[hpMode] or partyHealthTags.CUR_MAX)
     else
-      Text.TagOrClearFrame(frame, frame.HealthText, "")
+      Text.TagOrClearFrame(frame, frame.HealthText, healthTags[hpMode] or defaultHealthTag)
     end
 
     if showPower then

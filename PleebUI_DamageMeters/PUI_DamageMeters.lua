@@ -611,6 +611,7 @@ function DamageMeters:SetRuntimeEnabled(enabled)
     self.runtimeEnabled = false
     if ns.Client.IsForever then
       ns.DamageMeterThreat.SetActive(false)
+      ns.DamageMeterCastHistory:SetEnabled(false)
     end
     Breakdown.InvalidateTargetAnalysisCache()
     Breakdown.InvalidateDeathRecapCache()
@@ -659,6 +660,9 @@ end
 function DamageMeters:ApplySettings()
   Config.SanitizeProfile()
   self:CompileRuntimeConfig()
+  if ns.Client.IsForever then
+    ns.DamageMeterCastHistory:SetEnabled(self:IsEnabled() and self.db.profile.enabled ~= false and self.db.profile.castHistory == true)
+  end
 
   if self.db.profile.enabled == false then
     self.runtimeApplyPending = nil

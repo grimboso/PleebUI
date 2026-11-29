@@ -88,11 +88,15 @@ end
 local function BuildCandidates(record)
   local spellIDs = {}
   local entry = record.entry
-  for index = 1, #(entry.identitySpellIDs or {}) do
+  for index = 1, #entry.identitySpellIDs do
     local spellID = entry.identitySpellIDs[index]
     if not record.runtimeOverrideKnown or spellID ~= entry.overrideSpellID then
       spellIDs[spellID] = true
     end
+  end
+  -- A spell can be both a previous override and an explicitly linked aura.
+  for index = 1, #entry.linkedSpellIDs do
+    spellIDs[entry.linkedSpellIDs[index]] = true
   end
   if record.runtimeOverrideSpellID then
     spellIDs[record.runtimeOverrideSpellID] = true
@@ -226,16 +230,26 @@ SetSlotActive = function(record, active)
 end
 
 local function SlotConfigurationMatches(left, right)
-  if left.playerAuraOnly ~= right.playerAuraOnly or left.includeAnySource ~= right.includeAnySource then
+  if left.playerAuraOnly ~= right.playerAuraOnly
+    or left.includeAnySource ~= right.includeAnySource
+    or left.overrideSpellID ~= right.overrideSpellID
+  then
     return false
   end
   local leftIDs = left.identitySpellIDs
   local rightIDs = right.identitySpellIDs
-  if #leftIDs ~= #rightIDs then
+  local leftLinkedIDs = left.linkedSpellIDs
+  local rightLinkedIDs = right.linkedSpellIDs
+  if #leftIDs ~= #rightIDs or #leftLinkedIDs ~= #rightLinkedIDs then
     return false
   end
   for index = 1, #leftIDs do
     if leftIDs[index] ~= rightIDs[index] then
+      return false
+    end
+  end
+  for index = 1, #leftLinkedIDs do
+    if leftLinkedIDs[index] ~= rightLinkedIDs[index] then
       return false
     end
   end
