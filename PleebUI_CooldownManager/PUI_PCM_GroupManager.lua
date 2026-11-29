@@ -60,14 +60,10 @@ local activeRestrictions = {}
 local optionsTreeDirty = false
 local optionsTreeTargetGroupID
 local flushFrame = CreateFrame("Frame")
-local dynamicBoundsEventFrame = CreateFrame("Frame")
+local dynamicBoundsFrame = CreateFrame("Frame")
 local dynamicBoundsRows = {}
 local dynamicBoundsRecords = {}
 local centeredRowFrames = {}
-local dynamicBoundsActive = false
-local dynamicBoundsRefreshPasses = 0
-
-local DYNAMIC_BOUNDS_SETTLE_PASSES = 2
 
 local STRUCTURE_RESTRICTION_TYPES = {
   [Enum.AddOnRestrictionType.Combat] = true,
@@ -78,6 +74,7 @@ local STRUCTURE_RESTRICTION_TYPES = {
 }
 
 flushFrame:Hide()
+dynamicBoundsFrame:Hide()
 
 local function IsStructureLocked()
   return next(activeRestrictions) ~= nil or PCMRuntime:IsDataRestricted()
@@ -489,42 +486,8 @@ local function RefreshDynamicBounds()
   end
 end
 
-local function QueueDynamicBoundsRefresh()
-  if not enabled or not dynamicBoundsActive then
-    return
-  end
-  dynamicBoundsRefreshPasses = DYNAMIC_BOUNDS_SETTLE_PASSES
-  flushFrame:Show()
-end
-
-local function UpdateDynamicBoundsDriver()
-  dynamicBoundsEventFrame:UnregisterAllEvents()
-
-  if not dynamicBoundsActive then
-    return
-  end
-
-  -- UNIT_AURA payloads can be secret; bounds invalidation does not read them.
-  dynamicBoundsEventFrame:RegisterUnitEvent("UNIT_AURA", "player", "target")
-  dynamicBoundsEventFrame:RegisterUnitEvent("UNIT_TARGETABLE_CHANGED", "player", "target")
-  dynamicBoundsEventFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
-  dynamicBoundsEventFrame:RegisterEvent("PLAYER_TOTEM_UPDATE")
-end
-
-local function SetDynamicBoundsActive(active)
-  active = active == true
-  if dynamicBoundsActive ~= active then
-    dynamicBoundsActive = active
-    UpdateDynamicBoundsDriver()
-    if not active then
-      dynamicBoundsRefreshPasses = 0
-    end
-  end
-  if active then
-    QueueDynamicBoundsRefresh()
-  end
-  flushFrame:SetShown(enabled and (pendingLayout or dynamicBoundsRefreshPasses > 0))
-end
+-- Native aura widgets can settle after the event that changed their visibility.
+dynamicBoundsFrame:SetScript("OnUpdate", RefreshDynamicBounds)
 
 local BAR_AURA_UNITS = { "player", "target", "totem" }
 
@@ -1275,11 +1238,11 @@ function GroupManager:Flush()
     return
   end
   if not pendingLayout then
-    flushFrame:SetShown(dynamicBoundsRefreshPasses > 0)
+    flushFrame:Hide()
     return
   end
   if pendingOrderLayout and IsStructureLocked() then
-    flushFrame:SetShown(dynamicBoundsRefreshPasses > 0)
+    flushFrame:Hide()
     return
   end
   if ns.PCM_IsTransitionPending() or ns.PCMCatalog:GetGeneration() == 0 then
@@ -1311,7 +1274,7 @@ function GroupManager:Flush()
   end
 
   RefreshDynamicBounds()
-  SetDynamicBoundsActive(#dynamicBoundsRows > 0)
+  dynamicBoundsFrame:SetShown(#dynamicBoundsRows > 0)
 
   ready = ns.PCMCatalog:GetGeneration() > 0
   AbilityRuntime:SetGroupLayoutReady(ready)
@@ -1321,7 +1284,7 @@ function GroupManager:Flush()
     ns.PCMPreview.Refresh()
   end
   FlushOptionsTreeChange()
-  flushFrame:SetShown(pendingLayout or dynamicBoundsRefreshPasses > 0)
+  flushFrame:SetShown(pendingLayout)
 end
 
 function GroupManager:GetRecordIconLayout(record)
@@ -1517,7 +1480,7 @@ function GroupManager:Disable()
   profileDB = nil
   editing = false
   flushFrame:Hide()
-  SetDynamicBoundsActive(false)
+  dynamicBoundsFrame:Hide()
   wipe(dynamicBoundsRows)
   wipe(dynamicBoundsRecords)
   PCMRuntime:SetSubscriberEnabled("GroupManager", false)
@@ -1547,7 +1510,6 @@ PCMRuntime:RegisterSubscriber("GroupManager", {
       else
         activeRestrictions[restrictionType] = true
       end
-      QueueDynamicBoundsRefresh()
     end
 
     if event == "PLAYER_ENTERING_WORLD"
@@ -1573,23 +1535,8 @@ PCMRuntime:RegisterSubscriber("GroupManager", {
 })
 
 flushFrame:SetScript("OnUpdate", function()
-  local orderDeferred = pendingOrderLayout and IsStructureLocked()
-  if pendingLayout and not orderDeferred then
-    GroupManager:Flush()
-    if pendingLayout then
-      return
-    end
-  end
-  if dynamicBoundsRefreshPasses > 0 then
-    RefreshDynamicBounds()
-    dynamicBoundsRefreshPasses = dynamicBoundsRefreshPasses - 1
-  end
-  flushFrame:SetShown(enabled and (
-    dynamicBoundsRefreshPasses > 0 or (pendingLayout and not orderDeferred)
-  ))
+  GroupManager:Flush()
 end)
-
-dynamicBoundsEventFrame:SetScript("OnEvent", QueueDynamicBoundsRefresh)
 
 local P = select(1, ns.Pleebug:DropIn(GroupManager, { name = "PCM", bucket = "Groups" }))
 GroupManager.RefreshEditHandles = P:Def("GroupManager:RefreshEditHandles", GroupManager.RefreshEditHandles)

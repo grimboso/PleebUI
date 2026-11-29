@@ -2007,7 +2007,7 @@ function Cooldowns:_OnPlayerEnteringWorld(isInitialLogin, isReloadingUi)
   if self.__puiPCMStartupComplete == true
     and not isInitialLogin and not isReloadingUi
   then
-    _PCM_RunViewerLayoutPass(self)
+    _PCM_BeginTransition(self, false)
   else
     _PCM_RunInitialViewerPass(self)
   end

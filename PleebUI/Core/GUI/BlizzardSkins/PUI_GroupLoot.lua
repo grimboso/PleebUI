@@ -12,7 +12,8 @@ local function ScaleRollFrame(frame, factor)
 end
 
 function GroupLoot.SetScale(factor)
-  if not GroupLootContainer or InputUtil.IsGamepadUIEnabled() then return end
+  if not GroupLootContainer then return end
+  if ns.Client.IsForever and InputUtil.IsGamepadUIEnabled() then return end
   if factor == 1 and not scales[GroupLootContainer] then return end
   ScaleRollFrame(GroupLootContainer, factor)
   for index = 1, 4 do
@@ -49,7 +50,7 @@ local function ApplyRollPosition()
     rollAnchor:RegisterEvent("PLAYER_REGEN_ENABLED")
     return
   end
-  if hasRollPosition and not InputUtil.IsGamepadUIEnabled() then
+  if hasRollPosition and (not ns.Client.IsForever or not InputUtil.IsGamepadUIEnabled()) then
     -- Keep Blizzard's slot order and spacing around our movable origin.
     for _, frame in pairs(GroupLootContainer.rollFrames) do
       local point, relativeTo, relativePoint, x, y = frame:GetPoint(1)
@@ -118,7 +119,7 @@ local function InstallRollDragging(frame)
   drag:RegisterForDrag("LeftButton")
   drag:SetScript("OnDragStart", function(control)
     if InCombatLockdown() or ns.Flags.IsEditing or EditModeManagerFrame:IsEditModeActive()
-      or InputUtil.IsGamepadUIEnabled() then return end
+      or (ns.Client.IsForever and InputUtil.IsGamepadUIEnabled()) then return end
     if activeDrag then StopRollDragging(activeDrag) end
     if not hasRollPosition then
       rollAnchor:ClearAllPoints()

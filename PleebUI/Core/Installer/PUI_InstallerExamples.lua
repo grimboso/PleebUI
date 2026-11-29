@@ -110,7 +110,17 @@ function Examples.Show(host, kind)
     root.body:SetSize(size, size)
     Theme.ApplyFont(root.clock, "body", db.clockFontSize)
     Theme.ApplyFont(root.coordinates, "body", db.clockBoxCoordFontSize)
-    Theme.ApplyFont(root.zone, "body", db.zoneTextFontSize)
+    root.coordinates:ClearAllPoints()
+    root.zone:ClearAllPoints()
+    if db.zoneTextAtBottom then
+      root.coordinates:SetPoint("TOPRIGHT", root.body, "TOPRIGHT", -4, -8)
+      root.zone:SetPoint("BOTTOM", root.body, "BOTTOM", 0, 4)
+      Theme.ApplyFont(root.zone, "body", db.zoneTextFontSize, "NONE", "minimap")
+    else
+      root.coordinates:SetPoint("BOTTOM", root.body, "BOTTOM", 0, 8)
+      root.zone:SetPoint("TOP", root.body, "TOP", 0, 24)
+      Theme.ApplyFont(root.zone, "body", db.zoneTextFontSize)
+    end
     root.clock:SetShown(not db.hideClock)
     root.coordinates:SetShown(db.clockBoxEnabled and db.clockBoxShowCoords)
     root.zone:SetShown(not db.hideZoneText)

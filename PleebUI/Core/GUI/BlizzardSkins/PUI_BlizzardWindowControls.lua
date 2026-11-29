@@ -126,7 +126,7 @@ local function SetTopLeft(frame, left, top, secure)
 end
 
 local function CanMoveWindow(frame, state)
-  if (state.isBag or ns.Client.IsForever) and InputUtil.IsGamepadUIEnabled() then return false end
+  if ns.Client.IsForever and InputUtil.IsGamepadUIEnabled() then return false end
   if state.isWorldMap then
     local maximized = frame:IsMaximized()
     if issecretvalue(maximized) then return end

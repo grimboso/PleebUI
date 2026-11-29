@@ -247,9 +247,14 @@ function Skins.InstallQuestLog(frame)
 
   local sideTabs = { frame.QuestsTab, frame.EventsTab, frame.MapLegendTab }
   for _, tab in ipairs(sideTabs) do
-    -- The gamepad UI discovers frames created under the open map during CreateFrame.
-    local surface = CreateFrame("Frame")
-    surface:SetParent(tab)
+    local surface
+    if ns.Client.IsForever then
+      -- The gamepad UI discovers frames created under the open map during CreateFrame.
+      surface = CreateFrame("Frame")
+      surface:SetParent(tab)
+    else
+      surface = CreateFrame("Frame", nil, tab)
+    end
     local level = tab:GetFrameLevel()
     if not issecretvalue(level) then surface:SetFrameLevel(math.max(0, level - 1)) end
     Skins.SideTab(tab, surface)

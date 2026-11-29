@@ -82,11 +82,15 @@ function Skins.Chrome(frame, textureOnly)
   Skins.Hide(frame.TitleBg)
 end
 
+function Skins.UseTextureBackdrop(frame)
+  textureSurfaces[frame] = true
+end
+
 function Skins.Surface(frame, control, borderless, textureOnly)
   if not frame then return end
   local host = surfaces[frame]
   if not host then
-    textureSurfaces[frame] = textureOnly
+    textureSurfaces[frame] = textureOnly or textureSurfaces[frame]
     if textureOnly or frame.__puiUseTextureBackdrop == true then
       host = frame
     else
@@ -94,7 +98,8 @@ function Skins.Surface(frame, control, borderless, textureOnly)
       host:SetAllPoints(frame)
       local level = frame:GetFrameLevel()
       if not issecretvalue(level) then
-        host:SetFrameLevel(math.max(0, level - 1))
+        local offset = textureSurfaces[frame] and 2 or 1
+        host:SetFrameLevel(math.max(0, level - offset))
       end
       host:EnableMouse(false)
     end
@@ -200,7 +205,8 @@ local function RefreshButtonState(button)
   local state = styledButtons[button]
   local host = surfaces[button]
   if host then
-    Theme.SetSquareBackdrop(host, {
+    local setBackdrop = textureSurfaces[button] and Theme.SetTextureBackdrop or Theme.SetSquareBackdrop
+    setBackdrop(host, {
       bg = enabled and colors.control or colors.disabledControl,
       border = state.borderless and transparentBorder or (enabled and colors.controlBorder or colors.disabledControlBorder),
     }, state.edge or Theme.GetEdgeSize())
@@ -369,7 +375,12 @@ function Skins.Dropdown(dropdown)
       Skins.Hook(dropdown, "OnButtonStateChanged", RefreshButtonState)
     end
     RefreshButtonState(dropdown)
-    if dropdown.ResetButton then Skins.Arrow(dropdown.ResetButton, "X") end
+    if dropdown.ResetButton then
+      if textureSurfaces[dropdown] then
+        Skins.UseTextureBackdrop(dropdown.ResetButton)
+      end
+      Skins.Arrow(dropdown.ResetButton, "X")
+    end
   elseif dropdown.Button then
     -- UIDropDownMenuTemplate owns a separate arrow button.
     Skins.DropdownArrow(dropdown.Button)
@@ -504,7 +515,7 @@ end
 
 function Skins.SideTab(tab, surface)
   Skins.Hide(tab.Background)
-  tab.Icon:RemoveMaskTexture(tab.Mask)
+  if ns.Client.IsForever then tab.Icon:RemoveMaskTexture(tab.Mask) end
   if surface then
     Skins.Surface(surface, true, false, true)
   else

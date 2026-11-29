@@ -1049,8 +1049,6 @@ function RaidFrames:ConfigureChildren()
   IterateActiveRaidHeaderChildren(self, function(frame)
     self:Update_RaidFrames(frame)
   end)
-
-  self:UpdateGroupLabels()
 end
 
 local function RefreshRaidFrameConfiguration(owner, frame, mode)
@@ -1087,6 +1085,19 @@ function RaidFrames:RefreshRosterPresentation()
   end
 end
 
+function RaidFrames:RefreshArenaVisibility()
+  if not self:IsEnabled() or not self.headers or self.db.profile.enabled == false then
+    return
+  end
+
+  local show = not ns.Modules.PartyFrames:IsUsingArenaRoster()
+  self.anchor:SetShown(show)
+  ns.UFTankFrames.RefreshVisibility(self)
+  if show then
+    self:UpdateGroupLabels()
+  end
+end
+
 function RaidFrames:RefreshVisibility()
   local db = RaidFrames.db.profile
   local showCustomFrames = db.enabled ~= false
@@ -1119,7 +1130,7 @@ function RaidFrames:RefreshVisibility()
   self:ConfigureHeaders()
   self:ApplyAnchor()
   self:LayoutHeaders()
-  self.anchor:Show()
+  self:RefreshArenaVisibility()
   return true
 end
 

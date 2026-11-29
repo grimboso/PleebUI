@@ -4179,18 +4179,23 @@ function FrameUtil._FinalizeMovedGroup(group, primary)
   end
 end
 
-function FrameUtil._MoveGroupBy(group, dx, dy, primary)
+function FrameUtil._MoveGroupBy(group, dx, dy, primary, label)
   if not group then
     return
   end
 
-  local history = FrameUtil.BeginEditHistory("Move " .. (primary and primary.label or "movers"))
+  local history = FrameUtil.BeginEditHistory(label or ("Move " .. (primary and primary.label or "movers")))
   dx = dx or 0
   dy = dy or 0
 
+  -- Moving an anchor can shift other movers before their own movement is applied.
+  local origins = {}
   for entry in pairs(group) do
     local x, y = GetRawOffsetsForFrame(entry.frame)
-    MoveEntryTo(entry, x + dx, y + dy, true)
+    origins[entry] = { x = x, y = y }
+  end
+  for entry, origin in pairs(origins) do
+    MoveEntryTo(entry, origin.x + dx, origin.y + dy, true)
   end
 
   FrameUtil._FinalizeMovedGroup(group, primary)
@@ -4989,15 +4994,20 @@ function FrameUtil.RestoreEditHistoryState(state, other)
       end
     end
   end
+  -- Restore screen positions before saving any owner-relative offsets.
+  local moved = {}
   for key, point in pairs(state.movers) do
     local entry = MoversByKey[key]
     local opposite = other.movers[key]
     if entry == point.entry and opposite and (point.x ~= opposite.x or point.y ~= opposite.y
       or not ValuesEqual(point.snapState, opposite.snapState)) then
       MoveEntryTo(entry, point.x, point.y, true)
-      FinalizeEntryMove(entry)
-      entry._smartSnapState = CaptureSmartSnapState(entry)
+      moved[entry] = true
     end
+  end
+  for entry in pairs(moved) do
+    FinalizeEntryMove(entry)
+    entry._smartSnapState = CaptureSmartSnapState(entry)
   end
   FrameUtil._smartSnapApplying = false
   if not ValuesEqual(state.visibility, other.visibility) then
@@ -5774,24 +5784,9 @@ function FrameUtil._ApplyNudgeFromInputs()
     return
   end
 
-  local history = FrameUtil.BeginEditHistory("Set mover position")
-  local oldX, oldY = GetOffsetsForFrame(SelectedEntry.frame)
-  local dx = x - oldX
-  local dy = y - oldY
+  local oldX, oldY = GetRawOffsetsForFrame(SelectedEntry.frame)
   local moveGroup = FrameUtil._GetSelectedMoveGroup(SelectedEntry, true)
-
-  for entry in pairs(moveGroup) do
-    local entryX, entryY = GetOffsetsForFrame(entry.frame)
-
-    if entry == SelectedEntry then
-      MoveEntryTo(entry, x, y, true)
-    else
-      MoveEntryTo(entry, entryX + dx, entryY + dy, true)
-    end
-  end
-
-  FrameUtil._FinalizeMovedGroup(moveGroup, SelectedEntry)
-  FrameUtil.CommitEditHistory(history)
+  FrameUtil._MoveGroupBy(moveGroup, x - oldX, y - oldY, SelectedEntry, "Set mover position")
 end
 
 function FrameUtil._UpdateNudgeUI(entry)

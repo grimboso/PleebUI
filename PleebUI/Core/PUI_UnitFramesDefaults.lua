@@ -543,6 +543,7 @@ function UFDefaults.GetPartyDefaults()
   profile = {
     enabled = true,
     hideInRaid = true,
+    usePartyFramesInArena = false,
 
     width = 170,
     height = 36,

@@ -34,6 +34,11 @@ local function SetHeaderAttribute(header, name, value)
 end
 
 local function SetSecureHeaderShown(header, shown)
+  if header.__puiTankVisibilityEnabled == shown then
+    return
+  end
+  header.__puiTankVisibilityEnabled = shown
+
   if shown then
     header:Hide()
     RegisterAttributeDriver(header, "state-visibility", "[@raid1,exists] show;hide")
@@ -217,6 +222,13 @@ local function ConfigureTankChildren(owner)
   end)
 end
 
+function TankFrames.RefreshVisibility(owner)
+  if owner.mainTankHeader then
+    local show = owner.db.profile.enableMainTankFrames == true and not ns.Modules.PartyFrames:IsUsingArenaRoster()
+    SetSecureHeaderShown(owner.mainTankHeader, show)
+  end
+end
+
 function TankFrames.RefreshLayout(owner)
   local db = owner.db.profile
 
@@ -255,7 +267,7 @@ function TankFrames.RefreshLayout(owner)
 
   TankFrames.EnsureMover(owner)
   TankFrames.ApplyHeaderAnchor(owner)
-  SetSecureHeaderShown(header, true)
+  TankFrames.RefreshVisibility(owner)
 end
 
 function TankFrames.RefreshResizeGeometry(owner)

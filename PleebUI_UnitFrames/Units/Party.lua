@@ -22,6 +22,10 @@ local InCombatLockdown = _G.InCombatLockdown
 local RegisterStateDriver = _G.RegisterStateDriver
 local UnregisterStateDriver = _G.UnregisterStateDriver
 local IsInRaid = _G.IsInRaid
+local IsInInstance = _G.IsInInstance
+local GetNumGroupMembers = _G.GetNumGroupMembers
+local UnitInRaid = _G.UnitInRaid
+local INSTANCE_GROUP = _G.LE_PARTY_CATEGORY_INSTANCE
 local UnitName = _G.UnitName
 local UnitGroupRolesAssigned = _G.UnitGroupRolesAssigned
 local UnitGUID = _G.UnitGUID
@@ -126,7 +130,34 @@ local function ComparePartyFrames(db, firstFrame, secondFrame)
   return ComparePartyIndex(firstFrame, secondFrame, descending)
 end
 
+local function GetArenaRoster(db)
+  if ns.Client.IsForever or db.enabled == false or db.usePartyFramesInArena ~= true then
+    return
+  end
+
+  local _, instanceType = IsInInstance()
+  if instanceType ~= "arena" or not IsInRaid(INSTANCE_GROUP) then
+    return
+  end
+
+  local playerIndex = UnitInRaid("player", INSTANCE_GROUP)
+  local size = GetNumGroupMembers(INSTANCE_GROUP)
+  if not issecretvalue(playerIndex) and not issecretvalue(size)
+    and type(playerIndex) == "number" and type(size) == "number"
+    and playerIndex >= 1 and playerIndex <= size and size <= 5 then
+    return playerIndex, size - 1
+  end
+end
+
+function PartyFrames:IsUsingArenaRoster()
+  return self._arenaMemberCount ~= nil
+end
+
 local function GetPartyVisibilityDriver(db)
+  if PartyFrames:IsUsingArenaRoster() then
+    return "[@raid1,exists] show; hide"
+  end
+
   if ns.Client.IsForever then
     if db.hideInRaid == false then
       return db.showSolo == true and "show" or "[@party1,exists][@raid1,exists] show; hide"
@@ -152,7 +183,7 @@ end
 
 local function ShouldProcessPartyGroupEvents(db)
   return db.enabled ~= false
-    and not (db.hideInRaid ~= false and IsInRaid())
+    and (PartyFrames:IsUsingArenaRoster() or db.hideInRaid == false or not IsInRaid())
 end
 
 local function GetPartyMoverAnchorPoint(db)
@@ -255,6 +286,11 @@ function PartyFrames:GetTestFrameConfig(isPet)
   return BuildPartyFrameConfig(db), db, false
 end
 
+local function AnchorPartyPetFrame(pet, member, db)
+  pet:ClearAllPoints()
+  Pixel.Point(pet, db.anchorPoint or "TOP", member, db.relativePoint or "BOTTOM", db.x or 0, db.y or -2)
+end
+
 function PartyFrames:LayoutTestFrames(memberFrames, petFrames, memberCount)
   if InCombatLockdown() then
     return false
@@ -328,20 +364,21 @@ function PartyFrames:LayoutTestFrames(memberFrames, petFrames, memberCount)
     local owner = memberFrames and memberFrames[index]
 
     frame:SetParent(UIParent)
-    frame:ClearAllPoints()
 
     if showPets and index <= memberCount and owner then
-      Pixel.Point(
-        frame,
-        petDB.anchorPoint or "TOP",
-        owner,
-        petDB.relativePoint or "BOTTOM",
-        petDB.x or 0,
-        petDB.y or -2
-      )
+      AnchorPartyPetFrame(frame, owner, petDB)
       frame:Show()
     else
+      frame:ClearAllPoints()
       frame:Hide()
+    end
+  end
+
+  local previewPets = showPets and petFrames or nil
+  if self._petPreviewFrames ~= previewPets then
+    self._petPreviewFrames = previewPets
+    if self.petMover then
+      FrameUtil:RefreshGhostMover("PartyPets")
     end
   end
 
@@ -363,12 +400,12 @@ local function BuildPartyAuraDB(unit)
     PartyFrames._auraDBCache = cache
   end
 
-  local key = type(unit) == "string" and unit:find("partypet", 1, true) and "pet" or "main"
-  local aDB = cache[key]
+  local configUnit = type(unit) == "string" and unit:match("pet%d+$") and "partypet" or "party"
+  local aDB = cache[configUnit]
 
   if not aDB then
-    aDB = ns.UFAuraFilters.BuildGroupedAuraDB("party", GetPartyProfile(), unit)
-    cache[key] = aDB
+    aDB = ns.UFAuraFilters.BuildGroupedAuraDB("party", GetPartyProfile(), configUnit)
+    cache[configUnit] = aDB
   end
 
   return aDB
@@ -414,12 +451,12 @@ function PartyFrames:Construct_PartyFrames(frame)
   local cfg = BuildPartyFrameConfig(db)
 
   frame.__puiGroupKind = "party"
-  frame.__puiPartyPlayer = frame.__unit == "player" or nil
   frame.__puiUseClassColor = db.useClassColor ~= false
 
   local useRoleIndicators = frame.isChild ~= true
+  local configUnit = frame.__unit == "player" and "party" or frame.__unit
 
-  UF:ConstructUnitFrame(frame, "party", cfg, {
+  UF:ConstructUnitFrame(frame, configUnit, cfg, {
     db = db,
     groupKind = "party",
     skipPosition = true,
@@ -435,15 +472,9 @@ end
 
 function PartyFrames:Update_PartyFrames(frame)
   local db = PartyFrames.db.profile
-  local unit = frame.__unit
-  if not unit then
-    return
-  end
-
-  local configUnit = frame.__puiPartyPlayer == true and "party" or unit
   local cfg = BuildPartyFrameConfig(db)
 
-  UF:RefreshUnitFrame(frame, configUnit, cfg, {
+  UF:RefreshUnitFrame(frame, frame.__puiConfigUnit, cfg, {
     db = db,
     groupKind = "party",
     skipPosition = true,
@@ -478,15 +509,14 @@ function PartyFrames:Construct_PartyPetFrames(frame)
   RegisterPartyAuraAvailabilityEvents(frame)
 end
 
-function PartyFrames:Update_PartyPetFrames(frame, index)
+function PartyFrames:Update_PartyPetFrames(frame)
   local db = PartyFrames.db.profile
   local petDB = db.partyPets or {}
-  local unit = "partypet" .. tostring(index)
   local cfg = BuildPartyPetFrameConfig(db, petDB)
 
   frame.__puiForceNoPower = petDB.showPower ~= true
 
-  UF:RefreshUnitFrame(frame, unit, cfg, {
+  UF:RefreshUnitFrame(frame, frame.__puiConfigUnit, cfg, {
     db = db,
     groupKind = "party",
     skipPosition = true,
@@ -576,6 +606,30 @@ function PartyFrames:CreateRuntimeFrames()
   oUF:SetActiveStyle(previousStyle)
 end
 
+local function BindPartySlot(frame, unit)
+  if frame:GetAttribute("unit") ~= unit then
+    frame:SetAttribute("unit", unit)
+  end
+end
+
+local function BindPartyRoster(owner, playerIndex, memberCount)
+  owner._arenaPlayerIndex = playerIndex
+  owner._arenaMemberCount = memberCount
+
+  -- The secure unit can change while the party slot keeps its configuration.
+  for slot = 1, 4 do
+    local memberUnit = "party" .. slot
+    local petUnit = "partypet" .. slot
+    if playerIndex then
+      local raidIndex = slot < playerIndex and slot or slot + 1
+      memberUnit = slot <= memberCount and "raid" .. raidIndex or nil
+      petUnit = slot <= memberCount and "raidpet" .. raidIndex or nil
+    end
+    BindPartySlot(owner.partyFrames[slot], memberUnit)
+    BindPartySlot(owner.petFrames[slot], petUnit)
+  end
+end
+
 function PartyFrames:LayoutPartyFrames()
   local db = PartyFrames.db.profile
   if not self.anchor or not self.partyFrames then
@@ -588,7 +642,7 @@ function PartyFrames:LayoutPartyFrames()
   local growsUp = not isHorizontal and (db.growthY or "DOWN") == "UP"
   local frames = {}
 
-  for index = 1, 4 do
+  for index = 1, self._arenaMemberCount or 4 do
     local frame = self.partyFrames[index]
     if frame then
       frames[#frames + 1] = frame
@@ -647,20 +701,92 @@ end
 
 
 
-function PartyFrames:LayoutPetFrames()
-  local petDB = PartyFrames.db.profile.partyPets
-  if not petDB or petDB.enabled == false then
-    return
+local function IsPartyPetMoverAvailable(owner)
+  local db = owner.db.profile
+  return owner:IsEnabled() and db.enabled ~= false and db.partyPets.enabled ~= false
+end
+
+function PartyFrames:EnsurePetMover()
+  local function GetReferencePet()
+    local previewPet = self._petPreviewFrames and self._petPreviewFrames[1]
+    if previewPet and previewPet:IsShown() then
+      return previewPet
+    end
+
+    return self.petFrames[1]
   end
 
-  for index = 1, 4 do
-    local pet = self.petFrames and self.petFrames[index]
-    local owner = self.partyFrames and self.partyFrames[index]
+  self.petMover = FrameUtil:EnsureGhostMover("PartyPets", {
+    frameName = "PleebUI_PartyPetsMover",
+    label = "Party Pets",
+    moduleKey = "unitFrames",
+    moduleLabel = "Unit Frames",
+    defaultVisibility = { Solo = false, Raid = false },
+    optionsString = "unitframes,party,partypets",
+    liveFrame = GetReferencePet,
+    getPoint = function(_, pet)
+      return "CENTER", pet, "CENTER"
+    end,
+    shouldShow = function()
+      return ns.Flags.IsEditing == true and IsPartyPetMoverAvailable(self)
+    end,
+    isAvailable = function()
+      return IsPartyPetMoverAvailable(self)
+    end,
+    savePosition = function(mover)
+      if InCombatLockdown() then return end
 
-    if pet and owner then
-      pet:ClearAllPoints()
-      Pixel.Point(pet, petDB.anchorPoint or "TOP", owner, petDB.relativePoint or "BOTTOM", petDB.x or 0, petDB.y or -2)
+      local x, y = mover:GetCenter()
+      local petX, petY = GetReferencePet():GetCenter()
+      if not x or not petX then return end
+
+      local petDB = self.db.profile.partyPets
+      petDB.x = Round((petDB.x or 0) + x - petX)
+      petDB.y = Round((petDB.y or -2) + y - petY)
+      self:LayoutPetFrames()
+    end,
+    resetPosition = function()
+      if InCombatLockdown() then return end
+
+      local petDB = self.db.profile.partyPets
+      local defaults = UFDefaults.GetPartyDefaults().profile.partyPets
+      petDB.x, petDB.y = defaults.x, defaults.y
+      self:LayoutPetFrames()
+    end,
+  })
+end
+
+function PartyFrames:LayoutPetFrames()
+  local petDB = self.db.profile.partyPets
+  if petDB.enabled ~= false then
+    for index = 1, self._arenaMemberCount or 4 do
+      local pet = self.petFrames and self.petFrames[index]
+      local member = self.partyFrames and self.partyFrames[index]
+
+      if pet and member then
+        AnchorPartyPetFrame(pet, member, petDB)
+      end
     end
+  end
+
+  if self._petPreviewFrames then
+    local firstPet = self._petPreviewFrames[1]
+    if firstPet and firstPet:IsShown() then
+      for _, pet in pairs(self._petPreviewFrames) do
+        if pet:IsShown() then
+          local _, member = pet:GetPoint()
+          AnchorPartyPetFrame(pet, member, petDB)
+        end
+      end
+    else
+      self._petPreviewFrames = nil
+    end
+  end
+
+  if self.petMover then
+    FrameUtil:RefreshGhostMover("PartyPets")
+  elseif self.petFrames then
+    self:EnsurePetMover()
   end
 end
 
@@ -673,12 +799,18 @@ end
 
 function PartyFrames:ConfigureChildren()
   local db = self.db.profile
+  local memberCount = self._arenaMemberCount or 4
+
   for index = 1, 4 do
     local frame = self.partyFrames[index]
-    if not frame:IsEnabled() then
-      frame:Enable()
+    if index <= memberCount then
+      if not frame:IsEnabled() then
+        frame:Enable()
+      end
+      self:Update_PartyFrames(frame)
+    else
+      StopPartyFrame(frame)
     end
-    self:Update_PartyFrames(frame)
   end
 
   local player = self.partyPlayerFrame
@@ -694,11 +826,11 @@ function PartyFrames:ConfigureChildren()
   local petDB = db.partyPets
   for index = 1, 4 do
     local pet = self.petFrames[index]
-    if petDB and petDB.enabled ~= false then
+    if index <= memberCount and petDB.enabled ~= false then
       if not pet:IsEnabled() then
         pet:Enable()
       end
-      self:Update_PartyPetFrames(pet, index)
+      self:Update_PartyPetFrames(pet)
     else
       StopPartyFrame(pet)
     end
@@ -710,19 +842,13 @@ end
 
 local function RefreshPartyFrameConfiguration(owner, frame, mode)
   local db = PartyFrames.db.profile
-  local unit = frame.__unit
-  if not unit then
-    return
-  end
-
-  local isPet = frame.childType == "pet" or unit:find("partypet", 1, true) == 1
-  local configUnit = frame.__puiPartyPlayer == true and "party" or unit
+  local isPet = frame.childType == "pet"
   local petDB = db.partyPets or {}
   local cfg = isPet and BuildPartyPetFrameConfig(db, petDB) or BuildPartyFrameConfig(db)
 
   frame.__puiForceNoPower = isPet and petDB.showPower ~= true or nil
 
-  UF:RefreshUnitFrame(frame, configUnit, cfg, {
+  UF:RefreshUnitFrame(frame, frame.__puiConfigUnit, cfg, {
     db = db,
     groupKind = "party",
     skipPosition = true,
@@ -769,6 +895,15 @@ local function StopRuntimeFrames(owner)
       StopPartyFrame(frame)
     end
   end
+
+  if owner.petMover then
+    FrameUtil:RefreshGhostMover("PartyPets")
+  end
+
+  if owner:IsUsingArenaRoster() then
+    BindPartyRoster(owner)
+    ns.Modules.RaidFrames:RefreshArenaVisibility()
+  end
 end
 
 shutdownFrame:SetScript("OnEvent", function(frame, event)
@@ -798,9 +933,24 @@ function PartyFrames:RefreshVisibility()
   return true
 end
 
+local function ConfigurePartyRoster(owner, playerIndex, memberCount)
+  local wasUsingArenaRoster = owner:IsUsingArenaRoster()
+  if playerIndex ~= owner._arenaPlayerIndex or memberCount ~= owner._arenaMemberCount then
+    BindPartyRoster(owner, playerIndex, memberCount)
+  end
+
+  if owner:RefreshVisibility() then
+    owner:ConfigureChildren()
+  end
+
+  if wasUsingArenaRoster ~= owner:IsUsingArenaRoster() then
+    ns.Modules.RaidFrames:RefreshArenaVisibility()
+  end
+end
+
 local function IteratePartyMemberFrames(owner, callback)
   if owner.partyFrames then
-    for index = 1, 4 do
+    for index = 1, owner._arenaMemberCount or 4 do
       local frame = owner.partyFrames[index]
       if frame then
         callback(frame)
@@ -817,8 +967,8 @@ local function IteratePartyFrames(owner, callback)
   IteratePartyMemberFrames(owner, callback)
 
   if owner.petFrames then
-    for _, frame in pairs(owner.petFrames) do
-      callback(frame)
+    for index = 1, owner._arenaMemberCount or 4 do
+      callback(owner.petFrames[index])
     end
   end
 end
@@ -1077,11 +1227,7 @@ function PartyFrames:Refresh()
   end
 
   self:CreateRuntimeFrames()
-
-  if self:RefreshVisibility() then
-    self:ConfigureChildren()
-  end
-
+  ConfigurePartyRoster(self, GetArenaRoster(self.db.profile))
   self._initialRefreshComplete = true
 end
 
@@ -1095,27 +1241,14 @@ function PartyFrames:RefreshAuraAvailability()
   end)
 end
 
-local function RefreshPartyRosterFrames(owner)
-  if not owner:IsEnabled() or not ShouldProcessPartyGroupEvents(owner.db.profile) then
+function PartyFrames:RefreshRoster()
+  local db = self.db.profile
+  if db.enabled == false or not self._initialRefreshComplete or not self:IsEnabled() then
     return
   end
 
-  IteratePartyFrames(owner, function(frame)
-    UpdatePartyRosterIdentity(frame, true)
-  end)
-
-  owner:RefreshAuraAvailability()
-  owner:RefreshGroupLayout()
-end
-
-function PartyFrames:PLAYER_ROLES_ASSIGNED()
-  if GetPartyGroupBy(self.db.profile) == "ROLE" then
-    self:RefreshGroupLayout()
-  end
-end
-
-function PartyFrames:GROUP_ROSTER_UPDATE()
-  if not ShouldProcessPartyGroupEvents(self.db.profile) then
+  local updateParty = ShouldProcessPartyGroupEvents(db)
+  if not updateParty and (ns.Client.IsForever or db.usePartyFramesInArena ~= true) then
     return
   end
 
@@ -1125,7 +1258,25 @@ function PartyFrames:GROUP_ROSTER_UPDATE()
     return
   end
 
-  RefreshPartyRosterFrames(self)
+  local playerIndex, memberCount = GetArenaRoster(db)
+  if playerIndex ~= self._arenaPlayerIndex or memberCount ~= self._arenaMemberCount then
+    ConfigurePartyRoster(self, playerIndex, memberCount)
+    return
+  end
+
+  if updateParty then
+    IteratePartyFrames(self, function(frame)
+      UpdatePartyRosterIdentity(frame, true)
+    end)
+    self:RefreshAuraAvailability()
+    self:RefreshGroupLayout()
+  end
+end
+
+function PartyFrames:PLAYER_ROLES_ASSIGNED()
+  if GetPartyGroupBy(self.db.profile) == "ROLE" then
+    self:RefreshGroupLayout()
+  end
 end
 
 function PartyFrames:PLAYER_ENTERING_WORLD()
@@ -1137,8 +1288,12 @@ function PartyFrames:PLAYER_ENTERING_WORLD()
     return
   end
 
-  self:RefreshAuraAvailability()
-  self:RefreshGroupLayout()
+  if self.db.profile.usePartyFramesInArena == true or self:IsUsingArenaRoster() then
+    self:RefreshRoster()
+  else
+    self:RefreshAuraAvailability()
+    self:RefreshGroupLayout()
+  end
 end
 
 function PartyFrames:PLAYER_REGEN_ENABLED()
@@ -1154,7 +1309,7 @@ function PartyFrames:PLAYER_REGEN_ENABLED()
 
   if self.pendingGroupUpdate then
     self.pendingGroupUpdate = nil
-    RefreshPartyRosterFrames(self)
+    self:RefreshRoster()
   end
 end
 
@@ -1163,7 +1318,7 @@ function PartyFrames:OnInitialize()
 end
 
 function PartyFrames:StartRuntime()
-  self:RegisterEvent("GROUP_ROSTER_UPDATE")
+  self:RegisterEvent("GROUP_ROSTER_UPDATE", "RefreshRoster")
   self:RegisterEvent("PLAYER_ROLES_ASSIGNED")
   self:RegisterEvent("PLAYER_ENTERING_WORLD")
   self:RegisterEvent("PARTY_MEMBER_ENABLE", "RefreshAuraAvailability")
@@ -1188,6 +1343,14 @@ function PartyFrames:SetMoversVisible(show)
       self.mover,
       show == true and self:IsEnabled() and self.db.profile.enabled ~= false
     )
+  end
+
+  if self.petMover then
+    if show then
+      FrameUtil:RefreshGhostMover("PartyPets")
+    else
+      FrameUtil.SetMoverFrameVisible(self.petMover, false)
+    end
   end
 end
 
@@ -1245,9 +1408,8 @@ local P = select(1, ns.Pleebug:DropIn(PartyFrames, { name = "UnitFrames.Party", 
   PartyFrames.SafeRefresh = P:Def("PartyFrames.SafeRefresh", PartyFrames.SafeRefresh)
   PartyFrames.Refresh = P:Def("PartyFrames.Refresh", PartyFrames.Refresh)
   PartyFrames.RefreshAuraAvailability = P:Def("PartyFrames.RefreshAuraAvailability", PartyFrames.RefreshAuraAvailability)
-  RefreshPartyRosterFrames = P:Def("RefreshPartyRosterFrames", RefreshPartyRosterFrames)
+  PartyFrames.RefreshRoster = P:Def("PartyFrames.RefreshRoster", PartyFrames.RefreshRoster)
   PartyFrames.PLAYER_ROLES_ASSIGNED = P:Def("PartyFrames.PLAYER_ROLES_ASSIGNED", PartyFrames.PLAYER_ROLES_ASSIGNED)
-  PartyFrames.GROUP_ROSTER_UPDATE = P:Def("PartyFrames.GROUP_ROSTER_UPDATE", PartyFrames.GROUP_ROSTER_UPDATE)
   PartyFrames.PLAYER_ENTERING_WORLD = P:Def("PartyFrames.PLAYER_ENTERING_WORLD", PartyFrames.PLAYER_ENTERING_WORLD)
   PartyFrames.PLAYER_REGEN_ENABLED = P:Def("PartyFrames.PLAYER_REGEN_ENABLED", PartyFrames.PLAYER_REGEN_ENABLED)
   PartyFrames.OnInitialize = P:Def("PartyFrames.OnInitialize", PartyFrames.OnInitialize)

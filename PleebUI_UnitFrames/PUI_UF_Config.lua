@@ -4254,6 +4254,29 @@ local function UFCB_GetGroupedDB(kind)
   return UFCB_GetGroupedModule(kind).db.profile
 end
 
+local function UFCB_BuildArenaPartyToggle(order)
+  if ns.Client.IsForever then return end
+
+  return {
+    type = "toggle",
+    name = "Use party frames in arenas",
+    desc = "Show friendly arena teammates using your Party layout. Requires Party frames to be enabled.",
+    order = order,
+    get = function()
+      return UFCB_GetGroupedDB("party").usePartyFramesInArena == true
+    end,
+    set = function(_, value)
+      if UFCB_BlockCombat() then return end
+
+      local party = UFCB_GetGroupedModule("party")
+      party.db.profile.usePartyFramesInArena = value == true
+      if party:IsEnabled() then
+        party:RefreshRoster()
+      end
+    end,
+  }
+end
+
 local function UFCB_SetGroupedModuleEnabled(kind, enabled)
   kind = UFCB_GetGroupedKind(kind)
 
@@ -4853,11 +4876,20 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
       db.colors[key] = type(value) == "table" and UFCB_CopyTable(value) or value
     end
 
+    local party = UFCB_GetGroupedModule("party")
+    local resetArenaLayout = not ns.Client.IsForever and party.db.profile.usePartyFramesInArena == true
+    if resetArenaLayout then
+      party.db.profile.usePartyFramesInArena = false
+    end
+
     if reloadAfterReset then
       ReloadUI()
       return
     end
 
+    if resetArenaLayout and isRaid and party:IsEnabled() then
+      party:RefreshRoster()
+    end
     UFCB_GetGroupedModule(groupedKind):SafeRefresh()
     UFCB_RefreshGroupedTestPreview(groupedKind)
     ns.OptionsLifecycle.RefreshModel({ "unitframes" })
@@ -4866,7 +4898,9 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
   local resetScope = isRaid
     and "Restore raid frame activation, layout, textures, health colors, threat indicator and group settings to defaults."
     or "Restore party frame activation, layout, textures, health colors, visibility conditions and group indicators to defaults."
-  local resetDescription = resetScope .. " Text, auras, castbar, portrait and range opacity settings stay unchanged."
+  local resetArenaDescription = ns.Client.IsForever and "" or " This also resets the shared arena layout setting."
+  local resetDescription = resetScope .. resetArenaDescription
+    .. " Text, auras, castbar, portrait and range opacity settings stay unchanged."
 
   local function ResetGeneralDefaults()
     if UFCB_BlockCombat() then return end
@@ -4918,6 +4952,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
           return not isRaid
         end,
       }),
+      usePartyFramesInArena = UFCB_BuildArenaPartyToggle(4),
     }),
     frameLayout = UFCB_BuildInlineArgsGroup(" ", 2, {
       width = BuildGroupedRange("width", "Frame width", 1, isRaid and 40 or 80, 400, { flags = { resize = true } }),
@@ -7826,6 +7861,7 @@ local function UFCB_BuildGeneralRootLeafSpecs()
       },
     },
   }
+  general.usePartyFramesInArena = UFCB_BuildArenaPartyToggle(4)
   general.enableUnitMouseoverTooltips = appearance.enableUnitMouseoverTooltips
   general.portraitsEnabled = appearance.portraitsEnabled
   appearance.enableUnitMouseoverTooltips, appearance.portraitsEnabled = nil, nil

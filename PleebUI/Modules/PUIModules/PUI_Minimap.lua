@@ -76,6 +76,7 @@ function MinimapModule:OnInitialize()
       hideCalendar          = false,
       hideZoneText          = false,
       zoneTextFontSize      = 14,
+      zoneTextAtBottom      = false,
 
       -- Clock/Coords top box
       clockBoxEnabled       = true,
@@ -1026,7 +1027,7 @@ local function ApplyClockCoordsBox(db, restore)
       thClock = btn.__pui_clockFS:GetStringHeight() or 0
     end
 
-    do
+    if not db.zoneTextAtBottom then
       local zfs = box.__pui_zoneFS
       if zfs and zfs.GetStringHeight then
         thZone = zfs:GetStringHeight() or 0
@@ -1067,7 +1068,68 @@ local function ApplyAddonCompartmentVisibility(enabled)
   end
 end
 
+local bottomZoneLayout
+
+local function ApplyBottomZoneFont(zoneText, db)
+  local font = ns.LSM:Fetch("font", Theme.GetFont(), true)
+  local size = math.floor(Theme.ResolveFontSize(db.zoneTextFontSize, "minimap") + 0.5)
+  -- Clear the runtime font registration so the global Slug refresh skips this label.
+  Theme.RestoreRuntimeFont(zoneText, font, size, "")
+  zoneText:SetHeight(size + 2)
+end
+
+local function RestoreBottomZoneText()
+  local layout = bottomZoneLayout
+  if not layout then return end
+  bottomZoneLayout = nil
+
+  local zoneText = _G.MinimapZoneText
+  zoneText:SetParent(layout.parent)
+  zoneText:SetSize(layout.width, layout.height)
+  RestorePoints(zoneText, layout.points)
+  Theme.RestoreRuntimeFont(zoneText, unpack(layout.font, 1, 3))
+  zoneText:SetJustifyH(layout.justify)
+  zoneText:SetWordWrap(layout.wrap)
+  zoneText:SetMaxLines(layout.lines)
+  zoneText:SetShadowOffset(unpack(layout.shadow))
+  zoneText:SetShown(layout.textShown)
+  _G.MinimapCluster.ZoneTextButton:SetShown(layout.buttonShown)
+end
+
+local function ApplyBottomZoneText(map, db)
+  if not db.zoneTextAtBottom then return end
+
+  local zoneButton = _G.MinimapCluster.ZoneTextButton
+  local zoneText = _G.MinimapZoneText
+  bottomZoneLayout = {
+    parent = zoneText:GetParent(),
+    points = CapturePoints(zoneText),
+    width = zoneText:GetWidth(),
+    height = zoneText:GetHeight(),
+    font = { zoneText:GetFont() },
+    justify = zoneText:GetJustifyH(),
+    wrap = zoneText:CanWordWrap(),
+    lines = zoneText:GetMaxLines(),
+    shadow = { zoneText:GetShadowOffset() },
+    textShown = zoneText:IsShown(),
+    buttonShown = zoneButton:IsShown(),
+  }
+
+  zoneText:SetParent(map)
+  zoneButton:Hide()
+  zoneText:ClearAllPoints()
+  zoneText:SetPoint("BOTTOM", map, "BOTTOM", 0, 4)
+  zoneText:SetWidth(math.max(1, map:GetWidth() - 12))
+  zoneText:SetJustifyH("CENTER")
+  zoneText:SetWordWrap(false)
+  zoneText:SetMaxLines(1)
+  zoneText:SetShadowOffset(0, 0)
+  ApplyBottomZoneFont(zoneText, db)
+  zoneText:SetShown(not db.hideZoneText)
+end
+
 local function ApplyMinimapElementHides(db)
+  RestoreBottomZoneText()
   ApplyAddonCompartmentVisibility(true)
 
   local cluster = _G.MinimapCluster
@@ -1344,6 +1406,7 @@ local function ApplySquareMask(db)
   end
 
   ApplyMinimapElementHides(db)
+  ApplyBottomZoneText(map, db)
   UpdateDayNightPosition(true)
 end
 
@@ -1579,14 +1642,13 @@ if ns.Client.IsForever then
       if not foreverLayout then return end
       UpdateDayNightPosition(false)
       ApplyAddonCompartmentVisibility(false)
+      RestoreBottomZoneText()
       ApplyClockCoordsBox(MinimapModule.db.profile, true)
       local previous = foreverLayout
       foreverLayout = nil
       map:SetParent(previous.parent)
       RestoreGeometry(map, previous.map)
       RestoreGeometry(cluster, previous.cluster)
-      cluster:SetMouseClickEnabled(previous.clusterMouseClicks)
-      cluster:SetMouseMotionEnabled(previous.clusterMouseMotion)
       RestorePoints(map.ZoomHitArea, previous.zoomHitAreaPoints)
       for _, zoom in ipairs(previous.zoomButtons) do
         RestorePoints(zoom.button, zoom.points)
@@ -1635,8 +1697,6 @@ if ns.Client.IsForever then
         parent = map:GetParent(),
         map = CaptureGeometry(map),
         cluster = CaptureGeometry(cluster),
-        clusterMouseClicks = cluster:IsMouseClickEnabled(),
-        clusterMouseMotion = cluster:IsMouseMotionEnabled(),
         hitInsets = { map:GetHitRectInsets() },
         backdropShown = MinimapBackdrop:IsShown(),
         compassShown = MinimapCompassTexture:IsShown(),
@@ -1653,8 +1713,6 @@ if ns.Client.IsForever then
           shown = header:IsShown(),
         }
       end
-      -- The cluster can resize on show. Only the map and individual controls need mouse input.
-      cluster:EnableMouse(false)
       map:SetParent(foreverHolder)
       map:SetScale(1)
       map:ClearAllPoints()
@@ -1754,6 +1812,7 @@ local function StopMinimapLayout()
   if ns.Client.IsForever then
     QueueForeverLayout(false)
   else
+    RestoreBottomZoneText()
     RestoreMinimapMailLayout()
     UpdateDayNightPosition(false)
     ApplyAddonCompartmentVisibility(false)
@@ -1782,6 +1841,10 @@ function MinimapModule:RefreshFonts()
   end
 
   ApplyMinimapClockFont(db)
+
+  if bottomZoneLayout and db.zoneTextAtBottom then
+    ApplyBottomZoneFont(_G.MinimapZoneText, db)
+  end
 
   local cluster = _G.MinimapCluster
   local box = cluster and cluster.__pui_clockBox
@@ -1815,7 +1878,7 @@ function MinimapModule:RefreshFonts()
   end
 
   local zoneFS = box.__pui_zoneFS
-  if zoneFS and zoneFS.SetFont then
+  if not bottomZoneLayout and zoneFS and zoneFS.SetFont then
     local baseSize = tonumber(db.zoneTextFontSize) or 14
     if baseSize < 8 then baseSize = 8 end
     if baseSize > 32 then baseSize = 32 end
@@ -2237,7 +2300,25 @@ local function MinimapProvider(AddonObj)
     text.clockFontSize.order, text.zoneTextFontSize.order = 20, 20
     local clock = { hideClock = HideToggle("Hide clock", "hideClock", 10), fontSize = text.clockFontSize }
     clock.fontSize.disabled = function() return db.hideClock == true end
-    text.zoneTextFontSize.disabled = function() return db.clockBoxEnabled ~= true or db.hideZoneText == true end
+    local function ZoneStyleUnavailable()
+      return not db.zoneTextAtBottom and not db.clockBoxEnabled
+    end
+    text.hideZoneText.disabled = ZoneStyleUnavailable
+    text.zoneTextFontSize.disabled = function()
+      return ZoneStyleUnavailable() or db.hideZoneText == true
+    end
+    local zone = {
+      zoneTextAtBottom = {
+        type = "toggle", name = "Bottom of minimap", order = 10,
+        get = function() return db.zoneTextAtBottom end,
+        set = function(_, value)
+          db.zoneTextAtBottom = value
+          Refresh()
+        end,
+      },
+      hideZoneText = text.hideZoneText,
+      fontSize = text.zoneTextFontSize,
+    }
     source.coordinates.args.clockBoxCoordFontSize.name = "Font size"
     source.coordinates.order = 60
     options.arg = { puiExplicit = true }
@@ -2246,9 +2327,7 @@ local function MinimapProvider(AddonObj)
       buttons = { type = "group", name = "Addon buttons", inline = true, order = 20, args = buttons },
       panel = { type = "group", name = "Top panel", inline = true, order = 30, args = panel },
       clock = { type = "group", name = "Clock", inline = true, order = 40, args = clock },
-      zone = { type = "group", name = "Zone", inline = true, order = 50,
-        disabled = function() return db.clockBoxEnabled ~= true end,
-        args = { hideZoneText = text.hideZoneText, fontSize = text.zoneTextFontSize } },
+      zone = { type = "group", name = "Zone", inline = true, order = 50, args = zone },
       coordinates = source.coordinates,
     }
     return options

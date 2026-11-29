@@ -6,9 +6,9 @@ local function RefreshTalentControlSurface(control, bg, border)
   local surface = Skins.Surface(control, true)
   local level = control:GetFrameLevel()
   if not issecretvalue(level) then
-    surface:SetFrameLevel(level + 1)
+    surface:SetFrameLevel(level)
   end
-  ns.Theme.SetSquareBackdrop(surface, {
+  ns.Theme.SetTextureBackdrop(surface, {
     bg = bg,
     border = border,
   }, ns.Theme.GetEdgeSize())
@@ -19,6 +19,11 @@ local function RefreshTalentColors(frame)
   if not isForever then
     local background = colors.background
     frame.BottomBar:SetColorTexture(background[1], background[2], background[3], background[4])
+    -- The native scroll box sits above the talent tree on HIGH strata.
+    ns.Theme.SetTextureBackdrop(frame.PvPTalentList.ScrollBox, {
+      bg = { background[1], background[2], background[3], 1 },
+      border = colors.border,
+    }, ns.Theme.GetEdgeSize())
   end
 
   RefreshTalentControlSurface(frame.LoadSystem.Dropdown, colors.control, colors.controlBorder)
@@ -38,6 +43,7 @@ local function SkinPvPTalentRow(row)
 end
 
 local function SkinTalentSearchResult(row)
+  Skins.UseTextureBackdrop(row)
   Skins.Button(row, true)
   Skins.Hide(row.IconFrame)
   Skins.Icon(row.Icon)
@@ -51,6 +57,7 @@ local function SkinSuggestedTalentResults(preview)
   for button in preview.suggestedResultButtonsPool:EnumerateActive() do
     if not skinnedSuggestedSearchButtons[button] then
       skinnedSuggestedSearchButtons[button] = true
+      Skins.UseTextureBackdrop(button)
       Skins.Button(button, true)
       Skins.Font(button.Text)
       Skins.Selection(button.HighlightTexture, 0.18)
@@ -90,6 +97,13 @@ Skins.Register("Blizzard_PlayerSpells", "PlayerSpellsFrame.TalentsFrame", {
       Skins.Hide(frame.BlackBG)
     end
     frame.Background:SetAlpha(0.75)
+    -- Native talent frames can supply secret dimensions when their layout changes.
+    for _, control in ipairs({
+      frame.ApplyButton, frame.InspectCopyButton, frame.LoadSystem.Dropdown, frame.SearchBox,
+      frame.ResetButton, frame.UndoButton, frame.SearchPreviewContainer,
+    }) do
+      Skins.UseTextureBackdrop(control)
+    end
     Skins.Button(frame.ApplyButton, true)
     Skins.Button(frame.InspectCopyButton, true)
     Skins.Dropdown(frame.LoadSystem.Dropdown)
@@ -124,7 +138,6 @@ Skins.Register("Blizzard_PlayerSpells", "PlayerSpellsFrame.TalentsFrame", {
       for _, key in ipairs({ "Top", "Middle", "Bottom" }) do
         Skins.Hide(pvpTalentList[key])
       end
-      Skins.Surface(pvpTalentList)
       Skins.ScrollRows(pvpTalentList.ScrollBox, SkinPvPTalentRow, SkinPvPTalentRow)
     end
     RefreshTalentColors(frame)
