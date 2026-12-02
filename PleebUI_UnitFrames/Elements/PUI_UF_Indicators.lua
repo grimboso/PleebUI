@@ -217,6 +217,30 @@ local function CreatePhaseIndicator(frame, parent)
   return indicator
 end
 
+local function UpdateSingleRaidTargetIndicator(frame)
+  local indicator = frame.RaidTargetIndicator
+  local index = GetRaidTargetIndex(frame.__unit)
+  if not issecretvalue(index) and type(index) == "number" then
+    SetRaidTargetIconTexture(indicator, index)
+    indicator:Show()
+  else
+    indicator:Hide()
+  end
+end
+
+function UFIndicators.RefreshPlayerRaidTargetIndicator(frame)
+  if frame.__puiElementsPaused then
+    return
+  end
+
+  if ns.FrameUtil.HasSmartSnapLinks("UF_player") then
+    DisableElement(frame, "RaidTargetIndicator")
+  elseif not IsElementEnabled(frame, "RaidTargetIndicator") then
+    EnableElement(frame, "RaidTargetIndicator", frame.__unit)
+    frame.RaidTargetIndicator:ForceUpdate()
+  end
+end
+
 function UFIndicators.ConstructNativeStatusElements(frame, unit, cfg)
   local parent = frame.TextureParent or frame.RaisedElementParent or frame
   local health = frame.Health or frame
@@ -308,12 +332,18 @@ function UFIndicators.ConstructNativeStatusElements(frame, unit, cfg)
     end
   end
 
-  local showRaidMarker = not isGroupFrame and (isPlayer or unit == "target" or unit == "focus")
+  local showRaidMarker = not isGroupFrame
+    and (isPlayer or unit == "target" or unit == "focus" or frame.__puiBossIndex ~= nil)
   if showRaidMarker and not frame.RaidTargetIndicator then
     local indicator = parent:CreateTexture(nil, "OVERLAY", nil, 6)
     SetTexturePoint(indicator, "BOTTOM", frame, "TOP", 0, 1, 18)
+    indicator.Override = UpdateSingleRaidTargetIndicator
     indicator:Hide()
     frame.RaidTargetIndicator = indicator
+  end
+
+  if isPlayer and frame.__puiUF_oUFInitialized == true then
+    UFIndicators.RefreshPlayerRaidTargetIndicator(frame)
   end
 
   if unit == "target" and not frame.QuestIndicator then

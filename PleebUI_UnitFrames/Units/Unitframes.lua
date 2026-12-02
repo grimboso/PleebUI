@@ -1677,6 +1677,9 @@ function UF:EnsureMovers()
         local holder = EnsureSingleUnitPositionHolder(real, unitKey, cfg)
         real:ClearAllPoints()
         real:SetAllPoints(holder)
+        if unitKey == "player" then
+          UFIndicators.RefreshPlayerRaidTargetIndicator(real)
+        end
       end
     end
   end
@@ -1847,6 +1850,8 @@ end
 function UF:SetMoversVisible(show)
   if show then
     self:EnsureMovers()
+  elseif self.frames and self.frames.player then
+    UFIndicators.RefreshPlayerRaidTargetIndicator(self.frames.player)
   end
 
   FrameUtil.SetGhostMoversVisible(self, show, {

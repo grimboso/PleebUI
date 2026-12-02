@@ -181,6 +181,9 @@ local function CopyCombatSpellUnitDetails(details)
   local isMob = details.isMob
   local amount = details.amount
   local specIconID = details.specIconID
+  if not IsPlainNumber(specIconID) then
+    specIconID = 0
+  end
 
   if not IsPlainString(unitName)
     or not IsPlainString(unitClassFilename)
@@ -190,7 +193,6 @@ local function CopyCombatSpellUnitDetails(details)
     or IsSecret(isMob)
     or type(isMob) ~= "boolean"
     or not IsPlainNumber(amount)
-    or not IsPlainNumber(specIconID)
   then
     return nil
   end

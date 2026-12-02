@@ -1449,7 +1449,7 @@ function Breakdown.SetEnemyDamagePlayerRow(breakdown, row, spell, index, maxAmou
   local classFilename = details.unitClassFilename
   local classColor = RAID_CLASS_COLORS[classFilename]
   local specIconID = details.specIconID
-  if ns.Client.IsForever and IsSecret(specIconID) then
+  if IsSecret(specIconID) then
     specIconID = nil
   end
   local playerName = details.unitName

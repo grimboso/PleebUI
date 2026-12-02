@@ -2064,6 +2064,7 @@ function Cooldowns:_OnSpellsChanged()
     return
   end
 
+  ns.PCMAbilityRuntime:RequestSpellOverrideRefresh()
   self:ClearSavedSpellKnownCache()
   if _PCM_IsTransitionPending() then
     PCMTransitionState.NativeSettingsOnly = false

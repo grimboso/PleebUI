@@ -512,20 +512,6 @@ local function PostClick(button)
   end
 end
 
-local function ChargeCooldownShown(cooldown)
-  local button = cooldown:GetParent()
-  if button and button.__puiActionBarSkin then
-    Core:ApplyButtonCooldownAppearance(button, button.__puiActionBarSkin)
-  end
-end
-
-local function ChargeCooldownHidden(cooldown)
-  local button = cooldown:GetParent()
-  if button and button.__puiActionBarSkin then
-    Core:ApplyButtonCooldownAppearance(button, button.__puiActionBarSkin)
-  end
-end
-
 local function SetupSecureDragAndClick(button, header)
   button:SetAttribute("PUI_PickupButton", [[
     local action = ...
@@ -719,12 +705,6 @@ function Engine:CreateButton(name, header)
   end
 
   SetupSecureDragAndClick(button, header)
-
-  if button.chargeCooldown and not button.__puiChargeVisibilityHooked then
-    button.chargeCooldown:HookScript("OnShow", ChargeCooldownShown)
-    button.chargeCooldown:HookScript("OnHide", ChargeCooldownHidden)
-    button.__puiChargeVisibilityHooked = true
-  end
 
   self.buttons[button] = true
   self:ApplyButtonSecureState(button)
@@ -922,15 +902,17 @@ end
 
 local function RefreshButtonChargeCooldown(button)
   local action = button.action
-  if not action or not button.__puiHasAction or button.__puiLossOfControlReplacesNormal then
-    button.chargeCooldown:SetCooldownFromDurationObject(EMPTY_COOLDOWN_DURATION, true)
-    return
+  local duration = EMPTY_COOLDOWN_DURATION
+  if action and button.__puiHasAction and not button.__puiLossOfControlReplacesNormal then
+    duration = GetActionChargeDuration(action)
   end
 
-  button.chargeCooldown:SetCooldownFromDurationObject(
-    GetActionChargeDuration(action) or EMPTY_COOLDOWN_DURATION,
-    true
-  )
+  local chargeCooldown = button.chargeCooldown
+  chargeCooldown:SetCooldownFromDurationObject(duration, true)
+
+  -- A secret cooldown cannot run visibility scripts. Let the font string handle the visibility result.
+  local countdownText = button.cooldown:GetCountdownFontString()
+  countdownText:SetAlphaFromBoolean(chargeCooldown:IsShown(), 0, 1)
 end
 
 local function RefreshLossOfControlCooldown(button)
@@ -1833,8 +1815,6 @@ IsButtonFlashing = P:Def("ActionButton:IsButtonFlashing", IsButtonFlashing)
 ClearButtonFlash = P:Def("ActionButton:ClearButtonFlash", ClearButtonFlash)
 FlashDriverOnUpdate = P:Def("ActionButton:FlashDriverOnUpdate", FlashDriverOnUpdate)
 ApplyButtonFlashState = P:Def("ActionButton:ApplyButtonFlashState", ApplyButtonFlashState)
-ChargeCooldownShown = P:Def("ActionButton:ChargeCooldownShown", ChargeCooldownShown)
-ChargeCooldownHidden = P:Def("ActionButton:ChargeCooldownHidden", ChargeCooldownHidden)
 SetupSecureDragAndClick = P:Def("ActionButton:SetupSecureDragAndClick", SetupSecureDragAndClick)
 SpellVFXCastingAnimOnHide = P:Def("ActionButton:SpellVFXCastingAnimOnHide", SpellVFXCastingAnimOnHide)
 SpellVFXCastingFinishAnimOnFinished = P:Def("ActionButton:SpellVFXCastingFinishAnimOnFinished", SpellVFXCastingFinishAnimOnFinished)

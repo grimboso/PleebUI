@@ -12,6 +12,9 @@ local Unpack            = unpack
 local _PUI_GlobalFontSig, _PUI_GlobalFontPath, _PUI_GlobalFontFlags
 local _PUI_PRD_GetNativeBarText
 local _PUI_PRD_ApplyNativeTextConfig
+local _PUI_PRD_RefreshNativeTextMouseover
+local usesNativeMouseoverThrough = not ns.Client.IsForever
+  and Enum.EditModePersonalResourceDisplaySetting.AllowMouseoverThrough ~= nil
 
 -- Keep PleebUI bookkeeping off Blizzard-owned PRD objects; their native power/text paths can receive secret values.
 local _PUI_PRD_NativeBarState = setmetatable({}, { __mode = "k" })
@@ -991,6 +994,14 @@ function M:HookBlizzardSetupOnce()
   hooksecurefunc(frame, "SetupHealthBar", _OnSetupHealthBar)
   hooksecurefunc(frame, "SetupPowerBar", _OnSetupPowerBar)
   hooksecurefunc(frame, "SetupClassBar", _OnSetupClassBar)
+  if usesNativeMouseoverThrough then
+    hooksecurefunc(frame, "SetAllowMouseoverThrough", function(nativeFrame)
+      if _PUI_ShouldApply() then
+        _PUI_PRD_RefreshNativeTextMouseover(nativeFrame.healthbar)
+        _PUI_PRD_RefreshNativeTextMouseover(nativeFrame.PowerBar)
+      end
+    end)
+  end
 end
 
 
@@ -1371,9 +1382,24 @@ local function _PUI_PRD_UpdateNativeTextAlpha(bar)
   end
 end
 
+_PUI_PRD_RefreshNativeTextMouseover = function(bar)
+  local state = _PUI_PRD_NativeBarState[bar]
+  local cfg = state and state.nativeTextConfig
+  if not cfg then
+    return
+  end
+
+  state.textMouseover = false
+  if (cfg.leftVisibility == "MOUSEOVER" or cfg.rightVisibility == "MOUSEOVER") and bar:IsMouseMotionEnabled() then
+    local isOver = bar:IsMouseOver()
+    state.textMouseover = not issecretvalue(isOver) and isOver == true
+  end
+  _PUI_PRD_UpdateNativeTextAlpha(bar)
+end
+
 local function _PUI_PRD_InstallNativeTextMouseover(bar, enabled)
   local state = _PUI_PRD_GetBarState(bar)
-  if state.originalMouseMotionEnabled == nil then
+  if not usesNativeMouseoverThrough and state.originalMouseMotionEnabled == nil then
     state.originalMouseMotionEnabled = bar:IsMouseMotionEnabled()
   end
 
@@ -1396,14 +1422,15 @@ local function _PUI_PRD_InstallNativeTextMouseover(bar, enabled)
       _PUI_PRD_NativeMouseoverHooks[bar] = true
     end
 
-    local mouseMotionEnabled = enabled == true or state.originalMouseMotionEnabled == true
-    if bar:IsMouseMotionEnabled() ~= mouseMotionEnabled then
-      bar:EnableMouseMotion(mouseMotionEnabled)
+    if not usesNativeMouseoverThrough then
+      local mouseMotionEnabled = enabled == true or state.originalMouseMotionEnabled == true
+      if bar:IsMouseMotionEnabled() ~= mouseMotionEnabled then
+        bar:EnableMouseMotion(mouseMotionEnabled)
+      end
     end
   end
 
-  state.textMouseover = enabled == true and bar:IsMouseOver()
-  _PUI_PRD_UpdateNativeTextAlpha(bar)
+  _PUI_PRD_RefreshNativeTextMouseover(bar)
 end
 
 local function _PUI_PRD_ConfigureNativeTextRegion(fs, cfg, alpha)

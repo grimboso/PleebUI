@@ -434,13 +434,21 @@ local function _ClockBox_UpdateCoords(box)
     return
   end
 
-  local mapID = MinimapModule.playerMapID
-  local position = mapID and C_Map.GetPlayerMapPosition(mapID, "player") or nil
+  local worldMap = _G.WorldMapFrame
+  local mapID = worldMap and worldMap:IsVisible() and worldMap:GetMapID()
+    or MapUtil.GetDisplayableMapForPlayer()
+  local position = mapID and C_Map.GetPlayerMapPosition(mapID, "player")
   if not position then
-    if box.__pui_hasCoordinates then
+    local playerMapID = C_Map.GetBestMapForUnit("player")
+    if playerMapID and playerMapID ~= mapID then
+      position = C_Map.GetPlayerMapPosition(playerMapID, "player")
+    end
+  end
+
+  if not position then
+    if box.__pui_prevCoordX ~= nil then
       box.CoordsText:SetText("")
     end
-    box.__pui_hasCoordinates = nil
     box.__pui_prevCoordX = nil
     box.__pui_prevCoordY = nil
     box.__pui_prevCoordDecimals = nil
@@ -448,46 +456,20 @@ local function _ClockBox_UpdateCoords(box)
   end
 
   local showDecimals = box.__pui_coordDecimals ~= false
-  local x = position.x
-  local y = position.y
-
-  if showDecimals then
-    local rx = math.floor(x * 1000 + 0.5) / 10
-    local ry = math.floor(y * 1000 + 0.5) / 10
-
-    if box.__pui_prevCoordX == rx and box.__pui_prevCoordY == ry and box.__pui_prevCoordDecimals == true then
-      return
-    end
-
-    box.__pui_prevCoordX = rx
-    box.__pui_prevCoordY = ry
-    box.__pui_prevCoordDecimals = true
-    box.__pui_hasCoordinates = true
-
-    if box.CoordsText.SetFormattedText then
-      box.CoordsText:SetFormattedText("%.1f, %.1f", rx, ry)
-    else
-      box.CoordsText:SetText(string.format("%.1f, %.1f", rx, ry))
-    end
-  else
-    local rx = math.floor(x * 100 + 0.5)
-    local ry = math.floor(y * 100 + 0.5)
-
-    if box.__pui_prevCoordX == rx and box.__pui_prevCoordY == ry and box.__pui_prevCoordDecimals == false then
-      return
-    end
-
-    box.__pui_prevCoordX = rx
-    box.__pui_prevCoordY = ry
-    box.__pui_prevCoordDecimals = false
-    box.__pui_hasCoordinates = true
-
-    if box.CoordsText.SetFormattedText then
-      box.CoordsText:SetFormattedText("%d, %d", rx, ry)
-    else
-      box.CoordsText:SetText(string.format("%d, %d", rx, ry))
-    end
+  local x, y = position:GetXY()
+  x, y = x * 100, y * 100
+  if not showDecimals then
+    x, y = Round(x), Round(y)
   end
+
+  if box.__pui_prevCoordX == x and box.__pui_prevCoordY == y and box.__pui_prevCoordDecimals == showDecimals then
+    return
+  end
+
+  box.__pui_prevCoordX = x
+  box.__pui_prevCoordY = y
+  box.__pui_prevCoordDecimals = showDecimals
+  box.CoordsText:SetFormattedText(showDecimals and "%.1f, %.1f" or "%d, %d", x, y)
 end
 
 local function _CancelClockCoordinateTicker(box)
@@ -499,11 +481,7 @@ local function _CancelClockCoordinateTicker(box)
   box.__pui_coordTicker = nil
 end
 
-function MinimapModule:RefreshCoordinateUpdates(event)
-  if event == "PLAYER_ENTERING_WORLD" then
-    self.playerMapID = C_Map.GetBestMapForUnit("player")
-  end
-
+function MinimapModule:RefreshCoordinateUpdates()
   local cluster = _G.MinimapCluster
   local box = cluster and cluster.__pui_clockBox
   if not box then
@@ -1288,6 +1266,39 @@ local function UpdateDayNightPosition(enabled)
   FrameUtil:RefreshGhostMover(dayNightMoverKey)
 end
 
+local clusterMouseState
+local clusterMouseAfterCombat
+
+local function SetMinimapClusterMousePassthrough(cluster, passthrough)
+  if clusterMouseAfterCombat then
+    clusterMouseAfterCombat:Unregister()
+    clusterMouseAfterCombat = nil
+  end
+  if passthrough == (clusterMouseState ~= nil) or not cluster or cluster:IsForbidden() then
+    return
+  end
+
+  if InCombatLockdown() then
+    clusterMouseAfterCombat = EventRegistry:RegisterFrameEventAndCallbackWithHandle("PLAYER_REGEN_ENABLED", function()
+      SetMinimapClusterMousePassthrough(cluster, passthrough)
+    end)
+    return
+  end
+
+  if passthrough then
+    clusterMouseState = {
+      clicks = cluster:IsMouseClickEnabled(),
+      motion = cluster:IsMouseMotionEnabled(),
+    }
+    -- The cluster refits its children on show and can cover world space.
+    cluster:EnableMouse(false)
+  else
+    cluster:SetMouseClickEnabled(clusterMouseState.clicks)
+    cluster:SetMouseMotionEnabled(clusterMouseState.motion)
+    clusterMouseState = nil
+  end
+end
+
 local function ApplySquareMask(db)
   local map = _G.Minimap
   if not map or map:IsForbidden() then
@@ -1314,6 +1325,9 @@ local function ApplySquareMask(db)
 
   -- Resize the visible container (Cluster) AND the real Minimap.
   if cluster and not cluster:IsForbidden() then
+    if MinimapModule:IsEnabled() then
+      SetMinimapClusterMousePassthrough(cluster, true)
+    end
     -- Cluster is layout-driven. The most stable way to make *all attached widgets*
     -- move with the minimap is to keep a base size and scale the whole cluster.
     local base = cluster.__pui_baseSize
@@ -1672,6 +1686,7 @@ if ns.Client.IsForever then
       MinimapBackdrop:SetShown(previous.backdropShown)
       MinimapCompassTexture:SetShown(previous.compassShown)
       cluster:UpdateMinimapConfig()
+      SetMinimapClusterMousePassthrough(cluster, false)
       if _G.GetMinimapShape == PleebUI_GetMinimapShape then
         _G.GetMinimapShape = OriginalGetMinimapShape
       end
@@ -1801,17 +1816,13 @@ local function HookMinimapEditModeReapply()
 end
 
 
-function MinimapModule:PLAYER_MAP_CHANGED(event, oldMapID, newMapID)
-  self.playerMapID = newMapID
-  self:RefreshCoordinateUpdates()
-end
-
 local function StopMinimapLayout()
   local cluster = _G.MinimapCluster
   _CancelClockCoordinateTicker(cluster and cluster.__pui_clockBox)
   if ns.Client.IsForever then
     QueueForeverLayout(false)
   else
+    SetMinimapClusterMousePassthrough(cluster, false)
     RestoreBottomZoneText()
     RestoreMinimapMailLayout()
     UpdateDayNightPosition(false)
@@ -1895,8 +1906,7 @@ end
 function MinimapModule:OnEnable()
   ns.MinimapData.Initialize()
 
-  self.playerMapID = C_Map.GetBestMapForUnit("player")
-  self:RegisterEvent("PLAYER_MAP_CHANGED")
+  self:RegisterEvent("PLAYER_MAP_CHANGED", "RefreshCoordinateUpdates")
   self:RegisterEvent("PLAYER_ENTERING_WORLD", "RefreshCoordinateUpdates")
   self:RegisterEvent("PLAYER_REGEN_DISABLED", "RefreshCoordinateUpdates")
   self:RegisterEvent("PLAYER_REGEN_ENABLED", "RefreshCoordinateUpdates")
@@ -1931,7 +1941,6 @@ function MinimapModule:OnDisable()
   self:UnregisterEvent("CHALLENGE_MODE_START")
   self:UnregisterEvent("CHALLENGE_MODE_COMPLETED")
   self:UnregisterEvent("CHALLENGE_MODE_RESET")
-  self.playerMapID = nil
 
   if not ns.Client.IsForever and _G.GetMinimapShape == PleebUI_GetMinimapShape and OriginalGetMinimapShape then
     _G.GetMinimapShape = OriginalGetMinimapShape
@@ -2362,7 +2371,6 @@ end
   RegisterMinimapMover = P:Def("RegisterMinimapMover", RegisterMinimapMover)
   MinimapModule.OnEditModeChanged = P:Def("MinimapModule.OnEditModeChanged", MinimapModule.OnEditModeChanged)
   HookMinimapEditModeReapply = P:Def("HookMinimapEditModeReapply", HookMinimapEditModeReapply)
-  MinimapModule.PLAYER_MAP_CHANGED = P:Def("MinimapModule.PLAYER_MAP_CHANGED", MinimapModule.PLAYER_MAP_CHANGED)
   MinimapModule.RefreshFromOptions = P:Def("MinimapModule.RefreshFromOptions", MinimapModule.RefreshFromOptions)
   MinimapModule.RefreshFonts = P:Def("MinimapModule.RefreshFonts", MinimapModule.RefreshFonts)
   MinimapModule.OnEnable = P:Def("MinimapModule.OnEnable", MinimapModule.OnEnable)

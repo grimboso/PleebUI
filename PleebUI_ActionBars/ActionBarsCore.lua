@@ -670,6 +670,9 @@ function Core:ApplyCooldownAppearance(cooldown, skin, hideNumbers, swipeColor)
 
   if needsStyle then
     IconSkin.SquareCooldown(cooldown)
+    if hideNumbers then
+      cooldown:SetHideCountdownNumbers(true)
+    end
 
     self:QueueCooldownFont(cooldown, skin)
 
@@ -692,11 +695,8 @@ function Core:ApplyButtonCooldownAppearance(button, skin)
   if not button or not skin then return end
 
   local showNumbers = skin.showCooldownText ~= false
-  local chargeCooldown = button.chargeCooldown
-  local chargeShown = chargeCooldown and chargeCooldown:IsShown() or false
-
-  self:ApplyCooldownAppearance(button.cooldown, skin, (not showNumbers) or chargeShown)
-  self:ApplyCooldownAppearance(chargeCooldown, skin, not showNumbers, CHARGE_SWIPE_COLOR)
+  self:ApplyCooldownAppearance(button.cooldown, skin, not showNumbers)
+  self:ApplyCooldownAppearance(button.chargeCooldown, skin, not showNumbers, CHARGE_SWIPE_COLOR)
 
   local lossOfControl = button.lossOfControlCooldown
   if lossOfControl then

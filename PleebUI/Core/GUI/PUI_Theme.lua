@@ -2615,6 +2615,27 @@ function Theme.SetSquareBackdrop(frame, preset, edgeSize)
     return
   end
 
+  -- Include the owner and skinning path in backdrop error locals.
+  if not ns.Client.IsForever and bgFrame.__puiCreatedWidgetChrome
+    and bgFrame.__puiSquareBackdropEdgeSize == nil
+  then
+    local owner = frame:GetDebugName(true)
+    if canaccessvalue(owner) then
+      bgFrame.__puiBackdropOwner = owner
+    end
+
+    local stack = debugstack(2, 10, 0)
+    if canaccessvalue(stack) then
+      local sites = {}
+      for site in stack:gmatch("Interface/AddOns/(PleebUI[%w_]*/[^:\r\n]+%.lua:%d+)") do
+        if not site:find("/Libs/", 1, true) then
+          sites[#sites + 1] = site
+        end
+      end
+      bgFrame.__puiBackdropSites = table.concat(sites, " <- ")
+    end
+  end
+
   if bgFrame.__puiSquareBackdropEdgeSize ~= edgeSize or not bgFrame:GetBackdrop() then
     bgFrame.__puiSquareBackdropEdgeSize = edgeSize
 

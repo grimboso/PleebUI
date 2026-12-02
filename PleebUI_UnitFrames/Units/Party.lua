@@ -1288,7 +1288,9 @@ function PartyFrames:PLAYER_ENTERING_WORLD()
     return
   end
 
-  if self.db.profile.usePartyFramesInArena == true or self:IsUsingArenaRoster() then
+  if self:IsUsingArenaRoster()
+    or (not ns.Client.IsForever and self.db.profile.usePartyFramesInArena == true)
+  then
     self:RefreshRoster()
   else
     self:RefreshAuraAvailability()

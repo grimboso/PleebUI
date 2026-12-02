@@ -13,7 +13,10 @@ local function HideAtlas(frame, atlas)
 end
 
 local function PaintGearSlot(slot)
-  if not gearSlots[slot] then return end
+  local icon = gearSlots[slot]
+  if not icon then return end
+  -- Forever resets the icon crop when Blizzard refreshes the slot texture.
+  icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   Skins.Hide(slot.IconBorder)
   local color = Theme.GetColors().border
   local quality = GetInventoryItemQuality("player", slot:GetID())
@@ -25,11 +28,12 @@ local function PaintGearSlot(slot)
 end
 
 local function InstallGearSlot(slot)
-  gearSlots[slot] = true
+  local icon = GetItemButtonIconTexture(slot)
+  gearSlots[slot] = icon
   Skins.Hide(slot.BorderFrame)
   local normal = slot:GetNormalTexture()
   if normal then normal:Hide() end
-  IconSkin.MakeIconSquare(slot)
+  IconSkin.StripIconMasks(icon, slot)
 end
 
 local function AnchorTabIndicator(texture, icon)

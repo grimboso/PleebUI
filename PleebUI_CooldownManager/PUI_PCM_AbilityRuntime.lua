@@ -32,6 +32,7 @@ local bit_bor = bit.bor
 local ESSENTIAL_VIEWER = "EssentialCooldownViewer"
 local UTILITY_VIEWER = "UtilityCooldownViewer"
 local AURA_UNITS = { "player", "target" }
+local AVENGING_CRUSADER_SPELL_ID = 216331
 
 local DIRTY_STATE = 0x01
 local DIRTY_APPEARANCE = 0x02
@@ -133,6 +134,7 @@ flushFrame:Hide()
 
 local registeredEvents = {}
 local eventRegistrationsDirty = true
+local spellOverridesDirty = false
 
 local SPELL_CATEGORY_ICONS = {
   [4] = "Interface\\Icons\\INV_POTION_114",
@@ -279,25 +281,61 @@ local function AssignRuntimeSpellIDs(record)
   if entry.entryKind ~= "spell" then
     record.runtimeSpellID = nil
     record.runtimeChargeSpellID = nil
+    record.runtimeHasCharges = false
     record.cooldownIsOnGCD = false
     record.displayedCooldownIsOnGCD = false
     record.hasEventCooldownState = nil
     return false
   end
 
-  local runtimeSpellID = entry.overrideTooltipSpellID
-    or record.runtimeOverrideSpellID
+  local viewerOverrideSpellID = record.runtimeOverrideSpellID
+  local isAvengingCrusader = not ns.Client.IsForever
+    and (entry.baseSpellID == AVENGING_CRUSADER_SPELL_ID
+      or viewerOverrideSpellID == AVENGING_CRUSADER_SPELL_ID
+      or entry.overrideTooltipSpellID == AVENGING_CRUSADER_SPELL_ID)
+  local baseSpellID = isAvengingCrusader and AVENGING_CRUSADER_SPELL_ID
     or entry.baseSpellID
+    or viewerOverrideSpellID
     or entry.staticDisplaySpellID
-  if record.runtimeTotemSpellID then
-    runtimeSpellID = record.runtimeTotemSpellID
+  local liveOverrideSpellID = baseSpellID and C_Spell.GetOverrideSpell(baseSpellID)
+  if viewerOverrideSpellID and viewerOverrideSpellID ~= baseSpellID
+    and not isAvengingCrusader and not IsSecret(liveOverrideSpellID)
+    and (liveOverrideSpellID == baseSpellID or liveOverrideSpellID == viewerOverrideSpellID)
+  then
+    liveOverrideSpellID = C_Spell.GetOverrideSpell(viewerOverrideSpellID)
   end
-  local runtimeChargeSpellID = record.runtimeOverrideSpellID
-    or entry.baseSpellID
-    or entry.chargeSpellID
+  if IsSecret(liveOverrideSpellID) then
+    liveOverrideSpellID = record.liveOverrideSpellID
+  elseif not isAvengingCrusader and liveOverrideSpellID == baseSpellID then
+    liveOverrideSpellID = nil
+  end
 
+  local castSpellID = liveOverrideSpellID or viewerOverrideSpellID or baseSpellID
+  local runtimeSpellID = record.runtimeTotemSpellID
+    or liveOverrideSpellID
+    or viewerOverrideSpellID
+    or entry.overrideTooltipSpellID
+    or castSpellID
+  local runtimeHasCharges = false
+  if castSpellID then
+    local chargeInfo = C_Spell.GetSpellCharges(castSpellID)
+    if IsSecret(chargeInfo) then
+      if record.runtimeChargeSpellID == castSpellID then
+        runtimeHasCharges = record.runtimeHasCharges
+      else
+        runtimeHasCharges = entry.charges == true
+      end
+    else
+      runtimeHasCharges = chargeInfo ~= nil and chargeInfo.maxCharges > 1
+    end
+  end
+
+  -- Let the cast's recharge take priority over the wings aura on the same icon.
+  local preferRecharge = isAvengingCrusader and castSpellID ~= AVENGING_CRUSADER_SPELL_ID
   local changed = record.runtimeSpellID ~= runtimeSpellID
-    or record.runtimeChargeSpellID ~= runtimeChargeSpellID
+    or record.runtimeChargeSpellID ~= castSpellID
+    or record.runtimeHasCharges ~= runtimeHasCharges
+    or record.preferRecharge ~= preferRecharge
   if changed and record.runtimeSpellID then
     record.previousRuntimeSpellID = record.runtimeSpellID
   end
@@ -306,8 +344,12 @@ local function AssignRuntimeSpellIDs(record)
     record.displayedCooldownIsOnGCD = false
     record.hasEventCooldownState = nil
   end
+  record.isAvengingCrusader = isAvengingCrusader
+  record.liveOverrideSpellID = liveOverrideSpellID
   record.runtimeSpellID = runtimeSpellID
-  record.runtimeChargeSpellID = runtimeChargeSpellID
+  record.runtimeChargeSpellID = castSpellID
+  record.runtimeHasCharges = runtimeHasCharges
+  record.preferRecharge = preferRecharge
   return changed
 end
 
@@ -494,6 +536,7 @@ local function ConfigureAuraSlots(record)
     or not presentationActive
     or totemBindings[record.cooldownID]
     or entry.hideAura == true
+    or record.preferRecharge
     or not style.useDurationDisplay
   then
     DeactivateAuraSlots(record)
@@ -550,24 +593,24 @@ local function QueuePendingAuraStyles()
   end
 end
 
-local function RefreshRuntimeSpellIdentity(record, refreshKeybind)
+local function RefreshRuntimeSpellIdentity(record)
   if not AssignRuntimeSpellIDs(record) then
     return false
   end
 
+  if record.runtimeHasCharges then
+    AddBucketRecord(buckets.charge, record)
+  else
+    RemoveBucketRecord(buckets.charge, record)
+  end
   ConfigureRangeRegistration(record)
   ConfigureAuraSlots(record)
-
-  local appearanceMask = APPEARANCE_ICON
-  if refreshKeybind ~= false then
-    appearanceMask = bit_bor(appearanceMask, APPEARANCE_KEYBIND)
-  end
 
   MarkRecordDirty(
     record,
     bit_bor(DIRTY_STATE, DIRTY_APPEARANCE),
     bit_bor(STATE_COOLDOWN, STATE_CHARGE, STATE_DISPLAY_COUNT, STATE_USABLE, STATE_RANGE, STATE_PROC),
-    appearanceMask
+    bit_bor(APPEARANCE_ICON, APPEARANCE_KEYBIND)
   )
   return true
 end
@@ -590,22 +633,21 @@ local function ApplySpellOverride(baseSpellID, overrideSpellID)
   if IsSecret(baseSpellID) or type(baseSpellID) ~= "number" then
     return
   end
-  if overrideSpellID ~= nil then
-    if IsSecret(overrideSpellID)
-      or type(overrideSpellID) ~= "number"
-      or overrideSpellID <= 0
-    then
-      return
-    end
+  if IsSecret(overrideSpellID)
+    or (overrideSpellID ~= nil and (type(overrideSpellID) ~= "number" or overrideSpellID <= 0))
+  then
+    return
   end
 
   for _, record in pairs(buckets.spellAppearance.records) do
-    if record.entry.baseSpellID == baseSpellID
-      and (not record.runtimeOverrideKnown or record.runtimeOverrideSpellID ~= overrideSpellID)
-    then
+    if record.entry.baseSpellID == baseSpellID then
       record.runtimeOverrideKnown = true
       record.runtimeOverrideSpellID = overrideSpellID
-      RefreshRuntimeSpellIdentity(record, false)
+      RefreshRuntimeSpellIdentity(record)
+    elseif record.runtimeChargeSpellID == baseSpellID
+      or (record.isAvengingCrusader and baseSpellID == AVENGING_CRUSADER_SPELL_ID)
+    then
+      RefreshRuntimeSpellIdentity(record)
     end
   end
 end
@@ -695,6 +737,8 @@ local function ConfigureRecordBuckets(record)
   DisableRangeRegistration(record)
 
   local entry = record.entry
+  record.liveOverrideSpellID = nil
+  record.runtimeHasCharges = entry.charges == true
   AssignRuntimeSpellIDs(record)
   if entry.entryKind == "spell" then
     AddBucketRecord(buckets.cooldown, record)
@@ -703,7 +747,7 @@ local function ConfigureRecordBuckets(record)
     AddBucketRecord(buckets.proc, record)
     AddBucketRecord(buckets.keybind, record)
     AddBucketRecord(buckets.spellAppearance, record)
-    if entry.charges == true then
+    if record.runtimeHasCharges then
       AddBucketRecord(buckets.charge, record)
     end
     ConfigureRangeRegistration(record)
@@ -797,11 +841,7 @@ local function RefreshSpellAppearance(record)
   local entry = record.entry
   local texture = entry.staticIcon or entry.texture
   if entry.entryKind == "spell" and record.runtimeSpellID then
-    local textureSpellID = record.runtimeTotemSpellID
-      or entry.overrideTooltipSpellID
-      or record.runtimeSpellID
-      or entry.baseSpellID
-    texture = GetSafeSpellTexture(textureSpellID, texture)
+    texture = GetSafeSpellTexture(record.runtimeSpellID, texture)
   elseif entry.entryKind == "equipmentSlot" then
     local itemID = record.safeContent.equippedItemID
     if itemID then
@@ -838,19 +878,20 @@ end
 
 local function RefreshSpellCooldown(record)
   local spellID = record.runtimeSpellID
-  record.displayedCooldownIsOnGCD = record.cooldownIsOnGCD == true
-  if not spellID then
+  if not spellID or (record.preferRecharge and record.runtimeHasCharges) then
+    record.displayedCooldownIsOnGCD = false
     PCMPresentation.SetSpellCooldownDuration(record.parts, nil)
     return
   end
 
+  record.displayedCooldownIsOnGCD = record.cooldownIsOnGCD == true
   local duration = C_Spell.GetSpellCooldownDuration(spellID)
   PCMPresentation.SetSpellCooldownDuration(record.parts, duration, record.cooldownIsOnGCD)
 end
 
 local function RefreshChargeState(record)
   local chargeSpellID = record.runtimeChargeSpellID
-  if not chargeSpellID then
+  if not record.runtimeHasCharges or not chargeSpellID then
     PCMPresentation.SetChargeDuration(record.parts, nil)
     return
   end
@@ -867,7 +908,7 @@ local function RefreshDisplayCount(record)
   end
 
   local spellID = record.runtimeSpellID
-  if record.entry.charges == true then
+  if record.runtimeHasCharges then
     spellID = record.runtimeChargeSpellID
   end
   if not spellID then
@@ -1129,7 +1170,7 @@ local function RefreshStateAppearance(record)
   local stateName
   local atMaxCharges = false
   if appearance.maxChargeGlowStyle ~= nil
-    and entry.charges == true
+    and record.runtimeHasCharges
     and record.runtimeChargeSpellID
   then
     local chargeInfo = C_Spell.GetSpellCharges(record.runtimeChargeSpellID)
@@ -1164,12 +1205,12 @@ local function RefreshRecordState(record, stateMask)
   if HasMask(stateMask, STATE_COOLDOWN_UPDATE) and entry.entryKind == "spell" then
     RefreshSpellCooldown(record)
   end
-  if HasMask(stateMask, STATE_CHARGE) and entry.charges == true then
+  if entry.entryKind == "spell" and HasMask(stateMask, STATE_CHARGE) then
     RefreshChargeState(record)
   end
   if entry.entryKind == "spell"
     and (HasMask(stateMask, STATE_DISPLAY_COUNT)
-      or entry.charges == true and HasMask(stateMask, STATE_CHARGE))
+      or record.runtimeHasCharges and HasMask(stateMask, STATE_CHARGE))
   then
     RefreshDisplayCount(record)
   end
@@ -1916,6 +1957,13 @@ function AbilityRuntime:MarkBucketDirty(bucketName, dirtyMask)
   MarkBucket(bucketName, dirtyMask)
 end
 
+function AbilityRuntime:RequestSpellOverrideRefresh()
+  if enabled then
+    spellOverridesDirty = true
+    ScheduleFlush()
+  end
+end
+
 function AbilityRuntime:RefreshKeybinds(spellIDs)
   for _, record in pairs(buckets.keybind.records) do
     if not spellIDs or PCMKeybinds:IsEntryAffected(spellIDs, record.entry, record) then
@@ -1967,6 +2015,12 @@ function AbilityRuntime:Flush()
     ApplyPendingCatalog(viewers[ESSENTIAL_VIEWER], pendingCooldownIDs)
     ApplyPendingCatalog(viewers[UTILITY_VIEWER], pendingCooldownIDs)
     RefreshTotemBindings()
+  end
+  if spellOverridesDirty then
+    spellOverridesDirty = false
+    for _, record in pairs(buckets.spellAppearance.records) do
+      RefreshRuntimeSpellIdentity(record)
+    end
   end
   if eventRegistrationsDirty then
     RefreshEventRegistrations()
@@ -2025,6 +2079,7 @@ function AbilityRuntime:Disable()
     return
   end
   enabled = false
+  spellOverridesDirty = false
   readyNotified = false
   presentationActive = false
   AbilityCatalog:UnregisterListener(self)
@@ -2096,7 +2151,14 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4, arg5)
   elseif event == "SPELL_UPDATE_CHARGES" then
     MarkBucket("charge", DIRTY_STATE, STATE_CHARGE)
   elseif event == "SPELL_UPDATE_ICON" then
-    MarkBucket("spellAppearance", DIRTY_APPEARANCE, 0, APPEARANCE_ICON)
+    local hasBaseSpellID = not IsSecret(arg1) and type(arg1) == "number"
+    for _, record in pairs(buckets.spellAppearance.records) do
+      local refreshIdentity = record.isAvengingCrusader
+        or (hasBaseSpellID and record.entry.baseSpellID == arg1)
+      if not refreshIdentity or not RefreshRuntimeSpellIdentity(record) then
+        MarkRecordDirty(record, DIRTY_APPEARANCE, 0, APPEARANCE_ICON)
+      end
+    end
   elseif event == "SPELL_UPDATE_USABLE" then
     MarkBucket("usable", DIRTY_STATE, STATE_USABLE)
   elseif event == "SPELL_RANGE_CHECK_UPDATE" then
@@ -2183,6 +2245,7 @@ AbilityRuntime.ApplyViewerStyle = P:Def("AbilityRuntime:ApplyViewerStyle", Abili
 AbilityRuntime.ApplyEntrySettings = P:Def("AbilityRuntime:ApplyEntrySettings", AbilityRuntime.ApplyEntrySettings)
 AbilityRuntime.RefreshLayout = P:Def("AbilityRuntime:RefreshLayout", AbilityRuntime.RefreshLayout)
 AbilityRuntime.MarkBucketDirty = P:Def("AbilityRuntime:MarkBucketDirty", AbilityRuntime.MarkBucketDirty)
+AbilityRuntime.RequestSpellOverrideRefresh = P:Def("AbilityRuntime:RequestSpellOverrideRefresh", AbilityRuntime.RequestSpellOverrideRefresh)
 AbilityRuntime.RefreshKeybinds = P:Def("AbilityRuntime:RefreshKeybinds", AbilityRuntime.RefreshKeybinds)
 AbilityRuntime.RebuildLayout = P:Def("AbilityRuntime:RebuildLayout", AbilityRuntime.RebuildLayout)
 AbilityRuntime.Flush = P:Def("AbilityRuntime:Flush", AbilityRuntime.Flush)

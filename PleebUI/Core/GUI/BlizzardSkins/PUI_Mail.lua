@@ -17,14 +17,10 @@ Skins.Register("Blizzard_MailFrame", "MailFrame", {
     Skins.Hide(InboxFrameBg)
     Skins.Tab(MailFrameTab1)
     Skins.Tab(MailFrameTab2)
-    local previousPageButton, nextPageButton
-    if ns.Client.IsForever then
-      previousPageButton = frame.InboxFrame.PrevPageButton
-      nextPageButton = frame.InboxFrame.NextPageButton
-    else
-      previousPageButton = InboxPrevPageButton
-      nextPageButton = InboxNextPageButton
-    end
+    -- Older Retail builds expose the inbox controls as globals.
+    local inbox = frame.InboxFrame
+    local previousPageButton = inbox and inbox.PrevPageButton or InboxPrevPageButton
+    local nextPageButton = inbox and inbox.NextPageButton or InboxNextPageButton
     for _, entry in ipairs({ { previousPageButton, "<" }, { nextPageButton, ">" } }) do
       for _, region in ipairs({ entry[1]:GetRegions() }) do Skins.Hide(region) end
       Skins.Arrow(entry[1], entry[2])
@@ -70,8 +66,8 @@ Skins.Register("Blizzard_MailFrame", "MailFrame", {
       ns.Theme.ApplyFont(button.Count, "body")
     end
     RepaintMailItems()
-    if ns.Client.IsForever then
-      Skins.Hook(frame.InboxFrame, "Update", RepaintMailItems)
+    if inbox then
+      Skins.Hook(inbox, "Update", RepaintMailItems)
     else
       Skins.Hook(_G, "InboxFrame_Update", RepaintMailItems)
     end

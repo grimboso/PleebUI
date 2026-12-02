@@ -1086,7 +1086,7 @@ local function SetRowSource(
   local iconKind
   local iconValue
   local specIconID = source.specIconID
-  if ns.Client.IsForever and IsSecret(specIconID) then
+  if IsSecret(specIconID) then
     specIconID = nil
   end
   if showSpecIcons == nil then showSpecIcons = DamageMeters.runtimeShowSpecIcons end

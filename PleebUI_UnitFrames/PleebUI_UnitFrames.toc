@@ -1,4 +1,4 @@
-## Interface: 120105, 16001
+## Interface: 120105, 120107, 16001
 ## Title: PleebUI Unit Frames
 ## Notes: Unit frames for PleebUI.
 ## Author: Pleeb
