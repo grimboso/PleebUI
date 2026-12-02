@@ -36,6 +36,7 @@ local C_ActionBar = C_ActionBar
 local C_Spell = C_Spell
 local EMPTY_COOLDOWN_DURATION = C_DurationUtil.CreateDuration()
 local GetActionCooldownDuration = C_ActionBar.GetActionCooldownDuration
+local GetActionCharges = C_ActionBar.GetActionCharges
 local GetActionChargeDuration = C_ActionBar.GetActionChargeDuration
 local GetActionLossOfControlCooldownInfo = C_ActionBar.GetActionLossOfControlCooldownInfo
 local GetActionLossOfControlCooldownDuration = C_ActionBar.GetActionLossOfControlCooldownDuration
@@ -880,7 +881,7 @@ function Engine:ClearButton(button)
   button.Name:SetText("")
   button.Border:Hide()
   button.cooldown:SetCooldownFromDurationObject(EMPTY_COOLDOWN_DURATION, true)
-  button.chargeCooldown:SetCooldownFromDurationObject(EMPTY_COOLDOWN_DURATION, true)
+  button.chargeCooldown:Clear()
   button.lossOfControlCooldown:SetCooldownFromDurationObject(EMPTY_COOLDOWN_DURATION, true)
   button.__puiLossOfControlReplacesNormal = nil
   button:StopFlash(true)
@@ -902,13 +903,20 @@ end
 
 local function RefreshButtonChargeCooldown(button)
   local action = button.action
-  local duration = EMPTY_COOLDOWN_DURATION
+  local duration
   if action and button.__puiHasAction and not button.__puiLossOfControlReplacesNormal then
-    duration = GetActionChargeDuration(action)
+    local chargeInfo = GetActionCharges(action)
+    if chargeInfo and chargeInfo.isActive then
+      duration = GetActionChargeDuration(action)
+    end
   end
 
   local chargeCooldown = button.chargeCooldown
-  chargeCooldown:SetCooldownFromDurationObject(duration, true)
+  if duration then
+    chargeCooldown:SetCooldownFromDurationObject(duration, true)
+  else
+    chargeCooldown:Clear()
+  end
 
   -- A secret cooldown cannot run visibility scripts. Let the font string handle the visibility result.
   local countdownText = button.cooldown:GetCountdownFontString()
@@ -933,7 +941,7 @@ UpdateButtonCooldown = function(button, refreshCharge, refreshLossOfControl)
   local action = button.action
   if not action or not button.__puiHasAction then
     button.cooldown:SetCooldownFromDurationObject(EMPTY_COOLDOWN_DURATION, true)
-    button.chargeCooldown:SetCooldownFromDurationObject(EMPTY_COOLDOWN_DURATION, true)
+    button.chargeCooldown:Clear()
     button.lossOfControlCooldown:SetCooldownFromDurationObject(EMPTY_COOLDOWN_DURATION, true)
     button.__puiLossOfControlReplacesNormal = nil
     return
