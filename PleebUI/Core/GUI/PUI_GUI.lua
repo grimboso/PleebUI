@@ -32,7 +32,8 @@ _PUI_ApplyAuraSpellIDTooltipCVarForOptions = PUI_OptionsProfiler:Def("_PUI_Apply
 
 local function _PUI_RefreshConfirmDialogSkin(f)
   ns.Theme.WidgetSkins.Frame(f)
-  ns.Theme.WidgetSkins.UIButton(f._btnYes)
+  local acceptButton = f._reloadButton and f._reloadButton:IsShown() and f._reloadButton or f._btnYes
+  ns.Theme.WidgetSkins.UIButton(acceptButton)
   ns.Theme.WidgetSkins.UIButton(f._btnNo)
 
   local colors = ns.Theme.GetColors()
@@ -46,6 +47,37 @@ local function _PUI_RefreshConfirmDialogSkin(f)
 end
 _PUI_RefreshConfirmDialogSkin = PUI_OptionsProfiler:Def("_PUI_RefreshConfirmDialogSkin", _PUI_RefreshConfirmDialogSkin)
 
+
+local function _PUI_ApplyConfirmation(dialog)
+  local accept, cancel = dialog._onYes, dialog._onNo
+  dialog._onYes, dialog._onNo = nil, nil
+
+  if dialog._reloadUI and InCombatLockdown() then
+    if cancel then cancel() end
+    return
+  end
+
+  if accept then accept() end
+end
+
+local function _PUI_CreateConfirmReloadButton(dialog)
+  local button = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate,InsecureActionButtonTemplate")
+  button:SetAllPoints(dialog._btnYes)
+  button:EnableMouse(true)
+  button:RegisterForClicks("AnyUp")
+  button:SetAttribute("useOnKeyDown", false)
+  button:SetAttribute("type", "macro")
+  button:SetAttribute("macrotext", "/reload")
+
+  -- Apply settings before Blizzard processes the hardware click's reload action.
+  button:SetScript("PreClick", function()
+    _PUI_ApplyConfirmation(dialog)
+  end)
+  button:SetScript("PostClick", function()
+    dialog:Hide()
+  end)
+  return button
+end
 
 local function _PUI_CreateConfirmDialog()
 
@@ -88,10 +120,7 @@ local function _PUI_CreateConfirmDialog()
   -- Wire clicks once (no re-SetScript each open)
   btnYes:SetScript("OnClick", PUI_OptionsProfiler:DefCallback("_PUI_CreateConfirmDialog > btnYes.SetScript OnClick", function()
     f:Hide()
-    local cb = f._onYes
-    f._onYes = nil
-    f._onNo  = nil
-    if cb then cb() end
+    _PUI_ApplyConfirmation(f)
   end))
 
   btnNo:SetScript("OnClick", PUI_OptionsProfiler:DefCallback("_PUI_CreateConfirmDialog > btnNo.SetScript OnClick", function()
@@ -125,11 +154,22 @@ function Addon:PUI_ConfirmAction(opts)
 
   f._onYes = opts.onYes
   f._onNo  = opts.onNo
+  f._reloadUI = opts.reloadUI == true
+
+  local showReloadButton = f._reloadUI and not InCombatLockdown()
+  if showReloadButton and not f._reloadButton then
+    f._reloadButton = _PUI_CreateConfirmReloadButton(f)
+  end
+  if f._reloadButton then
+    f._reloadButton:SetShown(showReloadButton)
+  end
+  f._btnYes:SetShown(not showReloadButton)
 
   f._title:SetText(opts.title or "Confirm")
   f._msg:SetText(opts.text or "")
 
-  f._btnYes:SetText(opts.yesText or YES)
+  local acceptButton = showReloadButton and f._reloadButton or f._btnYes
+  acceptButton:SetText(opts.yesText or YES)
   f._btnNo:SetText(opts.noText or CANCEL)
 
   _PUI_RefreshConfirmDialogSkin(f)

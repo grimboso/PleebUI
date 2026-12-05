@@ -4303,6 +4303,20 @@ local function UFCB_BuildArenaPartyToggle(order)
   }
 end
 
+local groupedFramesConfirmation
+
+local function UFCB_GetGroupedFramesEnabled(kind)
+  local db = UFCB_GetGroupedDB(kind)
+  local dialog = Addon._PUIConfirmDialog
+  if groupedFramesConfirmation and groupedFramesConfirmation.db == db
+    and dialog and dialog:IsShown() and dialog._onYes == groupedFramesConfirmation.apply
+  then
+    return groupedFramesConfirmation.enabled
+  end
+
+  return db.enabled ~= false
+end
+
 local function UFCB_SetGroupedModuleEnabled(kind, enabled)
   kind = UFCB_GetGroupedKind(kind)
 
@@ -4319,15 +4333,20 @@ local function UFCB_SetGroupedModuleEnabled(kind, enabled)
     return
   end
 
+  local function ApplyEnabled()
+    groupedFramesConfirmation = nil
+    db.enabled = enabled
+  end
+
+  groupedFramesConfirmation = { db = db, enabled = enabled, apply = ApplyEnabled }
   Addon:PUI_ConfirmAction({
     title = "Reload required",
     text = "Changing PleebUI " .. kind .. " frames requires reloading the UI.",
     yesText = "Apply + Reload",
-    onYes = function()
-      db.enabled = enabled
-      ReloadUI()
-    end,
+    reloadUI = true,
+    onYes = ApplyEnabled,
     onNo = function()
+      groupedFramesConfirmation = nil
       ns.OptionsLifecycle.RefreshModel({ "unitframes" })
     end,
   })
@@ -4961,8 +4980,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
       enabled = BuildGroupedToggle("enabled", isRaid and "Enable raid frames (reload required)" or "Enable party frames (reload required)", 1, {
         desc = "Changing this setting requires a UI reload.",
         get = function()
-          local db = GetDB()
-          return db and db.enabled or false
+          return UFCB_GetGroupedFramesEnabled(groupedKind)
         end,
         set = function(_, v)
           UFCB_SetGroupedModuleEnabled(groupedKind, v and true or false)
