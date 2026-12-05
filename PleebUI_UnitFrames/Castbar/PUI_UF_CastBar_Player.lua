@@ -12,11 +12,144 @@ local P = select(1, ns.Pleebug:DropIn(CastBar, { name = "UnitFrames.CastBar.Play
 
 local CreateFrame = CreateFrame
 local GetNetStats = GetNetStats
+local issecretvalue = issecretvalue
 local _, PLAYER_CLASS = UnitClass("player")
 
 local string_format = string.format
 
 
+
+local function RegisterCraftBatchEvents(frame)
+  frame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+  frame:RegisterEvent("UPDATE_TRADESKILL_CAST_STOPPED")
+  frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+end
+
+local function EndCraftBatch(bar)
+  local batch = bar and bar.__puiCraftBatch
+  if not batch then
+    return
+  end
+
+  bar.__puiCraftBatch = nil
+  CastBar.StopTimeText(bar)
+  bar.status:SetScript("OnUpdate", batch.castUpdate)
+  CastBar.HideIndexedWidgets(bar.__puiCraftTicks)
+
+  local frame = CastBar.__puiPlayerSpellcastEventFrame
+  frame:UnregisterEvent("UPDATE_TRADESKILL_CAST_STOPPED")
+  frame:UnregisterEvent("PLAYER_ENTERING_WORLD")
+  if not CastBar.__puiPlayerInstantEventsEnabled and not CastBar.__puiUseDisintegrateLogic then
+    frame:UnregisterEvent("UNIT_SPELLCAST_SUCCEEDED")
+  end
+end
+
+local function LayoutCraftTicks(bar, firstIndex)
+  local batch = bar.__puiCraftBatch
+  local element = bar.status
+  local ticks = bar.__puiCraftTicks
+  local width = element:GetWidth()
+  local pixel = ns.Pixel.GetOnePixel()
+  if width < batch.total * pixel * 2 then
+    CastBar.HideIndexedWidgets(ticks)
+    return
+  end
+
+  local reverse = element:GetReverseFill()
+  local edge = reverse and "RIGHT" or "LEFT"
+  local step = (reverse and -width or width) / batch.total
+  local lastIndex = math.min(batch.completed, batch.total - 1)
+  if not firstIndex then
+    for index = lastIndex + 1, #ticks do
+      ticks[index]:Hide()
+    end
+  end
+
+  for index = math.min(firstIndex or 1, #ticks + 1), lastIndex do
+    local tick = ticks[index]
+    if not tick then
+      tick = element:CreateTexture(nil, "OVERLAY", nil, -1)
+      tick:SetColorTexture(0, 0, 0, 0.65)
+      ticks[index] = tick
+    end
+
+    local x = ns.Pixel.Round(step * index)
+    tick:ClearAllPoints()
+    tick:SetWidth(pixel)
+    tick:SetPoint("TOP", element, "TOP" .. edge, x, 0)
+    tick:SetPoint("BOTTOM", element, "BOTTOM" .. edge, x, 0)
+    tick:Show()
+  end
+end
+
+function CastBar:UpdateCraftBatch(bar, isTradeSkill)
+  if isTradeSkill ~= true then
+    EndCraftBatch(bar)
+    return
+  end
+
+  local _, _, _, startMS, endMS, _, castGUID, _, spellID = UnitCastingInfo("player")
+  if issecretvalue(startMS) or issecretvalue(endMS) or issecretvalue(castGUID) or issecretvalue(spellID)
+    or not startMS or not endMS or not castGUID or not spellID or endMS <= startMS
+  then
+    EndCraftBatch(bar)
+    return
+  end
+
+  local remaining = C_TradeSkillUI.GetRemainingRecasts()
+  if issecretvalue(remaining) then
+    EndCraftBatch(bar)
+    return
+  end
+
+  local batch = bar.__puiCraftBatch
+  local startTime, endTime = startMS / 1000, endMS / 1000
+  local element = bar.status
+  if batch and batch.castGUID ~= castGUID then
+    if batch.spellID == spellID and batch.succeeded then
+      batch.succeeded = nil
+    else
+      EndCraftBatch(bar)
+      batch = nil
+    end
+  end
+
+  if not batch then
+    if remaining <= 0 then
+      return
+    end
+
+    bar.__puiCraftDuration = bar.__puiCraftDuration or C_DurationUtil.CreateDuration()
+    bar.__puiCraftTicks = bar.__puiCraftTicks or {}
+    batch = {
+      castUpdate = element:GetScript("OnUpdate"),
+      firstStart = startTime,
+      spellID = spellID,
+      completed = 0,
+    }
+    bar.__puiCraftBatch = batch
+    -- The regular update hides the bar between casts, even while the profession queue is active.
+    element:SetScript("OnUpdate", nil)
+    RegisterCraftBatchEvents(self.__puiPlayerSpellcastEventFrame)
+  end
+
+  batch.castGUID = castGUID
+  local previousCrafts = batch.completed - (batch.succeeded and 1 or 0)
+  local total = previousCrafts + 1 + remaining
+  if not batch.succeeded and total ~= batch.total then
+    batch.total = total
+    LayoutCraftTicks(bar)
+  end
+
+  local castTime = endTime - startTime
+  local timePerCraft = previousCrafts > 0
+    and math.max(castTime, (startTime - batch.firstStart) / previousCrafts)
+    or castTime
+  local finishTime = endTime + (batch.total - previousCrafts - 1) * timePerCraft
+  batch.itemDuration = element:GetTimerDuration()
+  bar.__puiCraftDuration:SetTimeFromStart(batch.firstStart, finishTime - batch.firstStart)
+  element:SetTimerDuration(bar.__puiCraftDuration, element.smoothing, Enum.StatusBarTimerDirection.ElapsedTime)
+end
 
 function CastBar:CreatePlayerCastbarExtras(frame, holder, element, unit)
   holder.safeZone = element:CreateTexture(nil, "OVERLAY")
@@ -41,6 +174,11 @@ function CastBar:CreatePlayerCastbarExtras(frame, holder, element, unit)
   self.SetFont(holder.safeZoneText, nil, 12, "OUTLINE")
   holder.safeZoneText:Hide()
   frame.safeZoneText = holder.safeZoneText
+
+  holder.craftBatchTimeText = element:CreateFontString(nil, "OVERLAY")
+  holder.craftBatchTimeText:Hide()
+  holder.craftBatchTimeTextBinding = CastBar.CreateTimeTextBinding(holder.craftBatchTimeText)
+  holder.craftBatchTimeTextBinding:SetExpiredText("(0s)")
 
   element.SafeZone = holder.safeZone
 
@@ -87,6 +225,9 @@ function CastBar:LayoutPlayerCastbar(bar, unit, cfg, statusHost)
 
   CastBar.GetBorder(bar.instantStatus, cfg)
   ns.PUICastBarPlayerChannelTicks:OnLayout(bar, statusHost, cfg)
+  if bar.__puiCraftBatch then
+    LayoutCraftTicks(bar)
+  end
 
   if PLAYER_CLASS == "EVOKER" then
     ns.PUICastBarPlayerDisintegrate:OnLayout(bar, unit, cfg, statusHost)
@@ -100,7 +241,7 @@ function CastBar:PlayerPostCastStart(element, unit, bar, cfg, spellID, isChannel
 
   element.curStage = 0
 
-  if cfg.showPingOverlay ~= false then
+  if cfg.showPingOverlay ~= false and not bar.__puiCraftBatch then
     bar.safeZone:Show()
     bar.safeZoneBorder:Show()
 
@@ -156,6 +297,7 @@ function CastBar:PlayerPostCastStop(element, unit, bar, cfg, spellID, empowerCom
 end
 
 function CastBar:PlayerPostCastFail(element, unit, bar, cfg)
+  EndCraftBatch(bar)
   bar.safeZone:Hide()
   bar.safeZoneBorder:Hide()
   bar.safeZoneText:Hide()
@@ -170,7 +312,15 @@ function CastBar:PlayerPostCastFail(element, unit, bar, cfg)
   ns.PUICastBarPlayerChannelTicks:Hide(bar)
 end
 
-local function PlayerSpellcastEvent(_, event, _, arg2, arg3, arg4)
+local function PlayerSpellcastEvent(_, event, unitOrIsScrapping, arg2, arg3, arg4)
+  local bar = CastBar.__puiPlayerCastBar
+  if event == "PLAYER_ENTERING_WORLD" or event == "UPDATE_TRADESKILL_CAST_STOPPED" then
+    if not unitOrIsScrapping or event == "PLAYER_ENTERING_WORLD" then
+      EndCraftBatch(bar)
+    end
+    return
+  end
+
   if event == "UNIT_SPELLCAST_SENT" then
     ns.PUICastBarPlayerInstant:MarkSpellSent(arg3, arg4)
     return
@@ -180,6 +330,17 @@ local function PlayerSpellcastEvent(_, event, _, arg2, arg3, arg4)
   local spellID = arg3
 
   if event == "UNIT_SPELLCAST_SUCCEEDED" then
+    local batch = bar and bar.__puiCraftBatch
+    if batch and not batch.succeeded and not issecretvalue(castGUID) and castGUID == batch.castGUID then
+      batch.succeeded = true
+      batch.completed = batch.completed + 1
+      if batch.completed == batch.total then
+        EndCraftBatch(bar)
+      else
+        LayoutCraftTicks(bar, batch.completed)
+      end
+    end
+
     if CastBar.__puiUseDisintegrateLogic == true then
       ns.PUICastBarPlayerDisintegrate:HandleSucceeded(CastBar, spellID)
     end
@@ -213,18 +374,21 @@ function CastBar:RefreshPlayerSpellcastEvents()
   local instantEnabled = playerBarEnabled and cfg.showInstantCasts ~= false
   local succeededEnabled = playerBarEnabled and (instantEnabled or self.__puiUseDisintegrateLogic == true)
 
+  if not playerBarEnabled or self.__puiPlayerCastBar ~= playerBar then
+    EndCraftBatch(self.__puiPlayerCastBar)
+  end
+
   self.__puiPlayerCastBar = playerBar
   self.__puiPlayerInstantEventsEnabled = instantEnabled or nil
   ns.PUICastBarPlayerInstant:SetEnabled(self, instantEnabled)
 
-  if not succeededEnabled then
-    self.__puiPlayerSpellcastEventFrame:UnregisterAllEvents()
-    return
-  end
-
   local frame = self.__puiPlayerSpellcastEventFrame
   frame:UnregisterAllEvents()
-  frame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+  if playerBarEnabled and playerBar.__puiCraftBatch then
+    RegisterCraftBatchEvents(frame)
+  elseif succeededEnabled then
+    frame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+  end
 
   if instantEnabled then
     frame:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
@@ -305,6 +469,7 @@ function CastBar:DisablePlayerCastbarEvents()
   self:UnregisterEvent("PLAYER_DEAD")
 
   self.__puiPlayerInstantEventsEnabled = nil
+  EndCraftBatch(self.__puiPlayerCastBar)
 
   self.__puiPlayerSpellcastEventFrame:UnregisterAllEvents()
 
@@ -313,6 +478,8 @@ end
 
 
 
+  LayoutCraftTicks = P:Def("LayoutCraftTicks", LayoutCraftTicks)
+  CastBar.UpdateCraftBatch = P:Def("CastBar.UpdateCraftBatch", CastBar.UpdateCraftBatch)
   PlayerSpellcastEvent = P:Def("PlayerSpellcastEvent", PlayerSpellcastEvent)
   CastBar.__puiPlayerSpellcastEventFrame:SetScript("OnEvent", PlayerSpellcastEvent)
   CastBar.RefreshPlayerSpellcastEvents = P:Def("CastBar.RefreshPlayerSpellcastEvents", CastBar.RefreshPlayerSpellcastEvents)

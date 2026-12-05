@@ -540,11 +540,12 @@ local function ApplyTestAuras(frame, sample, activity, visuals, auraDisplayCache
         icon:ClearAllPoints()
         icon:SetPoint(anchorPoint, holder, anchorPoint, iconX, iconY)
         icon:SetSize(metrics.size, metrics.size)
-        icon.texture:SetTexture(
-          textures[((sample.index + displayIndex + auraIndex - 2) % #textures) + 1]
-        )
-        icon.duration:SetText(tostring(5 + ((sample.index + auraIndex) % 13)))
-        icon.count:SetText((sample.index + auraIndex) % 4 == 0 and "2" or "")
+        local isCrowdControl = display.builtInKey == "CROWD_CONTROL"
+        local texture = isCrowdControl and C_Spell.GetSpellTexture(118)
+          or textures[((sample.index + displayIndex + auraIndex - 2) % #textures) + 1]
+        icon.texture:SetTexture(texture)
+        icon.duration:SetText(isCrowdControl and "8" or tostring(5 + ((sample.index + auraIndex) % 13)))
+        icon.count:SetText(not isCrowdControl and (sample.index + auraIndex) % 4 == 0 and "2" or "")
         Inspector:AttachAura(icon, frame, {
           displayID = display.id,
           display = display,

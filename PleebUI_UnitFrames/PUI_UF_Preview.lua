@@ -793,6 +793,15 @@ local function GetOrderedAuraDisplays(displays)
 end
 
 local function GetPreviewAuraSample(display, index)
+  if display.builtInKey == "CROWD_CONTROL" then
+    return {
+      spellID = 118,
+      dispelColor = PREVIEW_DISPEL_COLORS.MAGIC,
+      duration = 8,
+      applications = 0,
+    }
+  end
+
   local spellIDs = {}
 
   for spellID in pairs(display.includeSpellIDs or {}) do
@@ -1974,8 +1983,8 @@ local function GetPreviewAuraState(display, displayIndex, iconIndex, sample)
   local applications = iconIndex % 3 == 1 and 2 or iconIndex % 3 == 0 and 3 or 0
 
   return {
-    duration = duration,
-    applications = applications,
+    duration = sample and sample.duration or duration,
+    applications = sample and sample.applications or applications,
     dispelColor = sample and sample.dispelColor or nil,
     elapsedFraction = 0.18 + ((seed % 5) * 0.12),
   }

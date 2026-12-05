@@ -27,6 +27,8 @@ local RescanButtons
 local SetRescanEventsEnabled
 local SetLibDBIconCallbackEnabled
 local InstallExpansionLandingButtonHook
+local SetForeverQueueSlotEnabled
+local RefreshForeverQueueSlot
 local _BucketSetExpanded
 
 -- Runtime state changes only through SetBucketEnabled().
@@ -167,6 +169,7 @@ function MinimapData.SetBucketEnabled(enabled)
 
   _bucketEnabled = v
   if not v then
+    if ns.Client.IsForever then SetForeverQueueSlotEnabled(false) end
     MinimapData.SetButtonArrangement(false)
     _BucketSetExpanded(false)
     SetRescanEventsEnabled(false)
@@ -194,6 +197,7 @@ function MinimapData.SetBucketEnabled(enabled)
   end
 
   SetLibDBIconCallbackEnabled(true)
+  if ns.Client.IsForever then SetForeverQueueSlotEnabled(true) end
 
   RescanButtons(true)
 
@@ -266,6 +270,7 @@ local pinnedMembership = {}
 local _arrangingButtons = false
 local dragGhost
 local draggedButton
+local foreverQueueSlot
 
 local HANDLE_SIZE = 20
 local TOGGLE_COLUMNS = ns.Client.IsForever and 1 or 0
@@ -648,7 +653,7 @@ local function BeginButtonDrag(overlay)
   local scale = dragGhost:GetEffectiveScale()
   dragGhost:ClearAllPoints()
   dragGhost:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale, y / scale)
-  dragGhost.Text:SetText((draggedButton.__puiBucketKey:gsub("^LibDBIcon10_", "")))
+  dragGhost.Text:SetText(draggedButton.__puiBucketLabel or (draggedButton.__puiBucketKey:gsub("^LibDBIcon10_", "")))
   dragGhost:Show()
   dragGhost:StartMoving()
   _G.GameTooltip:Hide()
@@ -724,7 +729,7 @@ local function EnsureArrangementOverlay(btn)
   overlay:SetScript("OnDragStop", FinishButtonDrag)
   overlay:SetScript("OnEnter", function(self)
     _G.GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    _G.GameTooltip:AddLine(btn.__puiBucketKey:gsub("^LibDBIcon10_", ""), 1, 1, 1)
+    _G.GameTooltip:AddLine(btn.__puiBucketLabel or (btn.__puiBucketKey:gsub("^LibDBIcon10_", "")), 1, 1, 1)
     _G.GameTooltip:AddLine("Drag between Pinned addons and the toolbox.", 0.7, 0.7, 0.7)
     _G.GameTooltip:AddLine("Right-click the toolbox toggle when finished.", 0.7, 0.7, 0.7)
     _G.GameTooltip:Show()
@@ -792,6 +797,108 @@ local function GrabButton(btn)
 
   buttons[#buttons + 1] = btn
   EnsureArrangementOverlay(btn)
+end
+
+if ns.Client.IsForever then
+  local nativeQueueGeometry
+  local reanchoringQueueButton
+  local queueButtonHooked
+  local queueCombatWait
+
+  local function RefreshQueueLayout()
+    if RefreshForeverQueueSlot() then LayoutButtons() end
+  end
+
+  local function DeferQueueAnchor()
+    if not queueCombatWait then
+      queueCombatWait = CreateFrame("Frame")
+      queueCombatWait:SetScript("OnEvent", function(self)
+        self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        if RefreshForeverQueueSlot(true) then LayoutButtons() end
+      end)
+    end
+    queueCombatWait:RegisterEvent("PLAYER_REGEN_ENABLED")
+  end
+
+  RefreshForeverQueueSlot = function(reanchor)
+    if reanchoringQueueButton or (not _bucketEnabled and not nativeQueueGeometry) then return end
+
+    local button = _G.QueueStatusButton
+    if not button then return end
+    local forbidden = button:IsForbidden()
+    if issecretvalue(forbidden) or forbidden then return end
+    local hasSecrets = button:HasAnySecretAspect()
+    if issecretvalue(hasSecrets) or hasSecrets then return end
+    local protected = button:IsProtected()
+    local restricted = button:IsAnchoringRestricted()
+    if issecretvalue(protected) or protected or issecretvalue(restricted) or restricted then return end
+
+    local useSlot = _bucketEnabled and button:IsInDefaultPosition() == true and not _G.EditModeManagerFrame:IsEditModeActive()
+    local alreadyInSlot = nativeQueueGeometry ~= nil
+    if alreadyInSlot ~= useSlot or (useSlot and reanchor) then
+      if InCombatLockdown() then
+        DeferQueueAnchor()
+      elseif not useSlot then
+        local geometry = nativeQueueGeometry
+        nativeQueueGeometry = nil
+        button:SetParent(geometry.parent)
+        button:SetScale(geometry.scale)
+        button:SetFrameStrata(geometry.strata)
+        button:ApplySystemAnchor()
+      else
+        if not alreadyInSlot then
+          -- Let the toolbox manage its own cell without replacing methods on the Blizzard button.
+          if not foreverQueueSlot then
+            foreverQueueSlot = CreateFrame("Frame", "PleebUI_MinimapQueueStatus", UIParent)
+            foreverQueueSlot.__puiBucketLabel = _G.HUD_EDIT_MODE_GROUP_FINDER_LABEL
+            foreverQueueSlot:Hide()
+          end
+          nativeQueueGeometry = {
+            parent = button:GetParent(),
+            scale = button:GetScale(),
+            strata = button:GetFrameStrata(),
+          }
+          button:SetScale(BTN_SIZE / button:GetWidth())
+          button:SetParent(foreverQueueSlot)
+          button:SetFrameStrata(PUIBucket:GetFrameStrata())
+
+          if not queueButtonHooked then
+            hooksecurefunc(button, "SetPoint", function()
+              if nativeQueueGeometry and RefreshForeverQueueSlot(true) then LayoutButtons() end
+            end)
+            queueButtonHooked = true
+          end
+        end
+        reanchoringQueueButton = true
+        button:ClearAllPoints()
+        button:SetPoint("CENTER", foreverQueueSlot, "CENTER")
+        reanchoringQueueButton = nil
+      end
+    end
+
+    if not foreverQueueSlot then return end
+    local added = _bucketEnabled and nativeQueueGeometry and not captured[foreverQueueSlot]
+    if added then GrabButton(foreverQueueSlot) end
+    local shown = useSlot and nativeQueueGeometry ~= nil and button:IsShown()
+    if foreverQueueSlot:IsShown() ~= shown then
+      foreverQueueSlot:SetShown(shown)
+      return true
+    end
+    return added
+  end
+
+  SetForeverQueueSlotEnabled = function(enabled)
+    if enabled then
+      EventRegistry:RegisterCallback("QueueStatusUpdate.QueuesUpdated", RefreshQueueLayout, MinimapData)
+      EventRegistry:RegisterCallback("EditMode.Enter", RefreshQueueLayout, MinimapData)
+      EventRegistry:RegisterCallback("EditMode.Exit", RefreshQueueLayout, MinimapData)
+    else
+      EventRegistry:UnregisterCallback("QueueStatusUpdate.QueuesUpdated", MinimapData)
+      EventRegistry:UnregisterCallback("EditMode.Enter", MinimapData)
+      EventRegistry:UnregisterCallback("EditMode.Exit", MinimapData)
+      RefreshForeverQueueSlot()
+    end
+  end
 end
 
 local function AnchorLauncherToMinimap()
@@ -992,6 +1099,7 @@ RescanButtons = function(force)
     ScanMinimapChildren(_G.MinimapBackdrop)
   end
 
+  if ns.Client.IsForever then RefreshForeverQueueSlot() end
   return true
 end
 
@@ -1051,6 +1159,7 @@ LayoutButtons = function()
   for i = 1, #buttons do
     local btn = buttons[i]
     if btn.__puiBucketKey and (btn ~= expansionButton or btn:IsShown())
+      and (btn ~= foreverQueueSlot or btn:IsShown())
       and (btn ~= MinimapData.IconButton or profile.hide ~= true)
     then
       buttonsByName[btn.__puiBucketKey] = btn
@@ -1068,6 +1177,7 @@ LayoutButtons = function()
   for i = 1, #buttons do
     local btn = buttons[i]
     if not pinnedMembership[btn] and (btn ~= expansionButton or btn:IsShown())
+      and (btn ~= foreverQueueSlot or btn:IsShown())
       and (btn ~= MinimapData.IconButton or profile.hide ~= true)
     then
       overflowButtons[#overflowButtons + 1] = btn

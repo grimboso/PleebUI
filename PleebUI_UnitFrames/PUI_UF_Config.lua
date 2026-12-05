@@ -2775,6 +2775,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
     if builtInKey ~= "DEFAULT_BUFF"
       and builtInKey ~= "DEFENSIVES_EXTERNALS"
       and builtInKey ~= "IMPORTANT_BUFFS"
+      and builtInKey ~= "CROWD_CONTROL"
       and builtInKey ~= "DEFAULT_DEBUFF"
     then
       return
@@ -2890,8 +2891,13 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
     return display and display.specialType == "IMPORTANT_BUFFS" or false
   end
 
-  local function IsFixedHelpfulDisplay()
-    return IsDefensivesDisplay() or IsImportantBuffsDisplay()
+  local function IsCrowdControlDisplay()
+    local display = GetDisplay()
+    return display and display.builtInKey == "CROWD_CONTROL" or false
+  end
+
+  local function HasFixedAuraFilter()
+    return IsDefensivesDisplay() or IsImportantBuffsDisplay() or IsCrowdControlDisplay()
   end
 
   local function IsDefaultDebuffDisplay()
@@ -3105,6 +3111,15 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
             SetValue("showExternals", value and true or false)
           end,
         },
+        crowdControlDescription = {
+          type = "description",
+          name = "Shows the crowd-control debuff with the longest time remaining.",
+          order = 1.3,
+          width = "full",
+          hidden = function()
+            return not IsCrowdControlDisplay()
+          end,
+        },
         importantBuffsDescription = {
           type = "description",
           name = "Shows major offensive cooldown buffs. Big defensives and external defensives stay in their separate tracker.",
@@ -3121,7 +3136,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
           desc = "The display type is fixed when the display is created.",
           order = 3,
           values = UFCB_CUSTOM_AURA_DISPLAY_TYPE_VALUES,
-          hidden = IsFixedHelpfulDisplay,
+          hidden = HasFixedAuraFilter,
           disabled = true,
           get = function()
             return GetValue("displayType", "group")
@@ -3154,6 +3169,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
                 display.builtInKey ~= "DEFAULT_BUFF"
                 and display.builtInKey ~= "DEFENSIVES_EXTERNALS"
                 and display.builtInKey ~= "IMPORTANT_BUFFS"
+                and display.builtInKey ~= "CROWD_CONTROL"
                 and display.builtInKey ~= "DEFAULT_DEBUFF"
               )
           end,
@@ -3188,7 +3204,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
       end,
       inline = true,
       hidden = function()
-        return IsFixedHelpfulDisplay() or IsDefaultDebuffDisplay()
+        return HasFixedAuraFilter() or IsDefaultDebuffDisplay()
       end,
       disabled = FieldsDisabled,
       args = {
@@ -3267,7 +3283,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
       name = "Filtering",
       order = 25,
       inline = true,
-      hidden = IsFixedHelpfulDisplay,
+      hidden = HasFixedAuraFilter,
       disabled = FieldsDisabled,
       args = {
         filterPreset = {
@@ -4104,6 +4120,7 @@ local function UFCB_BuildAuraManagerTreeArgs(getAuras, refresh, defaultAuras, un
   local defensivesID = builtInIDs.DEFENSIVES_EXTERNALS
   local importantBuffsID = builtInIDs.IMPORTANT_BUFFS
   local defaultDebuffID = builtInIDs.DEFAULT_DEBUFF
+  local crowdControlID = builtInIDs.CROWD_CONTROL
   local tree = {}
 
   tree.buffs = {
@@ -4137,6 +4154,15 @@ local function UFCB_BuildAuraManagerTreeArgs(getAuras, refresh, defaultAuras, un
     order = 1000,
     args = UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, defaultDebuffID, defaultAuras, unitKey),
   }
+
+  if displays[crowdControlID] then
+    tree["display_" .. crowdControlID] = {
+      type = "group",
+      name = displays[crowdControlID].name,
+      order = 1001,
+      args = UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, crowdControlID, defaultAuras, unitKey),
+    }
+  end
 
   for _, auraType in ipairs({ "HELPFUL", "HARMFUL" }) do
     for _, display in ipairs(editor:GetOrderedDisplays(auraType, false)) do

@@ -27,6 +27,32 @@ local function CB_SetCastbarElementEnabled(bar, enabled)
   end
 end
 
+function CastBar.SetTimeTextAnchors(bar, cfg)
+  local timeConfig = cfg.timeText
+  local anchor = timeConfig.anchor or "RIGHT"
+  local align = anchor:find("LEFT") and "LEFT" or "RIGHT"
+  local x, y = Round(timeConfig.offX or -6), Round(timeConfig.offY or 0)
+  local timeText = bar.timeText
+  timeText:ClearAllPoints()
+  timeText:SetJustifyH(align)
+
+  if not bar.__puiCraftBatchTimeTextEnabled then
+    timeText:SetPoint(anchor, bar.status, anchor, x, y)
+    return
+  end
+
+  local batchText = bar.craftBatchTimeText
+  batchText:ClearAllPoints()
+  batchText:SetJustifyH(align)
+  if align == "LEFT" then
+    timeText:SetPoint(anchor, bar.status, anchor, x, y)
+    batchText:SetPoint("LEFT", timeText, "RIGHT", Round(4), 0)
+  else
+    batchText:SetPoint(anchor, bar.status, anchor, x, y)
+    timeText:SetPoint("RIGHT", batchText, "LEFT", -Round(4), 0)
+  end
+end
+
 function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentation)
   local bar = overrideBar or self:GetBar(unit)
   if not bar then
@@ -252,10 +278,11 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
     local r, g, b, a = CastBar.UnpackColor(cfg.timeText.color, { 1, 1, 1, 1 })
     bar.timeText:SetTextColor(r, g, b, a)
 
-    bar.timeText:ClearAllPoints()
-    local anchor = cfg.timeText.anchor or "RIGHT"
-    local textHost = bar.status
-    bar.timeText:SetPoint(anchor, textHost, anchor, Round(cfg.timeText.offX or -6), Round(cfg.timeText.offY or 0))
+    if unit == "player" then
+      CastBar.SetFont(bar.craftBatchTimeText, fontKey, cfg.timeText.size, cfg.timeText.flags)
+      bar.craftBatchTimeText:SetTextColor(r, g, b, a)
+    end
+    CastBar.SetTimeTextAnchors(bar, cfg)
 
     if not CastBar.ShouldShowCastTime(cfg)
       or (cfg.showRemainingTime == false and cfg.showTotal == false)
@@ -268,12 +295,6 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
     else
       bar.__puiTimeTextStopped = nil
       bar.timeText:Show()
-    end
-
-    if anchor:find("LEFT") then
-      bar.timeText:SetJustifyH("LEFT")
-    else
-      bar.timeText:SetJustifyH("RIGHT")
     end
   end
 

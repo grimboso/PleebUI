@@ -40,6 +40,8 @@ local setmetatable = _G.setmetatable
 
 local PartyFrames = Addon:NewModule("PartyFrames", "NumyAceEvent-3.0")
 local shutdownFrame = CreateFrame("Frame")
+local overlayFrames = {}
+local refreshOverlays
 ns.Modules.PartyFrames = PartyFrames
 
 local Pixel = ns.Pixel
@@ -904,6 +906,13 @@ local function StopRuntimeFrames(owner)
     BindPartyRoster(owner)
     ns.Modules.RaidFrames:RefreshArenaVisibility()
   end
+
+  owner._initialRefreshComplete = nil
+  owner.pendingGroupUpdate = nil
+  if #overlayFrames > 0 then
+    wipe(overlayFrames)
+    refreshOverlays()
+  end
 end
 
 shutdownFrame:SetScript("OnEvent", function(frame, event)
@@ -912,15 +921,9 @@ shutdownFrame:SetScript("OnEvent", function(frame, event)
 end)
 
 function PartyFrames:RefreshVisibility()
-  local db = self.db.profile
-  if db.enabled == false then
-    StopRuntimeFrames(self)
-    return false
-  end
-
   ApplyAnchor(self)
 
-  local visibilityDriver = GetPartyVisibilityDriver(db)
+  local visibilityDriver = GetPartyVisibilityDriver(self.db.profile)
   if self._visibilityDriver ~= visibilityDriver then
     if self._visibilityDriver then
       UnregisterStateDriver(self.anchor, "visibility")
@@ -928,23 +931,6 @@ function PartyFrames:RefreshVisibility()
 
     RegisterStateDriver(self.anchor, "visibility", visibilityDriver)
     self._visibilityDriver = visibilityDriver
-  end
-
-  return true
-end
-
-local function ConfigurePartyRoster(owner, playerIndex, memberCount)
-  local wasUsingArenaRoster = owner:IsUsingArenaRoster()
-  if playerIndex ~= owner._arenaPlayerIndex or memberCount ~= owner._arenaMemberCount then
-    BindPartyRoster(owner, playerIndex, memberCount)
-  end
-
-  if owner:RefreshVisibility() then
-    owner:ConfigureChildren()
-  end
-
-  if wasUsingArenaRoster ~= owner:IsUsingArenaRoster() then
-    ns.Modules.RaidFrames:RefreshArenaVisibility()
   end
 end
 
@@ -960,6 +946,32 @@ local function IteratePartyMemberFrames(owner, callback)
 
   if owner.partyPlayerFrame and owner.partyPlayerFrame:IsEnabled() then
     callback(owner.partyPlayerFrame)
+  end
+end
+
+local function ConfigurePartyRoster(owner, playerIndex, memberCount)
+  local wasUsingArenaRoster = owner:IsUsingArenaRoster()
+  local rosterChanged = playerIndex ~= owner._arenaPlayerIndex or memberCount ~= owner._arenaMemberCount
+  if rosterChanged then
+    BindPartyRoster(owner, playerIndex, memberCount)
+  end
+
+  local previousDriver = owner._visibilityDriver
+  local playerWasEnabled = owner.partyPlayerFrame:IsEnabled()
+  owner:RefreshVisibility()
+  owner:ConfigureChildren()
+
+  if wasUsingArenaRoster ~= owner:IsUsingArenaRoster() then
+    ns.Modules.RaidFrames:RefreshArenaVisibility()
+  end
+
+  if refreshOverlays and (rosterChanged or previousDriver ~= owner._visibilityDriver
+    or playerWasEnabled ~= owner.partyPlayerFrame:IsEnabled()) then
+    wipe(overlayFrames)
+    IteratePartyMemberFrames(owner, function(frame)
+      overlayFrames[#overlayFrames + 1] = frame
+    end)
+    refreshOverlays()
   end
 end
 
@@ -1219,16 +1231,39 @@ function PartyFrames:SafeRefresh(mode)
 end
 
 function PartyFrames:Refresh()
-  InvalidatePartyAuraDB()
+  if not self:IsEnabled() then
+    return
+  end
+
+  local db = self.db.profile
+  if db.enabled == false and not self._initialRefreshComplete then
+    self:UnregisterAllEvents()
+    return
+  end
 
   if InCombatLockdown() then
     UF.QueueDeferredRefresh(self, "all")
     return
   end
 
+  if db.enabled == false then
+    self:UnregisterAllEvents()
+    StopRuntimeFrames(self)
+    return
+  end
+
+  InvalidatePartyAuraDB()
   self:CreateRuntimeFrames()
-  ConfigurePartyRoster(self, GetArenaRoster(self.db.profile))
-  self._initialRefreshComplete = true
+  ConfigurePartyRoster(self, GetArenaRoster(db))
+
+  if not self._initialRefreshComplete then
+    self:RegisterEvent("GROUP_ROSTER_UPDATE", "RefreshRoster")
+    self:RegisterEvent("PLAYER_ROLES_ASSIGNED")
+    self:RegisterEvent("PLAYER_ENTERING_WORLD")
+    self:RegisterEvent("PARTY_MEMBER_ENABLE", "RefreshAuraAvailability")
+    self:RegisterEvent("PARTY_MEMBER_DISABLE", "RefreshAuraAvailability")
+    self._initialRefreshComplete = true
+  end
 end
 
 function PartyFrames:RefreshAuraAvailability()
@@ -1320,17 +1355,13 @@ function PartyFrames:OnInitialize()
 end
 
 function PartyFrames:StartRuntime()
-  self:RegisterEvent("GROUP_ROSTER_UPDATE", "RefreshRoster")
-  self:RegisterEvent("PLAYER_ROLES_ASSIGNED")
+  if self.db.profile.enabled == false then
+    self:Refresh()
+    return
+  end
+
   self:RegisterEvent("PLAYER_ENTERING_WORLD")
-  self:RegisterEvent("PARTY_MEMBER_ENABLE", "RefreshAuraAvailability")
-  self:RegisterEvent("PARTY_MEMBER_DISABLE", "RefreshAuraAvailability")
-
   oUF:Factory(function()
-    if not self:IsEnabled() then
-      return
-    end
-
     self:Refresh()
   end)
 end
@@ -1441,6 +1472,19 @@ local P = select(1, ns.Pleebug:DropIn(PartyFrames, { name = "UnitFrames.Party", 
   IteratePartyMemberFrames = P:Def("IteratePartyMemberFrames", IteratePartyMemberFrames)
   IteratePartyFrames = P:Def("IteratePartyFrames", IteratePartyFrames)
   RefreshPartyAuraFrame = P:Def("RefreshPartyAuraFrame", RefreshPartyAuraFrame)
+
+local overlayAPI = _G.MiniAurasApi and _G.MiniAurasApi.v1
+if overlayAPI and overlayAPI.RegisterFrameProvider then
+  overlayAPI:RegisterFrameProvider({
+    Name = "PleebUI Party Frames",
+    GetFrames = function()
+      return overlayFrames
+    end,
+    RegisterRefreshFrames = function(callback)
+      refreshOverlays = callback
+    end,
+  })
+end
 
 _G.PleebUIAPI:RegisterPlugin("PleebUI_UnitFrames", {
   name = "Unit Frames",

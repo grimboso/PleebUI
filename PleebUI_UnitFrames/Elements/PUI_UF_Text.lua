@@ -9,6 +9,7 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 ns.UFText = ns.UFText or {}
 local Text = ns.UFText
 local Pixel = ns.Pixel
+local PIXEL_ROUNDING_TOLERANCE = 1e-6
 
 local _G = _G
 local CreateFrame = _G.CreateFrame
@@ -445,12 +446,38 @@ function Text.ApplyUnitTextFont(fontString, unit, kind, baseSize, cfg, useConfig
   )
 end
 
+local function ConfigureRaidLabelBox(fontString, row, healthBar, isRaid, isPreview)
+  if isPreview and fontString:GetRoundLayoutToNearestPixel() ~= isRaid then
+    fontString:SetRoundLayoutToNearestPixel(isRaid)
+    if not isRaid then
+      fontString:SetWidth(0)
+      fontString:SetHeight(0)
+      fontString:SetJustifyV("MIDDLE")
+    end
+  end
+
+  if isRaid then
+    local onePixel = Pixel.GetOnePixel() * UIParent:GetEffectiveScale() / fontString:GetEffectiveScale()
+    local heightPixels = math_ceil(fontString:GetLineHeight() / onePixel - PIXEL_ROUNDING_TOLERANCE)
+    if row == "MIDDLE" then
+      -- Match the bar's height parity so a centred box has whole-pixel edges.
+      local healthPixels = math_floor(healthBar:GetHeight() / onePixel + 0.5)
+      heightPixels = heightPixels + (healthPixels - heightPixels) % 2
+    end
+    fontString:SetHeight(heightPixels * onePixel)
+    fontString:SetJustifyV(row)
+  end
+end
+
 function Text.ApplyUnitTextLayout(frame, unit, cfg, useConfigText, groupKind)
   local healthBar = frame and frame.Health
   if not frame or not healthBar then
     return
   end
 
+  local isRaid = groupKind == "raid"
+  local isPreview = frame.__puiPresentationFrame == true
+  local textCfg = cfg and cfg.text
   local powerBar = frame.Power
   local _, _, _, healthAnchor, healthDX, healthDY = Text.ResolveFontForText(unit, "health", nil, cfg, useConfigText)
   healthAnchor = healthAnchor or "RIGHT"
@@ -461,44 +488,24 @@ function Text.ApplyUnitTextLayout(frame, unit, cfg, useConfigText, groupKind)
     local justifyH = ResolveHorizontalJustification(frame.__puiNameAnchor, "LEFT")
     local nameRow = GetAnchorRow(frame.__puiNameAnchor)
 
-    local nameAnchor = frame.__puiNameAnchor
-    if groupKind == "raid" then
-      local onePixel = Pixel.GetOnePixel()
-      local nameHeight = math_ceil(frame.NameText:GetLineHeight() / onePixel) * onePixel
-      frame.NameText:SetHeight(nameHeight)
-      frame.NameText:SetJustifyV("TOP")
-
-      -- Round the text box's top edge, not an odd-height health bar's half-pixel centre.
-      if nameAnchor == "LEFT" or nameAnchor == "RIGHT" or nameAnchor == "CENTER" then
-        dy = (dy or 0) + (nameHeight - Round(healthBar:GetHeight())) * 0.5
-        nameAnchor = justifyH == "CENTER" and "TOP" or ("TOP" .. justifyH)
-      end
-    end
-
     frame.NameText:ClearAllPoints()
     frame.NameText:SetJustifyH(justifyH)
     frame.NameText:SetWidth(0)
+    ConfigureRaidLabelBox(frame.NameText, nameRow, healthBar, isRaid, isPreview)
 
-    if groupKind == "raid" and justifyH == "LEFT" then
-      Pixel.Point(frame.NameText, nameAnchor, healthBar, nameAnchor, dx or 0, dy or 0)
-      local rightAnchor = "TOPRIGHT"
-      if nameAnchor == "BOTTOMLEFT" then
-        rightAnchor = "BOTTOMRIGHT"
-      end
+    local leftPoint = GetAnchorEdgePoint(frame.__puiNameAnchor, "LEFT")
+    local rightPoint = GetAnchorEdgePoint(frame.__puiNameAnchor, "RIGHT")
+    local offsetX = tonumber(dx) or 0
+    local maxInset = math_max(0, healthBar:GetWidth() - Round(1))
 
-      local offsetX = tonumber(dx) or 0
-      local maxInset = math_max(0, healthBar:GetWidth() - Round(1))
+    if isRaid and justifyH == "LEFT" then
       local rightOffset = offsetX - math_min(math_abs(offsetX), maxInset)
-      Pixel.Point(frame.NameText, rightAnchor, healthBar, rightAnchor, rightOffset, dy or 0)
+      Pixel.Point(frame.NameText, leftPoint, healthBar, leftPoint, offsetX, dy or 0)
+      Pixel.Point(frame.NameText, rightPoint, healthBar, rightPoint, rightOffset, dy or 0)
     else
-      local leftPoint = GetAnchorEdgePoint(nameAnchor, "LEFT")
-      local rightPoint = GetAnchorEdgePoint(nameAnchor, "RIGHT")
-      local offsetX = tonumber(dx) or 0
-      local maxInset = math_max(0, healthBar:GetWidth() - Round(1))
       local leftInset = math_min(math_max(offsetX, 0), maxInset)
       local rightInset = -math_min(math_max(-offsetX, 0), maxInset)
-      local textCfg = cfg and cfg.text
-      local sameRow = groupKind ~= "raid"
+      local sameRow = not isRaid
         and frame.HealthText
         and nameRow == GetAnchorRow(healthAnchor)
         and not (textCfg and (textCfg.hideHealthText == true or textCfg.healthMode == "HIDE"))
@@ -531,6 +538,10 @@ function Text.ApplyUnitTextLayout(frame, unit, cfg, useConfigText, groupKind)
 
     frame.HealthText:ClearAllPoints()
     frame.HealthText:SetJustifyH(justifyH)
+    ConfigureRaidLabelBox(frame.HealthText, GetAnchorRow(healthAnchor), healthBar, isRaid, isPreview)
+    if isRaid then
+      frame.HealthText:SetWidth(textCfg and textCfg.healthMode == "PERCENT" and healthBar:GetWidth() or 0)
+    end
     Pixel.Point(frame.HealthText, healthAnchor, healthBar, healthAnchor, healthDX or 0, healthDY or 0)
   end
 
@@ -620,14 +631,15 @@ function Text.Construct(frame, unit, cfg, deferLayout)
   frame.TextParent = parent
 
   local created = false
+  local raidLabelTemplate = frame.__puiGroupKind == "raid" and "PleebUI_RaidLabelTemplate" or nil
 
   if not frame.NameText then
-    frame.NameText = parent:CreateFontString(nil, "OVERLAY")
+    frame.NameText = parent:CreateFontString(nil, "OVERLAY", raidLabelTemplate)
     created = true
   end
 
   if not frame.HealthText then
-    frame.HealthText = parent:CreateFontString(nil, "OVERLAY")
+    frame.HealthText = parent:CreateFontString(nil, "OVERLAY", raidLabelTemplate)
     created = true
   end
 

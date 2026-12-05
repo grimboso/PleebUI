@@ -78,7 +78,7 @@ local function ReadAnchor(frame, index)
   return point, relativeTo, relativePoint, x, y
 end
 
-local function GetHUDOffsets(frame, point)
+function HUD.GetOffsets(frame, point)
   local left, bottom, width, height = frame:GetScaledRect()
   local parentLeft, parentBottom, parentWidth, parentHeight = UIParent:GetScaledRect()
   local scale = UIParent:GetEffectiveScale()
@@ -90,6 +90,21 @@ local function GetHUDOffsets(frame, point)
   local factors = pointFactors[point]
   return (left - parentLeft + (width - parentWidth) * factors[1]) / scale,
     (bottom - parentBottom + (height - parentHeight) * factors[2]) / scale
+end
+
+function HUD.SavePosition(key, frame, point)
+  local x, y = HUD.GetOffsets(frame, point)
+  if not x then return end
+
+  local profile = Addon.db.profile.pui
+  local positions = profile.hudMoverPositions
+  if not positions then
+    positions = {}
+    profile.hudMoverPositions = positions
+  end
+  local position = { point = point, x = x, y = y }
+  positions[key] = position
+  return position
 end
 
 local function ApplyHUDAnchor(entry, position)
@@ -178,6 +193,7 @@ local function ApplyHUDAnchors()
       ScaleFrame(lootScale, LootFrame, blizzardEditing and 1 or GetScale("LootFrame"))
     end
     ns.GroupLootSkins.SetScale(blizzardEditing and 1 or GetScale("GroupLootContainer"))
+    ns.GroupLootSkins.ApplyPosition(not blizzardEditing and GetPosition("GroupLootContainer") or nil)
   end
 end
 
@@ -251,7 +267,7 @@ local function RegisterHUDMover(key, label, entry)
 
       local anchorPoint = entry.anchorPoint
       if anchorPoint then
-        local x, y = GetHUDOffsets(frame, anchorPoint)
+        local x, y = HUD.GetOffsets(frame, anchorPoint)
         if x then return anchorPoint, UIParent, anchorPoint, x, y end
       end
 
@@ -274,17 +290,8 @@ local function RegisterHUDMover(key, label, entry)
       local point = entry.anchorPoint or ReadAnchor(frame, 1)
       if not point and entry.fallbackAnchor then point = entry.fallbackAnchor.point end
       if not point then return end
-      local x, y = GetHUDOffsets(mover, point)
-      if not x then return end
-      local profile = Addon.db.profile.pui
-      local positions = profile.hudMoverPositions
-      if not positions then
-        positions = {}
-        profile.hudMoverPositions = positions
-      end
-      local position = { point = point, x = x, y = y }
-      positions[key] = position
-      ApplyHUDAnchor(entry, position)
+      local position = HUD.SavePosition(key, mover, point)
+      if position then ApplyHUDAnchor(entry, position) end
     end,
     resetPosition = function()
       if InCombatLockdown() or not IsMoverAvailable() then return end

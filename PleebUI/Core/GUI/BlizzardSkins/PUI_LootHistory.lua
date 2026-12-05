@@ -28,8 +28,7 @@ end
 
 local function RefreshHistoryColors(frame)
   local accent = ns.Theme.GetColors().accent
-  frame.Timer.Fill:SetTexture(ns.Theme.GetBarTexture())
-  frame.Timer.Fill:SetVertexColor(accent[1], accent[2], accent[3], accent[4])
+  frame.Timer.Fill:SetColorTexture(accent[1], accent[2], accent[3], accent[4])
 end
 
 Skins.Register("Blizzard_FrameXML", "GroupLootHistoryFrame", {

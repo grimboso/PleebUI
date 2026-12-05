@@ -222,6 +222,15 @@ local function CB_UpdateCastTarget(bar, cfg, unit)
   bar.targetText:Show()
 end
 
+local function CB_StopCraftBatchTimeText(bar)
+  if bar.__puiCraftBatchTimeTextEnabled then
+    bar.craftBatchTimeTextBinding:Disable()
+    bar.craftBatchTimeText:Hide()
+    bar.__puiCraftBatchTimeTextEnabled = nil
+    CastBar.SetTimeTextAnchors(bar, bar.__puiState.cfg)
+  end
+end
+
 local function CB_StopTimeText(bar)
   if bar.__puiTimeTextStopped then
     return
@@ -233,6 +242,7 @@ local function CB_StopTimeText(bar)
   end
   bar.timeText:SetText("")
   bar.timeText:Hide()
+  CB_StopCraftBatchTimeText(bar)
   bar.__puiTestTimeShowRemaining = nil
   bar.__puiTestTimeShowTotal = nil
   bar.__puiTestTimeRemainingTenths = nil
@@ -413,8 +423,12 @@ local function CB_StartTimeText(bar, refreshDuration)
     return
   end
 
+  local showRemaining = cfg.showRemainingTime ~= false
+  local showTotal = cfg.showTotal ~= false
+  local batch = bar.__puiCraftBatch
+  local itemDuration = batch and showRemaining and batch.itemDuration
   local durationObject
-  if refreshDuration ~= false then
+  if refreshDuration ~= false or batch then
     durationObject = element:GetTimerDuration()
     if not durationObject then
       CB_StopTimeText(bar)
@@ -423,20 +437,23 @@ local function CB_StartTimeText(bar, refreshDuration)
   end
 
   local delay = bar.__puiCastDelay or 0
-  local format
-  local components
+  local format, components, expiredText
 
-  if cfg.__puiShowDelayText ~= false
-    and cfg.showRemainingTime ~= false
+  if batch then
+    format = itemDuration and "{}s" or "({}s)"
+    components = CB_REMAINING_TIME_COMPONENTS
+    expiredText = itemDuration and "0s" or "(0s)"
+  elseif cfg.__puiShowDelayText ~= false
+    and showRemaining
     and delay > 0
   then
     local sign = bar.__puiChanneling and "-" or "+"
     format = string_format("{} (%s%.1f)", sign, delay)
     components = CB_REMAINING_TIME_COMPONENTS
-  elseif cfg.showRemainingTime ~= false and cfg.showTotal ~= false then
+  elseif showRemaining and showTotal then
     format = "{} / {}"
     components = CB_REMAINING_TOTAL_TIME_COMPONENTS
-  elseif cfg.showRemainingTime ~= false then
+  elseif showRemaining then
     format = "{}"
     components = CB_REMAINING_TIME_COMPONENTS
   else
@@ -448,10 +465,11 @@ local function CB_StartTimeText(bar, refreshDuration)
     bar.__puiTimeTextFormat = format
     bar.__puiTimeTextComponents = components
     bar.timeTextBinding:SetTextFormat(format, components)
+    bar.timeTextBinding:SetExpiredText(expiredText or "")
   end
 
-  if refreshDuration ~= false then
-    bar.timeTextBinding:SetDuration(durationObject)
+  if durationObject then
+    bar.timeTextBinding:SetDuration(itemDuration or durationObject)
   end
   bar.__puiTimeTextStopped = nil
   if not bar.__puiTimeTextEnabled then
@@ -460,6 +478,21 @@ local function CB_StartTimeText(bar, refreshDuration)
   end
   bar.timeTextBinding:UpdateFontString()
   bar.timeText:Show()
+
+  if itemDuration and showTotal then
+    local binding = bar.craftBatchTimeTextBinding
+    binding:SetDuration(durationObject)
+    if not bar.__puiCraftBatchTimeTextEnabled then
+      binding:SetTextFormat("({}s)", CB_REMAINING_TIME_COMPONENTS)
+      binding:Enable()
+      bar.craftBatchTimeText:Show()
+      bar.__puiCraftBatchTimeTextEnabled = true
+      CastBar.SetTimeTextAnchors(bar, cfg)
+    end
+    binding:UpdateFontString()
+  else
+    CB_StopCraftBatchTimeText(bar)
+  end
 end
 
 local function CB_OUF_CustomDelayText(element, delay, isChanneling)
@@ -508,6 +541,10 @@ local function CB_OUF_PostCastStart(element, unit, spellID, notInterruptible, di
 
   CB_UpdateCastTarget(bar, cfg, resolvedUnit)
 
+  if resolvedUnit == "player" and bar.__puiTestPresentation ~= true then
+    CastBar:UpdateCraftBatch(bar, isTradeSkill)
+  end
+
   if not bar.__puiTestState then
     CB_StartTimeText(bar)
   end
@@ -527,6 +564,10 @@ local function CB_OUF_PostCastUpdate(element, unit, spellID, duration, direction
   element.__puiNextStaleCastWatchdog = nil
   bar.__puiChanneling = direction == Enum.StatusBarTimerDirection.RemainingTime
 
+  if bar.__puiCraftBatch then
+    CastBar:UpdateCraftBatch(bar, true)
+  end
+
   if not bar.__puiTestState then
     CB_StartTimeText(bar)
   end
@@ -535,7 +576,9 @@ end
 local function CB_OUF_PostCastStop(element, unit, spellID, empowerComplete)
   local bar, cfg, resolvedUnit = CB_GetBarState(element, unit)
 
-  CB_StopTimeText(bar)
+  if not bar.__puiCraftBatch then
+    CB_StopTimeText(bar)
+  end
   CB_ClearCastTarget(bar)
 
   element.__puiActiveUnit = nil

@@ -6,5 +6,6 @@
 ## Category-enUS: PleebUI
 ## IconTexture: Interface\AddOns\PleebUI\Media\Logo.tga
 ## Dependencies: PleebUI
+## OptionalDeps: MiniAuras
 
 UnitFrames.xml

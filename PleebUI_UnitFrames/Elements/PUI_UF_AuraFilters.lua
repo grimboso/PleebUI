@@ -76,6 +76,7 @@ local BUILT_IN_DISPLAY_IDS = {
   DEFENSIVES_EXTERNALS = 1000002,
   DEFAULT_DEBUFF = 1000003,
   IMPORTANT_BUFFS = 1000004,
+  CROWD_CONTROL = 1000005,
 }
 
 local USER_DISPLAY_ID_LIMIT = 999999
@@ -258,8 +259,12 @@ function AuraFilters.BuildFrameAuraDB(frame, unit)
   return AuraFilters.NormalizeAuraDB(output)
 end
 
+local function IsPartyPet(kind, unit)
+  return kind == "party" and type(unit) == "string" and unit:find("partypet", 1, true) ~= nil
+end
+
 function AuraFilters.BuildGroupedAuraDB(kind, db, unit)
-  if kind == "party" and type(unit) == "string" and unit:find("partypet", 1, true) then
+  if IsPartyPet(kind, unit) then
     local petDB = db and db.partyPets
     if not petDB or petDB.trackAuras ~= true then
       return AuraFilters.NormalizeAuraDB({
@@ -558,6 +563,27 @@ local function CreateImportantBuffsDisplay(auraDB)
   return display
 end
 
+local function CreateCrowdControlDisplay(auraDB)
+  local display = AuraFilters.CreateDisplay(BUILT_IN_DISPLAY_IDS.CROWD_CONTROL)
+  local raid = auraDB.kind == "raid"
+
+  display.builtInKey = "CROWD_CONTROL"
+  display.enabled = false
+  display.anchorPoint = raid and "BOTTOMRIGHT" or "RIGHT"
+  display.relativePoint = display.anchorPoint
+  display.xOffset = raid and -2 or -32
+  display.yOffset = raid and 2 or 0
+  display.iconSize = raid and 24 or 32
+  display.appearanceOverrides = {
+    durationTextSize = raid and 12 or 14,
+    durationAnchor = "CENTER",
+    durationXOffset = 0,
+    durationYOffset = 0,
+  }
+
+  return display
+end
+
 local function CreateDefaultDebuffDisplay(auraDB)
   local display = AuraFilters.CreateDisplay(BUILT_IN_DISPLAY_IDS.DEFAULT_DEBUFF)
   local perRow = tonumber(auraDB.debuffsPerRow or auraDB.maxIcons) or 8
@@ -611,6 +637,9 @@ function AuraFilters.ResetBuiltInDisplay(auraDB, builtInKey, defaultAuraDB)
   elseif builtInKey == "IMPORTANT_BUFFS" then
     displayID = BUILT_IN_DISPLAY_IDS.IMPORTANT_BUFFS
     display = CreateImportantBuffsDisplay(source)
+  elseif builtInKey == "CROWD_CONTROL" and (source.kind == "party" or source.kind == "raid") then
+    displayID = BUILT_IN_DISPLAY_IDS.CROWD_CONTROL
+    display = CreateCrowdControlDisplay(source)
   elseif builtInKey == "DEFAULT_DEBUFF" then
     displayID = BUILT_IN_DISPLAY_IDS.DEFAULT_DEBUFF
     display = CreateDefaultDebuffDisplay(source)
@@ -712,6 +741,17 @@ function AuraFilters.NormalizeDisplay(display, id)
     if display.appearanceOverrides.tooltips == nil then
       display.appearanceOverrides.tooltips = true
     end
+  elseif display.builtInKey == "CROWD_CONTROL" then
+    display.name = "Crowd Control"
+    display.displayType = "slot"
+    display.auraType = "HARMFUL"
+    display.order = 1101
+    display.filterPreset = "CROWD_CONTROL"
+    display.spellFilterMode = "NONE"
+    display.onlyPlayer = false
+    display.maxIcons = 1
+    display.sortMethod = "TIME_REMAINING"
+    display.sortDirection = "DESCENDING"
   elseif display.builtInKey == "DEFAULT_DEBUFF" then
     display.name = "Default Debuff Group"
     display.displayType = "group"
@@ -737,6 +777,7 @@ function AuraFilters.NormalizeDisplay(display, id)
 
   local usesBuiltInSlotFilter = display.builtInKey == "DEFENSIVES_EXTERNALS"
     or display.builtInKey == "IMPORTANT_BUFFS"
+    or display.builtInKey == "CROWD_CONTROL"
 
   if display.displayType == "slot" and not usesBuiltInSlotFilter then
     display.filterPreset = "DEFAULT"
@@ -840,7 +881,9 @@ function AuraFilters.NormalizeDisplays(auraDB)
 
   local defensivesID = BUILT_IN_DISPLAY_IDS.DEFENSIVES_EXTERNALS
   local importantBuffsID = BUILT_IN_DISPLAY_IDS.IMPORTANT_BUFFS
-  if auraDB.kind == "party" or auraDB.kind == "raid" then
+  local crowdControlID = BUILT_IN_DISPLAY_IDS.CROWD_CONTROL
+  local grouped = auraDB.kind == "party" or auraDB.kind == "raid"
+  if grouped then
     local defensives = output[defensivesID] or CreateDefensivesAndExternalsDisplay(auraDB)
     defensives.builtInKey = "DEFENSIVES_EXTERNALS"
     defensives.specialType = "DEFENSIVES_EXTERNALS"
@@ -856,6 +899,14 @@ function AuraFilters.NormalizeDisplays(auraDB)
   else
     output[defensivesID] = nil
     output[importantBuffsID] = nil
+  end
+
+  if grouped and not IsPartyPet(auraDB.kind, auraDB.unit) then
+    local crowdControl = output[crowdControlID] or CreateCrowdControlDisplay(auraDB)
+    crowdControl.builtInKey = "CROWD_CONTROL"
+    output[crowdControlID] = crowdControl
+  else
+    output[crowdControlID] = nil
   end
 
   local defaultDebuffID = BUILT_IN_DISPLAY_IDS.DEFAULT_DEBUFF
@@ -1071,4 +1122,5 @@ NormalizeSingleSpellID = P:Def("AuraFilters.NormalizeSingleSpellID", NormalizeSi
 CreateDefaultBuffDisplay = P:Def("AuraFilters.CreateDefaultBuffDisplay", CreateDefaultBuffDisplay)
 CreateDefensivesAndExternalsDisplay = P:Def("AuraFilters.CreateDefensivesAndExternalsDisplay", CreateDefensivesAndExternalsDisplay)
 CreateImportantBuffsDisplay = P:Def("AuraFilters.CreateImportantBuffsDisplay", CreateImportantBuffsDisplay)
+CreateCrowdControlDisplay = P:Def("AuraFilters.CreateCrowdControlDisplay", CreateCrowdControlDisplay)
 CreateDefaultDebuffDisplay = P:Def("AuraFilters.CreateDefaultDebuffDisplay", CreateDefaultDebuffDisplay)
