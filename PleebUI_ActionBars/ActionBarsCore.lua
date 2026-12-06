@@ -1443,7 +1443,11 @@ local function HideBlizzardActionButton(button)
 
   button:Hide()
   button:UnregisterAllEvents()
-  button:SetAttribute("statehidden", true)
+  if not ns.Client.IsForever and button.SetAttributeNoHandler then
+    button:SetAttributeNoHandler("statehidden", true)
+  else
+    button:SetAttribute("statehidden", true)
+  end
   button.bar = nil
 end
 
@@ -1469,10 +1473,40 @@ function Core:HideBlizzardBars()
     HideBlizzardActionFrame(_G[frameName], true)
   end
 
+  local replacedButtons = {}
   for index = 1, 12 do
     for _, prefix in ipairs(BLIZZARD_ACTION_BUTTON_PREFIXES) do
-      HideBlizzardActionButton(_G[prefix .. index])
+      local button = _G[prefix .. index]
+      if button then
+        replacedButtons[button] = true
+      end
     end
+  end
+
+  if not ns.Client.IsForever then
+    -- These buttons are replaced for the rest of the session. UnregisterAllEvents
+    -- alone leaves them in Blizzard's shared dispatchers alongside the override buttons.
+    local buttonEvents = _G.ActionBarButtonEventsFrame
+    local frames = buttonEvents and buttonEvents.frames
+    if frames then
+      for key, button in pairs(frames) do
+        if replacedButtons[button] then
+          -- Keep the remaining entries in place to avoid rewriting live button references.
+          frames[key] = nil
+        end
+      end
+    end
+
+    local actionEvents = _G.ActionBarActionEventsFrame
+    if actionEvents and actionEvents.UnregisterFrame then
+      for button in pairs(replacedButtons) do
+        actionEvents:UnregisterFrame(button)
+      end
+    end
+  end
+
+  for button in pairs(replacedButtons) do
+    HideBlizzardActionButton(button)
   end
 
   for _, frameName in ipairs(BLIZZARD_SPECIAL_BAR_FRAMES) do
