@@ -1829,6 +1829,22 @@ local function CS_SkinEquipmentManagerPane()
   CharacterSheet:ConfigureGearManagerPopup()
 end
 
+local function CS_EnsureEquipmentFlyoutPagingControls()
+  -- 12.1.7 updates four paging controls that its stock flyout XML does not create.
+  if select(4, GetBuildInfo()) ~= 120107 then return end
+  local flyout = _G.EquipmentFlyoutFrame
+  local nav = flyout and flyout.NavigationFrame
+  if not nav then return end
+
+  for _, key in ipairs({ "PageTurnIndicatorLeft", "PrevPagePrompt", "PageTurnIndicatorRight", "NextPagePrompt" }) do
+    if not nav[key] then
+      local button = CreateFrame("Button", nil, nav)
+      button:Hide()
+      nav[key] = button
+    end
+  end
+end
+
 local function CS_SkinEquipmentFlyout()
   if not _G.EquipmentFlyoutFrame then
     return
@@ -3473,6 +3489,7 @@ do
     end
 
     if event == "PLAYER_LOGIN" then
+      CS_EnsureEquipmentFlyoutPagingControls()
       local character = not ns.Client.IsForever and ns.BlizzardSkinOptions.IsEnabled("CharacterFrame")
       local inspect = ns.BlizzardSkinOptions.IsEnabled("InspectFrame")
       if character then
