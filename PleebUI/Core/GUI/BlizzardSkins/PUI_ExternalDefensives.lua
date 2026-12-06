@@ -9,6 +9,8 @@ Skins.Register("Blizzard_BuffFrame", "ExternalDefensivesFrame", {
   install = function(frame)
     for _, button in ipairs(frame.auraFrames) do
       local icon = button.Icon
+      -- Aura dimensions can become secret in combat; avoid BackdropTemplate sizing.
+      Skins.UseTextureBackdrop(button)
       local surface = Skins.Surface(button)
       surface:ClearAllPoints()
       surface:SetPoint("TOPLEFT", icon, "TOPLEFT", -1, 1)
