@@ -130,7 +130,11 @@ local function InstallRoll(frame)
   Skins.Icon(frame.IconFrame.Icon)
   ns.Theme.ApplyFont(frame.Name, "body")
   ns.Theme.ApplyFont(frame.IconFrame.Count, "tiny")
-  Skins.Bar(frame.Timer)
+  local timer = frame.Timer
+  -- Keep the native fill bound to the timer and above its black track.
+  ns.Pixel.SetTexture(timer.Bar, ns.Theme.GetBarTexture())
+  timer.Bar:SetDrawLayer("ARTWORK")
+  ns.Theme.ApplyStatusBarBorder(timer, ns.Theme.statusBarRoles.primary.border)
   skinnedRolls[frame] = true
   -- Item setup lowers the timer, which can put its fill behind the popup shell.
   Skins.Hook(_G, "GroupLootFrame_SetupItemDisplay", RaiseRollTimer)
