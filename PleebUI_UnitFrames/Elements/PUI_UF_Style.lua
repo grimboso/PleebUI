@@ -136,24 +136,17 @@ function UFStyle.ResolveStatusbarTexture(kind, unit, config)
 end
 
 function UFStyle.ResolveMedia(owner)
-  local UF = ns.UnitFrames
-  owner = owner or UF
-
-  owner.Media = owner.Media or UF.Media or {}
-  UF.Media = owner.Media
-
   owner._colorsCache = nil
-  UF._colorsCache = nil
 
   local media = owner.Media
-  local profileMedia = UF.db.profile.media or {}
+  local profileMedia = owner.db.profile.media
 
   media.healthTexture = LSM:Fetch("statusbar", profileMedia.healthTexture or "Pleebar", true) or DEFAULT_STATUSBAR_TEXTURE
   media.powerTexture = LSM:Fetch("statusbar", profileMedia.powerTexture or "Pleebar", true) or DEFAULT_STATUSBAR_TEXTURE
   media.absorbTexture = LSM:Fetch("statusbar", profileMedia.absorbTexture or profileMedia.healthTexture or "Pleebar", true) or DEFAULT_STATUSBAR_TEXTURE
 
-  owner._fontRev = (owner._fontRev or 0) + 1
-  owner._styleRev = (owner._styleRev or 0) + 1
+  owner._fontRev = owner._fontRev + 1
+  owner._styleRev = owner._styleRev + 1
 end
 
 
@@ -209,7 +202,7 @@ function UFStyle.ApplyStyleIfNeeded(frame, unit)
     return
   end
 
-  local rev = UF._styleRev or 0
+  local rev = UF._styleRev
   if frame.__puiUF_styleRev == rev then
     return
   end
@@ -246,11 +239,6 @@ function UFStyle.RefreshFrameTextures(frame)
 end
 
 function UFStyle.RefreshAllFrameTextures(owner)
-  owner = owner or ns.UnitFrames
-  if not owner or type(owner.IterateSingleFrames) ~= "function" then
-    return
-  end
-
   UFStyle.ResolveMedia(owner)
 
   owner:IterateSingleFrames(function(frame)
@@ -261,20 +249,22 @@ end
 
 
 function UFStyle.CreateRaisedElement(frame)
-  if not frame then
-    return nil
-  end
-
   local baseLevel = frame:GetFrameLevel() or 1
   local frameStrata = frame:GetFrameStrata() or "MEDIUM"
   local raised = frame.RaisedElementParent
+
+  if not frame.__pui_bg then
+    local background = frame:CreateTexture(nil, "BACKGROUND", "PleebUI_UnitFrameBackgroundTemplate")
+    background:SetAllPoints(frame)
+    frame.__pui_bg = background
+  end
 
   if not raised then
     raised = CreateFrame("Frame", nil, frame)
     frame.RaisedElementParent = raised
   end
 
-  raised:SetAllPoints(frame)
+  raised:SetAllPoints(frame.__pui_bg)
   raised:EnableMouse(false)
   raised:SetFrameStrata(frameStrata)
   raised:SetFrameLevel(baseLevel + 10)
@@ -291,7 +281,7 @@ function UFStyle.CreateRaisedElement(frame)
     textureParent:SetParent(raised)
   end
 
-  textureParent:SetAllPoints(frame)
+  textureParent:SetAllPoints(frame.__pui_bg)
   textureParent:SetFrameStrata(frameStrata)
   textureParent:SetFrameLevel(baseLevel + 11)
   textureParent:EnableMouse(false)
@@ -301,10 +291,6 @@ end
 
 
 function UFStyle.BuildUnitFrameVisuals(frame, unit, cfg)
-  if not frame then
-    return
-  end
-
   UFStyle.CreateRaisedElement(frame)
 
   UFHealth.Construct(frame)
@@ -337,14 +323,12 @@ function UFStyle.ResolveFrameSize(cfg, totalWidthOverride)
 end
 
 function UFStyle.CalculateFrameLayout(cfg, db, opts)
-  opts = type(opts) == "table" and opts or {}
-
-  local slider = db and db.borderEdgeSize
+  local slider = db.borderEdgeSize
   if type(slider) ~= "number" or slider < 0 then
     slider = 0
   end
 
-  local placement = (db and db.borderPlacement) or "inside"
+  local placement = db.borderPlacement or "inside"
   if placement ~= "outside" and placement ~= "inside" then
     placement = "inside"
   end
@@ -359,7 +343,7 @@ function UFStyle.CalculateFrameLayout(cfg, db, opts)
 
   local gap = Round(BASE_SIZES.gap * onePixel)
   local width, totalHeight = UFStyle.ResolveFrameSize(cfg, opts.totalWidthOverride)
-  local powerHeight = (cfg and cfg.showPower ~= false) and Round((cfg and cfg.powerHeight) or 6) or 0
+  local powerHeight = cfg.showPower ~= false and Round(cfg.powerHeight or 6) or 0
 
   if opts.forceNoPower == true then
     powerHeight = 0
@@ -376,7 +360,7 @@ function UFStyle.CalculateFrameLayout(cfg, db, opts)
   local extraPower = (powerHeight > 0) and (gap + powerHeight) or 0
   local healthHeight = Round(math_max(1, innerAvail - extraPower))
 
-  local portraitDB = cfg and cfg.portrait
+  local portraitDB = cfg.portrait
   local portraitEnabled = type(portraitDB) == "table" and portraitDB.enabled == true
   local portraitSide = portraitEnabled and portraitDB.side == "RIGHT" and "RIGHT" or "LEFT"
   local portraitSize = portraitEnabled and totalHeight or 0
@@ -391,7 +375,7 @@ function UFStyle.CalculateFrameLayout(cfg, db, opts)
     end
   end
 
-  local cached = cfg and FrameLayoutCache[cfg]
+  local cached = FrameLayoutCache[cfg]
 
   if cached
     and cached.width == width
@@ -429,28 +413,14 @@ function UFStyle.CalculateFrameLayout(cfg, db, opts)
     contentRight = contentRight,
   }
 
-  if cfg then
-    FrameLayoutCache[cfg] = layout
-  end
+  FrameLayoutCache[cfg] = layout
 
   return layout
 end
 
 function UFStyle.ConfigureFrameChrome(frame, layout, colors)
-  if not frame or type(layout) ~= "table" then
-    return
-  end
-
-  colors = colors or UFStyle.GetUFThemeColors() or {}
-
   local bg = colors.bg or { 0, 0, 0, 0.55 }
   local bd = colors.border or { 0.1, 0.1, 0.1, 1 }
-
-  if not frame.__pui_bg then
-    local t = frame:CreateTexture(nil, "BACKGROUND")
-    Pixel.AllPoints(t, frame)
-    frame.__pui_bg = t
-  end
 
   Pixel.SetColorTexture(frame.__pui_bg, bg[1], bg[2], bg[3], bg[4] or 1)
 
@@ -459,6 +429,7 @@ function UFStyle.ConfigureFrameChrome(frame, layout, colors)
     thickness = layout.borderSize or 1,
     color = bd,
     placement = layout.placement or "inside",
+    anchorRegion = frame.__pui_bg,
   })
 
   ns.UFFrameGlow.InvalidateAnchorCache(frame)

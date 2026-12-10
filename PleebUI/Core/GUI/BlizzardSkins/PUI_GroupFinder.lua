@@ -88,7 +88,6 @@ local function RefreshSearchEntryLayout(row)
 end
 
 local function InstallGroupFinder(frame)
-  Skins.Shell(frame)
   RefreshShellArtwork()
   for index = 1, 3 do Skins.Tab(frame["tab" .. index]) end
   RefreshGroupButtons()
@@ -131,6 +130,7 @@ local function InstallGroupFinder(frame)
 end
 
 Skins.Register("Blizzard_GroupFinder", "PVEFrame", {
+  shell = Skins.Shell,
   install = InstallGroupFinder,
   onShow = function()
     RefreshCategoryFonts()

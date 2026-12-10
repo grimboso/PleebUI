@@ -81,7 +81,7 @@ end
 function Power.Construct(frame, unit)
   local powerBar = frame.Power
   if not powerBar then
-    powerBar = CreateFrame("StatusBar", "$parent_PowerBar", frame)
+    powerBar = CreateFrame("StatusBar", "$parent_PowerBar", frame, "PleebUI_UnitFrameBarTemplate")
     powerBar:SetMinMaxValues(0, 1)
     powerBar:SetValue(1)
   end
@@ -153,12 +153,11 @@ function Power.ConfigureFrame(frame, unit, cfg, layout, colors, opts)
     powerBar.CostPrediction:ClearAllPoints()
   end
 
-  local contentLeft = layout.contentLeft or layout.inset or 0
-  local contentRight = layout.contentRight or layout.inset or 0
-
+  local healthBar = frame.Health
+  local offsetY = -(layout.gap or 0)
   powerBar:ClearAllPoints()
-  powerBar:SetPoint("TOPLEFT", frame, "TOPLEFT", contentLeft, -((layout.inset or 0) + (layout.healthHeight or 1) + (layout.gap or 0)))
-  powerBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -contentRight, -((layout.inset or 0) + (layout.healthHeight or 1) + (layout.gap or 0)))
+  powerBar:SetPoint("TOPLEFT", healthBar, "BOTTOMLEFT", 0, offsetY)
+  powerBar:SetPoint("TOPRIGHT", healthBar, "BOTTOMRIGHT", 0, offsetY)
   powerBar:SetHeight(layout.powerHeight or 0)
 
   powerBar:SetStatusBarTexture(ns.UFStyle.ResolveStatusbarTexture("power", unit, cfg))

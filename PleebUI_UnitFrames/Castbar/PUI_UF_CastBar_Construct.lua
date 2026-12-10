@@ -39,10 +39,6 @@ local function CB_SetFont(fs, fontKey, size, flags)
 end
 
 local function CB_GetBorder(frame, cfg)
-  if not frame then
-    return nil
-  end
-
   local logicalThickness = tonumber(
     (cfg and cfg.borderSize)
     or frame.__puiLogicalBorderSize
@@ -59,7 +55,7 @@ local function CB_GetBorder(frame, cfg)
     logicalThickness * ns.Pixel.GetOnePixel()
   )
 
-  if not frame.border or not frame.border.SetBackdrop then
+  if not frame.border then
     local border = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     border:SetFrameStrata(frame:GetFrameStrata() or "HIGH")
     border:SetFrameLevel((frame:GetFrameLevel() or 0) + 50)
@@ -408,8 +404,6 @@ local function CB_CreateCastBarFrame(frame, unit, options)
 end
 
 function CastBar:AttachToUnitFrame(frame, unit)
-  self.bars = self.bars or {}
-
   local holder = frame.__puiCastbarHolder or CB_CreateCastBarFrame(frame, unit)
   local element = frame.Castbar
 

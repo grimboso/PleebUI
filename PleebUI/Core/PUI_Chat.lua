@@ -79,7 +79,7 @@ ns.ChatDefaults = {
       },
 
       chatFade = {
-        fadeWindow = false,
+        fadeWindow = true,
         windowDelay = 2,
         windowFadeInAlpha = 1,
         windowFadeOutAlpha = 0,

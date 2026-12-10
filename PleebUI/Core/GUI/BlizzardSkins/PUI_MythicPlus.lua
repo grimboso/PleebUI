@@ -30,9 +30,11 @@ local function RefreshMythicPlus(frame)
   Skins.Button(frame.SeasonChangeNoticeFrame.Leave)
 end
 
-Skins.Register("Blizzard_ChallengesUI", "ChallengesFrame", function(frame)
-  RefreshMythicPlus(frame)
-  Skins.Hook(frame, "Update", function()
+Skins.Register("Blizzard_ChallengesUI", "ChallengesFrame", {
+  repaint = function(frame)
     RefreshMythicPlus(frame)
-  end)
-end)
+    Skins.Hook(frame, "Update", function()
+      RefreshMythicPlus(frame)
+    end)
+  end,
+})

@@ -126,7 +126,6 @@ local function InstallRollDragging(frame)
 end
 
 local function InstallRoll(frame)
-  Skins.Panel(frame)
   Skins.Icon(frame.IconFrame.Icon)
   ns.Theme.ApplyFont(frame.Name, "body")
   ns.Theme.ApplyFont(frame.IconFrame.Count, "tiny")
@@ -146,6 +145,7 @@ end
 
 for index = 1, 4 do
   Skins.Register("Blizzard_UIPanels_Game", "GroupLootFrame" .. index, {
+    shell = Skins.Panel,
     install = InstallRoll,
     manageControls = false,
     onTheme = RefreshRollColors,

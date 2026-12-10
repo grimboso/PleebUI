@@ -2,10 +2,10 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 if not ns.Client.IsForever then return end
 
 local class = UnitClassBase("player")
-if class ~= "ROGUE" and class ~= "DRUID" then return end
-
-local Combo = {}
+local Combo = { supported = class == "ROGUE" or class == "DRUID" }
 ns.UFTargetComboPoints = Combo
+if not Combo.supported then return end
+
 local POINTS = 5
 local SIZE = 6
 local GAP = 2

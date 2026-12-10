@@ -6783,6 +6783,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     type = "toggle",
     name = "Follow the recharging slot",
     order = 52,
+    hidden = ns.Client.IsRetail122,
     get = function()
       local CM, root, cfg = GetCfg()
       return cfg and cfg.dynamicTextOnSlot ~= false or false

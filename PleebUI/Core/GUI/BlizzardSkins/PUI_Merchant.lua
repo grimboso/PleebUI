@@ -9,8 +9,8 @@ local function RepaintMerchantItems()
 end
 
 Skins.Register("Blizzard_UIPanels_Game", "MerchantFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     Skins.Hide(MerchantFramePortrait)
     Skins.Hide(MerchantFrameBottomLeftBorder)
     Skins.Hide(BuybackBG)

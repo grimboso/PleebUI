@@ -212,7 +212,7 @@ local function LessonControls(path, node)
     return definitions
   elseif path[1] == "Quality" then
     if path[2] == "automationTab" then
-      return { { "loot/fasterLooting", "Faster looting" }, { "loot/autoKeystone", "Insert keystone" },
+      return { { "loot/fasterLooting", "Faster looting" }, { "loot/autoKeystone", "Insert keystone", optional = ns.Client.IsForever },
         { "merchant/autoRepair", "Auto repair" }, { "merchant/autoSellJunk", "Sell junk" } }
     elseif path[2] == "cursorTab" then
       return { { "innerRing/shown", "Show cursor ring" }, { "innerRing/size", "Cursor ring size" },

@@ -9,8 +9,8 @@ local function InstallRow(row)
 end
 
 Skins.Register("Blizzard_TokenUI", "CurrencyTransferLog", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     Skins.Font(frame.EmptyLogMessage)
     Skins.ScrollBar(frame.ScrollBar)
   end,

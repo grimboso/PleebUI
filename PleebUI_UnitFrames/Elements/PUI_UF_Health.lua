@@ -16,8 +16,6 @@ local P = select(1, ns.Pleebug:DropIn(UFHealth, { name = "UnitFrames.Health" }))
 local _G = _G
 local CreateFrame = _G.CreateFrame
 local RAID_CLASS_COLORS = _G.RAID_CLASS_COLORS
-local UnitHealth = _G.UnitHealth
-local UnitHealthMax = _G.UnitHealthMax
 local setmetatable = _G.setmetatable
 local oUF = ns.oUF
 local UFHealPrediction = ns.UFHealPrediction
@@ -25,32 +23,6 @@ local UFHealPrediction = ns.UFHealPrediction
 local FrameColorsMeta = {
   __index = oUF.colors,
 }
-
-function UFHealth.UpdateHealth(frame, event, unit)
-  if not unit or frame.__unit ~= unit then
-    return
-  end
-
-  if frame.config and frame.config.hideHealth == true then
-    return
-  end
-
-  local element = frame.Health
-
-  if element.PreUpdate then
-    element:PreUpdate(unit)
-  end
-
-  local max = UnitHealthMax(unit)
-  element:SetMinMaxValues(0, max)
-
-  local cur = UnitHealth(unit)
-  element:SetValue(cur, element.smoothing)
-
-  if element.PostUpdate then
-    element:PostUpdate(unit, cur, max, 0)
-  end
-end
 
 function UFHealth.PostUpdateHealth(element, unit, cur, max)
   local owner = element.__owner
@@ -125,15 +97,14 @@ local function ConfigureHealthColors(frame, cfg, colors, forceUpdate)
   healthBar.colorClass = not useCustomHealthColor
   local useReactionColors = not useCustomHealthColor and useReactionColor
 
-  if healthBar.SetColorSelection then
+  local active = frame.__puiUF_oUFInitialized == true
+    and frame:IsElementEnabled("Health")
+    and not frame:IsElementPaused("Health")
+  if active then
     healthBar:SetColorSelection(useReactionColors)
-  else
-    healthBar.colorSelection = useReactionColors
-  end
-
-  if healthBar.SetColorReaction then
     healthBar:SetColorReaction(useReactionColors)
   else
+    healthBar.colorSelection = useReactionColors
     healthBar.colorReaction = useReactionColors
   end
 
@@ -141,7 +112,7 @@ local function ConfigureHealthColors(frame, cfg, colors, forceUpdate)
 
   UFHealth.RefreshMissingColor(frame, cfg, colors)
 
-  if forceUpdate and frame:IsElementEnabled("Health") and healthBar.ForceUpdate then
+  if forceUpdate and active then
     healthBar:ForceUpdate()
   end
 end
@@ -154,20 +125,21 @@ end
 function UFHealth.Construct(frame)
   EnsureFrameColors(frame)
 
-  if not frame.healthBG then
-    local healthBG = frame:CreateTexture(nil, "BACKGROUND")
-    healthBG:SetTexture("Interface\\Buttons\\WHITE8x8")
-    frame.healthBG = healthBG
-  end
-
   local healthBar = frame.Health
   if not healthBar then
-    healthBar = CreateFrame("StatusBar", nil, frame)
+    healthBar = CreateFrame("StatusBar", nil, frame, "PleebUI_UnitFrameBarTemplate")
     healthBar:SetMinMaxValues(0, 1)
     healthBar:SetValue(1)
   end
 
   healthBar:SetClipsChildren(true)
+
+  if not frame.healthBG then
+    local healthBG = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+    healthBG:SetAllPoints(healthBar)
+    healthBG:SetTexture("Interface\\Buttons\\WHITE8x8")
+    frame.healthBG = healthBG
+  end
 
   frame.Health = healthBar
 
@@ -178,10 +150,6 @@ function UFHealth.Construct(frame)
   healthBar.colorSelection = true
   healthBar.colorReaction = true
   healthBar.colorHealth = nil
-  if not ns.Client.IsForever then
-    healthBar.Override = UFHealth.UpdateHealth
-  end
-
   UFHealPrediction.Construct(healthBar)
 end
 
@@ -196,16 +164,12 @@ function UFHealth.ConfigureFrame(frame, unit, cfg, layout, colors)
   local contentLeft = layout.contentLeft or layout.inset or 0
   local contentRight = layout.contentRight or layout.inset or 0
 
-  local bg = frame.healthBG
-  bg:ClearAllPoints()
-  bg:SetPoint("TOPLEFT", frame, "TOPLEFT", contentLeft, -(layout.inset or 0))
-  bg:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -contentRight, -(layout.inset or 0))
-  bg:SetHeight(layout.healthHeight or 1)
-  bg:SetShown(showHealth)
+  frame.healthBG:SetShown(showHealth)
 
+  local background = frame.__pui_bg
   healthBar:ClearAllPoints()
-  healthBar:SetPoint("TOPLEFT", frame, "TOPLEFT", contentLeft, -(layout.inset or 0))
-  healthBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -contentRight, -(layout.inset or 0))
+  healthBar:SetPoint("TOPLEFT", background, "TOPLEFT", contentLeft, -(layout.inset or 0))
+  healthBar:SetPoint("TOPRIGHT", background, "TOPRIGHT", -contentRight, -(layout.inset or 0))
   healthBar:SetHeight(layout.healthHeight or 1)
   healthBar:SetClipsChildren(true)
   healthBar:SetShown(showHealth)
@@ -216,14 +180,21 @@ function UFHealth.ConfigureFrame(frame, unit, cfg, layout, colors)
     healthBar:SetStatusBarTexture(healthTexture)
   end
 
+  local initialized = frame.__puiUF_oUFInitialized == true
+  if initialized and not showHealth then
+    frame:DisableElement("Health")
+  end
+
   ConfigureHealthColors(frame, cfg, colors, false)
 
-  if showHealth
-    and frame.__puiUF_oUFInitialized == true
-    and frame:IsElementEnabled("Health")
-    and healthBar.ForceUpdate
-  then
-    healthBar:ForceUpdate()
+  if initialized and showHealth and not frame.__puiElementsPaused then
+    if not frame:IsElementEnabled("Health") then
+      frame:EnableElement("Health")
+    end
+
+    if not frame:IsElementPaused("Health") then
+      healthBar:ForceUpdate()
+    end
   end
 
   return healthBar
@@ -245,7 +216,6 @@ end
 
 
 
-  P:SecDef("UFHealth.UpdateHealth", UFHealth, "UpdateHealth")
   P:SecDef("UFHealth.PostUpdateHealth", UFHealth, "PostUpdateHealth")
   EnsureFrameColors = P:Def("EnsureFrameColors", EnsureFrameColors)
   ConfigureHealthColors = P:Def("ConfigureHealthColors", ConfigureHealthColors)

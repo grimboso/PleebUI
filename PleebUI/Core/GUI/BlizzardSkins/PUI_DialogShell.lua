@@ -1,17 +1,8 @@
 local _, ns = ...
+local Skins = ns.BlizzardSkins
 local Theme = ns.Theme
 
-function Theme:ApplyDialogShell(frame)
-  local colors = self:GetColors()
-
-  ns.IconSkin.StripNineSliceAndBackdrop(frame)
-  Theme.SetSquareBackdrop(frame, {
-    bg = colors.background,
-    border = colors.border,
-  }, Theme.GetEdgeSize())
-end
-
-function ns.BlizzardSkins.StripDialogTextures(root, keepFrame, keepRegion)
+local function StripDialogTextures(root, keepFrame, keepRegion)
   local seen = {}
 
   local function StripFrame(frame)
@@ -20,7 +11,7 @@ function ns.BlizzardSkins.StripDialogTextures(root, keepFrame, keepRegion)
     end
     seen[frame] = true
 
-    if frame ~= root and keepFrame(frame) then
+    if frame ~= root and keepFrame and keepFrame(frame) then
       return
     end
 
@@ -65,3 +56,13 @@ function ns.BlizzardSkins.StripDialogTextures(root, keepFrame, keepRegion)
   StripFrame(root)
 end
 
+function Skins.Dialog(frame, keepFrame, keepRegion)
+  StripDialogTextures(frame, keepFrame, keepRegion)
+  local colors = Theme.GetColors()
+
+  ns.IconSkin.StripNineSliceAndBackdrop(frame)
+  Theme.SetSquareBackdrop(frame, {
+    bg = colors.background,
+    border = colors.border,
+  }, Theme.GetEdgeSize())
+end

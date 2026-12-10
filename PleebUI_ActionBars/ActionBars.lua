@@ -161,6 +161,9 @@ local BAR_DEFS = {
   },
 }
 
+-- The secure state handler only runs when the driver result changes.
+local BONUS_PAGE_DRIVER = "[bonusbar:1]bonus1;[bonusbar:2]bonus2;[bonusbar:3]bonus3;[bonusbar:4]bonus4"
+
 local CUSTOM_MAIN_PAGE_DRIVER = table.concat({
   "[vehicleui][possessbar]vehicle",
   "[overridebar]override",
@@ -171,7 +174,7 @@ local CUSTOM_MAIN_PAGE_DRIVER = table.concat({
   "[bar:5]5",
   "[bar:6]6",
   "[bonusbar:5]dragon",
-  "[bonusbar:1][bonusbar:2][bonusbar:3][bonusbar:4]bonus",
+  BONUS_PAGE_DRIVER,
   "1",
 }, ";")
 
@@ -184,7 +187,7 @@ local BLIZZARD_VEHICLE_MAIN_PAGE_DRIVER = table.concat({
   "[bar:5]5",
   "[bar:6]6",
   "[bonusbar:5]dragon",
-  "[bonusbar:1][bonusbar:2][bonusbar:3][bonusbar:4]bonus",
+  BONUS_PAGE_DRIVER,
   "1",
 }, ";")
 
@@ -212,7 +215,7 @@ local MAIN_PAGE_SNIPPET = [[
     newstate = self:GetAttribute("pui-temp-shapeshift-page")
   elseif newstate == "dragon" then
     newstate = 11
-  elseif newstate == "bonus" then
+  elseif newstate == "bonus1" or newstate == "bonus2" or newstate == "bonus3" or newstate == "bonus4" then
     if HasBonusActionBar() then
       newstate = GetBonusBarIndex()
     else

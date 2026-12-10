@@ -183,11 +183,11 @@ function UnitFramePresentation.ApplyGeometry(frame, state)
     return
   end
 
-  local unit = state.unit or frame.__unit or frame.unit or "player"
+  local unit = state.unit
   local cfg = state.config
   local layout = state.layout
   local colors = state.colors or UFStyle.GetUFThemeColors()
-  local opts = state.options or {}
+  local opts = state.options
 
   if frame.__puiPresentationFrame == true then
     frame.unit = unit
@@ -196,7 +196,7 @@ function UnitFramePresentation.ApplyGeometry(frame, state)
   frame.__puiUseConfigText = opts.useConfigText == true or frame.__puiUseConfigText == true
 
   if frame.__puiPresentationKey == "UnitFrame" or not InCombatLockdown() then
-    frame:SetSize(layout.width or 200, layout.totalHeight or 22)
+    frame:SetSize(layout.width, layout.totalHeight)
   end
 
   UFHealth.ConfigureFrame(frame, unit, cfg, layout, colors)
@@ -219,7 +219,7 @@ function UnitFramePresentation.ApplyGeometry(frame, state)
     UFPortrait.Disable(frame)
   end
 
-  UFText.ApplyFrame(frame, unit, cfg, state.fontRevision or 0, {
+  UFText.ApplyFrame(frame, unit, cfg, state.fontRevision, {
     forceNoPower = opts.forceNoPower == true,
     colors = state.textColors or colors,
     groupKind = opts.groupKind,

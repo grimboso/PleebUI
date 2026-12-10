@@ -234,7 +234,6 @@ local function AlignCollectionNavigation()
 end
 
 local function InstallCollections(frame)
-  Skins.Shell(frame)
   for index = 1, 6 do Skins.Tab(_G["CollectionsJournalTab" .. index]) end
   Skins.Apply(_G, layout)
   AlignCollectionFilters()
@@ -270,6 +269,11 @@ local function InstallCollections(frame)
 end
 
 Skins.Register("Blizzard_Collections", "CollectionsJournal", {
+  prepareOnLoad = true,
+  motionPages = function(frame, watchPage)
+    watchPage(frame, WardrobeCollectionFrame, WardrobeCollectionFrame.ItemsCollectionFrame)
+  end,
+  shell = Skins.Shell,
   install = InstallCollections,
   onShow = function()
     RefreshCollectionRows()

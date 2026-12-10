@@ -61,8 +61,8 @@ end
 
 Skins.Register("Blizzard_UIPanels_Game", "BankFrame", {
   label = "Bank and Warband bank", category = "Bags",
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     if not ns.Client.IsForever then Skins.TabSystem(frame.TabSystem) end
     Skins.EditBox(frame.BankItemSearchBox)
     local panel = frame.BankPanel
@@ -123,8 +123,8 @@ Skins.Register("Blizzard_UIPanels_Game", "BankFrame", {
 
 Skins.Register("Blizzard_UIPanels_Game", "BankCleanUpConfirmationPopup", {
   label = "Bank sorting confirmation", category = "Bags",
+  shell = Skins.Panel,
   install = function(frame)
-    Skins.Panel(frame)
     Skins.Font(frame.Text)
     Skins.Font(frame.HidePopupCheckbox.Label)
     Skins.CheckBox(frame.HidePopupCheckbox.Checkbox)

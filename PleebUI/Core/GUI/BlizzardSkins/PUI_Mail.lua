@@ -12,16 +12,13 @@ local function RepaintMailItems()
 end
 
 Skins.Register("Blizzard_MailFrame", "MailFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     Skins.Hide(InboxFrameBg)
     Skins.Tab(MailFrameTab1)
     Skins.Tab(MailFrameTab2)
-    -- Older Retail builds expose the inbox controls as globals.
     local inbox = frame.InboxFrame
-    local previousPageButton = inbox and inbox.PrevPageButton or InboxPrevPageButton
-    local nextPageButton = inbox and inbox.NextPageButton or InboxNextPageButton
-    for _, entry in ipairs({ { previousPageButton, "<" }, { nextPageButton, ">" } }) do
+    for _, entry in ipairs({ { inbox.PrevPageButton, "<" }, { inbox.NextPageButton, ">" } }) do
       for _, region in ipairs({ entry[1]:GetRegions() }) do Skins.Hide(region) end
       Skins.Arrow(entry[1], entry[2])
     end
@@ -66,11 +63,7 @@ Skins.Register("Blizzard_MailFrame", "MailFrame", {
       ns.Theme.ApplyFont(button.Count, "body")
     end
     RepaintMailItems()
-    if inbox then
-      Skins.Hook(inbox, "Update", RepaintMailItems)
-    else
-      Skins.Hook(_G, "InboxFrame_Update", RepaintMailItems)
-    end
+    Skins.Hook(inbox, "Update", RepaintMailItems)
     Skins.Hook(_G, "SendMailFrame_Update", RepaintMailItems)
   end,
   onShow = RepaintMailItems,

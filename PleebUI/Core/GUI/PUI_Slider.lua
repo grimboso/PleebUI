@@ -16,15 +16,15 @@ local math_min = math.min
 local tonumber = tonumber
 local type = type
 
-local function SetTextureColor(texture, color, alphaMultiplier)
-  Pixel.SetColorTexture(texture,
+local function TintTexture(texture, color, alphaMultiplier)
+  Pixel.SetVertexColor(texture,
     color[1],
     color[2],
     color[3],
     (color[4] or 1) * (alphaMultiplier or 1)
   )
 end
-SetTextureColor = PUI_OptionsProfiler:Def("SetTextureColor", SetTextureColor)
+TintTexture = PUI_OptionsProfiler:Def("TintTexture", TintTexture)
 
 
 local function CreateControlChrome(parent)
@@ -82,10 +82,10 @@ LayoutControlChrome = PUI_OptionsProfiler:Def("LayoutControlChrome", LayoutContr
 
 
 local function SetControlChromeColors(chrome, backgroundColor, borderColor, alphaMultiplier)
-  SetTextureColor(chrome.background, backgroundColor, alphaMultiplier)
+  TintTexture(chrome.background, backgroundColor, alphaMultiplier)
 
   for _, texture in pairs(chrome.border) do
-    SetTextureColor(texture, borderColor, alphaMultiplier)
+    TintTexture(texture, borderColor, alphaMultiplier)
   end
 end
 SetControlChromeColors = PUI_OptionsProfiler:Def("SetControlChromeColors", SetControlChromeColors)
@@ -195,12 +195,10 @@ local function RefreshVisualState(self)
   SetControlChromeColors(self.sliderChrome, controlColor, borderColor, 1)
   SetControlChromeColors(self.editboxChrome, editControl, editBorder, 1)
 
-  Pixel.SetVertexColor(self.thumb,
-    thumbColor[1],
-    thumbColor[2],
-    thumbColor[3],
-    thumbColor[4]
-  )
+  TintTexture(self.thumb, thumbColor, 1)
+  local fillColor = disabled and colors.disabledControlBorder or colors.accent
+  TintTexture(self.sliderFill, fillColor, 0.32)
+  self.sliderFill:SetShown(self.value ~= nil and self.value ~= self.min)
   for _, button in ipairs({ self.minusButton, self.plusButton }) do
     local atLimit = button == self.minusButton
       and (self.value or 0) <= (self.min or 0)
@@ -273,6 +271,11 @@ local function LayoutWidget(self, width)
   local thumbSize = geom.controlHeight - 4
   Pixel.Size(self.thumb, thumbSize, thumbSize)
   LayoutControlChrome(self.slider, self.sliderChrome)
+  local edge = Theme.ControlBorderSize
+  self.sliderFill:ClearAllPoints()
+  Pixel.Point(self.sliderFill, "TOPLEFT", self.slider, "TOPLEFT", edge, -edge)
+  Pixel.Point(self.sliderFill, "BOTTOMLEFT", self.slider, "BOTTOMLEFT", edge, edge)
+  Pixel.Point(self.sliderFill, "RIGHT", self.thumb, "CENTER", 0, 0)
   LayoutControlChrome(self.editbox, self.editboxChrome)
   RefreshValidationMessage(self)
 end
@@ -692,7 +695,10 @@ local function Constructor()
   local slider = CreateFrame("Slider", nil, frame)
   slider:SetOrientation("HORIZONTAL")
   slider:SetHitRectInsets(0, 0, -6, -6)
-  slider:SetThumbTexture(WHITE8)
+
+  local thumb = slider:CreateTexture(nil, "OVERLAY")
+  Pixel.SetTexture(thumb, WHITE8)
+  slider:SetThumbTexture(thumb)
   slider:SetValue(0)
   slider:SetScript("OnValueChanged", SliderOnValueChanged)
   slider:SetScript("OnEnter", ControlOnEnter)
@@ -702,8 +708,8 @@ local function Constructor()
   slider:SetScript("OnMouseWheel", SliderOnMouseWheel)
   slider:SetScript("OnEvent", SliderModifierChanged)
 
-  local thumb = slider:GetThumbTexture()
-  Pixel.SetTexCoord(thumb, 0, 1, 0, 1)
+  local sliderFill = slider:CreateTexture(nil, "ARTWORK")
+  Pixel.SetTexture(sliderFill, WHITE8)
 
   local editbox = CreateFrame("EditBox", nil, frame)
   editbox.__puiOptionsFontOwned = true
@@ -751,6 +757,7 @@ local function Constructor()
     label = label,
     slider = slider,
     thumb = thumb,
+    sliderFill = sliderFill,
     sliderChrome = CreateControlChrome(slider),
     editbox = editbox,
     editboxChrome = CreateControlChrome(editbox),

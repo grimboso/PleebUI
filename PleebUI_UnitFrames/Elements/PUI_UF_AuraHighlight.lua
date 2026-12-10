@@ -145,8 +145,8 @@ function AuraHighlight.BuildRuntimeKey(frame)
     return nil
   end
 
-  local mode = profile and profile.debuffHighlighting or "NONE"
-  local highlight = profile and profile.debuffHighlight or nil
+  local mode = profile.debuffHighlighting or "NONE"
+  local highlight = profile.debuffHighlight
   local health = frame.Health
   local healthTexture = health:GetStatusBarTexture()
   local power = frame.Power
@@ -160,7 +160,7 @@ function AuraHighlight.BuildRuntimeKey(frame)
     tostring(highlight and highlight.blizzardIndicatorPosition or "TOPRIGHT"),
     tostring(highlight and highlight.blizzardIndicatorXOffset or 0),
     tostring(highlight and highlight.blizzardIndicatorYOffset or 0),
-    profile and profile.hideHealth == true and "1" or "0",
+    profile.hideHealth == true and "1" or "0",
     tostring(healthTexture),
     tostring(bottom),
     tostring(health:GetFrameStrata()),

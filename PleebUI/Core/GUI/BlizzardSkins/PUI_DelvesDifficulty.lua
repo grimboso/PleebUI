@@ -11,8 +11,8 @@ end
 Skins.Register("Blizzard_DelvesDifficultyPicker", "DelvesDifficultyPickerFrame", {
   label = "Delves and tiered entrances",
   category = "Delves",
+  shell = Skins.Panel,
   install = function(frame)
-    Skins.Panel(frame)
     -- Native background widgets use BACKGROUND strata; keep the shell below them.
     Skins.Surface(frame):SetFrameStrata("BACKGROUND")
     Theme.WidgetSkins.CloseButton(frame.CloseButton)

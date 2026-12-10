@@ -2,8 +2,8 @@ local _, ns = ...
 local Skins = ns.BlizzardSkins
 
 Skins.Register("Blizzard_FrameXML", "StackSplitFrame", {
+  shell = Skins.Panel,
   install = function(frame)
-    Skins.Panel(frame)
     Skins.Hide(frame.SingleItemSplitBackground)
     Skins.Hide(frame.MultiItemSplitBackground)
     Skins.Font(frame.StackSplitText)

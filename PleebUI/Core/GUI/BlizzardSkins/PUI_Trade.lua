@@ -2,8 +2,8 @@ local _, ns = ...
 local Skins = ns.BlizzardSkins
 
 Skins.Register("Blizzard_UIPanels_Game", "TradeFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     Skins.Hide(TradeRecipientBotLeftCorner)
     Skins.Hide(TradeRecipientLeftBorder)
     Skins.Hide(TradeRecipientBG)

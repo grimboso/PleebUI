@@ -1801,10 +1801,7 @@ function Core:FlushCombatWork()
   end
 
   for subsystemKey, pending in pairs(subsystemRefreshes) do
-    local subsystem = self.subsystems[subsystemKey]
-    if subsystem and subsystem.RefreshDeferred then
-      subsystem:RefreshDeferred(pending)
-    end
+    self.subsystems[subsystemKey]:RefreshDeferred(pending)
   end
 
   if pendingBindings and not refreshFlags.bindings then

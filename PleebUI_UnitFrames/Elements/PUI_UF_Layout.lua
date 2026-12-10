@@ -12,6 +12,7 @@ local Layout = ns.UFLayout
 local _G = _G
 local type = _G.type
 local tonumber = _G.tonumber
+local math_floor = _G.math.floor
 local math_min = _G.math.min
 local Round = ns.Pixel.Round
 
@@ -50,7 +51,8 @@ function Layout.GetRaidMaxAllowedGroups()
 end
 
 function Layout.GetRaidEffectiveNumGroups(db)
-  local numGroups = math_min(Layout.GetRaidMaxAllowedGroups(), tonumber(db and db.numGroups) or 5)
+  local configuredGroups = tonumber(db and db.numGroups) or 5
+  local numGroups = math_min(Layout.GetRaidMaxAllowedGroups(), math_floor(configuredGroups + 0.5))
   if numGroups < 1 then
     numGroups = 1
   end
@@ -85,11 +87,9 @@ function Layout.GetRaidDisplayGridDimensions(db)
 end
 
 function Layout.GetRaidConfiguredHeaderBounds(db, opts)
-  opts = type(opts) == "table" and opts or {}
-
-  local groupLabelHeight = Round(opts.groupLabelHeight or 14)
-  local groupSideLabelWidth = Round(opts.groupSideLabelWidth or 26)
-  local groupSideLabelOffset = Round(opts.groupSideLabelOffset or 6)
+  local groupLabelHeight = Round(opts.groupLabelHeight)
+  local groupSideLabelWidth = Round(opts.groupSideLabelWidth)
+  local groupSideLabelOffset = Round(opts.groupSideLabelOffset)
 
   if Layout.IsLockedGroupLayout(db) then
     local numGroups = Layout.GetRaidEffectiveNumGroups(db)

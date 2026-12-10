@@ -96,19 +96,6 @@ function W:Resort()
   self:Refresh()
 end
 
-local function _updateRowActivity(node, cpu)
-  local hasCalls = (node.count or 0) > 0
-  if node.statKey then
-    local stat = cpu:GetStat(node.statKey)
-    hasCalls = hasCalls or (stat and stat.n and stat.n > 0) or false
-  end
-  for _, child in pairs(node.children) do
-    if _updateRowActivity(child, cpu) then hasCalls = true end
-  end
-  node.hasCalls = hasCalls
-  return hasCalls
-end
-
 -- UI tuning (dev window only)
 W.uiScale = W.uiScale or 1.25     -- increase for readability/clicking
 W.fontSize = W.fontSize or (MemDebug.GetFontSize and MemDebug:GetFontSize()) or 14
@@ -261,7 +248,6 @@ W._pendingLiveMode = W._pendingLiveMode or nil
 W._flat = W._flat or {}
 W._treeIndex = W._treeIndex or nil
 W._countedNodes = W._countedNodes or {}
-W._countedNodeSet = W._countedNodeSet or {}
 W._builtRegistrationVersion = W._builtRegistrationVersion or nil
 
 local function _treeEnsureChild(parent, key, name, path, index, kind)
@@ -329,46 +315,50 @@ local function _treeEnsureMetric(root, index, sourcePath)
   return leaf
 end
 
-local function _applyTreeSnapshot(root, index, snapshot, countedNodes, countedNodeSet)
-  for i = 1, #countedNodes do
-    local node = countedNodes[i]
-    node.count = 0
-    countedNodeSet[node] = nil
-    countedNodes[i] = nil
-  end
-
+local function _applyTreeSnapshot(root, index, snapshot, countedNodes)
   if not (root and index and type(snapshot) == "table") then
-    return
+    return countedNodes, false
   end
 
-  local function addCount(node, value)
-    while node do
-      if not countedNodeSet[node] then
-        countedNodeSet[node] = true
-        countedNodes[#countedNodes + 1] = node
-        node.count = value
-      else
-        node.count = (node.count or 0) + value
-      end
-      node = node.parent
-    end
-  end
+  local nextCounted = root._snapshotScratch or {}
+  local generation = (root._snapshotSerial or 0) + 1
+  root._snapshotSerial = generation
+  local activityChanged = false
 
   for key, value in pairs(snapshot) do
     if type(key) == "string" and not key:match("^__")
       and key ~= "Funcs.Total" and key ~= "Events.Total"
       and type(value) == "number" and value > 0
     then
-      local node = index[key]
-      if not node then
-        node = _treeEnsureMetric(root, index, key)
-      end
-      if node then
-        addCount(node, value)
+      local node = index[key] or _treeEnsureMetric(root, index, key)
+      while node do
+        if node._snapshotGeneration == generation then
+          node.count = node.count + value
+        else
+          node._snapshotGeneration = generation
+          nextCounted[#nextCounted + 1] = node
+          node.count = value
+          if not node.hasCalls then
+            node.hasCalls = true
+            activityChanged = true
+          end
+        end
+        node = node.parent
       end
     end
   end
 
+  for i = 1, #countedNodes do
+    local node = countedNodes[i]
+    if node._snapshotGeneration ~= generation then
+      node.count = 0
+      node.hasCalls = false
+      activityChanged = true
+    end
+    countedNodes[i] = nil
+  end
+  root._snapshotScratch = countedNodes
+  return nextCounted, activityChanged
 end
 
 local function _updateGroupSelections(root)
@@ -394,20 +384,24 @@ local function _updateGroupSelections(root)
   root._selectionVersion = MemDebug._selectionVersion or 0
 end
 
-function W:_ApplySnapshot(snapshot)
-  _applyTreeSnapshot(self._buildRoot, self._treeIndex, snapshot, self._countedNodes, self._countedNodeSet)
+function W:_ApplySnapshot(snapshot, countsOnly)
   if not self._buildRoot then return end
-  _updateRowActivity(self._buildRoot, MemDebug.CPU)
+  local activityChanged
+  self._countedNodes, activityChanged = _applyTreeSnapshot(self._buildRoot, self._treeIndex, snapshot, self._countedNodes)
+  local searchChanged = self._buildRoot._searchDirty or self._buildRoot._searchText ~= self.searchText
   if self._buildRoot._selectionVersion ~= (MemDebug._selectionVersion or 0) then
     _updateGroupSelections(self._buildRoot)
   end
-  if self._buildRoot._searchDirty or self._buildRoot._searchText ~= self.searchText then
+  if searchChanged then
     _updateSearch(self._buildRoot, false)
     self._buildRoot._searchDirty = nil
     self._buildRoot._searchText = self.searchText
   end
+  local showRowsWithNoCalls = _showRowsWithNoCalls()
+  if countsOnly and not searchChanged and (not activityChanged or showRowsWithNoCalls) then return false end
   _wipe(self._flat)
-  _flatten(self._buildRoot, self._flat, 0, self.expanded, _showRowsWithNoCalls())
+  _flatten(self._buildRoot, self._flat, 0, self.expanded, showRowsWithNoCalls)
+  return true
 end
 
 local function _setAllBranches(node, expanded)
@@ -519,8 +513,7 @@ function W:_BuildExportRows(snapshot)
   for eventName in pairs(registeredEvents) do
     _treeEnsureMetric(root, index, "Events.Global." .. eventName)
   end
-  _applyTreeSnapshot(root, index, snapshot, {}, {})
-  _updateRowActivity(root, cpu)
+  _applyTreeSnapshot(root, index, snapshot, {})
   _updateGroupSelections(root)
   return _flatten(root, {}, 0, nil, true)
 end
@@ -540,7 +533,6 @@ function W:_StartDeferredBuild(snapshot)
   self._treeIndex = {}
   _seedRegisteredAddons(self._buildRoot, self._treeIndex)
   self._countedNodes = {}
-  self._countedNodeSet = {}
   self._buildRegistrationKey = nil
   self._buildEventKey = nil
   self._buildPhase = "functions"
@@ -576,7 +568,7 @@ function W:_BuildDeferredStep()
   end
 
   local startMs = (debugprofilestop and debugprofilestop()) or nil
-  local budgetMs = 6
+  local budgetMs = 0.30
   local cpu = MemDebug and MemDebug.CPU
   local registeredFunctions = cpu and cpu._nativeFuncs or {}
   local registeredEvents = cpu and cpu._nativeEvents or {}
@@ -655,17 +647,17 @@ local function _nodeState(node)
   if not MemDebug:IsDebuggingEnabled() then return "Debugging disabled" end
   if node.kind == "addon" and not node.synthetic then
     if (node.fileCount or 0) > 0 and node.selectedFiles == 0 then return "Excluded from tracking" end
+    if not node.hasCalls and MemDebug:IsEnabled() then
+      local native = MemDebug.CPU:GetNativeAddonAverage(node.key)
+      if native and native > 0 then return ("Native %.3f ms/frame"):format(native) end
+    end
   elseif node.kind == "bucket" and node.fileCount > 0 and node.selectedFiles == 0 then
     return "Excluded from tracking"
   elseif node.kind == "function" then
     local rec, alias = MemDebug.CPU:GetFunctionRegistration(node.statKey)
     if alias and not MemDebug:IsModuleEnabled(alias.moduleName) then return "Excluded from tracking" end
-    if MemDebug:GetLoadMode() == "full" and alias and alias.kind ~= "wrapped" then
-      local measured = false
-      for _, other in pairs(rec.aliases) do
-        if other.kind == "wrapped" then measured = true; break end
-      end
-      if not measured then return "Unwrapped function" end
+    if MemDebug:GetLoadMode() == "full" and alias and not rec.hasFullWrapper then
+      return MemDebug.CPU:GetMeasurementState(node.statKey)
     end
   end
   if node.kind == "addon" or node.kind == "bucket" then
@@ -708,7 +700,9 @@ function W:_LayoutColumns()
     cell:SetSize(layout.width, self.rowHeight)
     cell:SetShown(layout.visible)
     local label = column.title
-    if column.key == "peak" and MemDebug:GetLoadMode() == "light" then label = "Sample ms" end
+    if column.key == "peak" then
+      label = MemDebug:GetLoadMode() == "light" and "Sample ms" or "Peak / sample"
+    end
     if displaySettings.sortBy == column.key then
       label = label .. (displaySettings.sortDescending and " v" or " ^")
     end
@@ -724,8 +718,39 @@ function W:_LayoutColumns()
   _applyFontSafe(name.text, math.max(12, (self.fontSize or 14) - 1))
 end
 
-function W:_RenderFlat()
-  local f = self.frame
+local function _renderRowMetrics(row, node, cpu)
+  local cells = row.cells
+  local stat = node.statKey and cpu:GetStat(node.statKey)
+  cells.calls:SetText(tostring(stat and stat.n or node.count or 0))
+  if stat and stat.n and stat.n > 0 then
+    cells.total:SetText(string.format("%.3f", stat.timeSum or 0))
+    cells.average:SetText(string.format("%.3f", (stat.timeSum or 0) / stat.n))
+    cells.peak:SetText(string.format("%.3f", stat.timeMax or stat.timeLast or 0))
+    if not stat.native and stat.allocN and stat.allocN > 0 then
+      cells.allocation:SetText(string.format("%.2f", stat.allocSum / stat.allocN / 1024))
+      cells.allocationPeak:SetText(string.format("%.2f", (stat.allocMax or 0) / 1024))
+    else
+      cells.allocation:SetText("-")
+      cells.allocationPeak:SetText("-")
+    end
+  else
+    cells.total:SetText("")
+    cells.average:SetText("")
+    cells.peak:SetText("")
+    cells.allocation:SetText("")
+    cells.allocationPeak:SetText("")
+  end
+
+  local state = _nodeState(node)
+  row.state:SetText(state or "")
+  row.state:SetShown(state ~= nil and not node.hasCalls)
+  for key, cell in pairs(cells) do
+    cell:SetShown(W._columnLayout[key].visible and (node.hasCalls or not state))
+  end
+  row.notice:SetShown(state ~= nil and node.hasCalls)
+end
+
+function W:_RenderFlat()  local f = self.frame
   if not f or not f:IsShown() or self._rendering then return end
   self._rendering = true
   self:_LayoutColumns()
@@ -784,31 +809,11 @@ function W:_RenderFlat()
       _applyFontSafe(cell, self.fontSize)
       _colorText(cell)
     end
-    local stat = node.statKey and cpu:GetStat(node.statKey)
-    row.cells.calls:SetText(tostring(stat and stat.n or node.count or 0))
-    if stat and stat.n and stat.n > 0 then
-      row.cells.total:SetText(string.format("%.3f", stat.timeSum or 0))
-      row.cells.average:SetText(string.format("%.3f", (stat.timeSum or 0) / stat.n))
-      row.cells.peak:SetText(string.format("%.3f", stat.timeMax or stat.timeLast or 0))
-      if not stat.native and stat.allocN and stat.allocN > 0 then
-        row.cells.allocation:SetText(string.format("%.2f", stat.allocSum / stat.allocN / 1024))
-        row.cells.allocationPeak:SetText(string.format("%.2f", (stat.allocMax or 0) / 1024))
-      else
-        row.cells.allocation:SetText("-")
-        row.cells.allocationPeak:SetText("-")
-      end
-    end
-    local state = _nodeState(node)
     row.state:ClearAllPoints()
     row.state:SetPoint("LEFT", row, "RIGHT", -self._metricWidth, 0)
     row.state:SetPoint("RIGHT", row, "RIGHT", -8, 0)
     _applyFontSafe(row.state, math.max(11, self.fontSize - 1))
-    row.state:SetText(state or "")
-    row.state:SetShown(state ~= nil and not node.hasCalls)
-    if state and not node.hasCalls then
-      for _, cell in pairs(row.cells) do cell:Hide() end
-    end
-    row.notice:SetShown(state ~= nil and node.hasCalls)
+    _renderRowMetrics(row, node, cpu)
   end
   for i = visibleCount + 1, #self.rows do self.rows[i]:Hide(); self.rows[i]._data = nil end
   f._emptyText:SetText(self.searchText ~= "" and "No matching rows. Try another search or show rows with no calls in Settings."
@@ -1317,7 +1322,7 @@ local function _ensureFrame()
             rate = count / interval
             cpuTotal = string.format("%.6f", st.timeSum)
             cpuAvgMs = string.format("%.6f", avgMs)
-            scope = st.native and (isFuncLeaf and "native includeSubroutines=false" or "native global event counter") or "inclusive"
+            scope = st.native and (isFuncLeaf and "native inclusive function counter" or "native global event counter") or "inclusive"
             if st.native then
               sampledPeak = string.format("%.6f", maxMs)
               lastSample = string.format("%.6f", st.timeLast or 0)
@@ -2352,6 +2357,10 @@ function _ensureRow(i)
       GameTooltip:AddDoubleLine(st.native and "Peak sampled average" or "Slowest measured call", string.format("%.3f ms", st.timeMax or 0), 1, 1, 1, 1, 1, 1)
       GameTooltip:AddDoubleLine(st.native and "Latest sampled average" or "Latest measured call", string.format("%.3f ms", st.timeLast or 0), 1, 1, 1, 1, 1, 1)
     end
+    if st.sampledFrames and st.sampledFrames > 0 then
+      GameTooltip:AddDoubleLine("CPU per frame in active samples",
+        string.format("%.4f ms", st.sampledFrameTime / st.sampledFrames), 1, 1, 1, 1, 1, 1)
+    end
     if st.activeFrames and st.activeFrames > 0 then
       GameTooltip:AddDoubleLine("Active frames", tostring(st.activeFrames), 1, 1, 1, 1, 1, 1)
       GameTooltip:AddDoubleLine("CPU per active frame", string.format("%.3f ms", st.timeSum / st.activeFrames), 1, 1, 1, 1, 1, 1)
@@ -2386,9 +2395,29 @@ end
 function W:OnSnapshot(snapshot)
   self.lastSnapshot = snapshot or {}
   self._stoppedSnapshot = nil
-  if self.frame and self.frame:IsShown() then
+  local frame = self.frame
+  if not frame or not frame:IsShown() then return end
+
+  local cpu = MemDebug.CPU
+  if self._buildInProgress or not self._buildRoot
+    or self._builtRegistrationVersion ~= (cpu._registrationVersion or 0)
+    or self._builtAddonRegistrationVersion ~= MemDebug._addonRegistrationVersion
+    or self._controlsInCombat ~= InCombatLockdown()
+  then
     self:Refresh(snapshot)
+    return
   end
+
+  self._pendingSnapshot = self.lastSnapshot
+  self._pendingInterval = self.lastSnapshot.__interval or MemDebug:GetInterval()
+  if self:_ApplySnapshot(self.lastSnapshot, true) then
+    self:_RenderFlat()
+  else
+    for _, row in ipairs(self.rows) do
+      if row._data then _renderRowMetrics(row, row._data.node, cpu) end
+    end
+  end
+  self:_RenderSummary()
 end
 
 function W:FreezeForStop()
@@ -2433,7 +2462,7 @@ function W:_RenderSummary()
   local memory = cpu:GetAddonMemoryKB()
   local memoryText = memory and string.format("%.0f KiB", memory) or "unavailable"
   if overview then
-    f._nativeText:SetText(string.format("Native addon CPU - %s: %.3f ms per frame avg / %.3f peak   |   Addon memory: %s",
+    f._nativeText:SetText(string.format("Native addon CPU - %s: %.3f ms per frame avg / %.3f peak   |   Addon memory at start: %s",
       MemDebug:GetAddonDisplayName(overview.addonName),
       overview.recentAverageMs or 0, overview.recentPeakMs or 0, memoryText))
   else
@@ -2450,8 +2479,6 @@ function W:Refresh(snapshot)
 
   local f = _ensureFrame()
 
-  -- Module discovery is owned by DropIn/Attach during source-file load.
-
   -- The module picker is settings-only; do not rebuild it on the stats refresh while hidden.
   if f._settingsFrame and f._settingsFrame:IsShown() then
     _refreshModulePanel(f)
@@ -2463,12 +2490,15 @@ function W:Refresh(snapshot)
   end
   local debuggingEnabled = MemDebug:IsDebuggingEnabled()
   local enabled = MemDebug:IsEnabled()
-  local canReload = not InCombatLockdown()
+  self._controlsInCombat = InCombatLockdown()
+  local canReload = not self._controlsInCombat
   f._debuggingBtn:SetText(debuggingEnabled and "Disable debugging (reload)" or "Enable debugging (reload)")
   f._debuggingBtn:SetEnabled(canReload)
   _applyFontSafe(f._wrappingText, W.fontSize or 14, nil)
   if MemDebug:GetLoadMode() == "full" then
-    f._wrappingText:SetText("Wrapping: enabled (Full)")
+    f._wrappingText:SetText(MemDebug.CPU:IsScriptProfileEnabled()
+      and "Full: wrapped calls and native frame scripts"
+      or "Full: select Full debug again to enable native counters")
     f._wrappingText:SetTextColor(1, 0.65, 0.2)
   elseif debuggingEnabled then
     f._wrappingText:SetText("Wrapping: disabled (Light)")

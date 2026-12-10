@@ -2,8 +2,8 @@ local _, ns = ...
 local Skins = ns.BlizzardSkins
 
 Skins.Register("Blizzard_ItemUpgradeUI", "ItemUpgradeFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     for _, key in ipairs({ "BottomBG", "BottomBGShadow", "TopBG", "IdleGlow", "MicaFleckSheen" }) do
       Skins.Hide(frame[key])
     end

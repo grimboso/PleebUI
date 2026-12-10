@@ -65,7 +65,10 @@ local function GetState(region, owner, restingAlpha)
       end
     end
   end))
-  owner:HookScript("OnHide", PUI_OptionsProfiler:DefCallback("GetState > owner.HookScript OnHide", function() Finish(state, restingAlpha) end))
+  owner:HookScript("OnHide", PUI_OptionsProfiler:DefCallback("GetState > owner.HookScript OnHide", function()
+    -- A pooled pullout can belong to another widget after this reveal ends.
+    if restingAlpha == 0 or active[state] then Finish(state, restingAlpha) end
+  end))
   return state
 end
 GetState = PUI_OptionsProfiler:Def("GetState", GetState)
@@ -79,10 +82,10 @@ end
 FinishReveals = PUI_OptionsProfiler:Def("FinishReveals", FinishReveals)
 
 
-function Motion.Reveal(region)
+function Motion.Reveal(region, duration)
   FinishReveals()
   if not region:IsShown() or not Motion.IsEnabled() then return end
-  Play(GetState(region, region, 1), 0, 1, 0.30, "OUT")
+  Play(GetState(region, region, 1), 0, 1, duration or 0.30, "OUT")
 end
 Motion.Reveal = PUI_OptionsProfiler:Def("Motion.Reveal", Motion.Reveal)
 

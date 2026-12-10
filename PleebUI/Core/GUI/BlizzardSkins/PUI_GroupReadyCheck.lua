@@ -2,9 +2,9 @@ local _, ns = ...
 local Skins = ns.BlizzardSkins
 
 Skins.Register("Blizzard_FrameXML", "ReadyCheckListenerFrame", {
+  shell = Skins.Panel,
   install = function(frame)
     -- ReadyCheckFrame is empty and also appears for the initiator without this child.
-    Skins.Panel(frame)
     Skins.Font(frame.TitleContainer.TitleText, "title")
     Skins.Font(ReadyCheckFrameText)
     Skins.Button(ReadyCheckFrameYesButton)

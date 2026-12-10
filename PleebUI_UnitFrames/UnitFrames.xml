@@ -1,5 +1,7 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-  <FontString name="PleebUI_RaidLabelTemplate" virtual="true" roundLayoutToNearestPixel="true"/>
+  <Texture name="PleebUI_UnitFrameBackgroundTemplate" virtual="true" roundLayoutToNearestPixel="true"/>
+  <StatusBar name="PleebUI_UnitFrameBarTemplate" virtual="true" roundLayoutToNearestPixel="true"/>
+  <FontString name="PleebUI_UnitFrameTextTemplate" virtual="true" roundLayoutToNearestPixel="true"/>
   <Script file="PUI_UF_Runtime.lua"/>
   <Script file="Elements\PUI_UF_Indicators.lua"/>
   <Script file="Elements\PUI_UF_MissingBuffs.lua"/>

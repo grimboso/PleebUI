@@ -25,8 +25,8 @@ local function RefreshDetails(panel)
 end
 
 Skins.Register("Blizzard_UIPanels_Game", "DressUpFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     Skins.Button(frame.ResetButton)
     Skins.Button(DressUpFrameCancelButton)
     Skins.Button(frame.LinkButton)

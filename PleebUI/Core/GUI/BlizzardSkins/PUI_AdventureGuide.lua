@@ -148,4 +148,6 @@ local function RefreshGuide(frame)
   end
 end
 
-Skins.Register("Blizzard_EncounterJournal", "EncounterJournal", RefreshGuide)
+Skins.Register("Blizzard_EncounterJournal", "EncounterJournal", {
+  repaint = RefreshGuide,
+})

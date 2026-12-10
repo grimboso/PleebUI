@@ -19,8 +19,8 @@ end
 Skins.Register("Blizzard_DelvesCompanionConfiguration", "DelvesCompanionAbilityListFrame", {
   label = "Delves companion abilities",
   category = "Delves",
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     Skins.Hide(frame.CompanionAbilityListBackground)
     Skins.Dropdown(frame.DelvesCompanionRoleDropdown)
     Skins.Paging(frame.DelvesCompanionAbilityListPagingControls)

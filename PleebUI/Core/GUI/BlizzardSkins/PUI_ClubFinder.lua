@@ -57,5 +57,9 @@ local function RefreshClubFinder(frame)
   Skins.ScrollRows(frame.PendingCommunityCards.ScrollBox, SkinClubCard)
 end
 
-Skins.Register("Blizzard_Communities", "CommunitiesFrame.GuildFinderFrame", RefreshClubFinder)
-Skins.Register("Blizzard_Communities", "CommunitiesFrame.CommunityFinderFrame", RefreshClubFinder)
+Skins.Register("Blizzard_Communities", "CommunitiesFrame.GuildFinderFrame", {
+  repaint = RefreshClubFinder,
+})
+Skins.Register("Blizzard_Communities", "CommunitiesFrame.CommunityFinderFrame", {
+  repaint = RefreshClubFinder,
+})

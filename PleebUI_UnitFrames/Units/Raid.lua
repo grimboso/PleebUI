@@ -41,9 +41,11 @@ ns.Modules.RaidFrames = RaidFrames
 local BlizzardRaidFramesHiddenParent = CreateFrame("Frame", nil, UIParent)
 BlizzardRaidFramesHiddenParent:Hide()
 
-local RF_GROUP_LABEL_HEIGHT = 14
-local RF_GROUP_SIDE_LABEL_WIDTH = 26
-local RF_GROUP_SIDE_LABEL_OFFSET = 6
+local RAID_GROUP_LABEL_DIMENSIONS = {
+  groupLabelHeight = 14,
+  groupSideLabelWidth = 26,
+  groupSideLabelOffset = 6,
+}
 
 local Pixel = ns.Pixel
 local Round = Pixel.Round
@@ -140,7 +142,6 @@ local function EnsureRaidDesignDefaults(db)
   db.height = Round(db.height or 44)
   db.rowSpacing = Round(db.rowSpacing or 3)
   db.columnSpacing = Round(db.columnSpacing or 3)
-  db.numGroups = Round(db.numGroups or 5)
 end
 
 local function IsRaidGroupAllowed(db, groupIndex)
@@ -277,11 +278,7 @@ local function GetHeaderSize(db, raidWideSorting)
     local _, _, layoutGroups = GetActiveHeaderCount(db)
     RaidBoundsConfig.numGroups = layoutGroups
 
-    return UFLayout.GetRaidConfiguredHeaderBounds(RaidBoundsConfig, {
-      groupLabelHeight = RF_GROUP_LABEL_HEIGHT,
-      groupSideLabelWidth = RF_GROUP_SIDE_LABEL_WIDTH,
-      groupSideLabelOffset = RF_GROUP_SIDE_LABEL_OFFSET,
-    })
+    return UFLayout.GetRaidConfiguredHeaderBounds(RaidBoundsConfig, RAID_GROUP_LABEL_DIMENSIONS)
   end
 
   local point = GetHeaderChildLayout(db)
@@ -471,10 +468,6 @@ local function ApplyHeaderAttributes(header, db, groupIndex)
 end
 
 local function RF_ClearHeaderChildPoints(header)
-  if not header or not header.GetAttribute then
-    return
-  end
-
   local index = 1
   local child = header:GetAttribute("child1")
 
@@ -487,7 +480,7 @@ local function RF_ClearHeaderChildPoints(header)
 end
 
 local function RF_ResetHeader(header)
-  if not header or header.__puiRaidHeaderReset == true then
+  if header.__puiRaidHeaderReset == true then
     return
   end
 
@@ -596,11 +589,7 @@ function RaidFrames:LayoutTestFrames(frames, groupFrames, groupCount, membersPer
   end
 
   RaidBoundsConfig.numGroups = groupCount
-  local totalWidth, totalHeight = UFLayout.GetRaidConfiguredHeaderBounds(RaidBoundsConfig, {
-    groupLabelHeight = RF_GROUP_LABEL_HEIGHT,
-    groupSideLabelWidth = RF_GROUP_SIDE_LABEL_WIDTH,
-    groupSideLabelOffset = RF_GROUP_SIDE_LABEL_OFFSET,
-  })
+  local totalWidth, totalHeight = UFLayout.GetRaidConfiguredHeaderBounds(RaidBoundsConfig, RAID_GROUP_LABEL_DIMENSIONS)
 
   if lockedGroups then
     local layoutMembersPerGroup = 5
@@ -856,11 +845,7 @@ function RaidFrames:ApplyAnchor()
   local _, _, layoutGroups = GetActiveHeaderCount(db)
   RaidBoundsConfig.numGroups = layoutGroups
 
-  width, height = UFLayout.GetRaidConfiguredHeaderBounds(RaidBoundsConfig, {
-    groupLabelHeight = RF_GROUP_LABEL_HEIGHT,
-    groupSideLabelWidth = RF_GROUP_SIDE_LABEL_WIDTH,
-    groupSideLabelOffset = RF_GROUP_SIDE_LABEL_OFFSET,
-  })
+  width, height = UFLayout.GetRaidConfiguredHeaderBounds(RaidBoundsConfig, RAID_GROUP_LABEL_DIMENSIONS)
 
   self.anchor:ClearAllPoints()
   Pixel.Point(self.anchor, db.point or "BOTTOMLEFT", _G[db.relativeTo or "UIParent"] or UIParent, db.relativePoint or db.point or "BOTTOMLEFT", db.x or 0, db.y or 0)
@@ -935,103 +920,48 @@ function RaidFrames:CreateHeaders()
 end
 
 function RaidFrames:ConfigureHeaders()
-  if not self.headers then
-    return
-  end
-
   local db = RaidFrames.db.profile
   local count = GetActiveHeaderCount(db)
 
   EnsureRaidDesignDefaults(db)
 
   for index = 1, count do
-    local header = self.headers[index]
-    if header then
-      ApplyHeaderAttributes(header, db, index)
-    end
+    ApplyHeaderAttributes(self.headers[index], db, index)
   end
 
-  for index = count + 1, #self.headers do
-    local header = self.headers[index]
-    if header then
-      RF_ResetHeader(header)
-    end
+  for index = count + 1, UFLayout.GetRaidMaxAllowedGroups() do
+    RF_ResetHeader(self.headers[index])
   end
 end
 
 function RaidFrames:LayoutHeaders()
   local db = RaidFrames.db.profile
-  local activeHeaders = GetActiveHeaderCount(db)
+  local activeHeaders, activeGroups = GetActiveHeaderCount(db)
   local raidWideSorting = db.lockMembersToGroup == false
 
   EnsureRaidDesignDefaults(db)
 
   for index = 1, activeHeaders do
-    local header = self.headers and self.headers[index]
+    local header = self.headers[index]
+    local width, height = GetHeaderSize(db, raidWideSorting)
+    local point, x, y = GetHeaderPlacement(db, index)
 
-    if header then
-      local width, height = GetHeaderSize(db, raidWideSorting)
-      local point, x, y = GetHeaderPlacement(db, index)
+    header:SetParent(self.anchor)
+    header:ClearAllPoints()
+    RF_ClearHeaderChildPoints(header)
 
-      header:SetParent(self.anchor)
-      header:ClearAllPoints()
-      RF_ClearHeaderChildPoints(header)
-
-      Pixel.Size(header, width or 1, height or 1)
-      Pixel.Point(header, point, self.anchor, point, x or 0, y or 0)
-      header:Show()
-    end
+    Pixel.Size(header, width or 1, height or 1)
+    Pixel.Point(header, point, self.anchor, point, x or 0, y or 0)
+    -- Rebuild the cleared child anchors even when the header is already shown.
+    SetHeaderAttribute(header, "puiLayoutRevision", (header:GetAttribute("puiLayoutRevision") or 0) + 1)
   end
 
-  for index = activeHeaders + 1, #(self.headers or {}) do
-    if self.headers[index] then
-      RF_ResetHeader(self.headers[index])
-    end
+  for index = activeHeaders + 1, UFLayout.GetRaidMaxAllowedGroups() do
+    RF_ResetHeader(self.headers[index])
   end
-end
 
-local RAID_GROUP_LABEL_OPTIONS
-
-local function RF_GetGroupLabelProfile()
-  return RaidFrames.db.profile
-end
-
-local function RF_GetGroupLabelCount()
-  return RAID_GROUP_LABEL_OPTIONS.activeCount or 0
-end
-
-local function RF_GetGroupLabelNumber(owner, headerIndex)
-  local groups = RAID_GROUP_LABEL_OPTIONS.activeGroups
-  return groups and groups[headerIndex] or headerIndex
-end
-
-local function RF_IterateGroupLabelChildren(header, callback)
-  UF:IterateHeaderChildren(header, callback)
-end
-
-local function RF_GetGroupLabelUnit(frame)
-  return frame and frame:GetAttribute("unit") or nil
-end
-
-RAID_GROUP_LABEL_OPTIONS = {
-  getProfile = RF_GetGroupLabelProfile,
-  getGroupSortOrientation = UFLayout.GetGroupSortOrientation,
-  getLayoutDirectionParts = FrameUtil.GetGroupedLayoutDirectionParts,
-  getEffectiveNumGroups = RF_GetGroupLabelCount,
-  getGroupNumber = RF_GetGroupLabelNumber,
-  iterateHeaderChildren = RF_IterateGroupLabelChildren,
-  getCurrentUnit = RF_GetGroupLabelUnit,
-}
-
-function RaidFrames:UpdateGroupLabels()
-  local db = RaidFrames.db.profile
-  local _, activeGroups, activeCount = GetActiveHeaderCount(db)
-
-  RAID_GROUP_LABEL_OPTIONS.activeGroups = activeGroups
-  RAID_GROUP_LABEL_OPTIONS.activeCount = activeCount
-  UFIndicators.UpdateRaidGroupLabels(self, RAID_GROUP_LABEL_OPTIONS)
-  RAID_GROUP_LABEL_OPTIONS.activeGroups = nil
-  RAID_GROUP_LABEL_OPTIONS.activeCount = nil
+  local orientation, xDirection = GetRaidGrowthParts(db)
+  UFIndicators.LayoutRaidGroupLabels(self.headers, activeGroups, db.showGroupNumbers and not raidWideSorting, orientation, xDirection)
 end
 
 local function IterateActiveRaidHeaderChildren(owner, callback)
@@ -1071,18 +1001,18 @@ local function RefreshRaidFrameConfiguration(owner, frame, mode)
   }, mode)
 end
 
-function RaidFrames:RefreshRosterPresentation()
+function RaidFrames:RefreshRosterPreview()
+  if self.db.profile.moverUseRaidSize ~= true or not ns.TestMode:IsActive() then
+    return
+  end
+
   if InCombatLockdown() then
-    self.pendingGroupLabelRefresh = true
+    self.pendingRosterPreviewRefresh = true
     self:RegisterEvent("PLAYER_REGEN_ENABLED")
     return
   end
 
-  self:UpdateGroupLabels()
-
-  if self.db.profile.moverUseRaidSize == true and ns.TestMode:IsActive() then
-    ns.TestMode:Refresh("unitframes", "roster", "uf.raidSettings")
-  end
+  ns.TestMode:Refresh("unitframes", "roster", "uf.raidSettings")
 end
 
 function RaidFrames:RefreshArenaVisibility()
@@ -1093,9 +1023,6 @@ function RaidFrames:RefreshArenaVisibility()
   local show = not ns.Modules.PartyFrames:IsUsingArenaRoster()
   self.anchor:SetShown(show)
   ns.UFTankFrames.RefreshVisibility(self)
-  if show then
-    self:UpdateGroupLabels()
-  end
 end
 
 function RaidFrames:RefreshVisibility()
@@ -1135,7 +1062,7 @@ function RaidFrames:RefreshVisibility()
 end
 
 function RaidFrames:RefreshText()
-  self._fontRev = (self._fontRev or 0) + 1
+  self._fontRev = self._fontRev + 1
 
   IterateActiveRaidHeaderChildren(self, function(frame)
     UFText.RefreshTextForFrame(frame, self._fontRev)
@@ -1151,113 +1078,8 @@ local function IterateRaidFrames(owner, callback)
   ns.UFTankFrames.IterateFrames(owner, callback)
 end
 
-local function RefreshRaidAuraFrame(frame, request)
-  local fullRefresh = request.display or request.filters or request.highlight
-  local highlightCovered = false
-
-  if fullRefresh then
-    UFAuraContainers.RefreshFrame(frame)
-  elseif request.displayRequests then
-    for _, displayRequest in pairs(request.displayRequests) do
-      UFAuraContainers.RefreshFrame(frame, displayRequest)
-
-      if displayRequest.displayID == ns.UFAuraFilters.BUILT_IN_DISPLAY_IDS.DEFAULT_DEBUFF then
-        highlightCovered = true
-      end
-    end
-  end
-
-  if (request.highlightState or request.highlightPresentation)
-    and not fullRefresh
-    and not highlightCovered
-  then
-    UFAuraContainers.RefreshHighlight(frame)
-  end
-end
-
 function RaidFrames:RefreshAuraDisplay(flags)
-  if not flags
-    or (
-      flags.highlight ~= true
-      and flags.highlightState ~= true
-      and flags.highlightPresentation ~= true
-    )
-  then
-    InvalidateRaidAuraDB()
-  end
-
-  local request = self._pendingAuraRefresh
-  if not request then
-    request = {}
-    self._pendingAuraRefresh = request
-  end
-
-  if flags and flags.highlight then
-    request.highlight = true
-  end
-
-  if flags and flags.highlightState then
-    request.highlightState = true
-  end
-
-  if flags and flags.highlightPresentation then
-    request.highlightPresentation = true
-  end
-
-  if flags and tonumber(flags.displayID) and flags.auraChange ~= "topology" then
-    request.displayRequests = request.displayRequests or {}
-    local displayID = tonumber(flags.displayID)
-    local previousRequest = request.displayRequests[displayID]
-    local auraChange = flags.auraChange or "display"
-
-    if previousRequest
-      and (previousRequest.auraChange == "sharedAppearance" or auraChange == "sharedAppearance")
-    then
-      auraChange = "sharedAppearance"
-    elseif previousRequest and previousRequest.auraChange ~= auraChange then
-      auraChange = "display"
-    end
-
-    request.displayRequests[displayID] = {
-      displayID = displayID,
-      auraChange = auraChange,
-      auraType = flags.auraType or (previousRequest and previousRequest.auraType),
-    }
-  elseif flags and flags.rebuildDB then
-    request.filters = true
-  elseif not flags
-    or (
-      flags.highlight ~= true
-      and flags.highlightState ~= true
-      and flags.highlightPresentation ~= true
-    )
-  then
-    request.display = true
-  end
-
-  if self._auraRefreshScheduled then
-    return
-  end
-
-  self._auraRefreshScheduled = true
-  C_Timer.After(0, function()
-    self._auraRefreshScheduled = nil
-
-    if not self:IsEnabled() then
-      self._pendingAuraRefresh = nil
-      return
-    end
-
-    local pending = self._pendingAuraRefresh
-    self._pendingAuraRefresh = nil
-    if not pending then
-      return
-    end
-
-    IterateRaidFrames(self, function(frame)
-      RefreshRaidAuraFrame(frame, pending)
-    end)
-  end)
+  UFAuraContainers.QueueGroupedRefresh(self, flags, InvalidateRaidAuraDB, IterateRaidFrames)
 end
 
 function RaidFrames:RefreshTextures()
@@ -1345,7 +1167,6 @@ function RaidFrames:RefreshLayout()
   self:ConfigureHeaders()
   self:ApplyAnchor()
   self:LayoutHeaders()
-  self:UpdateGroupLabels()
   ns.UFTankFrames.RefreshLayout(self)
 end
 
@@ -1366,14 +1187,10 @@ function RaidFrames:RefreshResizeGeometry()
   self:ApplyAnchor()
 
   for index = 1, activeHeaders do
-    local header = self.headers[index]
-    if header then
-      SetHeaderAttribute(header, "oUF-initialConfigFunction", initialConfig)
-    end
+    SetHeaderAttribute(self.headers[index], "oUF-initialConfigFunction", initialConfig)
   end
 
   self:LayoutHeaders()
-  self:UpdateGroupLabels()
   ns.UFTankFrames.RefreshResizeGeometry(self)
 end
 
@@ -1484,7 +1301,7 @@ function RaidFrames:GROUP_ROSTER_UPDATE()
   end
 
   self:QueueMainTankRosterRefresh()
-  self:RefreshRosterPresentation()
+  self:RefreshRosterPreview()
 end
 
 function RaidFrames:PLAYER_ROLES_ASSIGNED()
@@ -1517,14 +1334,14 @@ function RaidFrames:PLAYER_ENTERING_WORLD()
 
   if self._initialRefreshComplete ~= true then
     self.__puiDeferredRefresh = nil
-    self.pendingGroupLabelRefresh = nil
+    self.pendingRosterPreviewRefresh = nil
     self:UnregisterEvent("PLAYER_REGEN_ENABLED")
     self:Refresh()
     return
   end
 
   self:RefreshAuraAvailability()
-  self:RefreshRosterPresentation()
+  self:RefreshRosterPreview()
 end
 
 function RaidFrames:PLAYER_REGEN_ENABLED()
@@ -1545,7 +1362,7 @@ function RaidFrames:PLAYER_REGEN_ENABLED()
     self:CreateHeaders()
     self:Refresh()
     self.__puiDeferredRefresh = nil
-    self.pendingGroupLabelRefresh = nil
+    self.pendingRosterPreviewRefresh = nil
     return
   end
 
@@ -1557,9 +1374,9 @@ function RaidFrames:PLAYER_REGEN_ENABLED()
     return
   end
 
-  if self.pendingGroupLabelRefresh then
-    self.pendingGroupLabelRefresh = nil
-    self:RefreshRosterPresentation()
+  if self.pendingRosterPreviewRefresh then
+    self.pendingRosterPreviewRefresh = nil
+    self:RefreshRosterPreview()
   end
 
   if self.pendingRoleSortRefresh then
@@ -1576,6 +1393,7 @@ function RaidFrames:ADDON_LOADED(_, addonName)
 end
 
 function RaidFrames:OnInitialize()
+  self._fontRev = 0
   self.db = Addon.RaidFramesDB
 end
 
@@ -1623,7 +1441,7 @@ function RaidFrames:OnDisable()
   self:UnregisterAllEvents()
   self.__puiDeferredRefresh = nil
   self.__puiTopologyCreationPending = nil
-  self.pendingGroupLabelRefresh = nil
+  self.pendingRosterPreviewRefresh = nil
   self.pendingRoleSortRefresh = nil
   self.pendingBlizzardRaidSuppression = nil
   self._pendingAuraRefresh = nil
@@ -1672,9 +1490,8 @@ local P = select(1, ns.Pleebug:DropIn(RaidFrames, { name = "UnitFrames.Raid", tr
   RaidFrames.LayoutHeaders = P:Def("RaidFrames.LayoutHeaders", RaidFrames.LayoutHeaders)
   RaidFrames.GetTestFrameConfig = P:Def("RaidFrames.GetTestFrameConfig", RaidFrames.GetTestFrameConfig)
   RaidFrames.LayoutTestFrames = P:Def("RaidFrames.LayoutTestFrames", RaidFrames.LayoutTestFrames)
-  RaidFrames.UpdateGroupLabels = P:Def("RaidFrames.UpdateGroupLabels", RaidFrames.UpdateGroupLabels)
   RaidFrames.ConfigureChildren = P:Def("RaidFrames.ConfigureChildren", RaidFrames.ConfigureChildren)
-  RaidFrames.RefreshRosterPresentation = P:Def("RaidFrames.RefreshRosterPresentation", RaidFrames.RefreshRosterPresentation)
+  RaidFrames.RefreshRosterPreview = P:Def("RaidFrames.RefreshRosterPreview", RaidFrames.RefreshRosterPreview)
   RaidFrames.RefreshVisibility = P:Def("RaidFrames.RefreshVisibility", RaidFrames.RefreshVisibility)
   RaidFrames.RefreshText = P:Def("RaidFrames.RefreshText", RaidFrames.RefreshText)
   RaidFrames.RefreshAuraDisplay = P:Def("RaidFrames.RefreshAuraDisplay", RaidFrames.RefreshAuraDisplay)
@@ -1728,15 +1545,9 @@ local P = select(1, ns.Pleebug:DropIn(RaidFrames, { name = "UnitFrames.Raid", tr
   BuildRaidAuraDB = P:Def("BuildRaidAuraDB", BuildRaidAuraDB)
   ConstructRaidStyledFrame = P:Def("ConstructRaidStyledFrame", ConstructRaidStyledFrame)
   UpdateRaidStyledFrame = P:Def("UpdateRaidStyledFrame", UpdateRaidStyledFrame)
-  RF_GetGroupLabelProfile = P:Def("RF_GetGroupLabelProfile", RF_GetGroupLabelProfile)
-  RF_GetGroupLabelCount = P:Def("RF_GetGroupLabelCount", RF_GetGroupLabelCount)
-  RF_GetGroupLabelNumber = P:Def("RF_GetGroupLabelNumber", RF_GetGroupLabelNumber)
-  RF_IterateGroupLabelChildren = P:Def("RF_IterateGroupLabelChildren", RF_IterateGroupLabelChildren)
-  RF_GetGroupLabelUnit = P:Def("RF_GetGroupLabelUnit", RF_GetGroupLabelUnit)
   IterateActiveRaidHeaderChildren = P:Def("IterateActiveRaidHeaderChildren", IterateActiveRaidHeaderChildren)
   RefreshRaidFrameConfiguration = P:Def("RefreshRaidFrameConfiguration", RefreshRaidFrameConfiguration)
   IterateRaidFrames = P:Def("IterateRaidFrames", IterateRaidFrames)
-  RefreshRaidAuraFrame = P:Def("RefreshRaidAuraFrame", RefreshRaidAuraFrame)
 
 _G.PleebUIAPI:RegisterPlugin("PleebUI_UnitFrames", {
   name = "Unit Frames",

@@ -8,7 +8,7 @@
 --   Provides CPU call counts/calls per second, but not per-call memory deltas.
 --
 -- Full debug mode:
---   Records selected Full registrations only while measurement is enabled.
+--   Measures selected wrappers and samples original functions and active frame scripts.
 --   Uses C_AddOnProfiler.MeasureCall when available, with a local timing fallback.
 --   Can taint and requires a reload to install or remove wrappers.
 
@@ -47,7 +47,7 @@ if MemDebug:IsDebuggingEnabled() then
     -- Native samplers replace wrapper-based TrackFunc counts.
     -- They must run when Pleebug is started, even if the optional CPU chart checkbox is off.
     if cpu.SampleNativeFunctions then
-      cpu:SampleNativeFunctions(now)
+      cpu:QueueNativeFunctionSample(now)
     end
     if cpu.SampleNativeEvents then
       cpu:SampleNativeEvents(now)
@@ -271,7 +271,9 @@ function CPU:HandleOverviewEvent(event, ...)
   if not overview then return end
 
   local nowT = _now()
-  if event == "PLAYER_REGEN_DISABLED" then
+  if event == "ADDON_LOADED" or event == "PLAYER_ENTERING_WORLD" then
+    self:DiscoverFrameScripts()
+  elseif event == "PLAYER_REGEN_DISABLED" then
     overview.currentCombat = _NewOverviewWindow(nowT)
   elseif event == "PLAYER_REGEN_ENABLED" then
     overview.lastCombat = _FinishOverviewWindow(overview.currentCombat, nowT)
@@ -315,6 +317,10 @@ function CPU:StartOverview()
   frame:RegisterEvent("PLAYER_REGEN_ENABLED")
   frame:RegisterEvent("ENCOUNTER_START")
   frame:RegisterEvent("ENCOUNTER_END")
+  if MemDebug:GetDebugMode() == "full" and self:NativeFunctionSamplingEnabled() then
+    frame:RegisterEvent("ADDON_LOADED")
+    frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+  end
   frame:Show()
 
   if MemDebug.GetDebugMode and MemDebug:GetDebugMode() == "full" then
@@ -323,6 +329,8 @@ function CPU:StartOverview()
 end
 
 function CPU:StopOverview()
+  self._frameScriptScan = nil
+  self._nativeFunctionSample = nil
   local overview = self._overview
   if overview then
     overview.running = false
@@ -414,11 +422,7 @@ function CPU:SnapshotOverview(snap, nowT)
   local overview = self._overview
   if not overview then return end
 
-  if MemDebug.GetDebugMode and MemDebug:GetDebugMode() == "full" then
-    self:RefreshAddonMemory()
-  end
-
-  local stats = self:GetOverview(5)
+  local stats = self:GetOverview(5, nowT)
   if type(snap) == "table" and stats then
     snap.__addonTotalMs = stats.totalMs
     snap.__addonAverageMs = stats.averageMs
@@ -458,6 +462,12 @@ function CPU:RefreshAddonMemory()
   return self._addonMemoryKB
 end
 
+function CPU:GetNativeAddonAverage(addonName)
+  if _ProfilerEnabled() and METRIC and METRIC.RecentAverageTime and C_AddOnProfiler.GetAddOnMetric then
+    return C_AddOnProfiler.GetAddOnMetric(addonName, METRIC.RecentAverageTime)
+  end
+end
+
 function CPU:GetAddonMemoryKB()
   return self._addonMemoryKB
 end
@@ -471,6 +481,7 @@ local function _WipeTable(t)
 end
 
 function CPU:ResetRuntime()
+  self._nativeFunctionSample = nil
   local overviewRunning = self._overview and self._overview.running == true
   _WipeTable(self._rtFuncStats)
   _WipeTable(self._windowFuncStats)
@@ -484,6 +495,7 @@ function CPU:ResetRuntime()
         rec.lastTime = nil
         rec.lastSelfTime = nil
         rec.lastCount = nil
+        rec.lastFrameCount = nil
         rec.measuredStat = nil
         rec.recordingBucket = nil
         rec.recordingSecond = nil
@@ -538,7 +550,7 @@ local function _GetRecordingBucket(rec, path, nowT)
 end
 
 local SUM_FIELDS = { "n", "timeSum", "selfTimeSum", "tickSum", "allocSum", "deallocSum",
-  "allocN", "deallocN", "activeFrames" }
+  "allocN", "deallocN", "activeFrames", "sampledFrames", "sampledFrameTime" }
 local MAX_FIELDS = { "timeMax", "selfTimeMax", "tickMax", "allocMax", "deallocMax",
   "frameTimeMax", "frameCallsMax" }
 local LAST_FIELDS = { "timeLast", "selfTimeLast", "tickLast", "allocLast", "deallocLast" }
@@ -635,10 +647,14 @@ local function _BuildPathEarly(moduleName, bucket, funcName)
   return tostring(moduleName or "Unknown") .. "." .. name
 end
 
-local function _PushNativeFuncStat(rec, path, nowT, inclusiveMsDelta, countDelta, selfMsDelta)
+local function _PushNativeFuncStat(rec, path, nowT, inclusiveMsDelta, countDelta, selfMsDelta, frameCount)
   if countDelta <= 0 then return end
   local st = _GetRecordingBucket(rec, path, nowT)
   st.native = true
+  if frameCount and frameCount > 0 then
+    st.sampledFrames = (st.sampledFrames or 0) + frameCount
+    st.sampledFrameTime = (st.sampledFrameTime or 0) + inclusiveMsDelta
+  end
 
   local inclusivePerCall = inclusiveMsDelta / countDelta
   st.n = st.n + countDelta
@@ -660,10 +676,8 @@ end
 function CPU:NativeFunctionSamplingEnabled()
   if not MemDebug:IsDebuggingEnabled() then return false end
   local cdb = _EnsureCDB()
-  if MemDebug and MemDebug.GetDebugMode and MemDebug:GetDebugMode() == "full" then
-    return false
-  end
-  return cdb and cdb.nativeFunctionSampling == true and type(GetFunctionCPUUsage) == "function"
+  return cdb and cdb.nativeFunctionSampling == true
+    and type(GetFunctionCPUUsage) == "function" and self:IsScriptProfileEnabled()
 end
 
 function CPU:SetNativeFunctionSamplingEnabled(on)
@@ -692,16 +706,9 @@ function CPU:ApplyDebugModeDefaults(mode)
   local cdb = _EnsureCDB()
   if not cdb then return end
 
-  mode = tostring(mode or "light")
-  if mode == "full" then
-    cdb.nativeFunctionSampling = false
-    cdb.nativeEventSampling = false
-    cdb.enabled = true
-  else
-    cdb.nativeFunctionSampling = true
-    cdb.nativeEventSampling = true
-    cdb.enabled = true
-  end
+  cdb.nativeFunctionSampling = true
+  cdb.nativeEventSampling = mode ~= "full"
+  cdb.enabled = true
 end
 
 function CPU:IsScriptProfileEnabled()
@@ -712,6 +719,79 @@ function CPU:IsScriptProfileEnabled()
     v = GetCVar("scriptProfile")
   end
   return tostring(v or "0") == "1"
+end
+
+local FRAME_SCRIPT_NAMES = {
+  "OnUpdate", "OnEvent", "OnShow", "OnHide", "OnSizeChanged", "OnAttributeChanged",
+  "OnEnter", "OnLeave", "OnClick", "OnValueChanged",
+}
+local FRAME_SCRIPT_SCAN_BUDGET_MS = 0.20
+local FRAME_SCRIPT_SCAN_MAX_FRAMES = 128
+
+function CPU:DiscoverFrameScripts()
+  if MemDebug:GetDebugMode() ~= "full" or not self:NativeFunctionSamplingEnabled()
+    or type(EnumerateFrames) ~= "function" or self._frameScriptScan
+  then
+    return
+  end
+
+  self._nativeByFunction = self._nativeByFunction or setmetatable({}, { __mode = "k" })
+  self._nativeFuncs = self._nativeFuncs or {}
+  self._measuredWrappers = self._measuredWrappers or setmetatable({}, { __mode = "k" })
+  local scan = {}
+  self._frameScriptScan = scan
+  local addons = MemDebug:GetRegisteredAddons()
+  local function scanNextBatch()
+    if self._frameScriptScan ~= scan then return end
+    local started = debugprofilestop()
+    for _ = 1, FRAME_SCRIPT_SCAN_MAX_FRAMES do
+      local frame = EnumerateFrames(scan.frame)
+      if not frame then
+        self._frameScriptScan = nil
+        return
+      end
+      scan.frame = frame
+
+      if (not CanAccessObject or CanAccessObject(frame)) and not frame:IsForbidden() and frame.GetSourceLocation then
+        local location = frame:GetSourceLocation()
+        if (not issecretvalue or not issecretvalue(location)) and type(location) == "string" then
+          local addon, file = location:gsub("\\", "/"):match("Interface/AddOns/([^/]+)/(.+)")
+          local relativeFile, line
+          if addon and addons[addon] then
+            relativeFile, line = file:match("^(.+)%.lua:?(%d*)")
+            if not relativeFile then relativeFile, line = file:match("^(.+)%.xml:?(%d*)") end
+          end
+          if relativeFile then
+            local filename = relativeFile:match("([^/]+)$")
+            for _, scriptName in ipairs(FRAME_SCRIPT_NAMES) do
+              local hasScript = frame:HasScript(scriptName)
+              if (not issecretvalue or not issecretvalue(hasScript)) and hasScript then
+                local fn = frame:GetScript(scriptName)
+                if type(fn) == "function" and (not issecretvalue or not issecretvalue(fn))
+                  and not self._nativeByFunction[fn] and not self._measuredWrappers[fn]
+                then
+                  local module = MemDebug:RegisterFrameScriptSource(addon, relativeFile, filename)
+                  local name = scriptName .. (line ~= "" and " @" .. line or "")
+                  local label = name
+                  local suffix = 1
+                  while self._nativeFuncs[_BuildPathEarly(module, nil, label)] do
+                    suffix = suffix + 1
+                    label = name .. " #" .. suffix
+                  end
+                  self:RegisterFunction(module, nil, label, fn, { kind = "frame-script" })
+                end
+              end
+            end
+          end
+        end
+      end
+
+      if debugprofilestop() - started >= FRAME_SCRIPT_SCAN_BUDGET_MS then break end
+    end
+    C_Timer.After(0.01, scanNextBatch)
+  end
+
+  C_Timer.After(0.01, scanNextBatch)
 end
 
 function CPU:SetScriptProfile(on)
@@ -822,6 +902,7 @@ function CPU:RegisterFunction(moduleName, bucket, funcName, fn, opt)
     rec.funcName = funcName
   end
   rec.retired = false
+  if opt.kind == "wrapped" then rec.hasFullWrapper = true end
   self._nativeFuncs[path] = rec
 
   if registrationChanged then
@@ -836,6 +917,7 @@ function CPU:SetRegistrationKind(path, kind)
   local alias = rec and rec.aliases and rec.aliases[path]
   if alias then
     alias.kind = kind
+    if kind == "wrapped" then rec.hasFullWrapper = true end
   end
 end
 
@@ -895,7 +977,6 @@ function CPU:GetMeasurementState(path)
         return "Measured via alias " .. tostring(wrappedPath) .. " - " .. wrappedBackend .. aliasSuffix
       end
     end
-    return "Original - no Full wrapper" .. aliasSuffix
   end
 
   if type(GetFunctionCPUUsage) ~= "function" or not self:IsScriptProfileEnabled() then
@@ -903,6 +984,7 @@ function CPU:GetMeasurementState(path)
   end
   local sampled = self:GetStat(path)
   if sampled and sampled.n > 0 then
+    if alias.kind == "frame-script" then return "Native frame script" .. aliasSuffix end
     return (alias.kind == "secure-native" and "Secure native" or "Native") .. aliasSuffix
   end
   if (rec.everCount or 0) > 0 then
@@ -947,19 +1029,44 @@ function CPU:PrimeNativeBaselines()
   end
 end
 
-function CPU:SampleNativeFunctions(nowT)
+function CPU:QueueNativeFunctionSample(nowT)
+  if self._nativeFunctionSample or not self:NativeFunctionSamplingEnabled() then return end
+
+  local sample = {}
+  self._nativeFunctionSample = sample
+  local function runSlice()
+    if self._nativeFunctionSample ~= sample then return end
+    sample.cursor = self:SampleNativeFunctions(nowT, sample.cursor, debugprofilestop() + 0.25)
+    if sample.cursor then
+      C_Timer.After(0.01, runSlice)
+    else
+      self._nativeFunctionSample = nil
+    end
+  end
+  C_Timer.After(0.01, runSlice)
+end
+
+function CPU:SampleNativeFunctions(nowT, cursor, deadline)
   if not self:NativeFunctionSamplingEnabled() then return end
   if not self._nativeByFunction then return end
 
   nowT = nowT or _now()
 
-  for _, rec in pairs(self._nativeByFunction) do
+  local full = MemDebug:GetDebugMode() == "full"
+  local overview = self._overview
+  local frameCount = overview and overview.running and overview.frames
+  local fnKey, rec = next(self._nativeByFunction, cursor)
+  while fnKey do
     local path = rec and rec.canonicalPath
     local fn = rec and rec.fn
     local moduleEnabled = not (MemDebug and MemDebug.IsModuleEnabled)
       or MemDebug:IsModuleEnabled(rec and rec.moduleName)
+    local registration = path and rec.aliases[path]
 
-    if not rec.retired and moduleEnabled and type(fn) == "function" then
+    if not rec.retired and moduleEnabled and type(fn) == "function"
+      and not (full and rec.hasFullWrapper)
+      and registration and registration.kind ~= "restricted" and registration.kind ~= "count-only"
+    then
       local selfTotal, count = GetFunctionCPUUsage(fn, false)
       local inclusiveTotal = GetFunctionCPUUsage(fn, true)
       selfTotal = _ToNumberEarly(selfTotal)
@@ -979,13 +1086,15 @@ function CPU:SampleNativeFunctions(nowT)
           end
 
           if countDelta > 0 then
-            _PushNativeFuncStat(rec, path, nowT, inclusiveMsDelta, countDelta, selfMsDelta)
+            local sampledFrames = frameCount and rec.lastFrameCount and frameCount - rec.lastFrameCount
+            _PushNativeFuncStat(rec, path, nowT, inclusiveMsDelta, countDelta, selfMsDelta, sampledFrames)
           end
         end
 
         rec.lastSelfTime = selfTotal
         rec.lastTime = inclusiveTotal
         rec.lastCount = count
+        rec.lastFrameCount = frameCount
         rec.everCount = count
       end
     elseif rec then
@@ -993,9 +1102,11 @@ function CPU:SampleNativeFunctions(nowT)
       rec.lastSelfTime = nil
       rec.lastTime = nil
       rec.lastCount = nil
+      rec.lastFrameCount = nil
     end
+    if deadline and debugprofilestop() >= deadline then return fnKey end
+    fnKey, rec = next(self._nativeByFunction, fnKey)
   end
-
 end
 
 function CPU:SampleNativeEvents(nowT)
@@ -1034,6 +1145,7 @@ end
 
 function CPU:PollNative(nowT)
   if not MemDebug:IsDebuggingEnabled() then return end
+  self._nativeFunctionSample = nil
   nowT = tonumber(nowT) or _now()
   if self.SampleNativeFunctions then
     self:SampleNativeFunctions(nowT)
@@ -1146,7 +1258,7 @@ end
 
 
 function CPU:CreateMeasuredVoidCall(rec, fn, modules, module)
-  return function(...)
+  local wrapper = function(...)
     if not MemDebug._enabled or modules[module] == false or rec.retired then
       return fn(...)
     end
@@ -1159,6 +1271,9 @@ function CPU:CreateMeasuredVoidCall(rec, fn, modules, module)
     local elapsedMilliseconds = debugprofilestop() - startedAt
     _PushFuncStat(rec, frameID, elapsedMilliseconds)
   end
+  self._measuredWrappers = self._measuredWrappers or setmetatable({}, { __mode = "k" })
+  self._measuredWrappers[wrapper] = true
+  return wrapper
 end
 
 function CPU:CreateMeasuredCall(rec, fn, modules, module, phaseName)
@@ -1170,7 +1285,7 @@ function CPU:CreateMeasuredCall(rec, fn, modules, module, phaseName)
     beginMarker, endMarker = "PB<:" .. phaseName, "PB>:" .. phaseName
   end
 
-  return function(...)
+  local wrapper = function(...)
     if not MemDebug._enabled or modules[module] == false or rec.retired then
       return fn(...)
     end
@@ -1193,4 +1308,7 @@ function CPU:CreateMeasuredCall(rec, fn, modules, module, phaseName)
     _PushFuncStat(rec, frameID, ms)
     return t_unpack(returns, 1, returns.n)
   end
+  self._measuredWrappers = self._measuredWrappers or setmetatable({}, { __mode = "k" })
+  self._measuredWrappers[wrapper] = true
+  return wrapper
 end

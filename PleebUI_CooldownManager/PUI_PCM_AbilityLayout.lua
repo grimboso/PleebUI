@@ -111,27 +111,8 @@ local function ResolveStyle(resolvedStyle)
   }
 end
 
-local function GetEntryCount(orderedEntries)
-  if type(orderedEntries) ~= "table" then
-    return nil
-  end
-
-  for index = 1, #orderedEntries do
-    if type(orderedEntries[index]) ~= "table" then
-      return nil
-    end
-  end
-
-  return #orderedEntries
-end
-
-function AbilityLayout:Plan(viewerKey, orderedEntries, resolvedStyle)
+function AbilityLayout:Plan(viewerKey, count, resolvedStyle)
   if not IsViewerKey(viewerKey) then
-    return nil
-  end
-
-  local count = GetEntryCount(orderedEntries)
-  if count == nil then
     return nil
   end
 
@@ -213,9 +194,7 @@ function AbilityLayout:Plan(viewerKey, orderedEntries, resolvedStyle)
 
   local row1StartX = -(row1Width / 2) + (row1Size / 2)
   for index = 1, row1Count do
-    local entry = orderedEntries[index]
     plan.items[index] = {
-      cooldownID = entry.cooldownID,
       x = RoundPixel(row1StartX + ((index - 1) * (row1Size + style.spacing))),
       y = RoundPixel(row1Y),
       size = row1Size,
@@ -226,9 +205,7 @@ function AbilityLayout:Plan(viewerKey, orderedEntries, resolvedStyle)
     local row2StartX = -(row2Width / 2) + (row2Size / 2)
     for column = 1, row2Count do
       local index = row1Count + column
-      local entry = orderedEntries[index]
       plan.items[index] = {
-        cooldownID = entry.cooldownID,
         x = RoundPixel(row2StartX + ((column - 1) * (row2Size + style.spacing))),
         y = RoundPixel(row2Y),
         size = row2Size,
@@ -241,61 +218,23 @@ function AbilityLayout:Plan(viewerKey, orderedEntries, resolvedStyle)
   return plan
 end
 
-function AbilityLayout:ApplyPlan(container, orderedFrames, plan)
-  if not container
-    or not container.SetSize
-    or type(orderedFrames) ~= "table"
-    or type(plan) ~= "table"
-    or type(plan.items) ~= "table"
-    or #orderedFrames ~= #plan.items
-  then
-    return false
-  end
-
-  for index, frame in ipairs(orderedFrames) do
-    local item = plan.items[index]
-    if not frame
-      or not frame.SetSize
-      or not frame.ClearAllPoints
-      or not frame.SetPoint
-      or type(item) ~= "table"
-    then
-      return false
-    end
-  end
-
+function AbilityLayout:ApplyPlan(container, records, plan)
   container:SetSize(plan.width, plan.height)
 
-  for index, frame in ipairs(orderedFrames) do
-    local item = plan.items[index]
+  for index, item in ipairs(plan.items) do
+    local frame = records[index].parts.frame
     frame:SetSize(item.size, item.size)
     frame:ClearAllPoints()
     frame:SetPoint("CENTER", container, "CENTER", item.x, item.y)
   end
-
-  return true
 end
 
 function AbilityLayout:RegisterOwnedViewer(viewerKey, container, sources)
-  if not IsViewerKey(viewerKey)
-    or not container
-    or not container.SetSize
-    or not container.ClearAllPoints
-    or not container.SetPoint
-    or type(sources) ~= "table"
-    or type(sources.getOrderedEntries) ~= "function"
-    or type(sources.getOrderedFrames) ~= "function"
-    or type(sources.getResolvedStyle) ~= "function"
-  then
-    return false
-  end
-
   registeredViewers[viewerKey] = {
     container = container,
     sources = sources,
     lastPlan = nil,
   }
-  return true
 end
 
 function AbilityLayout:UnregisterOwnedViewer(viewerKey)
@@ -319,23 +258,16 @@ local function FlushViewer(viewerKey)
   end
 
   local sources = registration.sources
-  local entries = sources.getOrderedEntries(viewerKey)
-  local frames = sources.getOrderedFrames(viewerKey)
   local style = sources.getResolvedStyle(viewerKey)
-  local plan = AbilityLayout:Plan(viewerKey, entries, style)
-  if not plan then
+  if not style then
     return false
   end
 
-  if not AbilityLayout:ApplyPlan(registration.container, frames, plan) then
-    return false
-  end
-
+  local records = sources.getOrderedRecords(viewerKey)
+  local plan = AbilityLayout:Plan(viewerKey, #records, style)
+  AbilityLayout:ApplyPlan(registration.container, records, plan)
   registration.lastPlan = plan
-
-  if type(sources.layoutApplied) == "function" then
-    sources.layoutApplied(viewerKey, plan)
-  end
+  sources.layoutApplied(viewerKey, plan)
 
   return true
 end

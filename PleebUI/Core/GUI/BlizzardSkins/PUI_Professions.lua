@@ -54,8 +54,15 @@ local function RefreshProfessions(frame)
 end
 
 Skins.Register("Blizzard_Professions", "ProfessionsFrame", {
+  prepareOnLoad = true,
+  motionPages = function(frame, watchPage)
+    watchPage(frame, frame.CraftingPage)
+    watchPage(frame, frame.SpecPage)
+    watchPage(frame, frame.OrdersPage)
+    if isForever then watchPage(frame, frame.BookPage) end
+  end,
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     local page = frame.CraftingPage
     if isForever then
       SkinSideTab(frame.ProfessionsOverviewTab)

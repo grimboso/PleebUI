@@ -2,8 +2,8 @@ local _, ns = ...
 local Skins = ns.BlizzardSkins
 
 Skins.Register("Blizzard_MailFrame", "OpenMailFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     -- This frame's direct textures are decorative horizontal rules; attachments are children.
     for _, region in ipairs({ frame:GetRegions() }) do
       if region:IsObjectType("Texture") then Skins.Hide(region) end

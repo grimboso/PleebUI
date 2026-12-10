@@ -30,8 +30,8 @@ local function RefreshCategoryLayout(frame)
 end
 
 Skins.Register("Blizzard_AuctionHouseUI", "AuctionHouseFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     Skins.Chrome(frame.MoneyFrameInset)
     Skins.Chrome(frame.MoneyFrameBorder)
     -- ThinGoldEdgeTemplate's direct textures are only the money surround.
@@ -82,25 +82,27 @@ Skins.Register("Blizzard_AuctionHouseUI", "AuctionHouseFrame", {
     end)
     Skins.Hook(_G, "AuctionHouseFilterButton_SetUp", PaintCategory)
     RefreshCategoryLayout(frame)
-    preference = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
-    preference:SetSize(20, 20)
-    preference:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 184, 5)
-    preference.Text:SetText("Always use current expansion")
-    Skins.CheckBox(preference)
-    preference:SetScript("OnClick", function(button)
-      ns.Modules.Quality:SetQuickSetupValue("auctionHouseCurrentExpansionOnly", button:GetChecked())
-    end)
-    preference:SetScript("OnEnter", function(button)
-      GameTooltip:SetOwner(button, "ANCHOR_TOP")
-      GameTooltip:SetText("Always use current expansion")
-      GameTooltip:AddLine("Apply the current-expansion filter when opening the Auction House. This is the same setting as Quality of Life.", 1, 1, 1, true)
-      GameTooltip:Show()
-    end)
-    preference:SetScript("OnLeave", GameTooltip_Hide)
-    Skins.Hook(ns.Modules.Quality, "RefreshAuctionHousePreference", RefreshPreference)
+    if not ns.Client.IsForever then
+      preference = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
+      preference:SetSize(20, 20)
+      preference:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 184, 5)
+      preference.Text:SetText("Always use current expansion")
+      Skins.CheckBox(preference)
+      preference:SetScript("OnClick", function(button)
+        ns.Modules.Quality:SetQuickSetupValue("auctionHouseCurrentExpansionOnly", button:GetChecked())
+      end)
+      preference:SetScript("OnEnter", function(button)
+        GameTooltip:SetOwner(button, "ANCHOR_TOP")
+        GameTooltip:SetText("Always use current expansion")
+        GameTooltip:AddLine("Apply the current-expansion filter when opening the Auction House. This is the same setting as Quality of Life.", 1, 1, 1, true)
+        GameTooltip:Show()
+      end)
+      preference:SetScript("OnLeave", GameTooltip_Hide)
+      Skins.Hook(ns.Modules.Quality, "RefreshAuctionHousePreference", RefreshPreference)
+    end
   end,
   onShow = function(frame)
-    RefreshPreference()
+    if not ns.Client.IsForever then RefreshPreference() end
     Skins.ScrollRows(frame.CategoriesList.ScrollBox, PaintCategory, PaintCategory)
   end,
   onTheme = RefreshCategoryLayout,

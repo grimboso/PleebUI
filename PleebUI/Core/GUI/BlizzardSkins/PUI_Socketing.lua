@@ -2,8 +2,8 @@ local _, ns = ...
 local Skins = ns.BlizzardSkins
 
 Skins.Register("Blizzard_ItemSocketingUI", "ItemSocketingFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     -- All direct root textures in ItemSocketingFrame.xml are parchment, gold edges and nubs.
     for _, region in ipairs({ frame:GetRegions() }) do
       if region:IsObjectType("Texture") then

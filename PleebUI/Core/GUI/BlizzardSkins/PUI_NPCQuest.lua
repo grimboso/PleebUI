@@ -121,8 +121,8 @@ local function RefreshQuestAccessibility()
 end
 
 Skins.Register("Blizzard_UIPanels_Game", "QuestFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     QuestFramePortrait:ClearAllPoints()
     QuestFramePortrait:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -6)
     QuestFramePortrait:SetSize(36, 36)

@@ -84,6 +84,10 @@ local function PaintCollections(frame)
 end
 
 Skins.Register("Blizzard_Collections", "CollectionsJournal", {
+  prepareOnLoad = true,
+  motionPages = function(frame, watchPage)
+    watchPage(frame, WardrobeCollectionFrame, WardrobeCollectionFrame.ItemsCollectionFrame)
+  end,
   install = function(frame)
     PaintCollections(frame)
     for _, tab in ipairs(frame.TabContainer.Tabs) do Skins.SideTab(tab) end

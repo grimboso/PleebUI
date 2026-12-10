@@ -35,9 +35,12 @@ local IsInRaid = _G.IsInRaid
 local LibStub = _G.LibStub
 local MenuUtil = _G.MenuUtil
 local RAID_CLASS_COLORS = _G.RAID_CLASS_COLORS
+local UIParent = _G.UIParent
 local UnitAffectingCombat = _G.UnitAffectingCombat
 local issecretvalue = _G.issecretvalue
 local math_floor = _G.math.floor
+local math_max = _G.math.max
+local next = _G.next
 local tonumber = _G.tonumber
 local type = _G.type
 
@@ -255,6 +258,15 @@ function DamageMeters:CancelCombatRefresh()
   self.combatRefreshWindowIndex = nil
   self.combatRefreshSlotsRemaining = nil
 
+  if self.combatWindowPaintTimer then
+    self.combatWindowPaintTimer:Cancel()
+    self.combatWindowPaintTimer = nil
+    self.combatWindowPaintWindow.pendingCombatSession = nil
+    self.combatWindowPaintWindow = nil
+    self.combatWindowPaintGeneration = nil
+  end
+
+  self.sessionReconcilePending = nil
   self.breakdownNeedsCombatRefresh = nil
   if self.windows then
     for index = 1, MAX_WINDOWS do
@@ -300,7 +312,7 @@ local function StartCombatRefreshCycle()
 
   local dirtyIndex = windowCount > 0 and GetFirstDirtyCombatRefreshWindowIndex() or nil
 
-  if not dirtyIndex then
+  if not dirtyIndex and not DamageMeters.sessionReconcilePending then
     DamageMeters.combatRefreshPending = nil
     DamageMeters.combatRefreshWindowIndex = nil
     DamageMeters.combatRefreshSlotsRemaining = nil
@@ -310,27 +322,18 @@ local function StartCombatRefreshCycle()
   DamageMeters.combatRefreshWindowIndex = dirtyIndex
   DamageMeters.combatRefreshSlotsRemaining = windowCount
   DamageMeters.combatRefreshAnimation:SetDuration(
-    DamageMeters.runtimeRefreshRate / windowCount
+    DamageMeters.runtimeRefreshRate / math_max(1, windowCount)
   )
   DamageMeters.combatRefreshPending = true
   DamageMeters.combatRefreshGroup:Play()
   return true
 end
 
-local function RunScheduledCombatRefresh()
-  if not DamageMeters.runtimeEnabled or not DamageMeters.runtimeVisible then
-    DamageMeters.combatRefreshPending = nil
-    DamageMeters.combatRefreshWindowIndex = nil
-    DamageMeters.combatRefreshSlotsRemaining = nil
-    return
-  end
-
+local function AdvanceCombatRefreshCycle()
   local windows = DamageMeters.combatRefreshWindows
-  local windowCount = windows and #windows or 0
+  local windowCount = #windows
   if windowCount == 0 then
-    DamageMeters.combatRefreshPending = nil
-    DamageMeters.combatRefreshWindowIndex = nil
-    DamageMeters.combatRefreshSlotsRemaining = nil
+    StartCombatRefreshCycle()
     return
   end
 
@@ -338,8 +341,6 @@ local function RunScheduledCombatRefresh()
   if index > windowCount then
     index = 1
   end
-
-  DamageMeters:RefreshCombatWindowSlot(windows[index])
 
   local slotsRemaining = DamageMeters.combatRefreshSlotsRemaining or windowCount
   if slotsRemaining > windowCount then
@@ -391,6 +392,79 @@ local function RunScheduledCombatRefresh()
   DamageMeters.combatRefreshGroup:Play()
 end
 
+local function FinishScheduledCombatRefresh()
+  DamageMeters.combatWindowPaintTimer = nil
+  local window = DamageMeters.combatWindowPaintWindow
+  DamageMeters.combatWindowPaintWindow = nil
+
+  local session = window.pendingCombatSession
+  window.pendingCombatSession = nil
+  local generation = DamageMeters.combatWindowPaintGeneration
+  DamageMeters.combatWindowPaintGeneration = nil
+  if not DamageMeters.runtimeEnabled or not DamageMeters.runtimeVisible
+    or DamageMeters.runtimeApplyPending or not UIParent:IsVisible()
+  then
+    DamageMeters:CancelCombatRefresh()
+    return
+  end
+
+  if generation ~= DamageMeters.combatGeneration then
+    window.needsCombatRefresh = true
+    session = nil
+  end
+
+  DamageMeters:RefreshCombatWindowSlot(window, session)
+  AdvanceCombatRefreshCycle()
+end
+
+local function RunScheduledCombatRefresh()
+  if not DamageMeters.runtimeEnabled or not DamageMeters.runtimeVisible or not UIParent:IsVisible() then
+    DamageMeters:CancelCombatRefresh()
+    return
+  end
+
+  local windows = DamageMeters.combatRefreshWindows
+  local windowCount = windows and #windows or 0
+  if DamageMeters.sessionReconcilePending
+    and (windowCount == 0 or DamageMeters.combatRefreshSlotsRemaining >= windowCount)
+  then
+    DamageMeters.sessionReconcilePending = nil
+    local currentSessionID = DamageMeters.currentDisplaySessionID
+    DamageMeters:ReconcileAvailableSessionSelections()
+    DamageMeters:RefreshSelectionWindows()
+    if currentSessionID and not DamageMeters.currentDisplaySessionID then
+      DamageMeters:InvalidateScrollSessions()
+      DamageMeters:MarkCurrentWindowsDirty()
+    end
+  end
+
+  if windowCount == 0 then
+    DamageMeters.combatRefreshPending = nil
+    DamageMeters.combatRefreshWindowIndex = nil
+    DamageMeters.combatRefreshSlotsRemaining = nil
+    return
+  end
+
+  local index = DamageMeters.combatRefreshWindowIndex or 1
+  if index > windowCount then
+    index = 1
+  end
+
+  local window = windows[index]
+  local session = DamageMeters:ReadCombatWindowSlot(window)
+  if session then
+    -- Keep the API snapshot only until the next frame's paint.
+    window.pendingCombatSession = session
+    DamageMeters.combatWindowPaintWindow = window
+    DamageMeters.combatWindowPaintGeneration = DamageMeters.combatGeneration
+    DamageMeters.combatWindowPaintTimer = C_Timer.NewTimer(0, FinishScheduledCombatRefresh)
+    return
+  end
+
+  DamageMeters:RefreshCombatWindowSlot(window)
+  AdvanceCombatRefreshCycle()
+end
+
 function DamageMeters:CompileRuntimeConfig()
   local db = self.db.profile
   self.runtimeVisible = db.visible ~= false
@@ -425,7 +499,7 @@ local function RunScheduledTargetAnalysisRefresh()
   if not DamageMeters.runtimeEnabled
     or not DamageMeters.runtimeVisible
     or not breakdown
-    or not breakdown.frame:IsShown()
+    or not breakdown.frame:IsVisible()
     or not selection
     or selection.mode ~= "SPELLS"
     or (selection.meterKey ~= "DAMAGE_DONE" and selection.meterKey ~= "DPS")
@@ -547,7 +621,7 @@ local function RunScheduledEncounterEndRefresh()
   DamageMeters.waitingForGroupCombatEnd = false
   DamageMeters.currentDisplaySessionID = History:OnCombatEnded()
   DamageMeters:CancelCombatRefresh()
-  DamageMeters:RefreshWindows()
+  DamageMeters:QueueWindowRefreshes()
   DamageMeters:ScheduleHistoryCaptureWork(0.3)
 end
 
@@ -705,6 +779,13 @@ function DamageMeters:PLAYER_REGEN_DISABLED()
 end
 
 function DamageMeters:ADDON_RESTRICTION_STATE_CHANGED(_, restrictionType, state)
+  self:InvalidateScrollSessions()
+  local window = self.combatWindowPaintWindow
+  if window and window.pendingCombatSession then
+    window.pendingCombatSession = nil
+    window.needsCombatRefresh = true
+  end
+
   if restrictionType ~= Enum.AddOnRestrictionType.Combat
     or state ~= 0
     or self.playerInCombat
@@ -733,7 +814,7 @@ function DamageMeters:PLAYER_REGEN_ENABLED()
   self.waitingForGroupCombatEnd = false
   self.currentDisplaySessionID = History:OnCombatEnded()
   self:CancelCombatRefresh()
-  self:RefreshWindows()
+  self:QueueWindowRefreshes()
   self:ScheduleHistoryCaptureWork(0.3)
 end
 
@@ -757,7 +838,7 @@ function DamageMeters:UNIT_FLAGS(_, unit)
     self.waitingForGroupCombatEnd = false
     self.currentDisplaySessionID = History:OnCombatEnded()
     self:CancelCombatRefresh()
-    self:RefreshWindows()
+    self:QueueWindowRefreshes()
     self:ScheduleHistoryCaptureWork(0.3)
     return
   end
@@ -873,61 +954,48 @@ function DamageMeters:DAMAGE_METER_COMBAT_SESSION_UPDATED(_, meterType, sessionI
     History:OnCombatSessionUpdated(meterType, sessionID)
   end
 
-  if self.playerInCombat or self.waitingForGroupCombatEnd then
-    if not self.runtimeVisible then
-      return
+  local inCombat = self.playerInCombat or self.waitingForGroupCombatEnd
+  if self.runtimeVisible and UIParent:IsVisible() then
+    if not inCombat then
+      if meterType == METER_TYPES.DAMAGE_DONE
+        and not self.sessionReconcilePending
+        and (self.currentDisplaySessionID or next(self.windowSelections))
+        and not IsSecret(sessionID)
+        and type(sessionID) == "number"
+        and sessionID > 0
+      then
+        self.sessionReconcilePending = true
+      end
+
+      if meterType == METER_TYPES.DAMAGE_DONE or meterType == METER_TYPES.ENEMY_DAMAGE_TAKEN then
+        Breakdown.MarkTargetAnalysisDirty(sessionID)
+      end
+      if self.breakdownSelection then
+        self:RefreshBreakdownForMeterType(meterType, sessionID)
+      end
     end
 
-    local meterWindows = self.combatEventWindowsByMeterType
-      and self.combatEventWindowsByMeterType[meterType]
-    local breakdownSelection = self.breakdownSelection
-    local breakdownMatchesMeter = breakdownSelection
-      and METER_TYPES[breakdownSelection.meterKey] == meterType
-
-    if not meterWindows and not breakdownMatchesMeter then
-      return
-    end
-
-    if self:MarkWindowsDirtyForMeterEvent(meterType, sessionID)
-      and not self.combatRefreshPending
-    then
+    local marked = self:MarkWindowsDirtyForMeterEvent(meterType, sessionID, inCombat)
+    if not self.combatRefreshPending and (marked or self.sessionReconcilePending) then
       self:ScheduleCombatRefresh()
     end
-    return
   end
 
-  if meterType == METER_TYPES.DAMAGE_DONE
-    and not IsSecret(sessionID)
-    and type(sessionID) == "number"
-    and sessionID > 0
-  then
-    self:ReconcileAvailableSessionSelections()
-    self:RefreshSelectionWindows()
+  if not inCombat then
+    self:ScheduleHistoryCaptureWork(0.3)
   end
-
-  if meterType == METER_TYPES.DAMAGE_DONE or meterType == METER_TYPES.ENEMY_DAMAGE_TAKEN then
-    Breakdown.MarkTargetAnalysisDirty(sessionID)
-  end
-
-  self:RefreshWindowsForMeterType(meterType, sessionID)
-  self:ScheduleHistoryCaptureWork(0.3)
 end
 
 function DamageMeters:DAMAGE_METER_CURRENT_SESSION_UPDATED()
-  if self.playerInCombat or self.waitingForGroupCombatEnd then
-    if not self.runtimeVisible then
-      return
-    end
-
-    if self:MarkCurrentWindowsDirty() and not self.combatRefreshPending then
-      self:ScheduleCombatRefresh()
-    end
+  if not self.runtimeVisible or not UIParent:IsVisible() then
     return
   end
 
-  Breakdown.MarkTargetAnalysisDirty(0)
+  if not self.playerInCombat and not self.waitingForGroupCombatEnd then
+    Breakdown.MarkTargetAnalysisDirty(0)
+  end
   if self:MarkCurrentWindowsDirty() then
-    self:RefreshDirtyWindows()
+    self:ScheduleCombatRefresh()
   end
 end
 
@@ -1122,6 +1190,7 @@ function SlashCmdList.PUI_DAMAGEMETERS(message)
 end
 
 function DamageMeters:ApplyProfile()
+  self:InvalidateScrollSessions()
   Breakdown.InvalidateTargetAnalysisCache()
   Breakdown.InvalidateDeathRecapCache()
   Config.SanitizeProfile()

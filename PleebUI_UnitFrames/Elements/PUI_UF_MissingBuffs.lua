@@ -25,6 +25,7 @@ local familiesByClass = {
 
 local class = select(2, UnitClass("player"))
 local families = familiesByClass[class]
+ns.UFIndicators.supportsMissingBuffs = families ~= nil
 if not families then return end
 
 local oUF = ns.oUF

@@ -81,13 +81,15 @@ local function RefreshSpellBook(frame)
   RefreshSpells()
 end
 
-Skins.Register("Blizzard_PlayerSpells", "PlayerSpellsFrame", function(frame)
-  RefreshSpellBook(frame)
-  Skins.Hook(frame.SpellBookFrame, "SetMinimized", function()
+Skins.Register("Blizzard_PlayerSpells", "PlayerSpellsFrame", {
+  repaint = function(frame)
     RefreshSpellBook(frame)
-  end)
-  if not ns.BlizzardSkins.spellBookDisplayHook then
-    ns.BlizzardSkins.spellBookDisplayHook = true
-    EventRegistry:RegisterCallback("PlayerSpellsFrame.SpellBookFrame.DisplayedSpellsChanged", RefreshSpells)
-  end
-end)
+    Skins.Hook(frame.SpellBookFrame, "SetMinimized", function()
+      RefreshSpellBook(frame)
+    end)
+    if not ns.BlizzardSkins.spellBookDisplayHook then
+      ns.BlizzardSkins.spellBookDisplayHook = true
+      EventRegistry:RegisterCallback("PlayerSpellsFrame.SpellBookFrame.DisplayedSpellsChanged", RefreshSpells)
+    end
+  end,
+})

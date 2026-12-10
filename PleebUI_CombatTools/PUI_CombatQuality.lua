@@ -572,8 +572,12 @@ local function EnsureCombatWarningFrame()
 end
 
 local function CombatWarning_UpdateRange()
-  -- The range result may be secret in combat, so it must go directly into a render API.
-  CombatWarningNotAttackingText:SetAlphaFromBoolean(C_Item.IsItemInRange(COMBAT_WARNING_MELEE_RANGE_ITEM, "target"), 0, 1)
+  local inRange = C_Item.IsItemInRange(COMBAT_WARNING_MELEE_RANGE_ITEM, "target")
+  if canaccessvalue(inRange) and inRange == nil then
+    CombatWarningNotAttackingText:SetAlpha(0)
+  else
+    CombatWarningNotAttackingText:SetAlphaFromBoolean(inRange, 0, 1)
+  end
 end
 CombatWarning_UpdateRange = P:Def("CombatWarning_UpdateRange", CombatWarning_UpdateRange)
 

@@ -36,7 +36,7 @@ The main columns are:
 | Total ms | Measured CPU time in the selected window |
 | Avg ms | Total time divided by calls |
 | Peak ms | Slowest completed call in Full mode |
-| Sample ms | Highest sampled average in Light mode; this is not an individual slow call |
+| Sample ms | Highest sampled average from native counters |
 | Alloc KiB | Average allocation per call with allocation data; optional in Settings |
 
 Hover a row for its full identity, measurement backend, calls per second, frame statistics and other available details. The allocation maximum remains available in the tooltip and export when the column is hidden. Allocation measures bytes allocated during work, not memory still in use.
@@ -62,7 +62,7 @@ Functions and buckets with no calls are hidden by default. **Settings > Show row
 | No registered functions | The addon registered its name but has no function registrations in this load |
 | Addon not loaded | Metadata exists for the addon, but it is not loaded |
 | Debugging disabled | Collection is off |
-| Unwrapped function | A function is registered but has no Full wrapper or measured alias |
+| Native frame script | A frame callback measured through Blizzard's native CPU counters |
 
 Only addons that register with Pleebug can appear. An optional addon that never loads cannot register itself; its absence is not a measurement of zero CPU. The settings list contains discovered files, regardless of their activity.
 
@@ -79,7 +79,7 @@ Stop freezes the measurements. You can then search, sort, expand, collapse or ch
 | Mode | What it does |
 | --- | --- |
 | Debugging disabled | Keeps original function references. No measurement registrations, collection hooks or samplers are installed. Start and Stop are unavailable. |
-| Full | Wraps selected functions when files load. Start and Stop control measurement without replacing functions or reloading. Uses the native call-measurement API when available, otherwise a timer. Full mode can taint restricted paths. |
+| Full | Wraps selected functions and uses native CPU counters for other registered functions and discoverable frame scripts. Both appear in the main list. Native rows show sampled CPU and call counts. Wrapped rows can show individual-call peaks and allocations. |
 | Light | Keeps original function references and samples Blizzard's CPU counters once per second. Requires `scriptProfile=1` and a reload. Does not provide per-call allocations or Full frame statistics. |
 
 Both recording modes have a performance cost. Use an uninstrumented run when comparing normal gameplay performance. In Full mode, a parent's measurement includes nested calls and their instrumentation. Do not add parent, child, recursive or alias rows together as independent work.

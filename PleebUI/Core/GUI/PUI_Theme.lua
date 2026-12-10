@@ -3592,7 +3592,7 @@ local function AccessibilityOptionsProvider()
 
     controls.animateOptions = {
       type = "toggle", name = "Animate options", order = 6,
-      desc = "Fade in pages and categories, and soften navigation highlights. Turn off for instant transitions.",
+      desc = "Fade in the options window, pages, and dropdowns, and soften navigation highlights.",
       get = ns.OptionsMotion.IsEnabled,
       set = PUI_OptionsProfiler:DefCallback("AccessibilityOptionsProvider > provider.GetOptions > set #5", function(_, enabled) ns.OptionsMotion.SetEnabled(enabled) end),
     }

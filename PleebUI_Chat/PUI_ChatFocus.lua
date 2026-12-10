@@ -5,14 +5,24 @@ local P = ns.Pleebug:DropIn(FocusFade, { name = "Modules.Chat.Focus" })
 local Driver = CreateFrame("Frame")
 Driver:Hide()
 local MessageEvents = CreateFrame("Frame")
+local PlayerMessageEvents = {
+  "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_CHANNEL",
+  "CHAT_MSG_WHISPER", "CHAT_MSG_BN_WHISPER",
+  "CHAT_MSG_GUILD", "CHAT_MSG_OFFICER",
+  "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER",
+  "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID_WARNING",
+  "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER",
+}
 local Windows = {}
+local PendingPanels = {}
 local Widgets = {}
+local Inputs = {}
 local Panels = {}
 local Animating = {}
 local Enabled = false
 local Editing = false
 local DockPanel
-local MessageTimer
+local RefreshTimer
 local RefreshPanel
 
 local function CancelPanelTimer(panel)
@@ -93,37 +103,58 @@ RefreshPanel = function(panel)
         local visible, focused = GetPanelState(panel)
         if visible and not focused then
           panel.idle = true
-          local current = ChatLinks.db.profile.chatFade
-          FadePanel(panel, current.windowFadeOutAlpha, current.windowFadeOutDuration)
+          RefreshPanel(panel)
         end
       end)
     end
   end
-end
-
-function ChatLinks:RevealChatForMessage()
-  if not Enabled then return end
-  -- Native routing stays private. A message wakes the visible presentation panels.
-  for panel in pairs(Panels) do
-    if PanelHasVisibleWindow(panel) then
-      CancelPanelTimer(panel)
-      panel.idle = false
-      RefreshPanel(panel)
+  local peek = visible and panel.idle and fade.windowFadeOutAlpha < fade.windowFadeInAlpha
+  for owner in pairs(panel.windows) do
+    local show = peek and owner.visible
+    if owner.hover and owner.peekShown ~= show then
+      owner.peekShown = show
+      owner.hover:SetShown(show)
     end
   end
 end
 
+local function QueuePanelRefresh(panel, message)
+  if message and (PendingPanels[panel] == true or (not panel.idle
+    and GetTime() - panel.lastMessageWake < math.min(1, ChatLinks.db.profile.chatFade.windowDelay))) then
+    return
+  end
+  PendingPanels[panel] = PendingPanels[panel] == true or message
+  if RefreshTimer then return end
+
+  RefreshTimer = C_Timer.NewTimer(0, function()
+    RefreshTimer = nil
+    local now = GetTime()
+    for pending, wake in pairs(PendingPanels) do
+      PendingPanels[pending] = nil
+      if wake and PanelHasVisibleWindow(pending) then
+        pending.lastMessageWake = now
+        CancelPanelTimer(pending)
+        pending.idle = false
+      end
+      if pending.applyAlpha then
+        pending.applyAlpha = nil
+        ApplyPanelAlpha(pending)
+      end
+      RefreshPanel(pending)
+    end
+  end)
+end
+
 MessageEvents:SetScript("OnEvent", function()
-  if not MessageTimer then
-    MessageTimer = C_Timer.NewTimer(0, function()
-      MessageTimer = nil
-      ChatLinks:RevealChatForMessage()
-    end)
+  if Editing then return end
+  -- Standalone events wake chat without hooking Blizzard's message copy path or reading the payload.
+  for panel in pairs(Panels) do
+    if PanelHasVisibleWindow(panel) then QueuePanelRefresh(panel, true) end
   end
 end)
 
 local function CreatePanel()
-  local panel = { windows = {}, alpha = 1, targetAlpha = 1, idle = false }
+  local panel = { windows = {}, alpha = 1, targetAlpha = 1, idle = false, lastMessageWake = -math.huge }
   Panels[panel] = true
   return panel
 end
@@ -132,7 +163,7 @@ local function WidgetEnter(widget)
   if not Enabled then return end
   local owner = Widgets[widget]
   owner.widgets[widget] = true
-  if owner.panel then RefreshPanel(owner.panel) end
+  if owner.panel then QueuePanelRefresh(owner.panel, false) end
 end
 
 local function WidgetLeave(widget)
@@ -140,11 +171,11 @@ local function WidgetLeave(widget)
   local owner = Widgets[widget]
   owner.widgets[widget] = false
   if owner.dragging == widget then owner.dragging = nil end
-  if owner.panel then RefreshPanel(owner.panel) end
+  if owner.panel then QueuePanelRefresh(owner.panel, false) end
 end
 
 local function AttachFocusWidget(owner, widget)
-  if not widget then return end
+  if not canaccessvalue(widget) or not widget then return end
   if not Widgets[widget] then
     Widgets[widget] = owner
     widget:HookScript("OnEnter", WidgetEnter)
@@ -159,22 +190,22 @@ local function DragStarted(widget)
   if not Enabled then return end
   local owner = Widgets[widget]
   owner.dragging = widget
-  if owner.panel then RefreshPanel(owner.panel) end
+  if owner.panel then QueuePanelRefresh(owner.panel, false) end
 end
 
 local function DragStopped(widget)
   if not Enabled then return end
   local owner = Widgets[widget]
   if owner.dragging == widget then owner.dragging = nil end
-  if owner.panel then RefreshPanel(owner.panel) end
+  if owner.panel then QueuePanelRefresh(owner.panel, false) end
 end
 
 local function InputFocusChanged(_, editBox, focused)
   if not Enabled or not canaccessvalue(editBox) then return end
-  local owner = Widgets[editBox]
+  local owner = Inputs[editBox]
   if not owner then return end
   owner.inputFocused = focused
-  if owner.panel then RefreshPanel(owner.panel) end
+  if owner.panel then QueuePanelRefresh(owner.panel, false) end
 end
 
 local function InputFocusGained(self, editBox)
@@ -185,32 +216,51 @@ local function InputFocusLost(self, editBox)
   InputFocusChanged(self, editBox, false)
 end
 
+local function TrackChatRegion(owner, region)
+  if canaccessvalue(region) and region then owner.regions[region] = 1 end
+end
+
 function ChatLinks:AttachChatFocusFading(frame, state)
   if not Enabled then return end
-  local docked = frame.isDocked
-  if not canaccessvalue(docked) then return end
+  local temporary = frame.isTemporary
+  -- Temporary whisper frames are reused by Blizzard while it copies private chat history.
+  if not canaccessvalue(temporary) or temporary then return end
+  local docked, name = frame.isDocked, frame:GetName()
+  if not canaccessallvalues(docked, name) then return end
+  local tab = _G[name .. "Tab"]
+  if not canaccessvalue(tab) or not tab then return end
   local owner = Windows[frame]
   if not owner then
     owner = { widgets = {}, regions = {}, inputFocused = false, visible = false }
     Windows[frame] = owner
-    local hover = CreateFrame("Frame", nil, frame)
-    hover:EnableMouse(false)
-    hover:EnableMouseMotion(true)
-    hover:SetPropagateMouseMotion(true)
-    hover:SetPoint("TOPLEFT", state.shell, "TOPLEFT")
-    hover:SetPoint("BOTTOMRIGHT", state.shell, "BOTTOMRIGHT")
-    owner.hover = hover
     frame:HookScript("OnShow", function()
       if not Enabled then return end
       owner.visible = true
-      owner.hover:Show()
-      if owner.panel then RefreshPanel(owner.panel) end
+      if owner.panel then QueuePanelRefresh(owner.panel, false) end
     end)
     frame:HookScript("OnHide", function()
       owner.visible, owner.inputFocused, owner.dragging = false, false, nil
       wipe(owner.widgets)
-      if Enabled and owner.panel then RefreshPanel(owner.panel) end
+      if Enabled and owner.panel then QueuePanelRefresh(owner.panel, false) end
     end)
+  end
+  if not owner.hover then
+    local hover = CreateFrame("Frame", nil, UIParent)
+    hover:Hide()
+    hover:SetFrameStrata("BACKGROUND")
+    hover:SetMouseClickEnabled(false)
+    hover:SetMouseMotionEnabled(true)
+    hover:SetPropagateMouseMotion(true)
+    hover:SetPoint("TOPLEFT", state.shell, "TOPLEFT")
+    hover:SetPoint("BOTTOMRIGHT", state.shell, "BOTTOMRIGHT")
+    hover:SetScript("OnEnter", function()
+      local panel = owner.panel
+      if not Enabled or not owner.visible or not panel or not panel.idle then return end
+      panel.idle = false
+      QueuePanelRefresh(panel, false)
+    end)
+    owner.hover = hover
+    owner.peekShown = false
   end
   local panel
   if docked then
@@ -225,17 +275,17 @@ function ChatLinks:AttachChatFocusFading(frame, state)
     if previous then previous.windows[owner] = nil end
     owner.panel = panel
     panel.windows[owner] = true
-    if previous then RefreshPanel(previous) end
+    if previous then QueuePanelRefresh(previous, false) end
   end
 
-  local tab = _G[frame:GetName() .. "Tab"]
   -- Fade rendering children; never set native frame/tab/dock alpha or parents.
-  owner.regions[frame.FontStringContainer] = 1
+  TrackChatRegion(owner, frame.FontStringContainer)
   owner.regions[state.shell] = 1
-  owner.regions[tab.Text] = 1
-  if tab.conversationIcon then owner.regions[tab.conversationIcon] = 1 end
+  TrackChatRegion(owner, tab.Text)
+  TrackChatRegion(owner, tab.conversationIcon)
   for _, region in pairs(tab._puiTextureBackdrop) do owner.regions[region] = 1 end
-  owner.regions[tab.ActiveMiddle], owner.regions[tab.HighlightMiddle] = 1, 1
+  TrackChatRegion(owner, tab.ActiveMiddle)
+  TrackChatRegion(owner, tab.HighlightMiddle)
   if state.copyButton then owner.regions[state.copyButton] = 0.35 end
   if state.toolsButton then owner.regions[state.toolsButton] = 1 end
   if not owner.dragHooks then
@@ -243,11 +293,11 @@ function ChatLinks:AttachChatFocusFading(frame, state)
     tab:HookScript("OnDragStart", DragStarted)
     tab:HookScript("OnDragStop", DragStopped)
   end
-  local shown = frame:IsShown()
+  local shown = frame:IsVisible()
   if canaccessvalue(shown) then owner.visible = shown end
   local input = frame.editBox
-  if input then
-    AttachFocusWidget(owner, input)
+  if canaccessvalue(input) and input then
+    Inputs[input] = owner
     local focused = input:HasFocus()
     if canaccessvalue(focused) then owner.inputFocused = focused end
   end
@@ -256,10 +306,8 @@ function ChatLinks:AttachChatFocusFading(frame, state)
   AttachFocusWidget(owner, state.copyButton)
   AttachFocusWidget(owner, state.toolsButton)
   if state.toolsButton then AttachFocusWidget(owner, state.toolsButton._puiPanel) end
-  owner.hover:SetShown(owner.visible)
-  AttachFocusWidget(owner, owner.hover)
-  ApplyPanelAlpha(panel)
-  RefreshPanel(panel)
+  panel.applyAlpha = true
+  QueuePanelRefresh(panel, false)
 end
 
 function ChatLinks:RefreshChatDockFocusFading()
@@ -301,9 +349,7 @@ function ChatLinks:StartChatFocusFading()
   EventRegistry:RegisterCallback("ChatFrame.OnEditBoxFocusGained", InputFocusGained, FocusFade)
   EventRegistry:RegisterCallback("ChatFrame.OnEditBoxFocusLost", InputFocusLost, FocusFade)
   EventRegistry:RegisterCallback("ChatFrame.OnEditBoxHide", InputFocusLost, FocusFade)
-  for event in pairs(ChatTypeGroupInverted) do
-    if event:sub(1, 9) == "CHAT_MSG_" then MessageEvents:RegisterEvent(event) end
-  end
+  for _, event in ipairs(PlayerMessageEvents) do MessageEvents:RegisterEvent(event) end
 end
 
 function ChatLinks:StopChatFocusFading()
@@ -313,18 +359,22 @@ function ChatLinks:StopChatFocusFading()
   EventRegistry:UnregisterCallback("ChatFrame.OnEditBoxFocusLost", FocusFade)
   EventRegistry:UnregisterCallback("ChatFrame.OnEditBoxHide", FocusFade)
   MessageEvents:UnregisterAllEvents()
-  if MessageTimer then MessageTimer:Cancel(); MessageTimer = nil end
+  wipe(PendingPanels)
+  wipe(Inputs)
+  if RefreshTimer then RefreshTimer:Cancel(); RefreshTimer = nil end
   Driver:SetScript("OnUpdate", nil)
   Driver:Hide()
   wipe(Animating)
   for panel in pairs(Panels) do
     CancelPanelTimer(panel)
-    panel.alpha, panel.targetAlpha, panel.idle = 1, 1, false
+    panel.applyAlpha = nil
+    panel.alpha, panel.targetAlpha, panel.idle, panel.lastMessageWake = 1, 1, false, -math.huge
     ApplyPanelAlpha(panel)
     wipe(panel.windows)
   end
   for _, owner in pairs(Windows) do
-    owner.hover:Hide()
+    if owner.hover then owner.hover:Hide() end
+    owner.peekShown = false
     wipe(owner.widgets)
     owner.inputFocused, owner.dragging, owner.panel = false, nil, nil
   end

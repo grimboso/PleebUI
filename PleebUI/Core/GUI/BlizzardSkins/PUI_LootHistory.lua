@@ -32,8 +32,8 @@ local function RefreshHistoryColors(frame)
 end
 
 Skins.Register("Blizzard_FrameXML", "GroupLootHistoryFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     ns.Theme.WidgetSkins.CloseButton(frame.ClosePanelButton)
     Skins.ScrollBar(frame.ScrollBar)
     Skins.Dropdown(frame.EncounterDropdown)

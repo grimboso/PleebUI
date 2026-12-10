@@ -1466,6 +1466,7 @@ local function PUI_Dropdown_OnPulloutOpen(pullout)
   widget.open = true
   PUI_Dropdown_RefreshVisualState(widget)
   WatchDropdownOutsideClicks(widget, pullout.frame, widget.button)
+  ns.OptionsMotion.Reveal(pullout.frame, 0.16)
   widget:Fire("OnOpened")
 end
 PUI_Dropdown_OnPulloutOpen = PUI_OptionsProfiler:Def("PUI_Dropdown_OnPulloutOpen", PUI_Dropdown_OnPulloutOpen)

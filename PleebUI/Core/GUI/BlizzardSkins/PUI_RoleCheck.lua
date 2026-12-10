@@ -15,4 +15,6 @@ local function RefreshRoleCheck(popup)
   end
 end
 
-Skins.Register("Blizzard_GroupFinder", "LFDRoleCheckPopup", RefreshRoleCheck)
+Skins.Register("Blizzard_GroupFinder", "LFDRoleCheckPopup", {
+  repaint = RefreshRoleCheck,
+})

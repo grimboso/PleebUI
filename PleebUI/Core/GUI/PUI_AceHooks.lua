@@ -415,8 +415,12 @@ end
 _PUI_InstallAceGUIHooks = PUI_OptionsProfiler:Def("_PUI_InstallAceGUIHooks", _PUI_InstallAceGUIHooks)
 
 
+local aceConfigDialogHookedMinor
+
 local function _PUI_InstallAceConfigDialogHooks()
-  local AceConfigDialog = LibStub("AceConfigDialog-3.0")
+  local AceConfigDialog, minor = LibStub("AceConfigDialog-3.0")
+  if aceConfigDialogHookedMinor == minor then return end
+
   _PUI_InstallOptionsTooltipHook(AceConfigDialog.tooltip)
 
   local originalFeedGroup = AceConfigDialog.FeedGroup
@@ -446,13 +450,6 @@ local function _PUI_InstallAceConfigDialogHooks()
     return result
   end)
 
-  hooksecurefunc("StaticPopup_Show", PUI_OptionsProfiler:DefCallback("_PUI_InstallAceConfigDialogHooks > hooksecurefunc StaticPopup_Show", function(which, _, _, data)
-    local popup = StaticPopup_FindVisible(which, data)
-    if popup then
-      ns.Addon:Theme_SkinStaticPopup(popup)
-    end
-  end))
-
   hooksecurefunc(AceConfigDialog, "ConfigTableChanged", PUI_OptionsProfiler:DefCallback("_PUI_InstallAceConfigDialogHooks > hooksecurefunc ConfigTableChanged", function(_, _, appName)
     if appName == "PleebUI" then ns.OptionsLifecycle.RefreshModel() end
   end))
@@ -468,6 +465,7 @@ local function _PUI_InstallAceConfigDialogHooks()
 
     return originalOpen(dialog, appName, container, ...)
   end)
+  aceConfigDialogHookedMinor = minor
 end
 _PUI_InstallAceConfigDialogHooks = PUI_OptionsProfiler:Def("_PUI_InstallAceConfigDialogHooks", _PUI_InstallAceConfigDialogHooks)
 
@@ -499,5 +497,10 @@ AceHooks.RefreshOwnedWidgets = PUI_OptionsProfiler:Def("AceHooks.RefreshOwnedWid
 function AceHooks.Install()
   _PUI_InstallAceGUIHooks()
   _PUI_InstallAceConfigDialogHooks()
+
+  -- A library upgrade replaces the dialog methods on the existing library table.
+  local addonLoadFrame = CreateFrame("Frame")
+  addonLoadFrame:SetScript("OnEvent", _PUI_InstallAceConfigDialogHooks)
+  addonLoadFrame:RegisterEvent("ADDON_LOADED")
 end
 AceHooks.Install = PUI_OptionsProfiler:Def("AceHooks.Install", AceHooks.Install)

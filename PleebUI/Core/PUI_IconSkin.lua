@@ -224,7 +224,7 @@ end
 
 local _iconBorders = setmetatable({}, { __mode = "k" })
 
-local function EnsureBorderTextures(frame)
+local function EnsureBorderTextures(frame, anchorRegion)
 
   local border = _iconBorders[frame]
   if border then
@@ -236,6 +236,10 @@ local function EnsureBorderTextures(frame)
   -- in Blizzard item templates (CooldownViewer, ActionButtons, etc).
   local function NewEdge()
     local t = frame:CreateTexture(nil, "OVERLAY", nil, 7)
+    if anchorRegion then
+      t:SetSnapToPixelGrid(false)
+      t:SetTexelSnappingBias(0)
+    end
     t:Hide()
     return t
   end
@@ -263,7 +267,7 @@ local function HideBorderForFrame(frame)
   if border.right  then border.right:Hide()  end
 end
 
-function IconSkin.ApplySimpleBorder(target, thickness, color, placement)
+function IconSkin.ApplySimpleBorder(target, thickness, color, placement, anchorRegion)
   local tex, parent = ResolveIconTarget(target)
   local frame = parent or target
 
@@ -289,8 +293,8 @@ function IconSkin.ApplySimpleBorder(target, thickness, color, placement)
     a = tonumber(color[4] or color.a) or 1
   end
 
-  local border = EnsureBorderTextures(frame)
-  local anchor = tex or frame
+  local border = EnsureBorderTextures(frame, anchorRegion)
+  local anchor = anchorRegion or tex or frame
 
  ----
   -- Position the 4 border lines: inside or outside.
@@ -430,6 +434,9 @@ function IconSkin.ApplyBorder(target, opts)
     local onePixel = ns.Pixel.GetOnePixel()
     if onePixel and onePixel > 0 then
       thickness = thickness * onePixel
+      if opts.anchorRegion then
+        thickness = PixelUtil.GetNearestPixelSize(thickness, opts.anchorRegion:GetEffectiveScale(), 1)
+      end
     end
   end
 
@@ -461,7 +468,7 @@ function IconSkin.ApplyBorder(target, opts)
   end
 
   local placement = opts.placement or opts.borderPlacement
-  IconSkin.ApplySimpleBorder(target, thickness, color, placement)
+  IconSkin.ApplySimpleBorder(target, thickness, color, placement, opts.anchorRegion)
 end
 
 

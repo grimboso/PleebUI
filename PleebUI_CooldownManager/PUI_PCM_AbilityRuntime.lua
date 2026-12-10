@@ -1247,14 +1247,18 @@ local function RefreshRecordState(record, stateMask)
     if entry.entryKind == "spell" then
       local parts = record.parts
       local isTotem = record.totemActive == true
-      local duration
+      local duration, cooldownActive
       if not isTotem
         and parts.readyDesaturation ~= parts.cooldownDesaturation
         and record.runtimeSpellID
       then
-        duration = C_Spell.GetSpellCooldownDuration(record.runtimeSpellID, true)
+        if ns.Client.IsRetail122 and record.hasEventCooldownState and not record.cooldownIsOnGCD then
+          cooldownActive = record.cooldownIsActive
+        else
+          duration = C_Spell.GetSpellCooldownDuration(record.runtimeSpellID, true)
+        end
       end
-      PCMPresentation.SetOwnedIconSaturation(parts, duration, isTotem)
+      PCMPresentation.SetOwnedIconSaturation(parts, duration, isTotem, cooldownActive)
     end
   end
 end
@@ -1773,15 +1777,8 @@ local function RegisterViewerLayout(viewer)
   end
 
   AbilityLayout:RegisterOwnedViewer(viewer.key, viewer.frame, {
-    getOrderedEntries = function()
-      return viewer.entries
-    end,
-    getOrderedFrames = function()
-      local frames = {}
-      for index, record in ipairs(viewer.orderedRuntimes) do
-        frames[index] = record.parts.frame
-      end
-      return frames
+    getOrderedRecords = function()
+      return viewer.orderedRuntimes
     end,
     getResolvedStyle = function()
       return viewer.resolvedStyle

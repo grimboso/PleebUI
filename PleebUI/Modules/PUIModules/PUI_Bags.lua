@@ -2,6 +2,7 @@ local _, ns = ...
 
 local Addon = ns.Addon
 local Theme = ns.Theme
+local Skins = ns.BlizzardSkins
 local FrameScale = ns.FrameScale
 local IconSkin = ns.IconSkin
 local Pixel = ns.Pixel
@@ -18,7 +19,6 @@ local WHITE8 = "Interface\\Buttons\\WHITE8x8"
 
 local Bags = {}
 ns.Registry.Bags = Bags
-ns.BlizzardSkinOptions.Register("ContainerFrameCombinedBags")
 
 local itemBorders = setmetatable({}, { __mode = "k" })
 local skinnedItemButtons = setmetatable({}, { __mode = "k" })
@@ -114,7 +114,7 @@ local function SkinSearchAndSort()
   searchBox.searchIcon:SetVertexColor(colors.accent[1], colors.accent[2], colors.accent[3], colors.accent[4])
 
   local sortButton = _G.BagItemAutoSortButton
-  ns.BlizzardSkins.Surface(sortButton, true)
+  Skins.Surface(sortButton, true)
 end
 
 local function CreateItemBorder(button)
@@ -169,7 +169,7 @@ end
 local function SkinItemButton(button)
   local frame = button:GetParent()
   local state = bagFrameStates[frame]
-  if not state or not state.optionName then return end
+  if not state or not state.apply then return end
 
   if InCombatLockdown() then
     pendingItemButtons[button] = true
@@ -207,10 +207,6 @@ local function SkinCurrentItems(frame)
 end
 
 local function ApplyBagFrameSkin(frame)
-  if not frame then
-    return
-  end
-
   if InCombatLockdown() then
     Bags.themeRefreshPending = true
     return
@@ -235,37 +231,45 @@ local function ApplyBagFrameSkin(frame)
   SkinCurrentItems(frame)
 end
 
+local function RegisterBag(name)
+  local apply
+  apply = Skins.Register(nil, name, {
+    manual = true,
+    install = function(frame)
+      GetBagFrameState(frame).apply = apply
+      frame:HookScript("OnShow", apply)
+    end,
+    onShow = ApplyBagFrameSkin,
+  })
+  return apply
+end
+
+local ApplyCombinedBagSkin
+
 local function SetupBagSkins()
   local frame = _G.ContainerFrameCombinedBags
   local itemButtonMixin = _G.ContainerFrameItemButtonMixin
-  if not frame or not itemButtonMixin then
+  if not frame or not itemButtonMixin then return end
+
+  if Bags.framesHooked then
+    Bags:RefreshTheme()
     return
   end
 
-  if not Bags.framesHooked then
-    local options = ns.BlizzardSkinOptions
-    if options.IsEnabled("ContainerFrameCombinedBags") then
-      GetBagFrameState(frame).optionName = "ContainerFrameCombinedBags"
-    end
-    for index = 1, NUM_CONTAINER_FRAMES do
-      local name = "ContainerFrame" .. index
-      local bag = _G[name]
-      if bag and options.IsEnabled(name) then GetBagFrameState(bag).optionName = name end
-    end
-    if not next(bagFrameStates) then return end
-    Bags.framesHooked = true
-    hooksecurefunc(itemButtonMixin, "Initialize", SkinItemButton)
-    for bag, state in pairs(bagFrameStates) do
-      bag:HookScript("OnShow", ApplyBagFrameSkin)
-      ns.BlizzardWindowControls.Install(bag, nil, state.optionName)
+  ApplyCombinedBagSkin(frame)
+  for index = 1, NUM_CONTAINER_FRAMES do
+    local name = "ContainerFrame" .. index
+    local bag = _G[name]
+    if bag then
+      local apply = RegisterBag(name)
+      apply(bag)
     end
   end
+  if not next(bagFrameStates) then return end
 
-  if not Bags.scaleListenerRegistered then
-    Bags.scaleListenerRegistered = true
-    FrameScale:RegisterScaleListener(function() Bags:RefreshTheme() end)
-  end
-  Bags:RefreshTheme()
+  Bags.framesHooked = true
+  hooksecurefunc(itemButtonMixin, "Initialize", SkinItemButton)
+  FrameScale:RegisterScaleListener(function() Bags:RefreshTheme() end)
 end
 
 local function RefreshCurrentItemThemes(frame)
@@ -287,8 +291,8 @@ function Bags:RefreshTheme()
   end
 
   self.themeRefreshPending = false
-  for frame in pairs(bagFrameStates) do
-    ApplyBagFrameSkin(frame)
+  for frame, state in pairs(bagFrameStates) do
+    state.apply(frame)
     RefreshCurrentItemThemes(frame)
   end
 end
@@ -341,3 +345,5 @@ SetupBagSkins = P:Def("Bags.SetupBagSkins", SetupBagSkins)
 RefreshCurrentItemThemes = P:Def("Bags.RefreshCurrentItemThemes", RefreshCurrentItemThemes)
 Bags.RefreshTheme = P:Def("Bags:RefreshTheme", Bags.RefreshTheme)
 ProcessDeferredWork = P:Def("Bags.ProcessDeferredWork", ProcessDeferredWork)
+
+ApplyCombinedBagSkin = RegisterBag("ContainerFrameCombinedBags")

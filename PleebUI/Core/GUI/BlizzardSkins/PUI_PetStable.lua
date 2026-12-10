@@ -31,8 +31,8 @@ if not ns.Client.IsForever then
 
   Skins.Register("Blizzard_StableUI", "StableFrame", {
     label = "Pet stable", category = "Windows",
+    shell = Skins.Shell,
     install = function(frame)
-      Skins.Shell(frame)
       Skins.Apply(frame, layout)
       Skins.ScrollRows(frame.StabledPetList.ScrollBox, SkinStabledPetRow, false)
     end,

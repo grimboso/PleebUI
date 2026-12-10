@@ -26,6 +26,7 @@ local CastBar = Addon:NewModule("CastBar", "NumyAceEvent-3.0")
 ns.Modules.CastBar = CastBar
 CastBar.defaults = ns.CastBarDefaults
 CastBar.DefaultColors = ns.CastBarDefaultColors
+CastBar.bars = {}
 
 local P = select(1, ns.Pleebug:DropIn(CastBar, { name = "UnitFrames.CastBar" }))
 
@@ -55,7 +56,7 @@ local CB_TOTAL_TIME_COMPONENTS = {
 }
 
 function CastBar:GetBar(unit)
-  return self.bars and self.bars[unit] or nil
+  return self.bars[unit]
 end
 
 CastBar.Units = {
@@ -94,23 +95,17 @@ function CastBar:SetMoversVisible(enable)
   enable = enable and true or false
   self.__puiMoversVisible = enable or nil
 
-  if not self.bars then
-    return
-  end
-
   for _, bar in pairs(self.bars) do
-    if bar then
-      local idle = bar.__puiIsIdle ~= false
+    local idle = bar.__puiIsIdle ~= false
 
-      if enable and idle then
-        bar.__puiCastbarEditMoverVisible = true
-        bar:SetAlpha(0)
-        bar:Show()
-      elseif not enable and bar.__puiCastbarEditMoverVisible then
-        bar.__puiCastbarEditMoverVisible = nil
-        bar:SetAlpha(1)
-        bar:Hide()
-      end
+    if enable and idle then
+      bar.__puiCastbarEditMoverVisible = true
+      bar:SetAlpha(0)
+      bar:Show()
+    elseif not enable and bar.__puiCastbarEditMoverVisible then
+      bar.__puiCastbarEditMoverVisible = nil
+      bar:SetAlpha(1)
+      bar:Hide()
     end
   end
 end
@@ -679,20 +674,18 @@ function CastBar:OnDisable()
   ns.UFRuntime:Cancel(self)
   self:DisablePlayerCastbarEvents()
 
-  if self.bars then
-    for _, bar in pairs(self.bars) do
-      local frame = bar.__puiUnitFrame
-      if frame:IsElementEnabled("Castbar") then
-        frame:DisableElement("Castbar")
-      end
-
-      CB_StopTimeText(bar)
-      CB_ClearCastTarget(bar)
-      if bar.clipWarningText then
-        bar.clipWarningText:Hide()
-      end
-      bar:Hide()
+  for _, bar in pairs(self.bars) do
+    local frame = bar.__puiUnitFrame
+    if frame:IsElementEnabled("Castbar") then
+      frame:DisableElement("Castbar")
     end
+
+    CB_StopTimeText(bar)
+    CB_ClearCastTarget(bar)
+    if bar.clipWarningText then
+      bar.clipWarningText:Hide()
+    end
+    bar:Hide()
   end
 
 end

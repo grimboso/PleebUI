@@ -43,8 +43,8 @@ local function RefreshCustomerOrders(frame)
 end
 
 Skins.Register("Blizzard_ProfessionsCustomerOrders", "ProfessionsCustomerOrdersFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     Skins.Tab(frame.BrowseTab)
     Skins.Tab(frame.OrdersTab)
     Skins.Chrome(frame.MoneyFrameInset)

@@ -6,27 +6,7 @@ ns.Presentation = Presentation
 local Adapters = Presentation.Adapters or {}
 Presentation.Adapters = Adapters
 
-local REQUIRED_METHODS = {
-  "Create",
-  "ApplyStyle",
-  "ApplyGeometry",
-  "ApplyVisibility",
-  "BindDataProvider",
-  "Release",
-}
-
 function Presentation.Register(key, adapter)
-  if type(key) ~= "string" or key == "" or type(adapter) ~= "table" then
-    return nil
-  end
-
-  for index = 1, #REQUIRED_METHODS do
-    local method = REQUIRED_METHODS[index]
-    if type(adapter[method]) ~= "function" then
-      return nil
-    end
-  end
-
   Adapters[key] = adapter
   return adapter
 end
@@ -66,23 +46,13 @@ end
 
 function Presentation.Create(key, parent, context)
   local adapter = Adapters[key]
-  if not adapter then
-    return nil
-  end
-
   local instance = adapter.Create(parent, context or {})
-  if instance then
-    instance.__puiPresentationKey = key
-  end
+  instance.__puiPresentationKey = key
   return instance
 end
 
 function Presentation.Apply(key, instance, state, provider)
   local adapter = Adapters[key]
-  if not adapter or not instance then
-    return nil
-  end
-
   state = state or {}
   adapter.BindDataProvider(instance, provider, state)
   adapter.ApplyStyle(instance, state)
@@ -97,9 +67,7 @@ function Presentation.Release(instance)
   end
 
   local adapter = Adapters[instance.__puiPresentationKey]
-  if adapter then
-    adapter.Release(instance)
-  end
+  adapter.Release(instance)
 end
 
 local P = select(1, ns.Pleebug:DropIn(Presentation, { name = "Core.Presentation" }))

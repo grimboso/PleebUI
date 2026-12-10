@@ -22,8 +22,8 @@ local function InstallLootRow(row)
 end
 
 Skins.Register("Blizzard_UIPanels_Game", "LootFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     ns.Theme.WidgetSkins.CloseButton(frame.ClosePanelButton)
     Skins.ScrollBar(frame.ScrollBar)
     Skins.ScrollRows(frame.ScrollBox, InstallLootRow, RepaintLootRow)

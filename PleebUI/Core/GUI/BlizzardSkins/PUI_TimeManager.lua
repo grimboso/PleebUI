@@ -3,9 +3,9 @@ local Skins = ns.BlizzardSkins
 
 Skins.Register("Blizzard_TimeManager", "TimeManagerFrame", {
   label = "Clock and alarm", category = "System",
+  shell = Skins.Panel,
   install = function(frame)
     -- Keep the globe and its live clock; the native title is the other direct font region.
-    Skins.Panel(frame)
     Skins.Chrome(frame.Inset)
     ns.Theme.WidgetSkins.CloseButton(frame.CloseButton)
     Skins.Texts(frame)

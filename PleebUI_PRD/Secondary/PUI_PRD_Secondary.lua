@@ -52,6 +52,15 @@ end
 
 
 function M:SetBlizzardSecondaryShown(show)
+  if ns.Client.IsRetail122 then
+    -- Blizzard resizes the protected resource display when updating alternate power.
+    if InCombatLockdown() then
+      self._puiBlizzardSecondaryShownPending = show
+      return
+    end
+    self._puiBlizzardSecondaryShownPending = nil
+  end
+
   local root = self:AcquireBlizzardFrames()
   _CaptureBlizzardDisplayState(self, root)
 
@@ -1050,7 +1059,7 @@ local function _ReflowSecondaryGeometry(self)
     return
   end
 
-  local profile = self.db and self.db.profile or {}
+  local profile = self.db.profile
   local config = self.secondaryResourceConfig
   local inset = _GetSecondaryBorderThickness(self)
 

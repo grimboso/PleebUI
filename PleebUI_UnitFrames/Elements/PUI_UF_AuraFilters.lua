@@ -854,6 +854,24 @@ function AuraFilters.NormalizeDisplay(display, id)
   return display
 end
 
+function AuraFilters.GetSortedDisplays(normalizedDisplays)
+  local displays = {}
+
+  for _, display in pairs(normalizedDisplays) do
+    displays[#displays + 1] = display
+  end
+
+  sort(displays, function(left, right)
+    if left.order == right.order then
+      return left.id < right.id
+    end
+
+    return left.order < right.order
+  end)
+
+  return displays
+end
+
 function AuraFilters.NormalizeDisplays(auraDB)
   auraDB = auraDB or {}
 
@@ -1107,6 +1125,7 @@ AuraFilters.CreateDisplay = P:Def("AuraFilters.CreateDisplay", AuraFilters.Creat
 AuraFilters.BuildLegacyAppearance = P:Def("AuraFilters.BuildLegacyAppearance", AuraFilters.BuildLegacyAppearance)
 AuraFilters.ResetBuiltInDisplay = P:Def("AuraFilters.ResetBuiltInDisplay", AuraFilters.ResetBuiltInDisplay)
 AuraFilters.NormalizeDisplay = P:Def("AuraFilters.NormalizeDisplay", AuraFilters.NormalizeDisplay)
+AuraFilters.GetSortedDisplays = P:Def("AuraFilters.GetSortedDisplays", AuraFilters.GetSortedDisplays)
 AuraFilters.NormalizeDisplays = P:Def("AuraFilters.NormalizeDisplays", AuraFilters.NormalizeDisplays)
 AuraFilters.BuildEffectiveAppearance = P:Def("AuraFilters.BuildEffectiveAppearance", AuraFilters.BuildEffectiveAppearance)
 AuraFilters.BuildFilterString = P:Def("AuraFilters.BuildFilterString", AuraFilters.BuildFilterString)

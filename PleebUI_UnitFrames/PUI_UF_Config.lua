@@ -121,27 +121,28 @@ local THREAT_INDICATOR_STYLE_VALUES = {
 
 local UFCB_RequestGroupedRefresh
 
+local function UFCB_RefreshPartyAndRaid(flags)
+  UFCB_RequestGroupedRefresh("party", false, flags)
+  UFCB_RequestGroupedRefresh("raid", false, flags)
+end
+
 local function UFCB_RefreshUFTextures()
   Addon:ApplyOptionsChange("UnitFrames", { textures = true })
-  UFCB_RequestGroupedRefresh("party", false, { textures = true })
-  UFCB_RequestGroupedRefresh("raid", false, { textures = true })
+  UFCB_RefreshPartyAndRaid({ textures = true })
 end
 
 local function UFCB_RefreshUFMouseover()
   Addon:ApplyOptionsChange("UnitFrames", { mouseover = true })
-  UFCB_RequestGroupedRefresh("party", false, { mouseover = true })
-  UFCB_RequestGroupedRefresh("raid", false, { mouseover = true })
+  UFCB_RefreshPartyAndRaid({ mouseover = true })
 end
 
 local function UFCB_RefreshUFHealthPrediction()
   Addon:ApplyOptionsChange("UnitFrames", { mode = "healthPrediction" })
-  UFCB_RequestGroupedRefresh("party", false, { healthPrediction = true })
-  UFCB_RequestGroupedRefresh("raid", false, { healthPrediction = true })
+  UFCB_RefreshPartyAndRaid({ healthPrediction = true })
 end
 
 local function UFCB_RefreshUFTargetHighlight()
-  UFCB_RequestGroupedRefresh("party", false, { targetHighlight = true })
-  UFCB_RequestGroupedRefresh("raid", false, { targetHighlight = true })
+  UFCB_RefreshPartyAndRaid({ targetHighlight = true })
 end
 
 local function UFCB_RefreshUFAuras(flags)
@@ -156,8 +157,7 @@ end
 
 local function UFCB_RefreshUFText()
   Addon:ApplyOptionsChange("UnitFrames", { mode = "text" })
-  UFCB_RequestGroupedRefresh("party", false, { text = true })
-  UFCB_RequestGroupedRefresh("raid", false, { text = true })
+  UFCB_RefreshPartyAndRaid({ text = true })
 end
 
 local function CB_RefreshUnit(unit, extraFlags)
@@ -243,17 +243,6 @@ local function UFCB_GetPlayerQuickSetupState()
   local ufDB = UF.db.profile
   local cfg = UF:GetConfigUnit("player")
 
-  if not ufDB or not cfg then
-    return nil, nil
-  end
-
-  ufDB.media = ufDB.media or {}
-  ufDB.text = ufDB.text or {}
-  ufDB.colors = ufDB.colors or {}
-  ufDB.auras = ufDB.auras or {}
-  cfg.text = cfg.text or {}
-  cfg.auras = cfg.auras or {}
-
   return ufDB, cfg
 end
 
@@ -336,10 +325,6 @@ end
 
 function UF:GetQuickSetupValue(key)
   local ufDB, cfg = UFCB_GetPlayerQuickSetupState()
-  if not ufDB or not cfg then
-    return nil
-  end
-
   if key == "enabled" then
     return ufDB.enabled ~= false
   elseif key == "texture" or key == "globalHealthTexture" then
@@ -410,10 +395,6 @@ function UF:SetQuickSetupValue(key, value)
   end
 
   local ufDB, cfg = UFCB_GetPlayerQuickSetupState()
-  if not ufDB or not cfg then
-    return false
-  end
-
   if key == "enabled" then
     ufDB.enabled = value and true or false
   elseif key == "texture" then
@@ -569,9 +550,6 @@ end
 
 local function UFCB_BuildGeneralAppearanceArgs()
   local ufDB = UF.db.profile
-  if not ufDB then
-    return UFCB_BuildUnavailableArgs("UnitFrames module is not loaded.")
-  end
 
   local colors = ufDB.colors
 
@@ -916,9 +894,6 @@ end
 
 local function UFCB_BuildGeneralAurasArgs()
   local ufDB = UF.db.profile
-  if not ufDB then
-    return UFCB_BuildUnavailableArgs("UnitFrames module is not loaded.")
-  end
 
   local auras = ufDB.auras
   local powerText = ufDB.powerText
@@ -1010,9 +985,6 @@ end
 
 local function UFCB_BuildGeneralTextFontsArgs()
   local ufDB = UF.db.profile
-  if not ufDB then
-    return UFCB_BuildUnavailableArgs("UnitFrames module is not loaded.")
-  end
 
   local textGlobal = ufDB.text
   local outlineValues = UFCB_GetOutlineValues()
@@ -1158,9 +1130,6 @@ end
 
 local function UFCB_BuildGeneralAnchorsArgs()
   local ufDB = UF.db.profile
-  if not ufDB then
-    return UFCB_BuildUnavailableArgs("UnitFrames module is not loaded.")
-  end
 
   local textGlobal = ufDB.text
 
@@ -1251,9 +1220,6 @@ end
 
 local function UFCB_BuildGeneralTexturesArgs()
   local ufDB = UF.db.profile
-  if not ufDB then
-    return UFCB_BuildUnavailableArgs("UnitFrames module is not loaded.")
-  end
 
   local media = ufDB.media
   local range = ufDB.range
@@ -2445,9 +2411,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
       return nil
     end
 
-    auras.customDisplays = type(auras.customDisplays) == "table" and auras.customDisplays or {}
-    ns.UFAuraFilters.NormalizeDisplays(auras)
-    return auras.customDisplays
+    return ns.UFAuraFilters.NormalizeDisplays(auras)
   end
 
   function editor:GetSelectedID()
@@ -2586,22 +2550,11 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
   function editor:GetOrderedDisplays(auraType, includeProtected)
     local output = {}
 
-    for _, display in pairs(self:GetDisplays() or {}) do
+    for _, display in ipairs(ns.UFAuraFilters.GetSortedDisplays(self:GetDisplays())) do
       if display.auraType == auraType and (includeProtected or not display.protected) then
         output[#output + 1] = display
       end
     end
-
-    table.sort(output, function(left, right)
-      local leftOrder = tonumber(left.order) or 0
-      local rightOrder = tonumber(right.order) or 0
-
-      if leftOrder == rightOrder then
-        return left.id < right.id
-      end
-
-      return leftOrder < rightOrder
-    end)
 
     return output
   end
@@ -5478,10 +5431,12 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
     args.groupLayout = UFCB_BuildInlineArgsGroup(" ", 6, {
       sortPerGroup = BuildGroupedToggle("lockMembersToGroup", "Sort per Group", 1, {
         desc = "Keep raid members in their own raid groups instead of filling one flat grid.",
+        flags = { layout = true },
         
         defaultTrue = true,
       }),
       groupSortOrientation = BuildGroupedSelect("groupSortOrientation", "Group Orientation", 2, frameOrientationValues, {
+        flags = { layout = true },
         disabled = function()
           local db = GetDB()
           return not db or db.lockMembersToGroup == false
@@ -5496,7 +5451,8 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
         end,
       }),
       showGroupNumbers = BuildGroupedToggle("showGroupNumbers", "Show group numbers", 3, {
-        desc = "Show a group label above each raid group when Sort per Group is enabled.",
+        desc = "Label each raid group when Sort per Group is enabled.",
+        flags = { layout = true },
         
         defaultTrue = true,
         disabled = function()
@@ -5541,7 +5497,12 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
           return db and db.sortOrder == "ROLE" or false
         end,
       }),
-      numGroups = BuildGroupedRange("numGroups", "Groups", 4, 1, 8),
+      numGroups = BuildGroupedRange("numGroups", "Groups", 4, 1, ns.UFLayout.GetRaidMaxAllowedGroups(), {
+        flags = { layout = true },
+        get = function()
+          return ns.UFLayout.GetRaidEffectiveNumGroups(GetDB())
+        end,
+      }),
       unitsPerColumn = BuildGroupedRange("unitsPerColumn", "Units per column", 5, 1, 5, {
         disabled = function()
           local db = GetDB()
@@ -7347,7 +7308,7 @@ end
 local function UFCB_BuildTreeArgsFromSpecs(specs)
   local args = {}
 
-  for _, spec in ipairs(specs or {}) do
+  for _, spec in ipairs(specs) do
     args[spec.key] = UFCB_BuildTreeGroupLeaf(spec.name, spec.order, spec.args, spec.childGroups)
   end
 
@@ -7627,7 +7588,7 @@ local function UFCB_BuildUnitBaseLeafSpecs(unitKey, opts)
       inInstances = ClassificationOption("classificationInInstances", "Show in instances", 20),
     })
     indicators.classification.arg = { puiExplicit = true }
-    if ns.UFTargetComboPoints then
+    if ns.Client.IsForever and ns.UFTargetComboPoints.supported then
       indicators.comboPoints = UFCB_BuildInlineArgsGroup("Combo points", 20, {
         enabled = {
           type = "toggle",
@@ -7685,15 +7646,7 @@ end
 local function UFCB_BuildPartyPetsArgs()
   local function GetPetDB()
     local db = UFCB_GetGroupedDB("party")
-    if not db or not db.partyPets then
-      return nil, nil
-    end
-
     return db, db.partyPets
-  end
-
-  if not select(2, GetPetDB()) then
-    return UFCB_BuildUnavailableArgs("No party pet configuration found.")
   end
 
   local function Refresh(flags, registerAuraEvents)
@@ -7716,12 +7669,11 @@ local function UFCB_BuildPartyPetsArgs()
         
         get = function()
           local _, petDB = GetPetDB()
-          return petDB and petDB.enabled or false
+          return petDB.enabled or false
         end,
         set = function(_, v)
           if UFCB_BlockCombat() then return end
           local _, petDB = GetPetDB()
-          if not petDB or not UFCB_GetGroupedModule("party") then return end
           petDB.enabled = v and true or false
           Refresh({ visibility = true, resize = true }, false)
         end,
@@ -7734,12 +7686,11 @@ local function UFCB_BuildPartyPetsArgs()
         
         get = function()
           local _, petDB = GetPetDB()
-          return petDB and petDB.trackAuras or false
+          return petDB.trackAuras or false
         end,
         set = function(_, v)
           if UFCB_BlockCombat() then return end
           local _, petDB = GetPetDB()
-          if not petDB or not UFCB_GetGroupedModule("party") then return end
           petDB.trackAuras = v and true or false
           Refresh({ auras = true }, true)
         end,
@@ -7753,12 +7704,11 @@ local function UFCB_BuildPartyPetsArgs()
         values = PARTY_ANCHOR_VALUES,
         get = function()
           local _, petDB = GetPetDB()
-          return petDB and petDB.anchorPoint or nil
+          return petDB.anchorPoint
         end,
         set = function(_, v)
           if UFCB_BlockCombat() then return end
           local _, petDB = GetPetDB()
-          if not petDB then return end
           petDB.anchorPoint = v
           Refresh({ layout = true }, false)
         end,
@@ -7770,12 +7720,11 @@ local function UFCB_BuildPartyPetsArgs()
         values = PARTY_ANCHOR_VALUES,
         get = function()
           local _, petDB = GetPetDB()
-          return petDB and petDB.relativePoint or nil
+          return petDB.relativePoint
         end,
         set = function(_, v)
           if UFCB_BlockCombat() then return end
           local _, petDB = GetPetDB()
-          if not petDB then return end
           petDB.relativePoint = v
           Refresh({ layout = true }, false)
         end,
@@ -7791,12 +7740,11 @@ local function UFCB_BuildPartyPetsArgs()
         step = 1,
         get = function()
           local _, petDB = GetPetDB()
-          return petDB and tonumber(petDB.width) or nil
+          return tonumber(petDB.width)
         end,
         set = function(_, v)
           if UFCB_BlockCombat() then return end
           local _, petDB = GetPetDB()
-          if not petDB then return end
           petDB.width = v
           Refresh({ resize = true }, false)
         end,
@@ -7810,12 +7758,11 @@ local function UFCB_BuildPartyPetsArgs()
         step = 1,
         get = function()
           local _, petDB = GetPetDB()
-          return petDB and tonumber(petDB.height) or nil
+          return tonumber(petDB.height)
         end,
         set = function(_, v)
           if UFCB_BlockCombat() then return end
           local _, petDB = GetPetDB()
-          if not petDB then return end
           petDB.height = v
           Refresh({ resize = true }, false)
         end,
@@ -7852,10 +7799,6 @@ local function UFCB_BuildGroupedRootLeafSpecs(groupKind)
   end
 
   return specs
-end
-
-local function UFCB_BuildGroupedRootArgs(groupKind)
-  return UFCB_BuildTreeArgsFromSpecs(UFCB_BuildGroupedRootLeafSpecs(groupKind))
 end
 
 local function UFCB_BuildGeneralRootLeafSpecs()
@@ -7914,10 +7857,6 @@ local function UFCB_BuildGeneralRootLeafSpecs()
     { key = "textfonts", name = "Text", order = 4, args = anchors },
     { key = "indicators", name = "Indicators", order = 5, args = indicators },
   }
-end
-
-local function UFCB_BuildGeneralRootArgs()
-  return UFCB_BuildTreeArgsFromSpecs(UFCB_BuildGeneralRootLeafSpecs())
 end
 
 local function UFCB_BuildUnitEntryArgs(spec)
@@ -8040,7 +7979,7 @@ Addon:RegisterOptionsSection("unitframes", function()
             name = "General settings",
             order = 1,
             childGroups = "tree",
-            args = (not lazyBuild or activeTab == "general") and UFCB_BuildGeneralRootArgs() or {},
+            args = (not lazyBuild or activeTab == "general") and UFCB_BuildTreeArgsFromSpecs(UFCB_BuildGeneralRootLeafSpecs()) or {},
           },
         },
         UFCB_BuildTopLevelUnitArgs(lazyBuild and activeTab or nil),
@@ -8050,14 +7989,14 @@ Addon:RegisterOptionsSection("unitframes", function()
             name = "Party",
             type = "group",
             childGroups = "tree",
-            args = (not lazyBuild or activeTab == "party") and UFCB_BuildGroupedRootArgs("party") or {},
+            args = (not lazyBuild or activeTab == "party") and UFCB_BuildTreeArgsFromSpecs(UFCB_BuildGroupedRootLeafSpecs("party")) or {},
           },
           raid = {
             order = 5,
             name = "Raid",
             type = "group",
             childGroups = "tree",
-            args = (not lazyBuild or activeTab == "raid") and UFCB_BuildGroupedRootArgs("raid") or {},
+            args = (not lazyBuild or activeTab == "raid") and UFCB_BuildTreeArgsFromSpecs(UFCB_BuildGroupedRootLeafSpecs("raid")) or {},
           },
         }
       ),
@@ -8310,9 +8249,7 @@ ns.UFPreview.RegisterAuraManagerPositionCommitter(UFCB_CommitAuraManagerPreviewP
   UFCB_BuildUnitTree = P:Def("UFCB_BuildUnitTree", UFCB_BuildUnitTree)
   UFCB_BuildPartyPetsArgs = P:Def("UFCB_BuildPartyPetsArgs", UFCB_BuildPartyPetsArgs)
   UFCB_BuildGroupedRootLeafSpecs = P:Def("UFCB_BuildGroupedRootLeafSpecs", UFCB_BuildGroupedRootLeafSpecs)
-  UFCB_BuildGroupedRootArgs = P:Def("UFCB_BuildGroupedRootArgs", UFCB_BuildGroupedRootArgs)
   UFCB_BuildGeneralRootLeafSpecs = P:Def("UFCB_BuildGeneralRootLeafSpecs", UFCB_BuildGeneralRootLeafSpecs)
-  UFCB_BuildGeneralRootArgs = P:Def("UFCB_BuildGeneralRootArgs", UFCB_BuildGeneralRootArgs)
   UFCB_BuildUnitEntryArgs = P:Def("UFCB_BuildUnitEntryArgs", UFCB_BuildUnitEntryArgs)
   UFCB_BuildTopLevelUnitArgs = P:Def("UFCB_BuildTopLevelUnitArgs", UFCB_BuildTopLevelUnitArgs)
   UFCB_IsUsingGlobalFont = P:Def("UFCB_IsUsingGlobalFont", UFCB_IsUsingGlobalFont)

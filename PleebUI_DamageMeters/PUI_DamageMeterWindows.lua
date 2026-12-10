@@ -15,6 +15,7 @@ local P = ns.DamageMeterProfiler
 
 local _G = _G
 local UIParent = _G.UIParent
+local C_Timer = _G.C_Timer
 local CreateFrame = _G.CreateFrame
 local GameTooltip = _G.GameTooltip
 local RAID_CLASS_COLORS = _G.RAID_CLASS_COLORS
@@ -960,11 +961,15 @@ local function SetRowSource(
   local displayKind = window.rowDisplayKind
   local usesAmountFill = displayKind ~= "DEATH"
     or source.__puiSummaryDeathCount == true
-  local totalAmountIsSecret
+  local totalAmountIsSecret = usesAmountFill and IsSecret(totalAmount)
+  local hideAmountFill = ns.Client.IsRetail122 and usesAmountFill
+    and (maxAmountIsSecret or totalAmountIsSecret)
 
-  if usesAmountFill then
-    totalAmountIsSecret = IsSecret(totalAmount)
+  if ns.Client.IsRetail122 then
+    row.fill:SetShown(not hideAmountFill)
+  end
 
+  if usesAmountFill and not hideAmountFill then
     if row.fillMode ~= "AMOUNT" then
       row.fillMode = "AMOUNT"
       row.fillMaxAmount = nil
@@ -1170,43 +1175,7 @@ local function FindLocalPlayerSourceIndex(sources)
   return nil
 end
 
-local function RefreshWindow(window, session, windowDB)
-  if not DamageMeters.runtimeEnabled or not window.frame:IsShown() then
-    return
-  end
-
-  if windowDB and windowDB ~= window.runtime then
-    windowDB = CompileWindowRuntime(window, windowDB)
-  else
-    windowDB = window.runtime
-  end
-
-  if window.navigationMode then
-    UpdateHeaderText(window, windowDB)
-    if (window.usedRows or 0) > 0 then
-      HideWindowRowsFrom(window, 1)
-    end
-    window.emptyText:Hide()
-    if window.meterNavigation then
-      window.meterNavigation:Show()
-    end
-    return
-  end
-
-  if window.rowDisplayMeter ~= windowDB.meter then
-    ConfigureWindowRowDisplay(window, windowDB.meter)
-  end
-
-  if windowDB.meter == "THREAT" then
-    session = Threat
-  elseif session == nil then
-    session = GetCombatSession(windowDB, windowDB.meter)
-  elseif session == NO_COMBAT_SESSION then
-    session = nil
-  end
-
-  UpdateHeaderText(window, windowDB, session)
-
+local function PaintWindowRows(window, session, windowDB)
   if not session then
     window.firstSource = 1
     window.sourceCount = 0
@@ -1240,6 +1209,7 @@ local function RefreshWindow(window, session, windowDB)
     window.visibleRowCount = visibleCount
   end
 
+  window.scrollSession = sourceCount > visibleCount and session or nil
   local maximumFirstSource = math_max(1, sourceCount - visibleCount + 1)
   window.firstSource = Clamp(window.firstSource or 1, 1, maximumFirstSource)
 
@@ -1299,6 +1269,52 @@ local function RefreshWindow(window, session, windowDB)
     HideWindowRowsFrom(window, rowIndex + 1)
   end
   window.usedRows = rowIndex
+end
+
+local function RefreshWindow(window, session, windowDB)
+  window.pendingCombatSession = nil
+  window.scrollSession = nil
+  if not DamageMeters.runtimeEnabled or not window.frame:IsVisible() then
+    return
+  end
+
+  if windowDB and windowDB ~= window.runtime then
+    windowDB = CompileWindowRuntime(window, windowDB)
+  else
+    windowDB = window.runtime
+  end
+
+  if window.navigationMode then
+    UpdateHeaderText(window, windowDB)
+    if (window.usedRows or 0) > 0 then
+      HideWindowRowsFrom(window, 1)
+    end
+    window.emptyText:Hide()
+    if window.meterNavigation then
+      window.meterNavigation:Show()
+    end
+    return
+  end
+
+  if window.rowDisplayMeter ~= windowDB.meter then
+    ConfigureWindowRowDisplay(window, windowDB.meter)
+  end
+
+  if windowDB.meter == "THREAT" then
+    session = Threat
+  elseif session == nil then
+    session = GetCombatSession(windowDB, windowDB.meter)
+  elseif session == NO_COMBAT_SESSION then
+    session = nil
+  end
+
+  UpdateHeaderText(window, windowDB, session)
+
+  if window.scrollPaintTimer then
+    window.scrollPaintTimer:Cancel()
+    window.scrollPaintTimer = nil
+  end
+  PaintWindowRows(window, session, windowDB)
 end
 
 local function IsThreatWindow(window)
@@ -1393,6 +1409,7 @@ local function SetWindowNavigationMode(window, enabled)
   window.navigationMode = enabled == true
 
   if window.navigationMode then
+    window.scrollSession = nil
     window.needsCombatRefresh = nil
     HideWindowRowsFrom(window, 1)
     window.emptyText:Hide()
@@ -1451,6 +1468,7 @@ local function ApplyWindowSegmentSelection(window, sessionKey, selection, refres
     selection = nil
   end
   SetWindowSelection(window.index, selection)
+  window.scrollSession = nil
   window.firstSource = 1
   window.needsCombatRefresh = nil
   if refresh == false then
@@ -1490,7 +1508,17 @@ local function SelectWindowSegment(window, sessionKey, selection)
   end
 end
 
+function DamageMeters:InvalidateScrollSessions()
+  if not self.windows then
+    return
+  end
+  for index = 1, self.runtimeWindowCount do
+    self.windows[index].scrollSession = nil
+  end
+end
+
 function DamageMeters:SelectCurrentSessionsOnCombat()
+  self:InvalidateScrollSessions()
   local changed = self.currentDisplaySessionID ~= nil
   self.currentDisplaySessionID = nil
   for index = 1, self.runtimeWindowCount do
@@ -1761,15 +1789,43 @@ local function CreateDamageMeterWindow(index)
     end
   end)
 
+  local function PaintScrolledRows()
+    window.scrollPaintTimer = nil
+    if not DamageMeters.runtimeEnabled
+      or not DamageMeters.runtimeVisible
+      or DamageMeters.runtimeApplyPending
+      or not frame:IsVisible()
+      or window.navigationMode
+      or window.pendingCombatSession
+      or window.needsSelectionRefresh
+    then
+      return
+    end
+    local session = window.scrollSession
+    if session then
+      PaintWindowRows(window, session, window.runtime)
+    elseif not window.needsCombatRefresh then
+      RefreshWindow(window, nil, window.runtime)
+    end
+  end
+
   viewport:SetScript("OnMouseWheel", function(_, delta)
-    if window.navigationMode then
+    if window.navigationMode or window.needsSelectionRefresh then
       return
     end
 
-    local visibleCount = GetVisibleRowCount(window)
+    local visibleCount = window.visibleRowCount or GetVisibleRowCount(window)
     local maximumFirstSource = math_max(1, window.sourceCount - visibleCount + 1)
-    window.firstSource = Clamp((window.firstSource or 1) - delta, 1, maximumFirstSource)
-    RefreshWindow(window)
+    local firstSource = window.firstSource or 1
+    local nextSource = Clamp(firstSource - delta, 1, maximumFirstSource)
+    if nextSource == firstSource then
+      return
+    end
+
+    window.firstSource = nextSource
+    if not window.scrollPaintTimer then
+      window.scrollPaintTimer = C_Timer.NewTimer(0, PaintScrolledRows)
+    end
   end)
 
   viewport:SetScript("OnMouseDown", function(_, button)
@@ -1779,8 +1835,35 @@ local function CreateDamageMeterWindow(index)
   end)
 
   frame:SetScript("OnHide", function()
+    window.scrollSession = nil
+    window.pendingCombatSession = nil
+    if window.scrollPaintTimer then
+      window.scrollPaintTimer:Cancel()
+      window.scrollPaintTimer = nil
+    end
+    window.refreshOnShow = true
     window.navigationMode = false
     meterNavigation:Hide()
+  end)
+
+  frame:SetScript("OnShow", function()
+    if not window.refreshOnShow or not DamageMeters.runtimeEnabled
+      or not window.runtime or window.runtime.meter == "THREAT"
+    then
+      return
+    end
+
+    window.refreshOnShow = nil
+    window.needsCombatRefresh = true
+    if DamageMeters.currentDisplaySessionID or IsAvailableSessionSelection(GetWindowSelection(window.runtime)) then
+      DamageMeters.sessionReconcilePending = true
+    end
+    local selection = DamageMeters.breakdownSelection
+    if selection and selection.ownerWindow == window then
+      Breakdown.InvalidateTargetAnalysisCache()
+      DamageMeters.breakdownNeedsCombatRefresh = true
+    end
+    DamageMeters:ScheduleCombatRefresh()
   end)
 
   local emptyText = viewport:CreateFontString(nil, "OVERLAY")
@@ -2039,13 +2122,32 @@ local function DoesWindowSessionMatchEvent(windowRuntime, sessionID)
   return sessionID == 0
 end
 
+function DamageMeters:QueueWindowRefreshes()
+  if not self.runtimeEnabled or not self.runtimeVisible or not UIParent:IsVisible() then
+    return
+  end
+
+  for _, window in ipairs(self.combatRefreshWindows) do
+    window.scrollSession = nil
+    if window.frame:IsVisible() and not window.navigationMode then
+      window.needsCombatRefresh = true
+    end
+  end
+
+  local selection = self.breakdownSelection
+  if selection and selection.ownerWindow.frame:IsVisible() then
+    self.breakdownNeedsCombatRefresh = true
+  end
+  self:ScheduleCombatRefresh()
+end
+
 function DamageMeters:RefreshWindows()
-  if not self.runtimeEnabled or not self.runtimeVisible then
+  if not self.runtimeEnabled or not self.runtimeVisible or not UIParent:IsVisible() then
     return
   end
   for index = 1, self.runtimeWindowCount do
     local window = self.windows[index]
-    if window and window.frame:IsShown() then
+    if window and window.frame:IsVisible() then
       RefreshWindow(window, nil, window.runtime)
     end
   end
@@ -2053,28 +2155,14 @@ function DamageMeters:RefreshWindows()
 end
 
 function DamageMeters:RefreshTheme()
-  if not self.runtimeEnabled or not self.db or not self.db.profile then
+  if not self.runtimeEnabled then
     return
   end
 
   self:RefreshAppearance()
 end
 
-function DamageMeters:RefreshWindowsForMeterType(meterType, sessionID)
-  if not self.runtimeEnabled or not self.runtimeVisible then
-    return
-  end
-  for index = 1, self.runtimeWindowCount do
-    local window = self.windows[index]
-    if window and window.frame:IsShown() then
-      local windowRuntime = window.runtime
-      if METER_TYPES[windowRuntime.meter] == meterType
-        and DoesWindowSessionMatchEvent(windowRuntime, sessionID)
-      then
-        RefreshWindow(window, nil, windowRuntime)
-      end
-    end
-  end
+function DamageMeters:RefreshBreakdownForMeterType(meterType, sessionID)
   local selection = self.breakdownSelection
   if selection then
     local ownerRuntime = selection.ownerWindow.runtime
@@ -2094,7 +2182,7 @@ function DamageMeters:RefreshWindowsForMeterType(meterType, sessionID)
   end
 end
 
-function DamageMeters:MarkWindowsDirtyForMeterEvent(meterType, sessionID)
+function DamageMeters:MarkWindowsDirtyForMeterEvent(meterType, sessionID, refreshBreakdown)
   local marked = false
   local meterWindows = self.combatEventWindowsByMeterType
     and self.combatEventWindowsByMeterType[meterType]
@@ -2103,7 +2191,7 @@ function DamageMeters:MarkWindowsDirtyForMeterEvent(meterType, sessionID)
     for index = 1, #meterWindows do
       local window = meterWindows[index]
       if not window.needsCombatRefresh
-        and window.frame:IsShown()
+        and window.frame:IsVisible()
         and not window.navigationMode
         and DoesWindowSessionMatchEvent(window.runtime, sessionID)
       then
@@ -2114,7 +2202,7 @@ function DamageMeters:MarkWindowsDirtyForMeterEvent(meterType, sessionID)
   end
 
   local selection = self.breakdownSelection
-  if selection and not self.breakdownNeedsCombatRefresh then
+  if refreshBreakdown and selection and not self.breakdownNeedsCombatRefresh then
     local ownerRuntime = selection.ownerWindow.runtime
     if METER_TYPES[selection.meterKey] == meterType
       and DoesWindowSessionMatchEvent(ownerRuntime, sessionID)
@@ -2134,7 +2222,7 @@ function DamageMeters:MarkCurrentWindowsDirty()
     local window = self.windows[index]
     if window
       and not window.needsCombatRefresh
-      and window.frame:IsShown()
+      and window.frame:IsVisible()
       and not window.navigationMode
     then
       local windowRuntime = window.runtime
@@ -2160,22 +2248,28 @@ function DamageMeters:MarkCurrentWindowsDirty()
   return marked
 end
 
-function DamageMeters:RefreshCombatWindowSlot(window)
-  if not self.runtimeEnabled or not self.runtimeVisible or not window then
+function DamageMeters:ReadCombatWindowSlot(window)
+  if not window.needsCombatRefresh then
+    return nil
+  end
+
+  window.needsCombatRefresh = nil
+  if window.frame:IsVisible() and not window.navigationMode then
+    local windowRuntime = window.runtime
+    return GetCombatSession(windowRuntime, windowRuntime.meter) or NO_COMBAT_SESSION
+  end
+end
+
+function DamageMeters:RefreshCombatWindowSlot(window, session)
+  if not self.runtimeEnabled or not self.runtimeVisible then
     return
   end
 
-  if window.needsCombatRefresh then
-    window.needsCombatRefresh = nil
-    if window.frame:IsShown() and not window.navigationMode then
-      local windowRuntime = window.runtime
-      local session = GetCombatSession(windowRuntime, windowRuntime.meter)
-        or NO_COMBAT_SESSION
-      RefreshWindow(window, session, windowRuntime)
-    end
+  if session and window.frame:IsVisible() and not window.navigationMode then
+    RefreshWindow(window, session, window.runtime)
   end
 
-  if self.breakdownNeedsCombatRefresh then
+  if self.breakdownNeedsCombatRefresh and window.frame:IsVisible() then
     local selection = self.breakdownSelection
     if not selection then
       self.breakdownNeedsCombatRefresh = nil
@@ -2183,25 +2277,6 @@ function DamageMeters:RefreshCombatWindowSlot(window)
       self.breakdownNeedsCombatRefresh = nil
       Breakdown.Refresh()
     end
-  end
-end
-
-function DamageMeters:RefreshDirtyWindows()
-  if not self.runtimeEnabled or not self.runtimeVisible then
-    return
-  end
-  for index = 1, self.runtimeWindowCount do
-    local window = self.windows[index]
-    if window and window.needsCombatRefresh then
-      window.needsCombatRefresh = nil
-      if window.frame:IsShown() then
-        RefreshWindow(window, nil, window.runtime)
-      end
-    end
-  end
-  if self.breakdownNeedsCombatRefresh then
-    self.breakdownNeedsCombatRefresh = nil
-    Breakdown.Refresh()
   end
 end
 
@@ -2214,7 +2289,8 @@ function DamageMeters:RefreshSelectionWindows()
     local window = self.windows[index]
     if window and window.needsSelectionRefresh then
       window.needsSelectionRefresh = nil
-      if window.frame:IsShown() then
+      window.needsCombatRefresh = nil
+      if window.frame:IsVisible() then
         RefreshWindow(window, nil, window.runtime)
       end
     end
@@ -2441,11 +2517,11 @@ DamageMeters.RefreshBreakdownAppearance = P:Def("DamageMeters.RefreshBreakdownAp
 DamageMeters.RefreshBreakdownData = P:Def("DamageMeters.RefreshBreakdownData", DamageMeters.RefreshBreakdownData)
 DamageMeters.RefreshWindows = P:Def("DamageMeters.RefreshWindows", DamageMeters.RefreshWindows)
 DamageMeters.RefreshTheme = P:Def("DamageMeters.RefreshTheme", DamageMeters.RefreshTheme)
-DamageMeters.RefreshWindowsForMeterType = P:Def("DamageMeters.RefreshWindowsForMeterType", DamageMeters.RefreshWindowsForMeterType)
+DamageMeters.RefreshBreakdownForMeterType = P:Def("DamageMeters.RefreshBreakdownForMeterType", DamageMeters.RefreshBreakdownForMeterType)
 DamageMeters.MarkWindowsDirtyForMeterEvent = P:Def("DamageMeters.MarkWindowsDirtyForMeterEvent", DamageMeters.MarkWindowsDirtyForMeterEvent)
 DamageMeters.MarkCurrentWindowsDirty = P:Def("DamageMeters.MarkCurrentWindowsDirty", DamageMeters.MarkCurrentWindowsDirty)
+DamageMeters.ReadCombatWindowSlot = P:Def("DamageMeters.ReadCombatWindowSlot", DamageMeters.ReadCombatWindowSlot)
 DamageMeters.RefreshCombatWindowSlot = P:Def("DamageMeters.RefreshCombatWindowSlot", DamageMeters.RefreshCombatWindowSlot)
-DamageMeters.RefreshDirtyWindows = P:Def("DamageMeters.RefreshDirtyWindows", DamageMeters.RefreshDirtyWindows)
 DamageMeters.RefreshSelectionWindows = P:Def("DamageMeters.RefreshSelectionWindows", DamageMeters.RefreshSelectionWindows)
 DamageMeters.SelectCurrentSessionsOnCombat = P:Def("DamageMeters.SelectCurrentSessionsOnCombat", DamageMeters.SelectCurrentSessionsOnCombat)
 DamageMeters.ResetWindowPosition = P:Def("DamageMeters.ResetWindowPosition", DamageMeters.ResetWindowPosition)

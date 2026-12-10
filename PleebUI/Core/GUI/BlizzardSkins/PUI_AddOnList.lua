@@ -14,8 +14,8 @@ end
 
 Skins.Register("Blizzard_AddOnList", "AddonList", {
   label = "AddOns", category = "System",
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     frame.PortraitContainer:Show()
     frame.PortraitContainer.portrait:SetTexture("Interface\\AddOns\\PleebUI\\Media\\logo.tga")
     frame.PortraitContainer.portrait:Show()

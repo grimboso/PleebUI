@@ -46,11 +46,6 @@ local function ScaleBorderSize(value)
   return Round(value * ns.Pixel.GetOnePixel())
 end
 
-local function GetGlobalUFProfile()
-  local unitFrames = ns.UnitFrames
-  return unitFrames and unitFrames.db and unitFrames.db.profile or nil
-end
-
 local function GetGroupedProfile(frame)
   local source = frame and frame.__puiGroupKind or nil
 
@@ -152,7 +147,7 @@ function UFFrameGlow.PositionBorderHighlight(frame, border, edge, levelOffset)
 
   RefreshFrameAnchorCache(frame)
 
-  if border.__puiBackdropEdgeSize ~= physicalEdge and border.SetBackdrop then
+  if border.__puiBackdropEdgeSize ~= physicalEdge then
     border:SetBackdrop({
       edgeFile = "Interface\\Buttons\\WHITE8x8",
       edgeSize = physicalEdge,
@@ -164,8 +159,8 @@ function UFFrameGlow.PositionBorderHighlight(frame, border, edge, levelOffset)
   local parent = frame.__puiCachedRaisedAnchor or frame
   local topAnchor = frame.__puiCachedHighlightTopAnchor or frame
   local bottomAnchor = frame.__puiCachedHighlightBottomAnchor or topAnchor
-  local strata = (parent and parent.GetFrameStrata and parent:GetFrameStrata()) or (frame.GetFrameStrata and frame:GetFrameStrata()) or "MEDIUM"
-  local baseLevel = ((parent and parent.GetFrameLevel and parent:GetFrameLevel()) or (frame.GetFrameLevel and frame:GetFrameLevel()) or 1) + levelOffset
+  local strata = parent:GetFrameStrata()
+  local baseLevel = parent:GetFrameLevel() + levelOffset
 
   if border.__puiCachedFrameStrata ~= strata then
     border:SetFrameStrata(strata)
@@ -275,8 +270,8 @@ function UFFrameGlow.GetBorderSize(kind, frame)
       return ClampBorderSize(frame.__puiAuraHighlightBorderSize, __PUI_SHARED_AURA_HIGHLIGHT_SIZE)
     end
 
-    local profile = GetGroupedProfile(frame) or GetGlobalUFProfile()
-    local debuffHighlight = profile and profile.debuffHighlight or nil
+    local profile = GetGroupedProfile(frame) or ns.UnitFrames.db.profile
+    local debuffHighlight = profile.debuffHighlight
     return ClampBorderSize(debuffHighlight and debuffHighlight.borderSize, __PUI_SHARED_AURA_HIGHLIGHT_SIZE)
   end
 
@@ -285,8 +280,8 @@ function UFFrameGlow.GetBorderSize(kind, frame)
       return ClampBorderSize(frame.__puiMouseoverBorderSize, __PUI_SHARED_MOUSEOVER_FRAME_GLOW_SIZE)
     end
 
-    local globalProfile = GetGlobalUFProfile()
-    return ClampBorderSize(globalProfile and globalProfile.mouseoverHighlightBorderSize, __PUI_SHARED_MOUSEOVER_FRAME_GLOW_SIZE)
+    local globalProfile = ns.UnitFrames.db.profile
+    return ClampBorderSize(globalProfile.mouseoverHighlightBorderSize, __PUI_SHARED_MOUSEOVER_FRAME_GLOW_SIZE)
   end
 
   if kind == "threat" or kind == "threatFrame" then
@@ -295,13 +290,13 @@ function UFFrameGlow.GetBorderSize(kind, frame)
       return ClampBorderSize(frame.__puiThreatBorderSize, fallback)
     end
 
-    local profile = GetGroupedProfile(frame) or GetGlobalUFProfile()
-    local threatIndicator = profile and profile.threatIndicator or nil
+    local profile = GetGroupedProfile(frame) or ns.UnitFrames.db.profile
+    local threatIndicator = profile.threatIndicator
     return ClampBorderSize(threatIndicator and threatIndicator.borderSize, fallback)
   end
 
-  local globalProfile = GetGlobalUFProfile()
-  return ClampBorderSize(globalProfile and globalProfile.targetHighlightBorderSize, __PUI_SHARED_TARGET_BORDER_SIZE)
+  local globalProfile = ns.UnitFrames.db.profile
+  return ClampBorderSize(globalProfile.targetHighlightBorderSize, __PUI_SHARED_TARGET_BORDER_SIZE)
 end
 
 function UFFrameGlow.GetLayerLevelOffset(kind)
@@ -573,7 +568,6 @@ end
 
   ClampBorderSize = P:Def("ClampBorderSize", ClampBorderSize)
   ScaleBorderSize = P:Def("ScaleBorderSize", ScaleBorderSize)
-  GetGlobalUFProfile = P:Def("GetGlobalUFProfile", GetGlobalUFProfile)
   GetGroupedProfile = P:Def("GetGroupedProfile", GetGroupedProfile)
   UFFrameGlow.InvalidateAnchorCache = P:Def("UFFrameGlow.InvalidateAnchorCache", UFFrameGlow.InvalidateAnchorCache)
   RefreshFrameAnchorCache = P:Def("RefreshFrameAnchorCache", RefreshFrameAnchorCache)

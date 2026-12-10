@@ -91,8 +91,6 @@ local function GetColorSignature(color)
 end
 
 function AuraButtons.BuildAppearanceSignature(appearance)
-  appearance = appearance or {}
-
   return table_concat({
     appearance.tooltips ~= false and "1" or "0",
     appearance.clickThrough == true and "1" or "0",

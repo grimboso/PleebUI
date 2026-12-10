@@ -197,6 +197,23 @@ function Options:GetOptions()
         get = function() return GetSettings().enabled ~= false end,
         set = function(_, value) GetSettings().enabled = value end,
       },
+      animate = {
+        type = "toggle", name = "Animate Blizzard windows", order = 5, width = "full",
+        desc = "Fade in skinned windows and their menus outside of combat.",
+        get = function() return ns.BlizzardWindowMotion.IsEnabled() end,
+        set = function(_, enabled)
+          Addon:GetOptionsDB().animateBlizzardWindows = enabled
+          ns.BlizzardWindowMotion.Refresh()
+        end,
+      },
+      fadeSpeed = {
+        type = "select", name = "Window fade speed", order = 6,
+        values = { slow = "Slower", normal = "Normal", fast = "Faster" },
+        sorting = { "slow", "normal", "fast" },
+        disabled = function() return not ns.BlizzardWindowMotion.IsEnabled() end,
+        get = function() return Addon:GetOptionsDB().blizzardWindowFadeSpeed or "normal" end,
+        set = function(_, speed) Addon:GetOptionsDB().blizzardWindowFadeSpeed = speed end,
+      },
       reload = {
         type = "execute", name = "Reload to apply", order = 4,
         disabled = function() return InCombatLockdown() end,
@@ -225,7 +242,3 @@ function Options:GetOptions()
   settings.args.chatBubbles = ns.ChatBubbleSkin:GetOptions()
   return settings
 end
-
-Options.Register("CharacterFrame")
-Options.Register("GameMenuFrame")
-Options.Register("StaticPopups")

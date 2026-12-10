@@ -281,7 +281,7 @@ function PartyFrames:GetTestFrameConfig(isPet)
   local db = PartyFrames.db.profile
 
   if isPet == true then
-    local petDB = db.partyPets or {}
+    local petDB = db.partyPets
     return BuildPartyPetFrameConfig(db, petDB), db, petDB.showPower ~= true
   end
 
@@ -359,7 +359,7 @@ function PartyFrames:LayoutTestFrames(memberFrames, petFrames, memberCount)
     end
   end
 
-  local petDB = db.partyPets or {}
+  local petDB = db.partyPets
   local showPets = petDB.enabled ~= false
 
   for index, frame in pairs(petFrames or {}) do
@@ -488,7 +488,7 @@ end
 
 function PartyFrames:Construct_PartyPetFrames(frame)
   local db = PartyFrames.db.profile
-  local petDB = db.partyPets or {}
+  local petDB = db.partyPets
   local unit = frame.__unit
   local cfg = BuildPartyPetFrameConfig(db, petDB)
 
@@ -513,7 +513,7 @@ end
 
 function PartyFrames:Update_PartyPetFrames(frame)
   local db = PartyFrames.db.profile
-  local petDB = db.partyPets or {}
+  local petDB = db.partyPets
   local cfg = BuildPartyPetFrameConfig(db, petDB)
 
   frame.__puiForceNoPower = petDB.showPower ~= true
@@ -845,7 +845,7 @@ end
 local function RefreshPartyFrameConfiguration(owner, frame, mode)
   local db = PartyFrames.db.profile
   local isPet = frame.childType == "pet"
-  local petDB = db.partyPets or {}
+  local petDB = db.partyPets
   local cfg = isPet and BuildPartyPetFrameConfig(db, petDB) or BuildPartyFrameConfig(db)
 
   frame.__puiForceNoPower = isPet and petDB.showPower ~= true or nil
@@ -986,120 +986,15 @@ local function IteratePartyFrames(owner, callback)
 end
 
 function PartyFrames:RefreshText()
-  self._fontRev = (self._fontRev or 0) + 1
+  self._fontRev = self._fontRev + 1
 
   IteratePartyFrames(self, function(frame)
     UFText.RefreshTextForFrame(frame, self._fontRev)
   end)
 end
 
-local function RefreshPartyAuraFrame(frame, request)
-  local fullRefresh = request.display or request.filters or request.highlight
-  local highlightCovered = false
-
-  if fullRefresh then
-    UFAuraContainers.RefreshFrame(frame)
-  elseif request.displayRequests then
-    for _, displayRequest in pairs(request.displayRequests) do
-      UFAuraContainers.RefreshFrame(frame, displayRequest)
-
-      if displayRequest.displayID == ns.UFAuraFilters.BUILT_IN_DISPLAY_IDS.DEFAULT_DEBUFF then
-        highlightCovered = true
-      end
-    end
-  end
-
-  if (request.highlightState or request.highlightPresentation)
-    and not fullRefresh
-    and not highlightCovered
-  then
-    UFAuraContainers.RefreshHighlight(frame)
-  end
-end
-
 function PartyFrames:RefreshAuraDisplay(flags)
-  if not flags
-    or (
-      flags.highlight ~= true
-      and flags.highlightState ~= true
-      and flags.highlightPresentation ~= true
-    )
-  then
-    InvalidatePartyAuraDB()
-  end
-
-  local request = self._pendingAuraRefresh
-  if not request then
-    request = {}
-    self._pendingAuraRefresh = request
-  end
-
-  if flags and flags.highlight then
-    request.highlight = true
-  end
-
-  if flags and flags.highlightState then
-    request.highlightState = true
-  end
-
-  if flags and flags.highlightPresentation then
-    request.highlightPresentation = true
-  end
-
-  if flags and tonumber(flags.displayID) and flags.auraChange ~= "topology" then
-    request.displayRequests = request.displayRequests or {}
-    local displayID = tonumber(flags.displayID)
-    local previousRequest = request.displayRequests[displayID]
-    local auraChange = flags.auraChange or "display"
-
-    if previousRequest
-      and (previousRequest.auraChange == "sharedAppearance" or auraChange == "sharedAppearance")
-    then
-      auraChange = "sharedAppearance"
-    elseif previousRequest and previousRequest.auraChange ~= auraChange then
-      auraChange = "display"
-    end
-
-    request.displayRequests[displayID] = {
-      displayID = displayID,
-      auraChange = auraChange,
-      auraType = flags.auraType or (previousRequest and previousRequest.auraType),
-    }
-  elseif flags and flags.rebuildDB then
-    request.filters = true
-  elseif not flags
-    or (
-      flags.highlight ~= true
-      and flags.highlightState ~= true
-      and flags.highlightPresentation ~= true
-    )
-  then
-    request.display = true
-  end
-
-  if self._auraRefreshScheduled then
-    return
-  end
-
-  self._auraRefreshScheduled = true
-  C_Timer.After(0, function()
-    self._auraRefreshScheduled = nil
-
-    if not self:IsEnabled() then
-      self._pendingAuraRefresh = nil
-      return
-    end
-
-    local pending = self._pendingAuraRefresh
-    self._pendingAuraRefresh = nil
-    if not pending then
-      return
-    end
-
-    IteratePartyFrames(self, function(frame)
-      RefreshPartyAuraFrame(frame, pending)
-    end)
-  end)
+  UFAuraContainers.QueueGroupedRefresh(self, flags, InvalidatePartyAuraDB, IteratePartyFrames)
 end
 
 function PartyFrames:RefreshTextures()
@@ -1351,6 +1246,7 @@ function PartyFrames:PLAYER_REGEN_ENABLED()
 end
 
 function PartyFrames:OnInitialize()
+  self._fontRev = 0
   self.db = Addon.PartyFramesDB
 end
 
@@ -1471,7 +1367,6 @@ local P = select(1, ns.Pleebug:DropIn(PartyFrames, { name = "UnitFrames.Party", 
   RefreshPartyFrameConfiguration = P:Def("RefreshPartyFrameConfiguration", RefreshPartyFrameConfiguration)
   IteratePartyMemberFrames = P:Def("IteratePartyMemberFrames", IteratePartyMemberFrames)
   IteratePartyFrames = P:Def("IteratePartyFrames", IteratePartyFrames)
-  RefreshPartyAuraFrame = P:Def("RefreshPartyAuraFrame", RefreshPartyAuraFrame)
 
 local overlayAPI = _G.MiniAurasApi and _G.MiniAurasApi.v1
 if overlayAPI and overlayAPI.RegisterFrameProvider then

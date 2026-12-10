@@ -2,7 +2,22 @@ local _, ns = ...
 if not ns.Client.IsForever then return end
 
 local Skins, Theme, IconSkin = ns.BlizzardSkins, ns.Theme, ns.IconSkin
+local CharacterSheet = ns.Registry.CharacterSheet
 local gearSlots = {}
+local function PlainEnchantText(text)
+  text = text:gsub("|cn[^:]+:", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  return text:gsub("|A:[^|]+|a", ""):match("^%s*(.-)%s*$")
+end
+
+local enchantPattern
+if ENCHANTED_TOOLTIP_LINE then
+  local prefix, suffix = PlainEnchantText(ENCHANTED_TOOLTIP_LINE):match("^(.-)%%s(.*)$")
+  if prefix and (prefix ~= "" or suffix ~= "") then
+    prefix = prefix:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1")
+    suffix = suffix:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1")
+    enchantPattern = "^" .. prefix .. "(.+)" .. suffix .. "$"
+  end
+end
 
 local function HideAtlas(frame, atlas)
   for _, region in ipairs({ frame:GetRegions() }) do
@@ -12,9 +27,81 @@ local function HideAtlas(frame, atlas)
   end
 end
 
+local function GetGearEnchantText(tooltipData)
+  local text = CharacterSheet.GetPermanentEnchantText(tooltipData)
+  if text then
+    text = PlainEnchantText(text)
+    if text ~= "" then
+      return enchantPattern and text:match(enchantPattern) or text
+    end
+  end
+
+  if not enchantPattern or issecretvalue(tooltipData) or not tooltipData then return end
+  local lines = tooltipData.lines
+  if issecretvalue(lines) or not lines then return end
+  for _, line in ipairs(lines) do
+    if not issecretvalue(line) then
+      local lineType = line.type
+      if not issecretvalue(lineType) and lineType == Enum.TooltipDataLineType.None then
+        local leftText = line.leftText
+        if not issecretvalue(leftText) and leftText then
+          local name = PlainEnchantText(leftText):match(enchantPattern)
+          if name then return name end
+        end
+      end
+    end
+  end
+end
+
+local function RefreshGearEnchant(slot, gear)
+  local label = gear.enchant
+  if not label or not slot:IsVisible() then return end
+  if not CharacterSheet.GetShowEnchants() then
+    label:Hide()
+    return
+  end
+
+  local slotID = slot:GetID()
+  local link = GetInventoryItemLink("player", slotID)
+  if issecretvalue(link) then
+    label:Hide()
+    return
+  end
+
+  if gear.link ~= link then
+    gear.link = link
+    gear.enchantText = nil
+    gear.requested = nil
+    label:Hide()
+  elseif gear.enchantText then
+    label:Show()
+    return
+  end
+
+  local itemID, enchantID
+  if link then itemID, enchantID = link:match("item:(%d+):(%d+)") end
+  if not enchantID or enchantID == "0" then return end
+
+  local text = GetGearEnchantText(C_TooltipInfo.GetInventoryItem("player", slotID))
+  if text then
+    gear.enchantText = text
+    label:SetText(text)
+    label:Show()
+    return
+  end
+
+  if not gear.requested and not C_Item.IsItemDataCachedByID(tonumber(itemID)) then
+    gear.requested = true
+    Item:CreateFromItemLink(link):ContinueOnItemLoad(function()
+      if gear.link == link then RefreshGearEnchant(slot, gear) end
+    end)
+  end
+end
+
 local function PaintGearSlot(slot)
-  local icon = gearSlots[slot]
-  if not icon then return end
+  local gear = gearSlots[slot]
+  if not gear then return end
+  local icon = gear.icon
   -- Forever resets the icon crop when Blizzard refreshes the slot texture.
   icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   Skins.Hide(slot.IconBorder)
@@ -25,11 +112,75 @@ local function PaintGearSlot(slot)
     color = { r, g, b, 1 }
   end
   IconSkin.ApplySimpleBorder(slot, Theme.GetEdgeSize(), color)
+  RefreshGearEnchant(slot, gear)
+end
+
+local function InstallWeaponEnchantLayout(slot, label)
+  if slot == CharacterSecondaryHandSlot then
+    label:SetWidth(150)
+    label:SetPoint("TOP", slot, "BOTTOM", 0, -3)
+    label:SetJustifyH("CENTER")
+    return
+  end
+
+  local pane = CharacterFrame.LeftPaneHost
+  local inset, gap = 6, 8
+  local mainHand = slot == CharacterMainHandSlot
+  label:SetJustifyH(mainHand and "RIGHT" or "LEFT")
+
+  local function PlaceWeaponEnchant()
+    if not slot:IsVisible() then return end
+
+    local anchor, left, right
+    if mainHand then
+      anchor = slot
+      left, right = pane:GetLeft(), slot:GetLeft()
+    else
+      anchor = CharacterAmmoSlot:IsShown() and CharacterAmmoSlot or slot
+      left, right = anchor:GetRight(), pane:GetRight()
+    end
+    if not left or not right then return end
+
+    label:ClearAllPoints()
+    label:SetWidth(math.max(1, right - left - inset - gap))
+    if mainHand then
+      label:SetPoint("RIGHT", anchor, "LEFT", -gap, 0)
+    else
+      label:SetPoint("LEFT", anchor, "RIGHT", gap, 0)
+    end
+  end
+
+  slot:HookScript("OnShow", PlaceWeaponEnchant)
+  if not mainHand then
+    CharacterAmmoSlot:HookScript("OnShow", PlaceWeaponEnchant)
+    CharacterAmmoSlot:HookScript("OnHide", PlaceWeaponEnchant)
+  end
+  PlaceWeaponEnchant()
 end
 
 local function InstallGearSlot(slot)
   local icon = GetItemButtonIconTexture(slot)
-  gearSlots[slot] = icon
+  local gear = { icon = icon }
+  gearSlots[slot] = gear
+  if slot ~= CharacterAmmoSlot then
+    local label = slot:CreateFontString(nil, "OVERLAY")
+    Skins.Font(label, "tiny")
+    label:SetWordWrap(false)
+    label:SetMaxLines(1)
+    if slot.IsLeftSide == nil then
+      InstallWeaponEnchantLayout(slot, label)
+    elseif slot.IsLeftSide then
+      label:SetWidth(100)
+      label:SetPoint("LEFT", slot, "RIGHT", 8, 0)
+      label:SetJustifyH("LEFT")
+    else
+      label:SetWidth(100)
+      label:SetPoint("RIGHT", slot, "LEFT", -8, 0)
+      label:SetJustifyH("RIGHT")
+    end
+    label:Hide()
+    gear.enchant = label
+  end
   Skins.Hide(slot.BorderFrame)
   local normal = slot:GetNormalTexture()
   if normal then normal:Hide() end
@@ -59,6 +210,20 @@ local function InstallTabs(frame)
   end
 end
 
+local function FadeModelBackdrop(scene)
+  scene.BackgroundOverlay:Hide()
+
+  local mask = scene:CreateMaskTexture()
+  mask:SetAllPoints(scene)
+  mask:SetTexture([[Interface\AddOns\PleebUI\Media\Textures\CharacterBackdropMask.tga]], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+  mask:SetTexelSnappingBias(0)
+  mask:SetSnapToPixelGrid(false)
+  scene.BackgroundTopLeft:AddMaskTexture(mask)
+  scene.BackgroundTopRight:AddMaskTexture(mask)
+  scene.BackgroundBotLeft:AddMaskTexture(mask)
+  scene.BackgroundBotRight:AddMaskTexture(mask)
+end
+
 local function PaintCharacterSheet(frame)
   local colors = Theme.GetColors()
   local border, accent = colors.controlBorder, colors.accent
@@ -81,6 +246,52 @@ local function SkinStatRow(row)
   -- The game colors some stat values to convey their state.
   if row.Label then Theme.ApplyFont(row.Label, "body") end
   if row.Value then Theme.ApplyFont(row.Value, "body") end
+end
+
+local function InstallAverageItemLevel(statsPane)
+  local headerHeight = 26
+  local listTop = -8
+  local header = CreateFrame("Frame", nil, statsPane)
+  header:SetSize(100, headerHeight)
+  header:SetPoint("TOP", statsPane, "TOP", 0, listTop)
+  header:Hide()
+
+  local value = header:CreateFontString(nil, "OVERLAY")
+  value:SetPoint("CENTER")
+  Skins.Font(value, "title")
+
+  header:EnableMouse(true)
+  header:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText(STAT_AVERAGE_ITEM_LEVEL)
+    GameTooltip:Show()
+  end)
+  local function HideItemLevelTooltip(self)
+    if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+  end
+  header:SetScript("OnLeave", HideItemLevelTooltip)
+  header:SetScript("OnHide", HideItemLevelTooltip)
+
+  local function RefreshAverageItemLevel()
+    local _, equipped = GetAverageItemLevel()
+    local available = not issecretvalue(equipped) and type(equipped) == "number" and equipped > 0
+    if available then value:SetFormattedText("%.2f", equipped) end
+    if header:IsShown() ~= available then
+      statsPane.ScrollBox:SetPoint("TOPLEFT", statsPane, "TOPLEFT", 10, available and listTop - headerHeight or listTop)
+      header:SetShown(available)
+    end
+  end
+
+  local function WatchAverageItemLevel()
+    header:RegisterEvent("PLAYER_AVG_ITEM_LEVEL_UPDATE")
+    RefreshAverageItemLevel()
+  end
+  header:SetScript("OnEvent", RefreshAverageItemLevel)
+  statsPane:HookScript("OnShow", WatchAverageItemLevel)
+  statsPane:HookScript("OnHide", function()
+    header:UnregisterEvent("PLAYER_AVG_ITEM_LEVEL_UPDATE")
+  end)
+  if statsPane:IsVisible() then WatchAverageItemLevel() end
 end
 
 local function SkinTitleRow(row)
@@ -116,6 +327,18 @@ local function InstallCharacterSheet(frame)
   for _, child in ipairs({ frame.RightPaneHost:GetChildren() }) do
     HideAtlas(child, "common-framedivider")
   end
+  local levelHeader = PaperDollFrame.TopBackgroundStripHost
+  Skins.Hide(levelHeader.TopBackgroundStrip)
+  Skins.Hide(levelHeader.TopBackgroundStripBottomEdge)
+
+  local modelScene = PaperDollFrame.CharacterModelScene
+  local borderInset = Theme.GetEdgeSize()
+  modelScene:ClearAllPoints()
+  modelScene:SetPoint("TOPLEFT", levelHeader, "BOTTOMLEFT", borderInset, 0)
+  modelScene:SetPoint("BOTTOMRIGHT", frame.LeftPaneHost, "BOTTOMRIGHT", -borderInset, borderInset)
+  FadeModelBackdrop(modelScene)
+
+  InstallAverageItemLevel(CharacterStatsPaneScrollBox)
   Skins.Hide(CharacterStatsPaneScrollBox.ClassBackground)
   for _, list in ipairs({ CharacterStatsPaneScrollBox, CharacterStatsPanePetScrollBox }) do
     Skins.Hide(list.Border)

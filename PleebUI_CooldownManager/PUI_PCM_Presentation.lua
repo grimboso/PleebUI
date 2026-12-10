@@ -272,6 +272,16 @@ local function CreateChargeParts(parent, context)
   parts.timerText:SetDrawLayer("OVERLAY", 7)
   parts.timerText:SetShadowOffset(1, -1)
 
+  if ns.Client.IsRetail122 then
+    local recharge = CreateFrame("StatusBar", nil, parts.slotsContainer)
+    recharge:SetStatusBarTexture(FALLBACK_BAR_TEXTURE)
+    recharge:SetMinMaxValues(0, 1)
+    recharge:SetValue(0)
+    recharge:SetFrameLevel(parts.slotsContainer:GetFrameLevel() + 3)
+    recharge:Hide()
+    parts.restrictedRechargeBar = recharge
+  end
+
   return parts
 end
 
@@ -372,6 +382,18 @@ local function LayoutChargeSlots(parts, state)
   parts.chargeTrackerBar:SetSize(vertical and thickness or totalSize, vertical and totalSize or thickness)
   parts.chargeTrackerBar:Show()
 
+  local recharge = parts.restrictedRechargeBar
+  if recharge then
+    recharge:ClearAllPoints()
+    recharge:SetPoint("TOPLEFT", parts.slotsContainer, "TOPLEFT", inset, -inset)
+    recharge:SetPoint("BOTTOMRIGHT", parts.slotsContainer, "BOTTOMRIGHT", -inset, inset)
+    recharge:SetOrientation(vertical and "VERTICAL" or "HORIZONTAL")
+    recharge:SetReverseFill(reverseFill)
+    recharge:SetRotatesTexture(rotateTexture)
+    recharge:SetStatusBarTexture(texture)
+    recharge:SetStatusBarColor(barColor[1], barColor[2], barColor[3], barColor[4])
+  end
+
   for index = 1, count do
     local slot = slots[index]
     local offset = (index - 1) * (span + spacing)
@@ -422,7 +444,9 @@ local function LayoutChargeSlots(parts, state)
     slot.rechargeBar:SetParent(slot.frame)
     slot.rechargeBar:ClearAllPoints()
     slot.rechargeBar:SetSize(contentWidth, contentHeight)
-    if vertical then
+    if recharge then
+      slot.rechargeBar:SetPoint("BOTTOMLEFT", slot.frame, "BOTTOMLEFT", leftInset, bottomInset)
+    elseif vertical then
       slot.rechargeBar:SetPoint("BOTTOM", parts.chargeTrackerTexture, "TOP", 0, bottomInset)
     else
       slot.rechargeBar:SetPoint("LEFT", parts.chargeTrackerTexture, "RIGHT", leftInset, 0)
@@ -447,6 +471,26 @@ local function LayoutChargeSlots(parts, state)
     slot.fullBar:SetFrameLevel(slot.frame:GetFrameLevel() + 2)
     slot.fullBar:SetMinMaxValues(index - 0.01, index)
     slot.fullBar:SetValue(0)
+
+    if recharge and count == 2 and index == 1 then
+      if not slot.readyCover then
+        local cover = slot.fullBar:CreateTexture(nil, "BACKGROUND")
+        cover:SetAllPoints(slot.fullBar)
+        cover:Hide()
+        slot.readyCover = cover
+
+        local timer = slot.rechargeBar:CreateFontString(nil, "OVERLAY")
+        timer:SetAllPoints(slot.rechargeBar)
+        timer:SetJustifyH("CENTER")
+        timer:SetJustifyV("MIDDLE")
+        timer:Hide()
+        slot.restrictedTimerText = timer
+        slot.restrictedTimerBinding = BarWidget.CreateDurationBinding(timer)
+      end
+
+      slot.readyCover:SetColorTexture(background[1], background[2], background[3], 1)
+      ApplyFont(slot.restrictedTimerText, state.font or cfg, "cooldown", 14)
+    end
 
     slot.borderFrame:SetParent(parts.slotsContainer)
     slot.borderFrame:ClearAllPoints()
@@ -483,6 +527,15 @@ function PCMPresentation.ApplyChargeCount(parts, currentCharges)
     return
   end
 
+  local recharge = parts.restrictedRechargeBar
+  local showSegments = not recharge or not issecretvalue(currentCharges)
+  if not showSegments then
+    currentCharges = 0
+  elseif recharge and recharge:IsShown() then
+    BarWidget.StopTimerBar(recharge)
+    recharge:Hide()
+  end
+
   parts.chargeTrackerBar:SetValue(currentCharges)
 
   for index = 1, #(parts.chargeSlots or {}) do
@@ -491,9 +544,10 @@ function PCMPresentation.ApplyChargeCount(parts, currentCharges)
       slot.fullBar:SetValue(currentCharges)
     end
   end
+  return showSegments
 end
 
-function PCMPresentation.AnchorChargeTimerText(parts, cfg, isRecharging)
+function PCMPresentation.AnchorChargeTimerText(parts, cfg, isRecharging, rechargeBar)
   if not parts or not parts.timerTextContainer or not parts.slotsContainer then
     return
   end
@@ -505,6 +559,11 @@ function PCMPresentation.AnchorChargeTimerText(parts, cfg, isRecharging)
   local lastSlot = slots[#slots]
 
   container:ClearAllPoints()
+
+  if parts.restrictedRechargeBar then
+    container:SetAllPoints(rechargeBar or parts.slotsContainer)
+    return
+  end
 
   if cfg.dynamicTextOnSlot == false then
     container:SetAllPoints(parts.slotsContainer)
@@ -640,7 +699,7 @@ function PCMBarAdapter.ApplyGeometry(parts, state)
     LayoutChargeSlots(parts, state)
 
     parts.timerTextContainer:SetParent(parts.slotsContainer)
-    PCMPresentation.AnchorChargeTimerText(parts, cfg, true)
+    PCMPresentation.AnchorChargeTimerText(parts, cfg, true, parts.rechargingBar)
     return
   end
 
@@ -935,6 +994,13 @@ function PCMPresentation.CreateOwnedIcon(parent)
   parts.itemDuration = C_DurationUtil.CreateDuration()
 
   parts.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  if ns.Client.IsRetail122 then
+    local cooldownIcon = parts.frame:CreateTexture(nil, "ARTWORK", nil, 1)
+    cooldownIcon:SetAllPoints(parts.icon)
+    cooldownIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    cooldownIcon:SetAlpha(0)
+    parts.cooldownIcon = cooldownIcon
+  end
   parts.cooldownText:Hide()
   parts.chargeCooldown:SetFrameLevel(parts.frame:GetFrameLevel() + 3)
   parts.cooldown:SetFrameLevel(parts.frame:GetFrameLevel() + 4)
@@ -1433,7 +1499,11 @@ function PCMPresentation.SetBuffTotemDuration(auraParts, duration)
 end
 
 function PCMPresentation.SetStaticIcon(parts, texture)
-  parts.icon:SetTexture(parts.customTexture or texture)
+  local source = parts.customTexture or texture
+  parts.icon:SetTexture(source)
+  if parts.cooldownIcon then
+    parts.cooldownIcon:SetTexture(source)
+  end
 end
 
 function PCMPresentation.SetSpellCooldownDuration(parts, duration, isOnGCD)
@@ -1584,6 +1654,10 @@ function PCMPresentation.DeactivateOwnedIcon(parts)
   parts.frame:SetAlpha(1)
   parts.frame:SetMouseMotionEnabled(false)
   parts.icon:SetDesaturation(0)
+  if parts.cooldownIcon then
+    parts.icon:SetAlpha(1)
+    parts.cooldownIcon:SetAlpha(0)
+  end
   parts.unavailable:SetAlpha(0)
   parts.outOfRange:SetAlpha(0)
   parts.glow:SetAlpha(0)
@@ -1605,8 +1679,31 @@ function PCMPresentation.SetTotemDuration(parts, duration)
   parts.cooldown:SetCooldownFromDurationObject(duration, true)
 end
 
-function PCMPresentation.SetOwnedIconSaturation(parts, duration, isAura)
-  if isAura == true then
+function PCMPresentation.SetOwnedIconSaturation(parts, duration, isAura, cooldownActive)
+  local cooldownIcon = parts.cooldownIcon
+  if cooldownIcon then
+    local active = cooldownActive
+    if active == nil and not isAura and duration and parts.readyDesaturation ~= parts.cooldownDesaturation then
+      active = duration:IsActive()
+    end
+    if issecretvalue(active) then
+      -- With no public cooldown state, select between textures using the duration's secret boolean.
+      parts.icon:SetDesaturation(parts.readyDesaturation)
+      cooldownIcon:SetDesaturation(parts.cooldownDesaturation)
+      parts.icon:SetAlphaFromBoolean(active, 0, 1)
+      cooldownIcon:SetAlphaFromBoolean(active, 1, 0)
+    else
+      local desaturation = parts.readyDesaturation
+      if isAura then
+        desaturation = parts.auraDesaturation
+      elseif active then
+        desaturation = parts.cooldownDesaturation
+      end
+      parts.icon:SetDesaturation(desaturation)
+      parts.icon:SetAlpha(1)
+      cooldownIcon:SetAlpha(0)
+    end
+  elseif isAura == true then
     parts.icon:SetDesaturation(parts.auraDesaturation)
   elseif duration == nil then
     parts.icon:SetDesaturation(parts.readyDesaturation)

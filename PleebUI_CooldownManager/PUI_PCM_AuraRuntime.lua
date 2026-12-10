@@ -194,6 +194,9 @@ local function InitializeAuraButton(record, button, unit)
     sizeAssistant:SetSize(0.001, 0.001)
     sizeAssistant:SetPoint("TOPLEFT", button, "BOTTOMRIGHT", record.horizontalPadding / 2, 0)
     record.boundsAssistants[unit] = sizeAssistant
+    if groupLayoutEnabled and record.collapseWhenInactive then
+      ns.PCMGroupManager:RequestDynamicBoundsRefresh()
+    end
   end
 
   if record.viewerKey == BUFF_BAR_VIEWER and groupLayoutEnabled and record.layoutPrepared then
@@ -220,6 +223,9 @@ SetSlotActive = function(record, active)
       button:SetShown(shown)
       if record.boundsAssistants.totem then
         record.boundsAssistants.totem:SetShown(shown)
+        if groupLayoutEnabled and record.collapseWhenInactive then
+          ns.PCMGroupManager:RequestDynamicBoundsRefresh()
+        end
       end
       PCMPresentation.SetBuffTotemDuration(
         button.__puiAuraApplicationDurationParts,

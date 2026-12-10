@@ -13,8 +13,8 @@ local function InstallSearchRow(row)
 end
 
 Skins.Register("Blizzard_Professions", "ProfessionsFrame.CraftingPage.MinimizedSearchResults", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     Skins.ScrollBar(frame.ScrollBar)
     Skins.ScrollRows(frame.ScrollBox, InstallSearchRow, RepaintSearchRow)
   end,

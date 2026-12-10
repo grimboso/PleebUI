@@ -1,18 +1,14 @@
 local _, ns = ...
 
 local Addon = ns.Addon
+local Skins = ns.BlizzardSkins
 local Theme = ns.Theme
 local WidgetSkins = Theme.WidgetSkins
 
-function Addon:Theme_SkinGameMenu(menu)
-  if not ns.BlizzardSkinOptions.IsEnabled("GameMenuFrame") then return end
-  ns.BlizzardSkins.StripDialogTextures(menu, function()
-    return false
-  end, function(region)
+local function SkinGameMenu(menu)
+  Skins.Dialog(menu, nil, function(region)
     return region == menu.__puiPleebUILogo
   end)
-
-  Theme:ApplyDialogShell(menu)
   Theme.ApplyFont(menu.Header.Text, "title", 18)
 
   local color = Theme.GetColors().text
@@ -33,8 +29,13 @@ function Addon:Theme_SkinGameMenu(menu)
     menu.NewExternalEventFrame:ClearAllPoints()
     menu.NewExternalEventFrame:SetPoint("RIGHT", externalEventText, "LEFT", -8, 0)
   end
-  ns.BlizzardWindowControls.Install(menu)
 end
+
+local ApplyGameMenuSkin = Skins.Register(nil, "GameMenuFrame", {
+  manual = true,
+  onShow = SkinGameMenu,
+  controlsOnShow = true,
+})
 
 local gameMenuBaseHeight
 
@@ -88,7 +89,7 @@ local function _PUI_InstallGameMenuButtons()
   testModeButton:Hide()
 
   hooksecurefunc(menu, "InitButtons", function(self)
-    Addon:Theme_SkinGameMenu(self)
+    ApplyGameMenuSkin(self)
     if not ns.Client.IsForever then return end
 
     local firstButton = self.buttons[1]

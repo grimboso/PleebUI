@@ -64,7 +64,6 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
     return
   end
 
-  bar.__puiState = bar.__puiState or {}
   bar.__puiState.cfg = cfg
   bar.__puiState.unit = unit
 
@@ -214,7 +213,7 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
     bar.instantStatus:SetStatusBarColor(statusR, statusG, statusB, bar.__puiInstantAlpha)
   end
 
-  if bar.spellName and cfg.text then
+  do
     local fontKey = cfg.text.fontKey
     if cfg.text.useGlobalFont == true then
       fontKey = nil
@@ -267,7 +266,7 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
     end
   end
 
-  if bar.timeText and cfg.timeText then
+  do
     local fontKey = cfg.timeText.fontKey
     if cfg.timeText.useGlobalFont == true then
       fontKey = nil
@@ -386,19 +385,18 @@ end
 
 
 function CastBar:UpdateAllLayouts()
-  if not self.db or not self.db.profile then
-    return
-  end
-
   for i = 1, #self.Units do
     local unit = self.Units[i]
     local cfg = self:GetUnitConfig(unit)
 
     if cfg then
       self:UpdateUnitLayout(unit, cfg)
-    elseif self.bars and self.bars[unit] then
-      CB_SetCastbarElementEnabled(self.bars[unit], false)
-      self.bars[unit]:Hide()
+    else
+      local bar = self:GetBar(unit)
+      if bar then
+        CB_SetCastbarElementEnabled(bar, false)
+        bar:Hide()
+      end
     end
   end
 end

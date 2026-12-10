@@ -302,7 +302,7 @@ function UFIndicators.ConstructNativeStatusElements(frame, unit, cfg)
         local wasEnabled = IsElementEnabled(frame, "RestingIndicator")
         EnableElement(frame, "RestingIndicator", unit)
 
-        if not wasEnabled and frame.RestingIndicator.ForceUpdate then
+        if not wasEnabled then
           frame.RestingIndicator:ForceUpdate()
         end
       end
@@ -365,20 +365,6 @@ function UFIndicators.ConstructNativeStatusElements(frame, unit, cfg)
 end
 
 function UFIndicators.EnsureSharedUnitIndicators(frame, parent, roleConfigProvider, roleDefaults, indicatorParents)
-  if not frame then
-    return nil, nil, nil, nil
-  end
-
-  parent = parent or frame
-  indicatorParents = type(indicatorParents) == "table" and indicatorParents or {}
-
-  local roleParent = indicatorParents.role or parent
-  local leaderParent = indicatorParents.leader or parent
-  local raidTargetParent = indicatorParents.raidTarget or parent
-  local statusParent = indicatorParents.status or parent
-  local readyCheckParent = indicatorParents.readyCheck or statusParent
-
-
   frame.__puiRoleIconConfigProvider = roleConfigProvider
   frame.__puiRoleIconDefaults = GetSharedRoleIconDefaults(roleDefaults)
   frame.__puiIndicatorConfig = nil
@@ -386,16 +372,16 @@ function UFIndicators.EnsureSharedUnitIndicators(frame, parent, roleConfigProvid
   local useRoleIndicators = roleConfigProvider ~= nil
 
   if useRoleIndicators and not frame.GroupRoleIndicator then
-    frame.GroupRoleIndicator = roleParent:CreateTexture(nil, "ARTWORK")
+    frame.GroupRoleIndicator = parent:CreateTexture(nil, "ARTWORK")
   end
 
   if useRoleIndicators and not frame.PUIRaidRoleAnchor then
-    frame.PUIRaidRoleAnchor = CreateFrame("Frame", nil, leaderParent)
+    frame.PUIRaidRoleAnchor = CreateFrame("Frame", nil, indicatorParents.leader)
     frame.PUIRaidRoleAnchor:SetSize(Round(36), Round(12))
     frame.PUIRaidRoleAnchor:EnableMouse(false)
   end
 
-  if frame.PUIRaidRoleAnchor and frame.RaisedElementParent and frame.RaisedElementParent.RaidRoleLevel then
+  if frame.PUIRaidRoleAnchor then
     frame.PUIRaidRoleAnchor:SetFrameLevel(frame.RaisedElementParent.RaidRoleLevel)
   end
 
@@ -412,11 +398,11 @@ function UFIndicators.EnsureSharedUnitIndicators(frame, parent, roleConfigProvid
   end
 
   if not frame.RaidTargetIndicator then
-    frame.RaidTargetIndicator = raidTargetParent:CreateTexture(nil, "OVERLAY")
+    frame.RaidTargetIndicator = parent:CreateTexture(nil, "OVERLAY")
   end
 
   if not frame.ReadyCheckIndicator then
-    frame.ReadyCheckIndicator = readyCheckParent:CreateTexture(nil, "OVERLAY", nil, 7)
+    frame.ReadyCheckIndicator = parent:CreateTexture(nil, "OVERLAY", nil, 7)
     frame.ReadyCheckIndicator.finishedTime = 10
     frame.ReadyCheckIndicator.fadeTime = 1.5
     frame.ReadyCheckIndicator.useAtlasSize = false
@@ -424,16 +410,16 @@ function UFIndicators.EnsureSharedUnitIndicators(frame, parent, roleConfigProvid
   end
 
   if not frame.PhaseIndicator then
-    frame.PhaseIndicator = CreatePhaseIndicator(frame, statusParent)
+    frame.PhaseIndicator = CreatePhaseIndicator(frame, parent)
   end
 
   if not frame.ResurrectIndicator then
-    frame.ResurrectIndicator = statusParent:CreateTexture(nil, "OVERLAY", nil, 7)
+    frame.ResurrectIndicator = parent:CreateTexture(nil, "OVERLAY", nil, 7)
     frame.ResurrectIndicator:Hide()
   end
 
   if not frame.SummonIndicator then
-    frame.SummonIndicator = statusParent:CreateTexture(nil, "OVERLAY", nil, 7)
+    frame.SummonIndicator = parent:CreateTexture(nil, "OVERLAY", nil, 7)
     frame.SummonIndicator.useAtlasSize = false
     frame.SummonIndicator:Hide()
   end
@@ -534,9 +520,6 @@ function UFIndicators.ConfigureSharedUnitIndicators(frame, layout)
     return
   end
 
-  local role = type(layout.role) == "table" and layout.role or {}
-  local leader = type(layout.leader) == "table" and layout.leader or {}
-  local raidTarget = type(layout.raidTarget) == "table" and layout.raidTarget or {}
   local status = type(layout.status) == "table" and layout.status or {}
   local readyCheck = type(layout.readyCheck) == "table" and layout.readyCheck or status
 
@@ -723,7 +706,7 @@ function UFIndicators.ConfigureSharedUnitIndicators(frame, layout)
     end
   end
 
-  if UFIndicators.ConfigureMissingBuffs then
+  if ns.Client.IsForever and UFIndicators.supportsMissingBuffs then
     UFIndicators.ConfigureMissingBuffs(frame, config, isPet)
   end
 
@@ -808,93 +791,29 @@ local RAID_GROUP_SIDE_LABEL_WIDTH = 26
 local RAID_GROUP_SIDE_LABEL_OFFSET = 6
 
 local function EnsureRaidGroupLabel(header)
-  if not header then
-    return nil
-  end
-
   local label = header.__puiGroupLabel
   if label then
     return label
   end
 
-  label = header:CreateFontString(nil, "OVERLAY")
+  -- The secure header shows the first button when its group has members.
+  local firstMember = header:GetAttribute("child1")
+  label = firstMember:CreateFontString(nil, "OVERLAY")
+  label:SetIgnoreParentAlpha(true)
   Theme.ApplyFont(label, "body", 13, "OUTLINE")
-  label:SetJustifyH("LEFT")
   label:SetTextColor(1, 1, 1, 0.95)
 
   header.__puiGroupLabel = label
   return label
 end
 
-local raidVisibleMemberOptions
-local raidVisibleMemberFound = false
+function UFIndicators.LayoutRaidGroupLabels(headers, groups, showNumbers, orientation, xDir)
+  for i, header in ipairs(headers) do
+    local label = header.__puiGroupLabel
+    local groupNumber = groups[i]
 
-local function CheckRaidHeaderMember(frame)
-  if raidVisibleMemberFound or not frame then
-    return
-  end
-
-  local unit = raidVisibleMemberOptions.getCurrentUnit(frame)
-  if unit and frame:IsShown() then
-    raidVisibleMemberFound = true
-  end
-end
-
-local function RaidHeaderHasVisibleMembers(header, opts)
-  if not header then
-    return false
-  end
-
-  raidVisibleMemberOptions = opts
-  raidVisibleMemberFound = false
-  opts.iterateHeaderChildren(header, CheckRaidHeaderMember)
-
-  local found = raidVisibleMemberFound
-  raidVisibleMemberOptions = nil
-  raidVisibleMemberFound = false
-  return found
-end
-
-function UFIndicators.UpdateRaidGroupLabels(owner, opts)
-  if not owner then
-    return
-  end
-
-  local db = opts.getProfile(owner)
-  local raidWideSorting = db.lockMembersToGroup == false
-  local showGroupNumbers = db.showGroupNumbers ~= false
-  local orientation = opts.getGroupSortOrientation(db)
-  local xDir = opts.getLayoutDirectionParts(db)
-
-  if owner.header and owner.header.__puiGroupLabel then
-    owner.header.__puiGroupLabel:Hide()
-  end
-
-  if type(owner.headers) ~= "table" then
-    return
-  end
-
-  if raidWideSorting or not showGroupNumbers then
-    for i = 1, #owner.headers do
-      local header = owner.headers[i]
-      local label = header and header.__puiGroupLabel or nil
-      if label then
-        label:Hide()
-      end
-    end
-    return
-  end
-
-  local numGroups = opts.getEffectiveNumGroups(db)
-
-  for i = 1, #owner.headers do
-    local header = owner.headers[i]
-    local label = header and header.__puiGroupLabel or nil
-
-    if header and i <= numGroups and RaidHeaderHasVisibleMembers(header, opts) then
+    if showNumbers and groupNumber then
       label = label or EnsureRaidGroupLabel(header)
-
-      local groupNumber = opts.getGroupNumber(owner, i, header)
       label:ClearAllPoints()
       label:SetWidth(0)
 
@@ -961,8 +880,6 @@ end
   ForceUpdateIndicatorElements = P:Def("ForceUpdateIndicatorElements", ForceUpdateIndicatorElements)
   UFIndicators.RefreshSharedUnitIndicators = P:Def("UFIndicators.RefreshSharedUnitIndicators", UFIndicators.RefreshSharedUnitIndicators)
   EnsureRaidGroupLabel = P:Def("EnsureRaidGroupLabel", EnsureRaidGroupLabel)
-  RaidHeaderHasVisibleMembers = P:Def("RaidHeaderHasVisibleMembers", RaidHeaderHasVisibleMembers)
-  UFIndicators.UpdateRaidGroupLabels = P:Def("UFIndicators.UpdateRaidGroupLabels", UFIndicators.UpdateRaidGroupLabels)
+  UFIndicators.LayoutRaidGroupLabels = P:Def("UFIndicators.LayoutRaidGroupLabels", UFIndicators.LayoutRaidGroupLabels)
   IsPetUnit = P:Def("IsPetUnit", IsPetUnit)
   IsIndicatorEnabled = P:Def("IsIndicatorEnabled", IsIndicatorEnabled)
-  CheckRaidHeaderMember = P:Def("CheckRaidHeaderMember", CheckRaidHeaderMember)

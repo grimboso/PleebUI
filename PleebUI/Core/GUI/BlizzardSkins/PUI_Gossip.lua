@@ -60,8 +60,8 @@ local function ConfigureGossipLayout(frame)
 end
 
 Skins.Register("Blizzard_UIPanels_Game", "GossipFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     frame.Background:SetAlpha(1)
     Skins.Button(frame.GreetingPanel.GoodbyeButton, true)
     Skins.ScrollBar(frame.GreetingPanel.ScrollBar)

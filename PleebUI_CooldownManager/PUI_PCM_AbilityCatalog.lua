@@ -904,10 +904,7 @@ function Catalog:AddAuraCandidates(destination, spellID)
 end
 
 function Catalog:RegisterListener(owner, callback)
-  if owner == nil or type(callback) ~= "function" then
-    return
-  end
-  listeners[owner] = callback
+  listeners[owner] = { callback = callback }
 end
 
 function Catalog:UnregisterListener(owner)
@@ -939,8 +936,8 @@ function Catalog:Refresh()
     state.entries = candidate.entries
     state.viewerEntries = candidate.viewerEntries
     state.auraCandidates = candidate.auraCandidates
-    for owner, callback in pairs(listeners) do
-      callback(owner, state.generation)
+    for owner, listener in pairs(listeners) do
+      listener.callback(owner, state.generation)
     end
   end
 

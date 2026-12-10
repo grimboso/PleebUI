@@ -245,11 +245,10 @@ local function ResolveAuraPreviewNameColor(context, frameColors, themeColors)
   local colors = frameColors
 
   if not context.grouped then
-    local profile = ns.UnitFrames and ns.UnitFrames.db and ns.UnitFrames.db.profile
-    colors = profile and profile.colors or colors
+    colors = ns.UnitFrames.db.profile.colors
   end
 
-  if colors and colors.useClassForNames == true then
+  if colors.useClassForNames == true then
     local classToken = context.previewClassToken
 
     if not classToken then
@@ -264,7 +263,7 @@ local function ResolveAuraPreviewNameColor(context, frameColors, themeColors)
     end
   end
 
-  return CopyPreviewColor(colors and colors.nameText, themeColors.nameText)
+  return CopyPreviewColor(colors.nameText, themeColors.nameText)
 end
 
 local function CreatePreviewBorder(frame)
@@ -701,7 +700,6 @@ local function GetAuraManagerPreviewContext(path)
     local module = ns.Modules[unitKey == "raid" and "RaidFrames" or "PartyFrames"]
     local profile = module.db.profile
 
-    profile.auras = profile.auras or {}
     selectionDB = profile.auras
     frameDB, styleDB, forceNoPower = module:GetTestFrameConfig(partyPetPreview)
 
@@ -716,7 +714,6 @@ local function GetAuraManagerPreviewContext(path)
     end
   else
     frameDB, styleDB, forceNoPower = ns.UnitFrames:GetTestFrameConfig(unitKey)
-    frameDB.auras = frameDB.auras or {}
     auraDB = frameDB.auras
     selectionDB = auraDB
   end
@@ -769,27 +766,6 @@ local function GetAuraManagerPreviewContext(path)
       "customDisplays",
     },
   }
-end
-
-local function GetOrderedAuraDisplays(displays)
-  local output = {}
-
-  for _, display in pairs(displays) do
-    output[#output + 1] = display
-  end
-
-  sort(output, function(left, right)
-    local leftOrder = tonumber(left.order) or 0
-    local rightOrder = tonumber(right.order) or 0
-
-    if leftOrder == rightOrder then
-      return left.id < right.id
-    end
-
-    return leftOrder < rightOrder
-  end)
-
-  return output
 end
 
 local function GetPreviewAuraSample(display, index)
@@ -1279,7 +1255,7 @@ local function BuildAuraPreviewFrame(box, canvas, context)
     layout = layout,
     colors = presentationColors,
     textColors = presentationColors,
-    fontRevision = ns.UnitFrames and ns.UnitFrames._fontRev or 0,
+    fontRevision = ns.UnitFrames._fontRev,
     useClassColor = useClassColor,
     forceShown = context.forceShown == true,
     options = {
@@ -1382,7 +1358,7 @@ local function BuildAuraPreviewFrame(box, canvas, context)
     statusIndicator:Hide()
   end
 
-  if ns.UFTargetComboPoints then
+  if ns.Client.IsForever and ns.UFTargetComboPoints.supported then
     ns.UFTargetComboPoints.Preview(frame, context.unitKey == "target" and frameDB.showComboPoints == true)
   end
 
@@ -1527,7 +1503,7 @@ local function RenderInlineGroupedPreview(box, addon, context)
       primaryContext = memberContext
 
       if not context.dispelPreview then
-        for displayIndex, display in ipairs(GetOrderedAuraDisplays(memberContext.displays)) do
+        for displayIndex, display in ipairs(ns.UFAuraFilters.GetSortedDisplays(memberContext.displays)) do
           local previewDisplay = BuildAuraPreviewDisplay(
             box,
             memberContext,
@@ -2889,7 +2865,7 @@ RenderAuraManagerPreview = function(box, addon, path)
     context.previewCenterYOffset = 0
     BuildAuraPreviewFrame(box, canvas, context)
 
-    for index, display in ipairs(GetOrderedAuraDisplays(context.displays)) do
+    for index, display in ipairs(ns.UFAuraFilters.GetSortedDisplays(context.displays)) do
       local previewDisplay = BuildAuraPreviewDisplay(box, context, display, index)
       if previewDisplay then
         box.__puiAuraPreviewDisplays[display.id] = previewDisplay
@@ -3862,7 +3838,6 @@ Preview.IsUnitFramesOptionsPath = P:Def("Preview:IsUnitFramesOptionsPath", Previ
 Preview.IsAuraManagerOptionsPath = P:Def("Preview:IsAuraManagerOptionsPath", Preview.IsAuraManagerOptionsPath)
 GetAuraManagerPathSelection = P:Def("GetAuraManagerPathSelection", GetAuraManagerPathSelection)
 GetAuraManagerPreviewContext = P:Def("GetAuraManagerPreviewContext", GetAuraManagerPreviewContext)
-GetOrderedAuraDisplays = P:Def("GetOrderedAuraDisplays", GetOrderedAuraDisplays)
 GetPreviewAuraSample = P:Def("GetPreviewAuraSample", GetPreviewAuraSample)
 BeginAuraPreviewFramePool = P:Def("BeginAuraPreviewFramePool", BeginAuraPreviewFramePool)
 BuildUnitFramePreviewOptionsPath = P:Def("BuildUnitFramePreviewOptionsPath", BuildUnitFramePreviewOptionsPath)

@@ -43,6 +43,9 @@ local GetActionLossOfControlCooldownDuration = C_ActionBar.GetActionLossOfContro
 local ActionBarActionButtonMixin = ActionBarActionButtonMixin
 local BaseActionButtonMixin = BaseActionButtonMixin
 local ActionButtonSpellAlertManager = ActionButtonSpellAlertManager
+local useOwnedProcGlow = ns.Client.IsRetail122
+local procGlow = useOwnedProcGlow and LibStub("LibCustomGlow-1.0")
+local PROC_GLOW_STYLE = { key = "PUI_ActionButtonProc", startAnim = true }
 local ActionButton_UpdateRangeIndicator = ActionButton_UpdateRangeIndicator
 local ClearNewActionHighlight = ClearNewActionHighlight
 local pairs = pairs
@@ -283,22 +286,47 @@ local function GetButtonSpellID(button)
   return button and button.__puiSpellEventID or nil
 end
 
-local function UpdateButtonSpellAlert(button)
-  local spellID = GetButtonSpellID(button)
-  if not spellID then
-    ActionButtonSpellAlertManager:HideAlert(button)
-    return
-  end
-
-  local shown = C_SpellActivationOverlay.IsSpellOverlayed(spellID)
-  if issecretvalue(shown) then
-    return
-  end
-  if shown then
+local function SetButtonProcGlow(button, shown)
+  if useOwnedProcGlow then
+    if (button.__puiProcGlowActive == true) == shown then
+      return
+    end
+    if shown then
+      procGlow.ProcGlow_Start(button, PROC_GLOW_STYLE)
+    else
+      procGlow.ProcGlow_Stop(button, PROC_GLOW_STYLE.key)
+    end
+    button.__puiProcGlowActive = shown or nil
+  elseif shown then
     ActionButtonSpellAlertManager:ShowAlert(button)
   else
     ActionButtonSpellAlertManager:HideAlert(button)
   end
+end
+
+local function UpdateButtonSpellAlert(button)
+  local spellID = GetButtonSpellID(button)
+  if not spellID then
+    if not useOwnedProcGlow or not button.__puiFlyoutID then
+      SetButtonProcGlow(button, false)
+    end
+    return
+  end
+
+  local shown = C_SpellActivationOverlay.IsSpellOverlayed(spellID)
+  if useOwnedProcGlow and not issecretvalue(shown) and not shown then
+    local override = C_Spell.GetOverrideSpell(spellID)
+    if not issecretvalue(override) and override and override ~= spellID then
+      shown = C_SpellActivationOverlay.IsSpellOverlayed(override)
+    end
+  end
+  if not issecretvalue(shown) then
+    SetButtonProcGlow(button, shown == true)
+  end
+end
+
+local function ClearNativeProcRequest(button)
+  button.spellAlertRequested = false
 end
 
 local function StartButtonFlash(button, skipStateRefresh)
@@ -652,6 +680,13 @@ function Engine:CreateButton(name, header)
 
   local button = CreateFrame("CheckButton", name, header, "ActionButtonTemplate, SecureActionButtonTemplate")
   AttachBlizzardRenderMethods(button)
+  if useOwnedProcGlow then
+    -- This button receives proc events through the engine and never requests a native alert.
+    button.RequestSpellAlert = ClearNativeProcRequest
+    button.RefreshSpellAlert = ClearNativeProcRequest
+    ActionBarButtonEventsFrame:UnregisterShownFrame(button)
+    ActionBarActionEventsFrame:UnregisterShownFrame(button)
+  end
 
   if button.SpellCastAnimFrame then
     button.SpellCastAnimFrame:SetScript("OnHide", SpellVFXCastingAnimOnHide)
@@ -750,6 +785,9 @@ local function RemoveIndexedButton(buttons, button, indexField)
 end
 
 function Engine:UnregisterButtonContent(button)
+  if useOwnedProcGlow then
+    SetButtonProcGlow(button, false)
+  end
   local spellID = button.__puiSpellEventID
   if spellID and button.__puiSpellEventIndex then
     local buttons = self.spellEventButtons[spellID]
@@ -889,7 +927,7 @@ function Engine:ClearButton(button)
   button:ClearFlash()
   button:ClearProfessionQuality()
   button:UpdateAssistedCombatRotationFrame()
-  ActionButtonSpellAlertManager:HideAlert(button)
+  SetButtonProcGlow(button, false)
   ns.ActionBarsPreview.QueueIconRefresh("standard")
 end
 
@@ -1668,10 +1706,21 @@ function Engine:UpdateProcGlow(spellID, shown)
   local buttons = self.spellEventButtons[spellID]
   if buttons then
     for buttonIndex = 1, #buttons do
-      if shown then
-        ActionButtonSpellAlertManager:ShowAlert(buttons[buttonIndex])
-      else
-        ActionButtonSpellAlertManager:HideAlert(buttons[buttonIndex])
+      SetButtonProcGlow(buttons[buttonIndex], shown)
+    end
+  end
+
+  if useOwnedProcGlow then
+    local baseSpellID = C_Spell.GetBaseSpell(spellID)
+    if not issecretvalue(baseSpellID) and baseSpellID and baseSpellID ~= spellID then
+      local baseButtons = self.spellEventButtons[baseSpellID]
+      if baseButtons then
+        local override = C_Spell.GetOverrideSpell(baseSpellID)
+        if not issecretvalue(override) and override == spellID then
+          for index = 1, #baseButtons do
+            SetButtonProcGlow(baseButtons[index], shown)
+          end
+        end
       end
     end
   end
@@ -1680,11 +1729,7 @@ function Engine:UpdateProcGlow(spellID, shown)
     local button = self.flyoutButtons[index]
     local containsSpell = FlyoutHasSpell(button.__puiFlyoutID, spellID)
     if not issecretvalue(containsSpell) and containsSpell then
-      if shown then
-        ActionButtonSpellAlertManager:ShowAlert(button)
-      else
-        ActionButtonSpellAlertManager:HideAlert(button)
-      end
+      SetButtonProcGlow(button, shown)
     end
   end
 end
@@ -1928,7 +1973,7 @@ function Engine:Disable()
     button.__puiRuntimeRefreshQueued = nil
     button.__puiRuntimeIconQueued = nil
     button:StopFlash(true)
-    ActionButtonSpellAlertManager:HideAlert(button)
+    SetButtonProcGlow(button, false)
   end
 
   self.flashDriver:Hide()

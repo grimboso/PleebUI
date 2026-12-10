@@ -24,7 +24,6 @@ local math_min = _G.math.min
 local math_sin = _G.math.sin
 local next = _G.next
 local pairs = _G.pairs
-local sort = _G.table.sort
 local tonumber = _G.tonumber
 local type = _G.type
 local wipe = _G.wipe
@@ -417,32 +416,6 @@ local function GetTestAuraDB(frame, sample)
   return filters.BuildFrameAuraDB(frame, sample.unit or frame.unit)
 end
 
-local function GetSortedTestDisplays(auraDB)
-  if type(auraDB) ~= "table" then
-    return nil
-  end
-
-  local normalized = ns.UFAuraFilters.NormalizeDisplays(auraDB)
-  local displays = {}
-
-  for _, display in pairs(normalized or {}) do
-    displays[#displays + 1] = display
-  end
-
-  sort(displays, function(left, right)
-    local leftOrder = tonumber(left.order) or 0
-    local rightOrder = tonumber(right.order) or 0
-
-    if leftOrder == rightOrder then
-      return (tonumber(left.id) or 0) < (tonumber(right.id) or 0)
-    end
-
-    return leftOrder < rightOrder
-  end)
-
-  return displays
-end
-
 local function GetTestAuraCount(activity, display, sampleIndex, maximum)
   if activity == "CASTING" then
     return 0
@@ -486,7 +459,7 @@ local function ApplyTestAuras(frame, sample, activity, visuals, auraDisplayCache
   if displays == nil then
     local auraDB = GetTestAuraDB(frame, sample)
     displays = auraDB and auraDB.enabled ~= false
-      and GetSortedTestDisplays(auraDB)
+      and ns.UFAuraFilters.GetSortedDisplays(ns.UFAuraFilters.NormalizeDisplays(auraDB))
       or false
     auraDisplayCache[cacheKey] = displays
   end
@@ -1124,7 +1097,7 @@ local function ApplyPresentationFrame(
     layout = layout,
     colors = themeColors,
     textColors = db.colors or themeColors,
-    fontRevision = UF._fontRev or 0,
+    fontRevision = UF._fontRev,
     useClassColor = useClassColor,
     forceShown = true,
     options = {

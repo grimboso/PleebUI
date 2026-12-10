@@ -90,191 +90,46 @@ local function FormatCoinText(amount)
   return table.concat(parts, ", ")
 end
 
-local function TrustedUnits_NormalizeName(name)
-  if not canaccessvalue(name) or name == nil then
-    return nil
-  end
-
-  name = tostring(name or "")
-  if name == "" then
-    return nil
-  end
-
-  name = strsplit("-", name, 2)
-  if not name or name == "" then
-    return nil
-  end
-
-  return name
+local function HasAccessibleGUID(guid)
+  return canaccessvalue(guid) and type(guid) == "string" and guid ~= ""
 end
 
-local function TrustedUnits_IsFriend(name, guid)
-  if canaccessvalue(guid) and guid and guid ~= "" and C_FriendList.IsFriend(guid) then
-    return true
-  end
-
-  name = TrustedUnits_NormalizeName(name)
-  if not name then
+local function TrustedUnits_IsCommunityMember(guid)
+  if C_ChatInfo.InChatMessagingLockdown() or not C_Club.IsEnabled() then
     return false
   end
 
-  C_FriendList.ShowFriends()
-
-  for i = 1, C_FriendList.GetNumFriends() do
-    local info = C_FriendList.GetFriendInfoByIndex(i)
-    local friendName = info and TrustedUnits_NormalizeName(info.name) or nil
-    local friendGUID = info and info.guid or nil
-
-    if friendName == name then
-      if canaccessvalue(guid) and guid and guid ~= "" and canaccessvalue(friendGUID) and friendGUID and friendGUID ~= "" then
-        if guid == friendGUID then
+  for _, community in ipairs(C_Club.GetSubscribedClubs()) do
+    if community.clubType == Enum.ClubType.Character then
+      for _, memberID in ipairs(C_Club.GetClubMembers(community.clubId)) do
+        local member = C_Club.GetMemberInfo(community.clubId, memberID)
+        if member and HasAccessibleGUID(member.guid) and member.guid == guid
+          and member.presence ~= Enum.ClubMemberPresence.Offline
+          and member.presence ~= Enum.ClubMemberPresence.OnlineMobile then
           return true
         end
-      else
-        return true
       end
     end
   end
-
-  return C_FriendList.IsFriend(name) or false
-end
-
-local function TrustedUnits_IsBattleNetFriend(name, guid)
-  if canaccessvalue(guid) and guid and guid ~= "" and C_BattleNet.GetGameAccountInfoByGUID(guid) then
-    return true
-  end
-
-  name = TrustedUnits_NormalizeName(name)
-  if not name then
-    return false
-  end
-
-  for i = 1, BNGetNumFriends() do
-    local numGameAccounts = C_BattleNet.GetFriendNumGameAccounts(i) or 0
-    for j = 1, numGameAccounts do
-      local gameAccountInfo = C_BattleNet.GetFriendGameAccountInfo(i, j)
-      local characterName = gameAccountInfo and TrustedUnits_NormalizeName(gameAccountInfo.characterName) or nil
-      local clientProgram = gameAccountInfo and gameAccountInfo.clientProgram or nil
-
-      if clientProgram == "WoW" and characterName == name then
-        return true
-      end
-    end
-  end
-
   return false
 end
 
-local function TrustedUnits_IsGuildMember(name, guid)
-  if canaccessvalue(guid) and guid and guid ~= "" and IsGuildMember(guid) then
-    return true
-  end
+local function TrustedUnits_IsTrusted(guid, allowFriends, allowBattleNetFriends, allowGuildMembers, allowCommunityMembers)
+  if not HasAccessibleGUID(guid) then return false end
 
-  name = TrustedUnits_NormalizeName(name)
-  if not name or not IsInGuild() then
-    return false
-  end
-
-  local n = GetNumGuildMembers()
-  for i = 1, n do
-    local memberName, _, _, _, _, _, _, _, memberOnline, _, _, _, _, memberMobile, _, _, memberGUID = GetGuildRosterInfo(i)
-    memberName = TrustedUnits_NormalizeName(memberName)
-
-    if memberOnline and not memberMobile and memberName == name then
-      if canaccessvalue(guid) and guid and guid ~= "" and canaccessvalue(memberGUID) and memberGUID and memberGUID ~= "" then
-        if guid == memberGUID then
-          return true
-        end
-      else
-        return true
-      end
-    end
-  end
-
-  return false
+  return (allowFriends and C_FriendList.IsFriend(guid))
+    or (allowBattleNetFriends and C_BattleNet.GetGameAccountInfoByGUID(guid) ~= nil)
+    or (allowGuildMembers and IsGuildMember(guid))
+    or (allowCommunityMembers and TrustedUnits_IsCommunityMember(guid))
 end
 
-local function TrustedUnits_IsCommunityMember(name, guid)
-  name = TrustedUnits_NormalizeName(name)
-  if not name and not (canaccessvalue(guid) and guid and guid ~= "") then
-    return false
-  end
-
-  if not CommunitiesUtil or not CommunitiesUtil.GetMemberIdsSortedByName or not CommunitiesUtil.GetMemberInfo then
-    return false
-  end
-
-  local characterClubType = Enum and Enum.ClubType and Enum.ClubType.Character or nil
-  local offlinePresence = Enum and Enum.ClubMemberPresence and Enum.ClubMemberPresence.Offline or nil
-  local mobilePresence = Enum and Enum.ClubMemberPresence and Enum.ClubMemberPresence.OnlineMobile or nil
-
-  for _, community in pairs(C_Club.GetSubscribedClubs() or {}) do
-    if community and community.clubId and community.clubType == characterClubType then
-      local memberIDs = CommunitiesUtil.GetMemberIdsSortedByName(community.clubId)
-      local members = CommunitiesUtil.GetMemberInfo(community.clubId, memberIDs)
-
-      for _, member in pairs(members or {}) do
-        local memberName = member and TrustedUnits_NormalizeName(member.name) or nil
-        local memberGUID = member and member.guid or nil
-        local presence = member and member.presence or nil
-
-        if memberName == name and presence and presence ~= offlinePresence and presence ~= mobilePresence then
-          if canaccessvalue(guid) and guid and guid ~= "" and canaccessvalue(memberGUID) and memberGUID and memberGUID ~= "" then
-            if guid == memberGUID then
-              return true
-            end
-          else
-            return true
-          end
-        end
-      end
-    end
-  end
-
-  return false
-end
-
-local function TrustedUnits_IsTrusted(name, guid, allowFriends, allowBattleNetFriends, allowGuildMembers, allowCommunityMembers)
-  if allowFriends and TrustedUnits_IsFriend(name, guid) then
-    return true
-  end
-
-  if allowBattleNetFriends and TrustedUnits_IsBattleNetFriend(name, guid) then
-    return true
-  end
-
-  if allowGuildMembers and TrustedUnits_IsGuildMember(name, guid) then
-    return true
-  end
-
-  if allowCommunityMembers and TrustedUnits_IsCommunityMember(name, guid) then
-    return true
-  end
-
-  return false
-end
-
-local function TrustedUnits_GetPartyLeader()
-  local numMembers = tonumber(GetNumSubgroupMembers()) or 0
-
-  for i = 1, numMembers do
+local function TrustedUnits_GetPartyLeaderGUID()
+  for i = 1, GetNumSubgroupMembers() do
     local unit = "party" .. i
     if UnitExists(unit) and UnitIsGroupLeader(unit) then
-      local leaderName = UnitName(unit)
-      if not canaccessvalue(leaderName) then
-        return nil, nil
-      end
-
-      local leaderGUID = UnitGUID(unit)
-      if not canaccessvalue(leaderGUID) then
-        return nil, nil
-      end
-
-      return leaderName, leaderGUID
+      return UnitGUID(unit)
     end
   end
-
-  return nil, nil
 end
 
 local function IsQueueStatusActive()
@@ -283,7 +138,8 @@ local function IsQueueStatusActive()
     return false
   end
 
-  return queueButton:IsShown()
+  local shown = queueButton:IsShown()
+  return not canaccessvalue(shown) or shown
 end
 
 
@@ -565,15 +421,9 @@ local function EnsureLootFrame()
   if LootFrame then return LootFrame end
   local f = CreateFrame("Frame", "PleebUI_QualityLoot")
   LootFrame = f
-  f:SetScript("OnEvent", function(_, event, lootSlot)
+  f:SetScript("OnEvent", function(_, _, autoLoot)
     local q = GetQ()
-    if not q.fasterLooting then
-      return
-    end
-
-    if event == "LOOT_BIND_CONFIRM" then
-      ConfirmLootSlot(lootSlot)
-      StaticPopup_Hide("LOOT_BIND")
+    if not q.fasterLooting or not q.autoLoot or not autoLoot or IsShiftKeyDown() then
       return
     end
 
@@ -597,9 +447,8 @@ local function EnsureLootFrame()
     local q = GetQ()
     self:UnregisterAllEvents()
 
-    if q.fasterLooting then
+    if q.fasterLooting and q.autoLoot then
       self:RegisterEvent("LOOT_READY")
-      self:RegisterEvent("LOOT_BIND_CONFIRM")
     else
       LastLootT = 0
     end
@@ -610,45 +459,91 @@ end
 
 local MerchantFrameDriver
 
-local function Merchant_ProcessAutoRepair(q)
-  if not CanMerchantRepair() then
-    return
-  end
-
-  local repairCost, canRepair = GetRepairAllCost()
-  repairCost = tonumber(repairCost) or 0
-
-  if not canRepair or repairCost <= 0 then
-    return
-  end
-
-  local guildRepairAllowed = q.guildRepairFirst == true and IsInGuild() and CanGuildBankRepair()
-
-  if guildRepairAllowed then
-    RepairAllItems(true)
-  end
-  RepairAllItems()
-  PlaySound(SOUNDKIT.ITEM_REPAIR, "Master")
-
-  if q.autoRepairShowSummary == true then
-    Addon:Print("Repaired for " .. FormatCoinText(repairCost) .. ".")
-  end
-end
-
 local function EnsureMerchantDriver()
   if MerchantFrameDriver then return MerchantFrameDriver end
 
   local f = CreateFrame("Frame", "PleebUI_QualityMerchant")
   MerchantFrameDriver = f
-  f:SetScript("OnEvent", function()
-    if IsShiftKeyDown() then
+  local repair
+
+  local function StopRepair()
+    if not repair then return end
+    repair.timeout:Cancel()
+    if repair.refresh then repair.refresh:Cancel() end
+    repair = nil
+    f:UnregisterEvent("MERCHANT_CLOSED")
+    f:UnregisterEvent("UPDATE_INVENTORY_DURABILITY")
+    f:UnregisterEvent("PLAYER_MONEY")
+  end
+
+  local function FinishRepair(remaining)
+    local repaired = repair.cost - remaining
+    StopRepair()
+    if repaired > 0 then
+      PlaySound(SOUNDKIT.ITEM_REPAIR, "Master")
+      if GetQ().autoRepairShowSummary then
+        Addon:Print("Repaired for " .. FormatCoinText(repaired) .. ".")
+      end
+    end
+  end
+
+  local function StartRepair(useGuild)
+    if repair.timeout then repair.timeout:Cancel() end
+    repair.timeout = C_Timer.NewTimer(3, function()
+      if CanMerchantRepair() then
+        FinishRepair(GetRepairAllCost())
+      else
+        StopRepair()
+      end
+    end)
+    RepairAllItems(useGuild)
+  end
+
+  local function RefreshRepair()
+    repair.refresh = nil
+    if not CanMerchantRepair() then
+      StopRepair()
+      return
+    end
+    local remaining = GetRepairAllCost()
+    if remaining == 0 then
+      FinishRepair(remaining)
+    elseif remaining < repair.cost and repair.guild then
+      -- A durability update confirms the guild request changed the bill.
+      if GetMoney() >= remaining then
+        repair.guild = false
+        f:UnregisterEvent("PLAYER_MONEY")
+        StartRepair(false)
+      else
+        f:RegisterEvent("PLAYER_MONEY")
+      end
+    end
+  end
+
+  f:SetScript("OnEvent", function(_, event)
+    if event == "MERCHANT_CLOSED" then
+      StopRepair()
+      return
+    elseif event == "UPDATE_INVENTORY_DURABILITY" or event == "PLAYER_MONEY" then
+      if repair and not repair.refresh then
+        repair.refresh = C_Timer.NewTimer(0, RefreshRepair)
+      end
       return
     end
 
-    local q = GetQ()
+    StopRepair()
+    if IsShiftKeyDown() then return end
 
-    if q.autoRepair then
-      Merchant_ProcessAutoRepair(q)
+    local q = GetQ()
+    if q.autoRepair and CanMerchantRepair() then
+      local cost, canRepair = GetRepairAllCost()
+      local guild = q.guildRepairFirst and IsInGuild() and CanGuildBankRepair()
+      if canRepair and cost > 0 and (guild or GetMoney() >= cost) then
+        repair = { cost = cost, guild = guild, profile = q }
+        f:RegisterEvent("MERCHANT_CLOSED")
+        f:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
+        StartRepair(guild)
+      end
     end
     if q.autoSellJunk then
       C_MerchantFrame.SellAllJunkItems()
@@ -657,11 +552,11 @@ local function EnsureMerchantDriver()
 
   function f:RefreshState()
     local q = GetQ()
-
-    self:UnregisterAllEvents()
-
+    if repair and (repair.profile ~= q or not q.autoRepair) then StopRepair() end
     if q.autoRepair or q.autoSellJunk then
       self:RegisterEvent("MERCHANT_SHOW")
+    else
+      self:UnregisterEvent("MERCHANT_SHOW")
     end
   end
 
@@ -712,15 +607,18 @@ local function EnsureInviteDriver()
   if InviteFrame then return InviteFrame end
   local f = CreateFrame("Frame", "PleebUI_QualityInvites")
   InviteFrame = f
-  f:SetScript("OnEvent", function(_, event, inviter, _, _, _, _, _, inviterGUID)
+
+  local function ClearInvitePopup()
+    if not ns.Client.IsForever and _G.LFGInvitePopup then
+      StaticPopupSpecial_Hide(_G.LFGInvitePopup)
+    end
+    StaticPopup_Hide("PARTY_INVITE")
+    InviteHideStatic = false
+    f:UnregisterEvent("GROUP_ROSTER_UPDATE")
+  end
+  f:SetScript("OnEvent", function(_, event, _, _, _, _, _, _, _, inviterGUID)
     if event == "GROUP_ROSTER_UPDATE" then
-      if InviteHideStatic then
-        if _G.LFGInvitePopup then
-          StaticPopupSpecial_Hide(_G.LFGInvitePopup)
-        end
-        StaticPopup_Hide("PARTY_INVITE")
-        InviteHideStatic = false
-      end
+      ClearInvitePopup()
       return
     end
 
@@ -731,7 +629,6 @@ local function EnsureInviteDriver()
     if IsQueueStatusActive() then return end
 
     if not q.acceptInviteEveryone and not TrustedUnits_IsTrusted(
-      inviter,
       inviterGUID,
       q.acceptInviteFriends,
       q.acceptInviteBattleNetFriends,
@@ -741,7 +638,10 @@ local function EnsureInviteDriver()
       return
     end
 
-    InviteHideStatic = true
+    if not ns.Client.IsForever or not InputUtil.IsGamepadUIEnabled() then
+      InviteHideStatic = true
+      f:RegisterEvent("GROUP_ROSTER_UPDATE")
+    end
     AcceptGroup()
   end)
 
@@ -751,15 +651,9 @@ local function EnsureInviteDriver()
 
     if q.autoAcceptInvites then
       self:RegisterEvent("PARTY_INVITE_REQUEST")
-      self:RegisterEvent("GROUP_ROSTER_UPDATE")
-    else
-      if InviteHideStatic then
-        if _G.LFGInvitePopup then
-          StaticPopupSpecial_Hide(_G.LFGInvitePopup)
-        end
-        StaticPopup_Hide("PARTY_INVITE")
-        InviteHideStatic = false
-      end
+      if InviteHideStatic then self:RegisterEvent("GROUP_ROSTER_UPDATE") end
+    elseif InviteHideStatic then
+      ClearInvitePopup()
     end
   end
 
@@ -787,12 +681,10 @@ local function EnsureWhisperInviteDriver()
       local account = C_BattleNet.GetAccountInfoByID(accountID)
       if not account or not account.isFriend then return end
       local game = account.gameAccountInfo
-      if game.clientProgram ~= "WoW" or not game.isOnline or game.wowProjectID ~= WOW_PROJECT_ID then return end
+      if not game or game.clientProgram ~= "WoW" or not game.isOnline or game.wowProjectID ~= WOW_PROJECT_ID then return end
       C_BattleNet.InviteFriend(game.gameAccountID)
     else
-      if not canaccessvalue(guid) or not guid or guid == "" then return end
-      -- GUID-only trust avoids treating a same-name character on another realm as a friend.
-      if TrustedUnits_IsTrusted(nil, guid, q.whisperInviteFriends,
+      if TrustedUnits_IsTrusted(guid, q.whisperInviteFriends,
         q.whisperInviteBattleNetFriends, q.whisperInviteGuildMembers, false) then
         C_PartyInfo.InviteUnit(sender)
       end
@@ -885,6 +777,7 @@ local function EnsureEntryCountdownDriver()
   local driver = CreateFrame("Frame", "PleebUI_QualityEntryCountdown")
   EntryCountdownDriver = driver
   driver.displays = {}
+  local partyInviteHookInstalled
 
   local function StopDisplay(display)
     if display.ticker then display.ticker:Cancel(); display.ticker = nil end
@@ -893,22 +786,40 @@ local function EnsureEntryCountdownDriver()
   end
 
   local function StartDisplay(display)
+    if not GetQ().entryCountdown then return end
     StopDisplay(display)
-    if not GetQ().entryCountdown or not display:GetParent():IsShown() then return end
+    local popup = display.popup
+    local shown = popup:IsShown()
+    if not canaccessvalue(shown) or not shown then return end
     if display.kind == "dungeon" and not driver.dungeonDeadline then return end
     local function Update()
       local remaining
       if display.kind == "dungeon" then
         remaining = driver.dungeonDeadline - GetTime()
+      elseif display.kind == "party" then
+        remaining = popup.timeleft
       else
-        local index = display:GetParent().activeIndex
-        if not index then StopDisplay(display); return end
+        local index = popup.activeIndex
+        if not canaccessvalue(index) or type(index) ~= "number" then
+          StopDisplay(display)
+          return
+        end
+        if display.queueIndex ~= index then
+          display.queueIndex = index
+          display.duration = nil
+        end
         remaining = GetBattlefieldPortExpiration(index)
-        if not canaccessvalue(remaining) then StopDisplay(display); return end
       end
-      if remaining <= 0 then StopDisplay(display); return end
+      if not canaccessvalue(remaining) or type(remaining) ~= "number" or remaining <= 0 then
+        StopDisplay(display)
+        return
+      end
       if not display.duration then
-        display.duration = display.kind == "dungeon" and 40 or remaining
+        if display.kind == "party" then
+          display.duration = StaticPopupDialogs.PARTY_INVITE.timeout
+        else
+          display.duration = display.kind == "dungeon" and 40 or remaining
+        end
         display:SetMinMaxValues(0, display.duration)
       end
       display:SetValue(remaining)
@@ -923,12 +834,24 @@ local function EnsureEntryCountdownDriver()
     if display:IsShown() then display.ticker = C_Timer.NewTicker(0.05, Update) end
   end
 
-  local function AttachDisplay(parent, kind)
-    if not parent or driver.displays[kind] then return end
-    local display = CreateFrame("StatusBar", nil, parent)
+  local function AttachDisplay(popup, kind)
+    if not popup then return end
+    local isPartyInvite = kind == "party"
+    local key = isPartyInvite and popup or kind
+    if driver.displays[key] then return driver.displays[key] end
+
+    local display = CreateFrame("StatusBar", nil, isPartyInvite and UIParent or popup)
     display.kind = kind
-    display:SetSize(260, 22)
-    display:SetPoint("TOP", parent, "BOTTOM", 0, -6)
+    display.popup = popup
+    if isPartyInvite then
+      -- Blizzard stacks static popups without a gap.
+      display:SetSize(160, 22)
+      display:SetPoint("LEFT", popup, "RIGHT", 6, 0)
+      display:SetFrameStrata("FULLSCREEN_DIALOG")
+    else
+      display:SetSize(260, 22)
+      display:SetPoint("TOP", popup, "BOTTOM", 0, -6)
+    end
     display:EnableMouse(false)
     display.bg = display:CreateTexture(nil, "BACKGROUND")
     display.bg:SetAllPoints(display)
@@ -939,37 +862,72 @@ local function EnsureEntryCountdownDriver()
     display.label:SetText("Time to accept")
     display.text = display:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     display.text:SetPoint("RIGHT", display, "RIGHT", -8, 0)
-    ns.Theme.ApplyFont(display.label, "body", nil, nil, "qualityOfLife")
-    ns.Theme.ApplyFont(display.text, "body", nil, nil, "qualityOfLife")
+    local fontSize = isPartyInvite and 11 or nil
+    ns.Theme.ApplyFont(display.label, "body", fontSize, nil, "qualityOfLife")
+    ns.Theme.ApplyFont(display.text, "body", fontSize, nil, "qualityOfLife")
     display:Hide()
-    driver.displays[kind] = display
-    parent:HookScript("OnShow", function() StartDisplay(display) end)
-    parent:HookScript("OnHide", function()
+    driver.displays[key] = display
+    if kind == "pvp" then
+      hooksecurefunc("PVPReadyDialog_Display", function()
+        if not display.ticker then StartDisplay(display) end
+      end)
+    elseif kind == "dungeon" then
+      popup:HookScript("OnShow", function() StartDisplay(display) end)
+    end
+    popup:HookScript("OnHide", function()
       StopDisplay(display)
       display.duration = nil
     end)
+    return display
+  end
+
+  local function RefreshPartyInvite()
+    local popup = StaticPopup_FindVisible("PARTY_INVITE")
+    if not popup then return end
+    local display = AttachDisplay(popup, "party")
+    display:SetFrameLevel(popup:GetFrameLevel() + 1)
+    StartDisplay(display)
   end
 
   function driver:RefreshState()
     self:UnregisterAllEvents()
     if GetQ().entryCountdown then
-      AttachDisplay(_G.LFGDungeonReadyDialog, "dungeon")
-      AttachDisplay(_G.PVPReadyDialog, "pvp")
-      self:RegisterEvent("LFG_PROPOSAL_SHOW")
-      self:RegisterEvent("LFG_PROPOSAL_DONE")
-      self:RegisterEvent("LFG_PROPOSAL_FAILED")
-      self:RegisterEvent("LFG_PROPOSAL_SUCCEEDED")
-      if not self.displays.dungeon or not self.displays.pvp then self:RegisterEvent("ADDON_LOADED") end
-      for _, display in pairs(self.displays) do StartDisplay(display) end
+      if not partyInviteHookInstalled then
+        hooksecurefunc("StaticPopup_Show", function(which)
+          if which == "PARTY_INVITE" and GetQ().entryCountdown then RefreshPartyInvite() end
+        end)
+        partyInviteHookInstalled = true
+      end
+      RefreshPartyInvite()
+
+      local pvp = AttachDisplay(_G.PVPReadyDialog, "pvp")
+      if pvp then StartDisplay(pvp) end
+      if not ns.Client.IsForever then
+        local dungeon = AttachDisplay(_G.LFGDungeonReadyDialog, "dungeon")
+        self:RegisterEvent("LFG_PROPOSAL_SHOW")
+        self:RegisterEvent("LFG_PROPOSAL_DONE")
+        self:RegisterEvent("LFG_PROPOSAL_FAILED")
+        self:RegisterEvent("LFG_PROPOSAL_SUCCEEDED")
+        if dungeon then StartDisplay(dungeon) end
+      end
+      if not pvp or (not ns.Client.IsForever and not self.displays.dungeon) then
+        self:RegisterEvent("ADDON_LOADED")
+      end
     else
       self.dungeonDeadline = nil
       for _, display in pairs(self.displays) do StopDisplay(display) end
     end
   end
 
-  driver:SetScript("OnEvent", function(self, event)
-    if event == "ADDON_LOADED" then self:RefreshState(); return end
-    -- The proposal API has no expiry; this is the conventional 40-second estimate.
+  driver:SetScript("OnEvent", function(self, event, addonName)
+    if event == "ADDON_LOADED" then
+      if addonName == "Blizzard_LFGUtil" or (not ns.Client.IsForever and addonName == "Blizzard_GroupFinder") then
+        self:RefreshState()
+      end
+      return
+    end
+
+    -- The proposal API has no expiry, so the display uses a 40-second estimate.
     self.dungeonDeadline = event == "LFG_PROPOSAL_SHOW" and GetTime() + 40 or nil
     if self.displays.dungeon then
       if self.dungeonDeadline then StartDisplay(self.displays.dungeon) else StopDisplay(self.displays.dungeon) end
@@ -994,14 +952,8 @@ local function TrustedUnits_HookRoleCheckButton()
         return
       end
 
-      local leaderName, leaderGUID = TrustedUnits_GetPartyLeader()
-      if not leaderName then
-        return
-      end
-
-      if TrustedUnits_IsTrusted(
-        leaderName,
-        leaderGUID,
+      if self:IsEnabled() and TrustedUnits_IsTrusted(
+        TrustedUnits_GetPartyLeaderGUID(),
         q.acceptRoleCheckFriends,
         q.acceptRoleCheckBattleNetFriends,
         q.acceptRoleCheckGuildMembers,
@@ -1016,10 +968,7 @@ local function TrustedUnits_HookRoleCheckButton()
 end
 
 local function EnsureRoleCheckDriver()
-  if RoleCheckFrame then
-    TrustedUnits_HookRoleCheckButton()
-    return RoleCheckFrame
-  end
+  if RoleCheckFrame then return RoleCheckFrame end
 
   local f = CreateFrame("Frame", "PleebUI_QualityRoleCheck")
   RoleCheckFrame = f
@@ -1030,18 +979,12 @@ local function EnsureRoleCheckDriver()
   end)
 
   function f:RefreshState()
-    local q = GetQ()
-
-    TrustedUnits_HookRoleCheckButton()
     self:UnregisterAllEvents()
-
-    if q.autoAcceptRoleCheck and not TrustedUnits_HookRoleCheckButton() then
-      self:RegisterEvent("PLAYER_LOGIN")
+    if GetQ().autoAcceptRoleCheck and not TrustedUnits_HookRoleCheckButton() then
       self:RegisterEvent("ADDON_LOADED")
     end
   end
 
-  TrustedUnits_HookRoleCheckButton()
   return f
 end
 
@@ -1107,7 +1050,7 @@ local function ApplyMovieSkip(enabled)
   end
 
   HookKeyUp(CinematicFrame, _G.CinematicFrameCloseDialogConfirmButton)
-  HookKeyUp(MovieFrame, MovieFrame and MovieFrame.CloseDialog and MovieFrame.CloseDialog.ConfirmButton)
+  HookKeyUp(MovieFrame, MovieFrame and MovieFrame.CloseDialog.Buttons.ConfirmButton)
 end
 
 
@@ -1155,28 +1098,21 @@ local function ApplyMaxCameraZoom(enabled)
   C_CVar.SetCVar("cameraDistanceMaxZoomFactor", tostring(val))
 end
 
+local guildAchievementFilterInstalled
+
 local function ApplySuppressGuildAchievementToasts(enabled)
-  local af = _G.AlertFrame
-  if not af then return end
+  if not enabled or guildAchievementFilterInstalled or not AchievementAlertSystem then return end
 
-  af._puiNoGuildAchievementToasts = enabled and true or false
-
-  if not af._puiNoGuildAchievementToastsHooked then
-    af._puiNoGuildAchievementToastsHooked = true
-    hooksecurefunc(af, "RegisterEvent", function(self, event)
-      if self._puiNoGuildAchievementToasts and event == "ACHIEVEMENT_EARNED" then
-        self:UnregisterEvent(event)
-      end
-    end)
+  local addAlert = AchievementAlertSystem.AddAlert
+  AchievementAlertSystem.AddAlert = function(system, achievementID, ...)
+    if GetQ().suppressGuildAchievementToasts and select(12, GetAchievementInfo(achievementID)) then
+      -- A skipped alert must not occupy a slot in Blizzard's achievement queue.
+      return false
+    end
+    return addAlert(system, achievementID, ...)
   end
-
-  if enabled then
-    af:UnregisterEvent("ACHIEVEMENT_EARNED")
-  else
-    af:RegisterEvent("ACHIEVEMENT_EARNED")
-  end
+  guildAchievementFilterInstalled = true
 end
-
 
 local function GhostManagedFrame(frame, hide)
   ns.FrameUtil.SetFrameGhosted(frame, hide, {
@@ -1208,7 +1144,7 @@ function Quality:SetQuickSetupValue(key, value, deferApply)
   q[key] = not not value
 
   if not deferApply then
-    if key == "auctionHouseCurrentExpansionOnly" then
+    if not ns.Client.IsForever and key == "auctionHouseCurrentExpansionOnly" then
       Quality:RefreshAuctionHousePreference()
       ns.OptionsLifecycle.RefreshModel({ "Quality" })
     else
@@ -1221,6 +1157,8 @@ end
 
 
 local AuctionHouseQoLFrame
+local auctionHousePreference
+local auctionFilterButton
 
 local function AuctionHouse_ApplyCurrentExpansionOnly()
   local searchBar = _G.AuctionHouseFrame and _G.AuctionHouseFrame.SearchBar
@@ -1235,11 +1173,25 @@ local function AuctionHouse_ApplyCurrentExpansionOnly()
     return false
   end
 
-  local enabled = GetQ().auctionHouseCurrentExpansionOnly == true
-  local active = filters[filter] == true
+  local char = Addon.db.char
+  if auctionFilterButton ~= filterButton then
+    hooksecurefunc(filterButton, "ToggleFilter", function(_, changedFilter)
+      if changedFilter == filter then char.qualityOwnsExpansionFilter = nil end
+    end)
+    hooksecurefunc(filterButton, "Reset", function()
+      char.qualityOwnsExpansionFilter = nil
+    end)
+    auctionFilterButton = filterButton
+  end
 
-  if active ~= enabled then
-    filterButton:ToggleFilter(filter)
+  if auctionHousePreference then
+    if not filters[filter] then
+      filterButton:ToggleFilter(filter)
+      char.qualityOwnsExpansionFilter = true
+    end
+  elseif char.qualityOwnsExpansionFilter then
+    char.qualityOwnsExpansionFilter = nil
+    if filters[filter] then filterButton:ToggleFilter(filter) end
   end
 
   return true
@@ -1262,15 +1214,19 @@ local function EnsureAuctionHouseCurrentExpansionOnly()
 end
 
 function Quality:RefreshAuctionHousePreference()
+  if ns.Client.IsForever then return end
+  auctionHousePreference = GetQ().auctionHouseCurrentExpansionOnly == true
+  if not auctionHousePreference and not Addon.db.char.qualityOwnsExpansionFilter then
+    if AuctionHouseQoLFrame then AuctionHouseQoLFrame:UnregisterAllEvents() end
+    return
+  end
+
   local driver = EnsureAuctionHouseCurrentExpansionOnly()
   driver:UnregisterAllEvents()
-  if AuctionHouse_ApplyCurrentExpansionOnly() then
-    if GetQ().auctionHouseCurrentExpansionOnly then
-      driver:RegisterEvent("AUCTION_HOUSE_SHOW")
-    end
-  else
+  if not AuctionHouse_ApplyCurrentExpansionOnly() then
     driver:RegisterEvent("ADDON_LOADED")
   end
+  if auctionHousePreference then driver:RegisterEvent("AUCTION_HOUSE_SHOW") end
 end
 
 function Quality:ApplyAll()
@@ -1278,18 +1234,24 @@ function Quality:ApplyAll()
 
   EnsureLootFrame():RefreshState()
   EnsureMerchantDriver():RefreshState()
-  EnsureKeystoneDriver():RefreshState()
   EnsureInviteDriver():RefreshState()
   EnsureWhisperInviteDriver():RefreshState()
   EnsureEntryCountdownDriver():RefreshState()
   ApplyAccessibility()
   ApplyAutomaticConfirmations()
-  EnsureRoleCheckDriver():RefreshState()
   EnsureDestroyDriver():RefreshState()
 
-  if ns.Client.IsForever then ns.ApplyFlightTimer(q.flightTimer) end
+  if ns.Client.IsForever then
+    ns.ApplyFlightTimer(q.flightTimer)
+  else
+    EnsureKeystoneDriver():RefreshState()
+    EnsureRoleCheckDriver():RefreshState()
+    ApplyHideTalkingHead(not not q.hideTalkingHead)
+    if auctionHousePreference ~= (q.auctionHouseCurrentExpansionOnly == true) then
+      self:RefreshAuctionHousePreference()
+    end
+  end
   ApplyMovieSkip(not not q.fasterMovieSkip)
-  ApplyHideTalkingHead(not not q.hideTalkingHead)
   ApplyHideRestedZzz(not not q.hideRestedZzz)
   ApplyMaxCameraZoom(not not q.maxCameraZoom)
   ApplySuppressGuildAchievementToasts(not not q.suppressGuildAchievementToasts)
@@ -1297,8 +1259,6 @@ function Quality:ApplyAll()
   ns.AuraTooltipSettings.ApplyPreference(q.showAuraSpellIDs == true)
 
   ApplyHideElements()
-
-  self:RefreshAuctionHousePreference()
 
   if ns.Modules.CombatQuality then
     ns.CombatToolsRuntime:Request(ns.Modules.CombatQuality, "ApplyRuntimeSettings")
@@ -1514,7 +1474,7 @@ local function QualityProvider(AddonObj)
               inline = true,
               args = {
                 autoLoot = ToggleOption("Auto loot", "autoLoot", 1),
-                fasterLooting = ToggleOption("Faster looting", "fasterLooting", 2),
+                fasterLooting = ToggleOption("Faster looting", "fasterLooting", 2, nil, DisabledWhenOff("autoLoot")),
               },
             },
             merchant = {
@@ -1613,7 +1573,7 @@ local function QualityProvider(AddonObj)
 
     local automation = options.args.automationTab.args
     automation.loot.args.fasterLooting.desc =
-      "Takes items as soon as loot is ready and confirms loot-binding prompts. Auto loot is configured separately."
+      "Speeds up Auto loot. Hold Shift to loot manually. Binding prompts still require confirmation."
     automation.merchant.args.autoRepair.desc =
       "Automatically repairs at merchants. Hold Shift when opening a merchant to skip automatic repair and junk selling."
     automation.merchant.args.autoSellJunk.desc =
@@ -1624,24 +1584,31 @@ local function QualityProvider(AddonObj)
     if ns.Client.IsForever then
       automation.loot.args.flightTimer = ToggleOption("Show flight-path timer", "flightTimer", 6)
       automation.loot.args.flightTimer.desc = "Shows an estimated countdown to your destination."
+    else
+      automation.loot.args.autoKeystone = automation.mythicPlus.args.autoKeystone
+      automation.loot.args.autoKeystone.order = 3
+      automation.merchant.args.auctionHouseCurrentExpansionOnly = automation.auctionHouse.args.auctionHouseCurrentExpansionOnly
+      automation.merchant.args.auctionHouseCurrentExpansionOnly.name = "Auction house: current expansion only"
+      automation.merchant.args.auctionHouseCurrentExpansionOnly.desc = "Applies the current-expansion filter when opening the auction house."
+      automation.merchant.args.auctionHouseCurrentExpansionOnly.order = 5
     end
+    automation.loot.args.entryCountdown = ToggleOption("Show entry countdown bar", "entryCountdown", 5)
+    automation.loot.args.entryCountdown.desc = ns.Client.IsForever
+      and "Shows the time left to accept party invites and battleground queues."
+      or "Shows the time left to accept party invites and PvP queues. Dungeon queues use a 40-second estimate."
 
     local interfaceSettings = automation.uiAndCamera
+    if ns.Client.IsForever then
+      automation.roleCheck = nil
+      interfaceSettings.args.hideTalkingHead = nil
+    end
     automation.loot.name = "Everyday conveniences"
-    automation.loot.args.autoKeystone = automation.mythicPlus.args.autoKeystone
-    automation.loot.args.autoKeystone.order = 3
     automation.loot.args.fasterMovieSkip = automation.dialogs.args.fasterMovieSkip
     automation.loot.args.fasterMovieSkip.order = 4
     automation.merchant.name = "Items and merchants"
-    automation.merchant.args.auctionHouseCurrentExpansionOnly = automation.auctionHouse.args.auctionHouseCurrentExpansionOnly
-    automation.merchant.args.auctionHouseCurrentExpansionOnly.name = "Auction house: current expansion only"
-    automation.merchant.args.auctionHouseCurrentExpansionOnly.desc = "Applies the current-expansion filter when opening the auction house."
-    automation.merchant.args.auctionHouseCurrentExpansionOnly.order = 5
     automation.merchant.args.easyItemDestroy = automation.dialogs.args.easyItemDestroy
     automation.merchant.args.easyItemDestroy.order = 6
     interfaceSettings.name = "Interface and camera"
-    automation.loot.args.entryCountdown = ToggleOption("Show entry countdown bar", "entryCountdown", 5)
-    automation.loot.args.entryCountdown.desc = "Shows a draining bar with time to accept dungeon and PvP queue prompts. Dungeon time is a 40-second estimate."
     local confirmations = {
       type = "group", name = "Summons and resurrection", inline = true, order = 35,
       args = {

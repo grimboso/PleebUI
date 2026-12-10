@@ -2,8 +2,8 @@ local _, ns = ...
 local Skins = ns.BlizzardSkins
 
 Skins.Register("Blizzard_WeeklyRewards", "WeeklyRewardExpirationWarningDialog", {
+  shell = Skins.Panel,
   install = function(frame)
-    Skins.Panel(frame)
     ns.Theme.ApplyFont(frame.Description, "body")
   end,
 })

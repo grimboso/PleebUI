@@ -1,6 +1,7 @@
 local _, ns = ...
 local Theme = ns.Theme
 local Skins = {}
+local WindowMotion = ns.BlizzardWindowMotion
 ns.BlizzardSkins = Skins
 
 local windows = {}
@@ -19,6 +20,8 @@ local styledTabs = setmetatable({}, { __mode = "k" })
 local windowHeaders = setmetatable({}, { __mode = "k" })
 local scrollRows = setmetatable({}, { __mode = "k" })
 local scrollBars = setmetatable({}, { __mode = "k" })
+local scrollThumbs = setmetatable({}, { __mode = "k" })
+local styledSliders = setmetatable({}, { __mode = "k" })
 local coloredProgressBars = setmetatable({}, { __mode = "k" })
 local hooks = setmetatable({}, { __mode = "k" })
 local driver = CreateFrame("Frame")
@@ -548,6 +551,80 @@ function Skins.WindowTabs(frame, tabs)
   end
 end
 
+local sliderTrackPieces = { "Left", "Middle", "Right" }
+
+local function PaintSlider(slider)
+  local thumb = styledSliders[slider]
+  if slider:IsForbidden() or thumb:IsForbidden() then return end
+  thumb:SetColorTexture(unpack(Theme.GetColors().accent))
+end
+
+function Skins.Slider(slider)
+  if not slider or slider:IsForbidden() then return end
+  local thumb = slider:GetThumbTexture()
+  if issecretvalue(thumb) or not thumb or thumb:IsForbidden() then return end
+  if not styledSliders[slider] then
+    if InCombatLockdown() then
+      local protected = slider:IsProtected()
+      if issecretvalue(protected) or protected then return end
+    end
+    local track = slider.NineSlice
+    if not issecretvalue(track) and track and not track:IsForbidden() then
+      Skins.Hide(track)
+    end
+    for _, key in ipairs(sliderTrackPieces) do
+      local piece = slider[key]
+      if not issecretvalue(piece) and piece and not piece:IsForbidden() then
+        Skins.Hide(piece)
+      end
+    end
+    Skins.Surface(slider, true)
+  end
+  styledSliders[slider] = thumb
+  PaintSlider(slider)
+end
+
+local function HideScrollArt(frame)
+  for _, region in ipairs({ frame:GetRegions() }) do
+    if not issecretvalue(region) and not region:IsForbidden() and region:GetObjectType() == "Texture" then
+      Skins.Hide(region)
+    end
+  end
+end
+
+function Skins.ScrollThumb(scrollbar, fullWidth)
+  if not scrollbar or scrollbar:IsForbidden() then return end
+  local track = scrollbar:GetTrack()
+  if issecretvalue(track) or not track or track:IsForbidden() then return end
+  local thumb = scrollbar:GetThumb()
+  if issecretvalue(thumb) or not thumb or thumb:IsForbidden() then return end
+  local state = scrollThumbs[thumb]
+  if state and (state.fullWidth or not fullWidth) then return end
+  local horizontal = scrollbar.isHorizontal
+  if issecretvalue(horizontal) then return end
+  if not state then
+    HideScrollArt(track)
+    HideScrollArt(thumb)
+    state = { fill = thumb:CreateTexture(nil, "ARTWORK", nil, 1) }
+    scrollThumbs[thumb] = state
+  end
+  local fill = state.fill
+  state.fullWidth = fullWidth
+  fill:ClearAllPoints()
+  if fullWidth then
+    fill:SetAllPoints(thumb)
+  elseif horizontal then
+    fill:SetPoint("LEFT", thumb, "LEFT")
+    fill:SetPoint("RIGHT", thumb, "RIGHT")
+    fill:SetHeight(4)
+  else
+    fill:SetPoint("TOP", thumb, "TOP")
+    fill:SetPoint("BOTTOM", thumb, "BOTTOM")
+    fill:SetWidth(4)
+  end
+  Skins.Selection(fill, fullWidth and 1 or 0.45)
+end
+
 function Skins.WidenScrollBar(scrollbar)
   local width = Theme.GetOptionsPointerTargetSize(20)
   scrollbar:SetWidth(width)
@@ -575,9 +652,6 @@ local function RefreshScrollBar(scrollbar)
   Theme.SetSquareBackdrop(surfaces[scrollbar], {
     bg = colors.control, border = colors.controlBorder,
   }, Theme.ControlBorderSize)
-  Theme.SetSquareBackdrop(surfaces[scrollbar.Track.Thumb], {
-    bg = colors.accent, border = transparentBorder,
-  }, 0)
   for _, divider in ipairs(scrollBars[scrollbar]) do
     divider:SetHeight(Theme.ControlBorderSize)
     divider:SetColorTexture(unpack(colors.controlBorder))
@@ -587,9 +661,19 @@ local function RefreshScrollBar(scrollbar)
 end
 
 function Skins.ScrollBar(scrollbar)
-  if not scrollbar then return end
-  if scrollbar.ScrollUpButton then
+  if not scrollbar or scrollbar:IsForbidden() then return end
+  if scrollbar.ScrollUpButton and scrollbar.ScrollDownButton then
     Theme.WidgetSkins.Scrollbar(scrollbar)
+    return
+  end
+  if not (scrollbar.GetTrack and scrollbar.GetThumb and scrollbar.Track) then
+    if scrollbar:IsObjectType("Slider") then Skins.Slider(scrollbar) end
+    return
+  end
+  local horizontal = scrollbar.isHorizontal
+  if issecretvalue(horizontal) then return end
+  if horizontal or not (scrollbar.Back and scrollbar.Forward) then
+    Skins.ScrollThumb(scrollbar)
     return
   end
   if scrollBars[scrollbar] then
@@ -611,24 +695,7 @@ function Skins.ScrollBar(scrollbar)
     divider:SetPoint(edge .. "RIGHT", button, edge .. "RIGHT")
     dividers[#dividers + 1] = divider
   end
-  local track = scrollbar.Track
-  if track then
-    for _, region in ipairs({ track:GetRegions() }) do
-      if region:IsObjectType("Texture") then
-        Skins.Hide(region)
-      end
-    end
-  end
-  local thumb = track and track.Thumb
-  if thumb then
-    Skins.Surface(thumb, true)
-    -- Blizzard sizes the thumb from its atlases; keep those assigned under our surface.
-    for _, region in ipairs({ thumb:GetRegions() }) do
-      if region:IsObjectType("Texture") then
-        Skins.Hide(region)
-      end
-    end
-  end
+  Skins.ScrollThumb(scrollbar, true)
   RefreshScrollBar(scrollbar)
 end
 
@@ -833,47 +900,127 @@ function Skins.Navigation(bar, overflowDirection)
   end)
 end
 
-function Skins.Register(addonName, frameName, callbacks)
-  local legacy = type(callbacks) == "function"
-  if legacy then
-    callbacks = { onShow = callbacks }
+local function IsWindowEnabled(window)
+  local options = ns.BlizzardSkinOptions
+  return options.IsEnabled(window.name) or (window.relatedWindow and options.IsEnabled(window.relatedWindow))
+end
+
+local function InstallWindowControls(window, frame)
+  local controlsFrame = window.controlsFrame and window.controlsFrame(frame) or frame
+  local controlsRoot = window.controlsRoot and window.controlsRoot(frame) or nil
+  local controlsParent = window.controlsParent and window.controlsParent(frame) or nil
+  ns.BlizzardWindowControls.Install(controlsFrame, controlsRoot, window.name, controlsParent)
+end
+
+local function CanDiscoverScrollControl(parent, child)
+  local name = child:GetName()
+  if issecretvalue(name) then return false end
+  if name then
+    local named = _G[name]
+    if issecretvalue(named) then return false end
+    if named == child then return issecurevariable(name) end
   end
+
+  -- A named parent key can identify an embedded addon frame without walking into it.
+  local insecureReference
+  for key, value in pairs(parent) do
+    if not issecretvalue(key) and type(key) == "string" and not issecretvalue(value) and value == child then
+      if issecurevariable(parent, key) then return true end
+      insecureReference = true
+    end
+  end
+  return not insecureReference
+end
+
+local function InstallScrollControls(frame, depth)
+  for _, child in ipairs({ frame:GetChildren() }) do
+    if not issecretvalue(child) and not child:IsForbidden() then
+      local protected = child:IsProtected()
+      if not issecretvalue(protected) and not protected and CanDiscoverScrollControl(frame, child) then
+        if child.GetTrack and child.GetThumb and child.Track then
+          Skins.ScrollThumb(child)
+        elseif child:IsObjectType("Slider") then
+          if not child.ScrollUpButton and not styledSliders[child] then Skins.Slider(child) end
+        elseif depth > 1 and not child.ForEachFrame and not child.__puiIsBackdropFrame then
+          InstallScrollControls(child, depth - 1)
+        end
+      end
+    end
+  end
+end
+
+local function PrepareWindow(window, frame, state)
+  if state.initialized then return end
+  if window.shell then window.shell(frame) end
+  if window.install then window.install(frame) end
+  state.initialized = true
+end
+
+local function WatchWindow(window, frame, state)
+  if not window.animate or state.watching
+    or (window.relatedWindow and not ns.BlizzardSkinOptions.IsEnabled(window.name))
+  then
+    return
+  end
+  state.watching = true
+  if window.motionPages then window.motionPages(frame, WindowMotion.WatchPage) end
+  WindowMotion.Watch(frame)
+end
+
+local function SkinWindow(window, frame, state)
+  PrepareWindow(window, frame, state)
+  if window.manageControls and not window.controlsOnShow and not state.controlsInstalled then
+    InstallWindowControls(window, frame)
+    state.controlsInstalled = true
+  end
+  if window.onShow then window.onShow(frame) end
+  if window.manageControls and window.controlsOnShow then InstallWindowControls(window, frame) end
+  WatchWindow(window, frame, state)
+  if window.animate and not window.installOnLoad and not state.controlsDiscovered and not InCombatLockdown() then
+    state.controlsDiscovered = true
+    InstallScrollControls(frame, 4)
+  end
+end
+
+function Skins.Register(addonName, frameName, callbacks)
   ns.BlizzardSkinOptions.Register(frameName, callbacks.label, callbacks.category)
-  windows[#windows + 1] = {
+  local window = {
     addon = addonName,
     name = frameName,
+    animate = WindowMotion.IsWindow(addonName, frameName),
+    prepareOnLoad = callbacks.prepareOnLoad,
+    motionPages = callbacks.motionPages,
     relatedWindow = callbacks.relatedWindow,
+    shell = callbacks.shell,
     install = callbacks.install,
-    onShow = callbacks.onShow,
+    onShow = callbacks.onShow or callbacks.repaint,
     onTheme = callbacks.onTheme,
+    repaint = callbacks.repaint ~= nil,
     controlsRoot = callbacks.controlsRoot,
     controlsFrame = callbacks.controlsFrame,
     controlsParent = callbacks.controlsParent,
     manageControls = callbacks.manageControls ~= false,
+    controlsOnShow = callbacks.controlsOnShow == true,
     installOnLoad = callbacks.installOnLoad == true,
-    legacy = legacy,
   }
-end
-
-local function SkinWindow(window, frame)
-  if not window.initialized then
-    if window.install then window.install(frame) end
-    window.initialized = true
-    if window.manageControls then
-      local controlsFrame = window.controlsFrame and window.controlsFrame(frame) or frame
-      local controlsRoot = window.controlsRoot and window.controlsRoot(frame) or nil
-      local controlsParent = window.controlsParent and window.controlsParent(frame) or nil
-      ns.BlizzardWindowControls.Install(controlsFrame, controlsRoot, window.name, controlsParent)
+  if callbacks.manual then
+    -- Pooled and rebuilt windows supply their frame after Blizzard prepares its contents.
+    local states = setmetatable({}, { __mode = "k" })
+    return function(frame)
+      if not frame or not IsWindowEnabled(window) or frame:IsForbidden() then return end
+      local state = states[frame]
+      if not state then
+        state = {}
+        states[frame] = state
+      end
+      SkinWindow(window, frame, state)
     end
   end
-  if window.onShow then window.onShow(frame) end
+  windows[#windows + 1] = window
 end
 
 local function ObserveWindow(window)
-  local options = ns.BlizzardSkinOptions
-  if not options.IsEnabled(window.name) and not (window.relatedWindow and options.IsEnabled(window.relatedWindow)) then
-    return
-  end
+  if not IsWindowEnabled(window) then return end
   local frame = _G
   for key in window.name:gmatch("[^.]+") do
     frame = frame[key]
@@ -882,18 +1029,25 @@ local function ObserveWindow(window)
   if frame:IsForbidden() then return end
   if window.installOnLoad then
     window.frame = frame
-    if not window.initialized then SkinWindow(window, frame) end
+    if not window.initialized then SkinWindow(window, frame, window) end
     return
   end
   if window.frame ~= frame then
     window.frame = frame
     window.initialized = false
+    window.watching = false
+    window.controlsInstalled = false
+    window.controlsDiscovered = false
+    if window.prepareOnLoad and not InCombatLockdown() then
+      PrepareWindow(window, frame, window)
+      WatchWindow(window, frame, window)
+    end
     frame:HookScript("OnShow", function(shown)
-      if window.frame == shown then SkinWindow(window, shown) end
+      if window.frame == shown then SkinWindow(window, shown, window) end
     end)
   end
   local shown = frame:IsShown()
-  if not issecretvalue(shown) and shown then SkinWindow(window, frame) end
+  if not issecretvalue(shown) and shown then SkinWindow(window, frame, window) end
 end
 
 function Skins.ObserveAddon(addonName)
@@ -935,6 +1089,8 @@ function Skins.RefreshTheme(refreshWindows)
   for tab in pairs(styledTabs) do RefreshTabState(tab) end
   for button in pairs(styledButtons) do RefreshButtonState(button) end
   for scrollbar in pairs(scrollBars) do RefreshScrollBar(scrollbar) end
+  for slider in pairs(styledSliders) do PaintSlider(slider) end
+  WindowMotion.Refresh()
   for bar in pairs(coloredProgressBars) do
     ApplyProgressTexture(bar)
     PaintProgressFill(bar)
@@ -946,7 +1102,7 @@ function Skins.RefreshTheme(refreshWindows)
     if frame and window.initialized then
       if window.onTheme then
         window.onTheme(frame)
-      elseif window.legacy then
+      elseif window.repaint then
         local shown = frame:IsVisible()
         if not issecretvalue(shown) and shown then window.onShow(frame) end
       end
@@ -960,6 +1116,7 @@ driver:SetScript("OnEvent", function(self, event, addonName)
   if event == "PLAYER_LOGIN" then
     loggedIn = true
     self:UnregisterEvent("PLAYER_LOGIN")
+    WindowMotion.Refresh()
     for _, window in ipairs(windows) do ObserveWindow(window) end
   elseif event == "ADDON_LOADED" and loggedIn then
     Skins.ObserveAddon(addonName)

@@ -1256,13 +1256,25 @@ function Breakdown.SetSpellMetadataText(row, spell)
 end
 
 
+local function SetBreakdownAmountFill(row, amount, maxAmount)
+  local fill = row.fill
+  if ns.Client.IsRetail122 then
+    local showFill = not (IsSecret(amount) or IsSecret(maxAmount))
+    fill:SetShown(showFill)
+    if not showFill then
+      return
+    end
+  end
+  fill:SetMinMaxValues(0, maxAmount)
+  fill:SetValue(amount)
+end
+
 function Breakdown.SetTargetRow(row, target, index, maxAmount, sourceTotalAmount, selection)
   local classColor = selection.classFilename and RAID_CLASS_COLORS[selection.classFilename]
   local colors = Theme.GetColors()
 
   row.rank:SetText(RANK_TEXT[index] or (index .. "."))
-  row.fill:SetMinMaxValues(0, maxAmount)
-  row.fill:SetValue(target.totalAmount)
+  SetBreakdownAmountFill(row, target.totalAmount, maxAmount)
   if classColor then
     row.fill:SetStatusBarColor(classColor.r, classColor.g, classColor.b, 1)
   else
@@ -1381,6 +1393,9 @@ function Breakdown.SetDeathRecapRow(breakdown, row, event, index, data)
   row.rank:SetText(RANK_TEXT[index] or (index .. "."))
   local currentHP = event.currentHP
   local maxHealth = data.maxHealth
+  if ns.Client.IsRetail122 then
+    row.fill:Show()
+  end
   if type(currentHP) == "number" and type(maxHealth) == "number" and maxHealth > 0 then
     local healthRatio = currentHP / maxHealth
     row.fill:SetMinMaxValues(0, maxHealth)
@@ -1455,8 +1470,7 @@ function Breakdown.SetEnemyDamagePlayerRow(breakdown, row, spell, index, maxAmou
   local playerName = details.unitName
 
   row.rank:SetText(RANK_TEXT[index] or (index .. "."))
-  row.fill:SetMinMaxValues(0, maxAmount)
-  row.fill:SetValue(spell.totalAmount)
+  SetBreakdownAmountFill(row, spell.totalAmount, maxAmount)
 
   if classColor then
     row.fill:SetStatusBarColor(classColor.r, classColor.g, classColor.b, 1)
@@ -1491,8 +1505,7 @@ function Breakdown.SetRow(breakdown, row, spell, index, maxAmount, sourceTotalAm
   local classColor = selection.classFilename and RAID_CLASS_COLORS[selection.classFilename]
 
   row.rank:SetText(RANK_TEXT[index] or (index .. "."))
-  row.fill:SetMinMaxValues(0, maxAmount)
-  row.fill:SetValue(spell.totalAmount)
+  SetBreakdownAmountFill(row, spell.totalAmount, maxAmount)
 
   if classColor then
     row.fill:SetStatusBarColor(classColor.r, classColor.g, classColor.b, 1)

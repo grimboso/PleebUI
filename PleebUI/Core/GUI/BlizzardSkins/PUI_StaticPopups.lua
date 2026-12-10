@@ -1,15 +1,15 @@
 local _, ns = ...
 
-local Addon = ns.Addon
+local Skins = ns.BlizzardSkins
 local Theme = ns.Theme
 local WidgetSkins = Theme.WidgetSkins
 
-local function _PUI_HideStaticPopupTextures(popup)
+local function SkinPopupShell(popup)
   local itemFrame = popup:GetItemFrame()
   local item = itemFrame.Item
   local moneyInputFrame = popup.MoneyInputFrame
 
-  ns.BlizzardSkins.StripDialogTextures(popup,
+  Skins.Dialog(popup,
     function(frame)
       return frame == itemFrame
         or frame == item
@@ -63,8 +63,7 @@ local function _PUI_SkinStaticPopupItemFrame(itemFrame)
   itemText:Show()
 end
 
-function Addon:Theme_SkinStaticPopup(popup)
-  if not ns.BlizzardSkinOptions.IsEnabled("StaticPopups") then return end
+local function SkinStaticPopup(popup)
   local text = popup:GetTextFontString()
   local editBox = popup:GetEditBox()
   local moneyInputFrame = popup.MoneyInputFrame
@@ -73,8 +72,7 @@ function Addon:Theme_SkinStaticPopup(popup)
   popup:SetFrameStrata("FULLSCREEN_DIALOG")
   popup:Raise()
 
-  _PUI_HideStaticPopupTextures(popup)
-  Theme:ApplyDialogShell(popup)
+  SkinPopupShell(popup)
 
   local colors = Theme.GetColors()
   Theme.ApplyFont(text, "body", 12)
@@ -96,6 +94,17 @@ function Addon:Theme_SkinStaticPopup(popup)
   WidgetSkins.UIEditBox(moneyInputFrame.gold)
   WidgetSkins.UIEditBox(moneyInputFrame.silver)
   WidgetSkins.UIEditBox(moneyInputFrame.copper)
-  ns.BlizzardWindowControls.Install(popup)
+end
+
+local ApplyStaticPopupSkin = Skins.Register(nil, "StaticPopups", {
+  manual = true,
+  onShow = SkinStaticPopup,
+  controlsOnShow = true,
+})
+
+function Skins.InstallStaticPopupHook()
+  Skins.Hook(_G, "StaticPopup_Show", function(which, _, _, data)
+    ApplyStaticPopupSkin(StaticPopup_FindVisible(which, data))
+  end)
 end
 

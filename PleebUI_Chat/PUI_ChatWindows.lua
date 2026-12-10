@@ -7,10 +7,12 @@ local LoadingBoundary = CreateFrame("Frame")
 local Enabled = false
 local LayoutReady = false
 local RefreshTimer
-local DiscoveryTimer
+local RefreshPending
+local DiscoveryPending
+local RestorePending
 local WindowEvents = {
   "UPDATE_CHAT_WINDOWS", "UPDATE_FLOATING_CHAT_WINDOWS", "UPDATE_CHAT_COLOR",
-  "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "CVAR_UPDATE",
+  "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ADDON_RESTRICTION_STATE_CHANGED", "CVAR_UPDATE",
   "CHALLENGE_MODE_COMPLETED", "CHALLENGE_MODE_RESET",
   "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM",
   "CHAT_MSG_BN_WHISPER", "CHAT_MSG_BN_WHISPER_INFORM",
@@ -18,30 +20,41 @@ local WindowEvents = {
 
 local function RefreshVisuals()
   RefreshTimer = nil
-  if not Enabled then return end
-  ChatLinks:RefreshChatFrames()
-end
+  if ChatLinks:IsChatLockedDown() then return end
 
-local function DiscoverVisuals()
-  DiscoveryTimer = nil
-  if not Enabled then return end
-  ChatLinks:DiscoverChatFrames()
-end
-
-function ChatLinks:QueueChatVisualRefresh()
-  if not Enabled or RefreshTimer then return end
-
-  if DiscoveryTimer then
-    DiscoveryTimer:Cancel()
-    DiscoveryTimer = nil
+  if RestorePending then
+    local restore = RestorePending
+    RestorePending = nil
+    Events:UnregisterAllEvents()
+    restore()
+    return
   end
+  if not Enabled then return end
 
+  local refresh = RefreshPending
+  RefreshPending, DiscoveryPending = nil, nil
+  if refresh then
+    ChatLinks:RefreshChatFrames()
+  else
+    ChatLinks:DiscoverChatFrames()
+  end
+end
+
+local function ScheduleVisualRefresh()
+  if RefreshTimer or not (RefreshPending or DiscoveryPending or RestorePending) then return end
   RefreshTimer = C_Timer.NewTimer(0, RefreshVisuals)
 end
 
+function ChatLinks:QueueChatVisualRefresh()
+  if not Enabled then return end
+  RefreshPending = true
+  if not self:IsChatLockedDown() then ScheduleVisualRefresh() end
+end
+
 function ChatLinks:QueueChatFrameDiscovery()
-  if not Enabled or RefreshTimer or DiscoveryTimer then return end
-  DiscoveryTimer = C_Timer.NewTimer(0, DiscoverVisuals)
+  if not Enabled then return end
+  DiscoveryPending = true
+  if not self:IsChatLockedDown() then ScheduleVisualRefresh() end
 end
 
 function ChatLinks:IsChatLayoutReady()
@@ -57,7 +70,15 @@ end)
 
 Events:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_REGEN_ENABLED" then
-    ChatLinks:RefreshPendingChatVisuals()
+    ScheduleVisualRefresh()
+    return
+  end
+
+  if event == "ADDON_RESTRICTION_STATE_CHANGED" then
+    local _, state = ...
+    if canaccessvalue(state) and state == Enum.AddOnRestrictionState.Inactive then
+      ScheduleVisualRefresh()
+    end
     return
   end
 
@@ -85,12 +106,13 @@ function ChatLinks:StartChatVisualLifecycle()
   end
 
   Enabled = true
+  RestorePending = nil
   EventRegistry:RegisterCallback("EditMode.Exit", function() ChatLinks:QueueChatVisualRefresh() end, Lifecycle)
   for _, event in ipairs(WindowEvents) do Events:RegisterEvent(event) end
   self:QueueChatVisualRefresh()
 end
 
-function ChatLinks:StopChatVisualLifecycle()
+function ChatLinks:StopChatVisualLifecycle(restoreNativeVisuals)
   Enabled = false
   Events:UnregisterAllEvents()
   EventRegistry:UnregisterCallback("EditMode.Exit", Lifecycle)
@@ -100,11 +122,16 @@ function ChatLinks:StopChatVisualLifecycle()
     RefreshTimer = nil
   end
 
-  if DiscoveryTimer then
-    DiscoveryTimer:Cancel()
-    DiscoveryTimer = nil
+  RefreshPending, DiscoveryPending = nil, nil
+
+  if self:IsChatLockedDown() then
+    RestorePending = restoreNativeVisuals
+    Events:RegisterEvent("PLAYER_REGEN_ENABLED")
+    Events:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
+  else
+    RestorePending = nil
+    restoreNativeVisuals()
   end
 end
 
 RefreshVisuals = P:Def("RefreshVisuals", RefreshVisuals)
-DiscoverVisuals = P:Def("DiscoverVisuals", DiscoverVisuals)

@@ -23,8 +23,8 @@ local function RefreshActivities(frame)
 end
 
 Skins.Register("Blizzard_WeeklyRewards", "WeeklyRewardsFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     Skins.Hide(frame.BorderShadow)
     Skins.Hide(frame.BorderContainer)
     Skins.Hide(frame.Divider1)

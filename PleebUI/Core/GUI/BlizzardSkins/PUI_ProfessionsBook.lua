@@ -2,8 +2,9 @@ local _, ns = ...
 local Skins = ns.BlizzardSkins
 
 Skins.Register("Blizzard_ProfessionsBook", "ProfessionsBookFrame", {
+  prepareOnLoad = true,
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     Skins.Hide(ProfessionsBookPage1)
     Skins.Hide(ProfessionsBookPage2)
     for _, entry in ipairs({ PrimaryProfession1, PrimaryProfession2, SecondaryProfession1, SecondaryProfession2, SecondaryProfession3 }) do

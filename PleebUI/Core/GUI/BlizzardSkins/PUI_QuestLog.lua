@@ -33,20 +33,6 @@ local function SkinFlatControl(control)
   Skins.Surface(control, true, false, true)
 end
 
-local function SkinQuestScrollbar(scrollbar)
-  if not scrollbar then return end
-  local track = scrollbar.Track
-  local thumb = track.Thumb
-  for _, region in ipairs({ track.Begin, track.Middle, track.End, thumb.Begin, thumb.Middle, thumb.End }) do
-    Skins.Hide(region)
-  end
-  local fill = thumb:CreateTexture(nil, "ARTWORK")
-  fill:SetPoint("TOP", thumb, "TOP")
-  fill:SetPoint("BOTTOM", thumb, "BOTTOM")
-  fill:SetWidth(4)
-  Skins.Selection(fill, 0.45)
-end
-
 local function SkinQuestAction(button)
   SkinFlatControl(button)
   for _, key in ipairs({ "LeftDisabled", "MiddleDisabled", "RightDisabled" }) do Skins.Hide(button[key]) end
@@ -82,7 +68,7 @@ end
 
 local function SkinEventList(events)
   Skins.StripRegions(events, nil, true)
-  SkinQuestScrollbar(events.ScrollBar)
+  Skins.ScrollThumb(events.ScrollBar)
 
   local pending, queued = {}, false
   local function QueueEventRow(row)
@@ -224,9 +210,9 @@ function Skins.InstallQuestLog(frame)
 
   Skins.Surface(frame, false, true, true)
   SkinStoryHeader(scroll.Contents.StoryHeader)
-  SkinQuestScrollbar(scroll.ScrollBar)
-  SkinQuestScrollbar(quests.CampaignOverview.ScrollFrame.ScrollBar)
-  SkinQuestScrollbar(frame.MapLegend.ScrollFrame.ScrollBar)
+  Skins.ScrollThumb(scroll.ScrollBar)
+  Skins.ScrollThumb(quests.CampaignOverview.ScrollFrame.ScrollBar)
+  Skins.ScrollThumb(frame.MapLegend.ScrollFrame.ScrollBar)
 
   local details = quests.DetailsFrame
   Skins.Panel(details, true)
@@ -241,7 +227,7 @@ function Skins.InstallQuestLog(frame)
   SkinQuestAction(details.AbandonButton)
   SkinQuestAction(details.ShareButton)
   SkinQuestAction(details.TrackButton)
-  SkinQuestScrollbar(details.ScrollFrame.ScrollBar)
+  Skins.ScrollThumb(details.ScrollFrame.ScrollBar)
   refreshDetailPalette = InstallQuestDetailPalette(details)
   refreshDetailPalette()
 

@@ -1450,42 +1450,6 @@ local function CS_SkinTextureIcon(icon)
   CS_ApplyBackdrop(host, CS_CONTROL)
 end
 
-local function CS_SkinScrollBar(scrollBar)
-  if not scrollBar then
-    return
-  end
-
-  ns.BlizzardSkins.WidenScrollBar(scrollBar)
-
-  if not scrollBar._puiCharScrollSkinned then
-    if scrollBar.Track and scrollBar.Track.SetAlpha then
-      scrollBar.Track:SetAlpha(0.25)
-    end
-
-    if scrollBar.Thumb and scrollBar.Thumb.SetAlpha then
-      scrollBar.Thumb:SetAlpha(0.80)
-    end
-
-    scrollBar._puiCharScrollSkinned = true
-  end
-
-  if scrollBar.BackButton then
-    CS_SkinButton(scrollBar.BackButton)
-  end
-
-  if scrollBar.ForwardButton then
-    CS_SkinButton(scrollBar.ForwardButton)
-  end
-
-  if scrollBar.ScrollUpButton then
-    CS_SkinButton(scrollBar.ScrollUpButton)
-  end
-
-  if scrollBar.ScrollDownButton then
-    CS_SkinButton(scrollBar.ScrollDownButton)
-  end
-end
-
 local function CS_SkinModelControlButtons(controlFrame)
   if not controlFrame then
     return
@@ -1808,7 +1772,7 @@ local function CS_SkinEquipmentManagerPane()
     CS_SkinTextureIcon(child.icon)
   end
 
-  CS_SkinScrollBar(pane.ScrollBar)
+  ns.BlizzardSkins.ScrollBar(pane.ScrollBar)
 
   if pane.ScrollBox and pane.ScrollBox.ForEachFrame then
     if not pane.ScrollBox._puiCharHooked then
@@ -2107,6 +2071,21 @@ CS_CalculateUnitAverageItemLevel = function(unit)
   return total / AVERAGE_ITEM_LEVEL_SLOT_COUNT
 end
 
+function CharacterSheet.GetPermanentEnchantText(tooltipData)
+  if issecretvalue(tooltipData) or not tooltipData then return end
+  local lines = tooltipData.lines
+  if issecretvalue(lines) or not lines then return end
+  for _, line in ipairs(lines) do
+    if not issecretvalue(line) then
+      local lineType = line.type
+      if not issecretvalue(lineType) and lineType == Enum.TooltipDataLineType.ItemEnchantmentPermanent then
+        local text = line.leftText
+        if not issecretvalue(text) and text then return text end
+      end
+    end
+  end
+end
+
 local function GetSlotEnchantInfo(unit, slotId)
   local cache, itemLink = CS_GetCachedSlotInfo(unit, slotId)
   if not itemLink then
@@ -2133,31 +2112,16 @@ local function GetSlotEnchantInfo(unit, slotId)
   end
 
   if hasEnchant then
-    local tooltipData = CS_GetCachedInventoryTooltipData(cache, unit, slotId)
-    if tooltipData and not issecretvalue(tooltipData) then
-      local lines = tooltipData.lines
-      if lines and not issecretvalue(lines) then
-        for _, line in ipairs(lines) do
-          if not issecretvalue(line) then
-            local lineType, text = line.type, line.leftText
-            if not issecretvalue(lineType) and lineType == Enum.TooltipDataLineType.ItemEnchantmentPermanent
-              and not issecretvalue(text) and text then
-              local enchantAtlas = text:match("|A:([^:|]+)") or "Professions-ChatIcon-Quality-Tier5"
-              if cache then
-                cache.enchantChecked = true
-                cache.enchantAtlas = enchantAtlas
-                cache.missingEnchant = false
-              end
-              return enchantAtlas, false
-            end
-          end
-        end
-      end
-    end
-  end
+    local text = CharacterSheet.GetPermanentEnchantText(CS_GetCachedInventoryTooltipData(cache, unit, slotId))
+    if not text then return nil, false end
 
-  if hasEnchant then
-    return nil, false
+    local enchantAtlas = text:match("|A:([^:|]+)") or "Professions-ChatIcon-Quality-Tier5"
+    if cache then
+      cache.enchantChecked = true
+      cache.enchantAtlas = enchantAtlas
+      cache.missingEnchant = false
+    end
+    return enchantAtlas, false
   end
 
   if cache then
@@ -3085,13 +3049,7 @@ local function SkinTitleManagerPane()
     pane.ScrollBox:ForEachFrame(SkinTitleEntry)
   end
 
-  -- Simple scrollbar polish (respect theme colors if needed later).
-  if pane.ScrollBar and pane.ScrollBar.Track and pane.ScrollBar.Track.SetAlpha then
-    pane.ScrollBar.Track:SetAlpha(0.3)
-  end
-  if pane.ScrollBar and pane.ScrollBar.Thumb and pane.ScrollBar.Thumb.SetAlpha then
-    pane.ScrollBar.Thumb:SetAlpha(0.7)
-  end
+  ns.BlizzardSkins.ScrollBar(pane.ScrollBar)
 end
 
 local function CS_SuppressCoreBlizzardArt()
@@ -3157,21 +3115,8 @@ local function CS_SuppressCoreBlizzardArt()
 end
 
 -- Core CharacterFrame skin setup
-local function SetupCharacterFrameSkinning()
-  if not ns.BlizzardSkinOptions.IsEnabled("CharacterFrame") then return end
-
-  if not CharacterFrame then
-    return
-  end
-
-  CharacterFrame:SetFrameStrata("DIALOG")
-
-  if CharacterSheet._initialized then
-    -- Already skinned once; just make sure shell and window controls are positioned.
-    EnsureShellHost()
-    ns.BlizzardWindowControls.Install(CharacterFrame, CharacterSheet._shellHost)
-    return
-  end
+local function SetupCharacterFrameSkinning(frame)
+  frame:SetFrameStrata("DIALOG")
 
   CharacterSheet._initialized = true
   CharacterSheet._shellExtended = true
@@ -3330,7 +3275,6 @@ local function SetupCharacterFrameSkinning()
 
 
 
-  ns.BlizzardWindowControls.Install(CharacterFrame, CharacterSheet._shellHost)
   UpdateCharacterAverageItemLevelText()
   CS_LayoutMaxHealthRow()
 
@@ -3470,19 +3414,25 @@ function CharacterSheet:RefreshTheme()
 end
 
 
+local ApplyCharacterSkin
+
+local function ApplyLoadedCharacterSkin()
+  if not ns.Client.IsForever then ApplyCharacterSkin(CharacterFrame) end
+end
+
 -- Module lifecycle
 do
   -- Standalone event driver; independent of Ace module state.
   local driver = CreateFrame("Frame")
   CS_EventDriver = driver
   driver:RegisterEvent("PLAYER_LOGIN")
-  driver:RegisterEvent("ADDON_LOADED")
+  if not ns.Client.IsForever then driver:RegisterEvent("ADDON_LOADED") end
 
   driver:SetScript("OnEvent", function(self, event, arg1)
 
     if event == "ADDON_LOADED" then
       if arg1 == "Blizzard_UIPanels_Game" and not ns.Client.IsForever and ns.BlizzardSkinOptions.IsEnabled("CharacterFrame") then
-        C_Timer.After(0.1, SetupCharacterFrameSkinning)
+        C_Timer.After(0.1, ApplyLoadedCharacterSkin)
       end
 
       return
@@ -3497,13 +3447,13 @@ do
         self:RegisterEvent("PLAYER_LEVEL_UP")
         self:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
         self:RegisterEvent("PLAYER_REGEN_DISABLED")
-      else
+      elseif not ns.Client.IsForever then
         self:UnregisterEvent("ADDON_LOADED")
       end
       if inspect then self:RegisterEvent("INSPECT_READY") end
       if character or inspect then self:RegisterEvent("PLAYER_REGEN_ENABLED") end
       if character and CharacterFrame then
-        C_Timer.After(0.1, SetupCharacterFrameSkinning)
+        C_Timer.After(0.1, ApplyLoadedCharacterSkin)
       end
       self:UnregisterEvent("PLAYER_LOGIN")
       return
@@ -3659,7 +3609,6 @@ end
   CS_SkinButton = P:Def("CS_SkinButton", CS_SkinButton)
   CS_SkinCloseButton = P:Def("CS_SkinCloseButton", CS_SkinCloseButton)
   CS_SkinTextureIcon = P:Def("CS_SkinTextureIcon", CS_SkinTextureIcon)
-  CS_SkinScrollBar = P:Def("CS_SkinScrollBar", CS_SkinScrollBar)
   CS_SkinModelControlButtons = P:Def("CS_SkinModelControlButtons", CS_SkinModelControlButtons)
   CS_SkinSidebarTabs = P:Def("CS_SkinSidebarTabs", CS_SkinSidebarTabs)
   CharacterSheet.InstallGearManagerIconTooltip = P:Def("CharacterSheet.InstallGearManagerIconTooltip", CharacterSheet.InstallGearManagerIconTooltip)
@@ -3691,6 +3640,8 @@ end
   SetupCharacterFrameSkinning = P:Def("SetupCharacterFrameSkinning", SetupCharacterFrameSkinning)
   CharacterSheet.RefreshTheme = P:Def("CharacterSheet.RefreshTheme", CharacterSheet.RefreshTheme)
 
+CharacterSheet.GetShowEnchants = CS_GetShowEnchants
+
 CharacterSheet.InspectSkinHelpers = {
   GetTextColor = GetTextColor,
   StripTextures = StripTextures,
@@ -3712,3 +3663,11 @@ CharacterSheet.InspectSkinHelpers = {
   CS_ForEachInspectSlotButton = CS_ForEachInspectSlotButton,
   RefreshItemSlotOverlayTheme = RefreshItemSlotOverlayTheme,
 }
+
+if not ns.Client.IsForever then
+  ApplyCharacterSkin = ns.BlizzardSkins.Register(nil, "CharacterFrame", {
+    manual = true,
+    install = SetupCharacterFrameSkinning,
+    controlsRoot = function() return CharacterSheet._shellHost end,
+  })
+end

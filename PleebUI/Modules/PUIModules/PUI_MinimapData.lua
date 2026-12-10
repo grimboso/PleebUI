@@ -250,9 +250,7 @@ function MinimapData.InitializeLauncher()
   MinimapData.__puiLauncherInitialized = true
 
   -- Store the actual button frame so the dropdown can anchor correctly.
-  MinimapData.IconButton =
-      (LDBIcon.GetMinimapButton and LDBIcon:GetMinimapButton("PleebUI"))
-      or _G["LibDBIcon10_PleebUI"]
+  MinimapData.IconButton = LDBIcon:GetMinimapButton("PleebUI")
 
   return true
 end

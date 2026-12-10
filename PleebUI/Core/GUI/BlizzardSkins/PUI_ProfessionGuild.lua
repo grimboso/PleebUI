@@ -6,8 +6,8 @@ local function RepaintCrafterRow(row)
 end
 
 Skins.Register("Blizzard_Professions", "ProfessionsFrame.CraftingPage.GuildFrame", {
+  shell = Skins.Panel,
   install = function(frame)
-    Skins.Panel(frame)
     Skins.Chrome(frame.Container)
     Skins.Font(frame.Title, "header")
     Skins.ScrollBar(frame.Container.ScrollBar)

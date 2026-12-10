@@ -211,7 +211,7 @@ local function SaveChatHistory(_, event, ...)
 end
 
 function ChatLinks:ApplyChatHistoryCapacity(frame)
-  if self._puiRuntimeEnabled ~= true or not self:IsChatLayoutReady() then return end
+  if self._puiRuntimeEnabled ~= true or not self:IsChatLayoutReady() or self:IsChatLockedDown() then return end
   local capacity = math.max(128, GetHistoryLimit())
   if FrameCapacities[frame] == capacity then return end
   -- SetMaxLines is the destination window's secure capacity entry point.
@@ -330,8 +330,7 @@ end
 
 local function ReplayChatHistory()
   ReplayTimer = nil
-  if not HistoryEnabled then return end
-  if not ChatLinks:IsChatLayoutReady() then return end
+  if not HistoryEnabled or not ChatLinks:IsChatLayoutReady() or ChatLinks:IsChatLockedDown() then return end
   if SubscriptionsDirty then
     local configured
     configured, SubscriptionsPending = RefreshHistoryWindowSubscriptions()
@@ -434,10 +433,14 @@ HistoryFrame:SetScript("OnEvent", function(self, event, ...)
     if event == "CVAR_UPDATE" then
       local cvar = ...
       if not canaccessvalue(cvar) or cvar ~= "whisperMode" then return end
+    elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
+      local _, state = ...
+      if not canaccessvalue(state) or state ~= Enum.AddOnRestrictionState.Inactive then return end
     end
     SubscriptionsDirty = true
   end
-  if HistoryEnabled and not ReplayTimer then
+  local unlocking = event == "PLAYER_REGEN_ENABLED" or event == "ADDON_RESTRICTION_STATE_CHANGED"
+  if HistoryEnabled and not ReplayTimer and (unlocking or not ChatLinks:IsChatLockedDown()) then
     -- Native creation and delivery finish before history is inserted.
     ReplayTimer = C_Timer.NewTimer(0, ReplayChatHistory)
   end

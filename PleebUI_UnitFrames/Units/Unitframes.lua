@@ -729,7 +729,7 @@ local function GetUnitFrameAuraSnapInsets(unitKey, owner)
   local top = frameHeight
   local bottom = 0
 
-  for _, display in pairs(auraDB.customDisplays or {}) do
+  for _, display in pairs(auraDB.customDisplays) do
     if UFAuraContainers.IsDisplayEnabled(auraDB, display) then
       local displayLeft, displayRight, displayTop, displayBottom = GetAuraDisplayBounds(
         frameWidth,
@@ -888,17 +888,17 @@ function UF:EnsureConfigDefaults(db)
   db.units = db.units or {}
   db.units.player = db.units.player or {}
 
-  for unit, defaults in pairs(UFDefaults.Player or {}) do
+  for unit, defaults in pairs(UFDefaults.Player) do
     db.units[unit] = db.units[unit] or {}
     MergeMissing(db.units[unit], defaults)
   end
 
-  for unit, defaults in pairs(UFDefaults.Target or {}) do
+  for unit, defaults in pairs(UFDefaults.Target) do
     db.units[unit] = db.units[unit] or {}
     MergeMissing(db.units[unit], defaults)
   end
 
-  for unit, defaults in pairs(UFDefaults.Focus or {}) do
+  for unit, defaults in pairs(UFDefaults.Focus) do
     db.units[unit] = db.units[unit] or {}
     MergeMissing(db.units[unit], defaults)
   end
@@ -1101,14 +1101,13 @@ function UF:RefreshFramePowerLayout(frame, cfg, opts)
     return
   end
 
-  opts = type(opts) == "table" and opts or {}
-
   local unit = frame.__puiConfigUnit
   if not unit then
     return
   end
 
-  local db = opts.db or self.db.profile
+  local db = opts.db
+  local textColors = db.colors
   local forceNoPower = opts.forceNoPower == true or FORCE_NO_POWER[unit] == true or frame.__puiForceNoPower == true
   local layout = UFStyle.CalculateFrameLayout(cfg, db, {
     forceNoPower = forceNoPower,
@@ -1125,8 +1124,8 @@ function UF:RefreshFramePowerLayout(frame, cfg, opts)
     config = cfg,
     layout = layout,
     colors = colors,
-    textColors = db and db.colors,
-    fontRevision = self._fontRev or 0,
+    textColors = textColors,
+    fontRevision = self._fontRev,
     skipVisibility = true,
     options = {
       forceNoPower = forceNoPower,
@@ -1143,8 +1142,6 @@ function UF:RefreshFramePowerLayout(frame, cfg, opts)
 end
 
 function UF:ConstructUnitFrame(frame, unit, cfg, opts)
-  opts = opts or {}
-
   frame.__puiUF_oUFInitialized = false
   frame.__puiConfigUnit = unit
   frame.config = cfg
@@ -1172,15 +1169,11 @@ function UF:ConstructUnitFrame(frame, unit, cfg, opts)
   if opts.groupKind == "party" or opts.groupKind == "raid" then
     UFIndicators.EnsureSharedUnitIndicators(
       frame,
-      frame.TextureParent or frame.RaisedElementParent or frame,
+      frame.TextureParent,
       opts.roleConfigProvider,
       opts.roleDefaults,
       {
-        role = frame.TextureParent or frame.RaisedElementParent or frame,
-        leader = frame.RaisedElementParent or frame,
-        raidTarget = frame.TextureParent or frame.RaisedElementParent or frame,
-        status = frame.TextureParent or frame.RaisedElementParent or frame,
-        readyCheck = frame.TextureParent or frame.RaisedElementParent or frame,
+        leader = frame.RaisedElementParent,
       }
     )
     UFThreat.Construct(frame)
@@ -1198,12 +1191,7 @@ function UF:ConstructUnitFrame(frame, unit, cfg, opts)
 end
 
 function UF:PrepareFrameState(frame, unit, cfg, opts)
-  opts = type(opts) == "table" and opts or {}
-
-  local db = opts.db or self.db.profile
-  cfg = cfg or self:ResolveUnitConfig(unit, db)
-
-  if not frame or not unit or not cfg or cfg.enabled == false then
+  if cfg.enabled == false then
     return nil
   end
 
@@ -1232,7 +1220,7 @@ function UF:PrepareFrameState(frame, unit, cfg, opts)
   local forceNoPower = opts.forceNoPower == true
     or FORCE_NO_POWER[unit] == true
     or frame.__puiForceNoPower == true
-  local layout = UFStyle.CalculateFrameLayout(cfg, db, {
+  local layout = UFStyle.CalculateFrameLayout(cfg, opts.db, {
     forceNoPower = forceNoPower,
   })
 
@@ -1241,7 +1229,7 @@ function UF:PrepareFrameState(frame, unit, cfg, opts)
   return {
     unit = unit,
     config = cfg,
-    db = db,
+    db = opts.db,
     layout = layout,
     colors = UFStyle.GetUFThemeColors(),
     forceNoPower = forceNoPower,
@@ -1267,7 +1255,7 @@ function UF:ApplyFrameLayout(frame, state)
     layout = state.layout,
     colors = state.colors,
     textColors = state.db.colors,
-    fontRevision = self._fontRev or 0,
+    fontRevision = self._fontRev,
     options = {
       forceNoPower = state.forceNoPower,
       groupKind = state.options.groupKind,
@@ -1346,7 +1334,7 @@ function UF:RestoreFrameElements(frame, unit)
 
   frame.__puiElementsPaused = nil
   frame:ResumeAllElements()
-  UFText.RefreshTextForFrame(frame, self._fontRev or 0)
+  UFText.RefreshTextForFrame(frame, self._fontRev)
 
   UFAuraContainers.RestoreConfiguredState(frame)
 end
@@ -1368,13 +1356,13 @@ function UF:RefreshUnitFrame(frame, unit, cfg, opts, mode)
 
   if mode == "data" then
     local activeUnit = frame.__unit
-    frame.config = cfg or frame.config
+    frame.config = cfg
     self:RestoreFrameElements(frame, activeUnit)
     self:ForceUnitData(frame, "PUI_UNITFRAME_DATA")
     return
   elseif mode == "text" then
-    frame.config = cfg or frame.config
-    UFText.RefreshTextForFrame(frame, self._fontRev or 0)
+    frame.config = cfg
+    UFText.RefreshTextForFrame(frame, self._fontRev)
     return
   end
 
@@ -1386,7 +1374,7 @@ function UF:RefreshUnitFrame(frame, unit, cfg, opts, mode)
 
   self:RestoreFrameElements(frame, frame.__unit)
   UFMouseover.ApplyScripts(frame)
-  if state.unit == "target" and ns.UFTargetComboPoints then
+  if ns.Client.IsForever and state.unit == "target" and ns.UFTargetComboPoints.supported then
     ns.UFTargetComboPoints.Configure(frame, state.config.showComboPoints == true)
   end
 
@@ -1469,7 +1457,7 @@ function UF:SpawnUnit(unit)
 
   local cfg = self:ResolveUnitConfig(unit)
   if self.db.profile.enabled == false then
-    if self.frames and self.frames[unit] then
+    if self.frames[unit] then
       self.frames[unit]:Hide()
     end
     return nil
@@ -1480,20 +1468,18 @@ function UF:SpawnUnit(unit)
       DisableBlizzardUnit(unit)
     end
 
-    if self.frames and self.frames[unit] then
+    if self.frames[unit] then
       self.frames[unit]:Hide()
     end
     return nil
   end
 
-  self.frames = self.frames or {}
-
   if self.frames[unit] then
-    self.units = self.units or {}
     self.units[unit] = self.frames[unit]
     self[unit] = self.frames[unit]
 
     self:RefreshUnitFrame(self.frames[unit], unit, cfg, {
+      db = self.db.profile,
       singleUnit = true,
     }, "all")
     return self.frames[unit]
@@ -1509,11 +1495,11 @@ function UF:SpawnUnit(unit)
   oUF:SetActiveStyle(previousStyle)
 
   self.frames[unit] = frame
-  self.units = self.units or {}
   self.units[unit] = frame
   self[unit] = frame
 
   self:RefreshUnitFrame(frame, unit, cfg, {
+    db = self.db.profile,
     singleUnit = true,
   }, "all")
 
@@ -1521,7 +1507,7 @@ function UF:SpawnUnit(unit)
 end
 
 function UF:HideSingleUnitFrame(unit)
-  local frame = self.frames and self.frames[unit]
+  local frame = self.frames[unit]
   if frame then
     self:DisableFrameRuntime(frame)
   end
@@ -1529,7 +1515,7 @@ end
 
 
 function UF:IterateSingleFrames(callback)
-  for _, frame in pairs(self.frames or {}) do
+  for _, frame in pairs(self.frames) do
     callback(frame)
   end
 end
@@ -1558,7 +1544,7 @@ function UF:RefreshNameTags()
   UFTags.RefreshNameTags(self)
 
   self:IterateSingleFrames(function(frame)
-    UFText.RefreshTextForFrame(frame, self._fontRev or 0)
+    UFText.RefreshTextForFrame(frame, self._fontRev)
   end)
 end
 
@@ -1639,10 +1625,6 @@ end
 
 function UF:EnsureMovers()
   local function SavePosition(unitKey, owner, mover)
-    if not owner.db or not owner.db.profile or not owner.db.profile.units then
-      return
-    end
-
     local cfg = owner:GetPositionConfig(unitKey, true)
     if not cfg then
       return
@@ -1672,7 +1654,7 @@ function UF:EnsureMovers()
         owner:ApplyActivePositionHolders(unitKey)
       end
     else
-      local real = owner.frames and owner.frames[unitKey]
+      local real = owner.frames[unitKey]
       if real then
         local holder = EnsureSingleUnitPositionHolder(real, unitKey, cfg)
         real:ClearAllPoints()
@@ -1699,10 +1681,9 @@ function UF:EnsureMovers()
     end,
     smartSnap = function(unitKey, owner)
       local function IsActive()
-        local db = owner.db and owner.db.profile
+        local db = owner.db.profile
         local cfg = owner:ResolveUnitConfig(unitKey)
-        return db
-          and db.enabled ~= false
+        return db.enabled ~= false
           and cfg
           and cfg.enabled ~= false
       end
@@ -1944,10 +1925,6 @@ function UF:RefreshSingleUnit(unit, mode)
 end
 
 function UF:RefreshPlayerPRDReplacement()
-  if not self.db or not self.db.profile then
-    return
-  end
-
   if InCombatLockdown() then
     QueueDeferredRefresh(self, {
       unit = "player",
@@ -2012,7 +1989,7 @@ function UF:SafeRefresh(mode)
   end
 
   if mode == "text" then
-    self._fontRev = (self._fontRev or 0) + 1
+    self._fontRev = self._fontRev + 1
     self:IterateSingleFrames(function(frame)
       UFText.RefreshTextForFrame(frame, self._fontRev)
     end)
@@ -2039,8 +2016,24 @@ end
 
 
 
+local unitDispatchRegistered = false
+
 function UF.AfterStyleCallback(frame)
   frame.__puiUF_oUFInitialized = true
+
+  if not unitDispatchRegistered and ns.Pleebug:IsDebuggingEnabled() then
+    local onEvent = frame:GetScript("OnEvent")
+    if type(onEvent) == "function" and not issecretvalue(onEvent) then
+      local cpu = ns.Pleebug.CPU
+      cpu:RegisterFunction("Unitframes", nil, "Unit frame event dispatch", onEvent, { kind = "frame-script" })
+      cpu:RegisterFunction("Unitframes", nil, "Update all elements", frame.UpdateAllElements, { kind = "frame-script" })
+      unitDispatchRegistered = true
+    end
+  end
+
+  if frame.config and frame.config.hideHealth == true then
+    frame:DisableElement("Health")
+  end
 
   if frame.__puiGroupKind == "party" then
     if frame.childType ~= "pet" then
@@ -2091,10 +2084,13 @@ function UF:PLAYER_REGEN_ENABLED()
 end
 
 function UF:OnInitialize()
+  self._fontRev = 0
+  self._styleRev = 0
+  self.Media = {}
   self.db = Addon.UnitFramesDB
 
-  self.frames = self.frames or {}
-  self.units = self.units or {}
+  self.frames = {}
+  self.units = {}
   self.headers = self.headers or {}
 
   self:EnsureConfigDefaults(self.db.profile)

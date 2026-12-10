@@ -8,8 +8,8 @@ local function RepaintInteraction(frame)
 end
 
 Skins.Register("Blizzard_ItemInteractionUI", "ItemInteractionFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     local footer = frame.ButtonFrame
     Skins.Hide(footer.ButtonBorder)
     Skins.Hide(footer.ButtonBottomBorder)

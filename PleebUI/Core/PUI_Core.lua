@@ -440,13 +440,10 @@ local function _PUI_EnsureTable(parent, key)
 end
 
 function Addon:EnsureSchema()
-  if not self.db then return end
-
   local g = self.db.global or {}
   self.db.global = g
 
   local p = self.db.profile
-  if not p then return end
 
   self:ApplyImportedProfileSettings()
 
@@ -1007,6 +1004,7 @@ function Addon:OnInitialize()
   self.db.RegisterCallback(self, "OnNewProfile",     "OnNewProfile")
 
   ns.AceHooks.Install()
+  ns.BlizzardSkins.InstallStaticPopupHook()
 
   local odb = self.db.profile.pui.options
   local os = tonumber(odb.optionsScale)

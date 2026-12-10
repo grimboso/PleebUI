@@ -681,7 +681,7 @@ end
 _PUI_IsInlineOptionsGroup = PUI_OptionsProfiler:Def("_PUI_IsInlineOptionsGroup", _PUI_IsInlineOptionsGroup)
 
 
-function GUI.CopyOptionsNode(src, seen, deferGroups)
+function GUI.CopyOptionsNode(src, seen, deferGroups, inheritedInline)
   if type(src) ~= "table" then
     return src
   end
@@ -700,12 +700,13 @@ function GUI.CopyOptionsNode(src, seen, deferGroups)
     elseif k == "args" and src.type == "group" and deferGroups then
       local args = {}
       out.args = args
+      local inline = inheritedInline or _PUI_IsInlineOptionsGroup(src)
       for key, child in pairs(v) do
-        if child.type == "group" and not _PUI_IsInlineOptionsGroup(child) then
+        if child.type == "group" and not inline and not _PUI_IsInlineOptionsGroup(child) then
           -- Navigation can read unopened groups without preparing their controls.
           args[key] = child
         else
-          args[key] = GUI.CopyOptionsNode(child, seen, deferGroups)
+          args[key] = GUI.CopyOptionsNode(child, seen, deferGroups, inline)
         end
       end
     elseif type(v) == "table" then
@@ -788,7 +789,7 @@ end
 _PUI_GetOptionsColumnRelWidth = PUI_OptionsProfiler:Def("_PUI_GetOptionsColumnRelWidth", _PUI_GetOptionsColumnRelWidth)
 
 
-local function _PUI_ApplyColumnWidthMetadata(option, relWidth, seen)
+local function _PUI_ApplyColumnWidthMetadata(option, relWidth, seen, inheritedInline)
   if type(option) ~= "table" then
     return
   end
@@ -813,9 +814,10 @@ local function _PUI_ApplyColumnWidthMetadata(option, relWidth, seen)
 
   local args = option.args
   if type(args) == "table" then
+    local inline = inheritedInline or _PUI_IsInlineOptionsGroup(option)
     for _, child in pairs(args) do
-      if child.type ~= "group" or _PUI_IsInlineOptionsGroup(child) then
-        _PUI_ApplyColumnWidthMetadata(child, childRelWidth, seen)
+      if inline or child.type ~= "group" or _PUI_IsInlineOptionsGroup(child) then
+        _PUI_ApplyColumnWidthMetadata(child, childRelWidth, seen, inline)
       end
     end
   end
@@ -4192,7 +4194,7 @@ end
 _PUI_SelectEmbeddedOptionsPath = PUI_OptionsProfiler:Def("_PUI_SelectEmbeddedOptionsPath", _PUI_SelectEmbeddedOptionsPath)
 
 
-local function _PUI_RenderCustomOptionsPath(frame, AceConfigDialog, APP, path)
+local function _PUI_RenderCustomOptionsPath(frame, AceConfigDialog, APP, path, openingWindow)
   local requestedPath = _PUI_GetValidatedOptionsPath(path)
     or _PUI_GetStoredOptionsPath()
     or _PUI_GetFallbackOptionsPath()
@@ -4285,7 +4287,7 @@ local function _PUI_RenderCustomOptionsPath(frame, AceConfigDialog, APP, path)
   frame.__puiRenderingOptionsPath = nil
 
   if revealContent then
-    ns.OptionsMotion.Reveal(shell.body)
+    if not openingWindow then ns.OptionsMotion.Reveal(shell.body) end
     ns.KeyboardNavigation.QueueFocusRegion(frame, 4)
   end
 
@@ -4367,10 +4369,12 @@ function Addon:OpenOptions(request, preserveEditMode, forceOpen)
     ns.EditModeQuickSettings:Hide()
 
     local targetPath = requestedPath or _PUI_GetStoredOptionsPath() or _PUI_GetFallbackOptionsPath()
+    local openingWindow = not frame:IsShown()
     _PUI_ApplyAuraSpellIDTooltipCVarForOptions(true)
     frame:Show()
     frame:Raise()
-    _PUI_RenderCustomOptionsPath(frame, AceConfigDialog, APP, targetPath)
+    _PUI_RenderCustomOptionsPath(frame, AceConfigDialog, APP, targetPath, openingWindow)
+    if openingWindow then ns.OptionsMotion.Reveal(frame, 0.24) end
   end
 
   if wasEditing then

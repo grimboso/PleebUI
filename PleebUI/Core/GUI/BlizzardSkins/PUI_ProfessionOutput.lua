@@ -31,5 +31,9 @@ local callbacks = {
   end,
   onShow = function(frame) Skins.ScrollRows(frame.ScrollBox, InstallOutputRow, RepaintOutputRow) end,
 }
-Skins.Register("Blizzard_Professions", "ProfessionsFrame.CraftingPage.CraftingOutputLog", callbacks)
-Skins.Register("Blizzard_Professions", "ProfessionsFrame.OrdersPage.OrderView.CraftingOutputLog", callbacks)
+Skins.Register("Blizzard_Professions", "ProfessionsFrame.CraftingPage.CraftingOutputLog", {
+  repaint = callbacks,
+})
+Skins.Register("Blizzard_Professions", "ProfessionsFrame.OrdersPage.OrderView.CraftingOutputLog", {
+  repaint = callbacks,
+})

@@ -841,12 +841,7 @@ local function PCMPreview_LayoutViewerIcons(panel, icons, config, viewerKey, bor
   end
 
   if viewerKey == "EssentialCooldownViewer" or viewerKey == "UtilityCooldownViewer" then
-    local planEntries = {}
-    for index = 1, count do
-      planEntries[index] = { cooldownID = index }
-    end
-
-    local plan = ns.PCMAbilityLayout:Plan(viewerKey, planEntries, {
+    local plan = ns.PCMAbilityLayout:Plan(viewerKey, count, {
       widthMode = config.widthMode,
       fixedWidth = config.fixedWidth,
       iconSize = config.iconSize,
@@ -3124,7 +3119,13 @@ local function PCMPreview_RenderInstallerBar(host, entry, draft, state)
         end
       end
     end
-    PCMPresentation.AnchorChargeTimerText(bar.chargePresentation, config, state ~= "READY")
+    local rechargingSlot = state ~= "READY" and bar.chargeSlots[count + 1]
+    PCMPresentation.AnchorChargeTimerText(
+      bar.chargePresentation,
+      config,
+      state ~= "READY",
+      rechargingSlot and rechargingSlot.rechargeBar
+    )
     bar.chargePresentation.timerText:SetText(state == "READY" and "" or "3")
     bar.chargePresentation.timerText:SetShown(config.showText ~= false and state ~= "READY")
   elseif entry.kind == "stack" then
@@ -3548,10 +3549,12 @@ local function PCMPreview_UpdateBar(bar, phase)
       end
     end
 
+    local rechargingSlot = activeSlot and bar.chargeSlots[activeSlot]
     PCMPresentation.AnchorChargeTimerText(
       bar.chargePresentation,
       bar.__puiPCMPreviewChargeConfig,
-      activeSlot ~= nil
+      activeSlot ~= nil,
+      rechargingSlot and rechargingSlot.rechargeBar
     )
 
     local chargeText = bar.chargePresentation.timerText

@@ -270,11 +270,7 @@ local function PlanIcons(group, records)
     and (group.defaultViewerKey == "EssentialCooldownViewer"
       or group.defaultViewerKey == "UtilityCooldownViewer")
   then
-    local entries = {}
-    for index = 1, #records do
-      entries[index] = records[index].entry
-    end
-    local abilityPlan = AbilityLayout:Plan(group.defaultViewerKey, entries, style)
+    local abilityPlan = AbilityLayout:Plan(group.defaultViewerKey, #records, style)
     local plan = { width = abilityPlan.width, height = abilityPlan.height, items = {} }
     for index = 1, #abilityPlan.items do
       local item = abilityPlan.items[index]
@@ -486,8 +482,20 @@ local function RefreshDynamicBounds()
   end
 end
 
--- Native aura widgets can settle after the event that changed their visibility.
-dynamicBoundsFrame:SetScript("OnUpdate", RefreshDynamicBounds)
+function GroupManager:RequestDynamicBoundsRefresh()
+  if #dynamicBoundsRows > 0 then
+    dynamicBoundsFrame:Show()
+  end
+end
+
+dynamicBoundsFrame:SetScript("OnEvent", function()
+  GroupManager:RequestDynamicBoundsRefresh()
+end)
+
+dynamicBoundsFrame:SetScript("OnUpdate", function(frame)
+  frame:Hide()
+  RefreshDynamicBounds()
+end)
 
 local BAR_AURA_UNITS = { "player", "target", "totem" }
 
@@ -1273,8 +1281,16 @@ function GroupManager:Flush()
     end
   end
 
-  RefreshDynamicBounds()
-  dynamicBoundsFrame:SetShown(#dynamicBoundsRows > 0)
+  if #dynamicBoundsRows > 0 then
+    RefreshDynamicBounds()
+    if not dynamicBoundsFrame:IsEventRegistered("UNIT_AURA") then
+      dynamicBoundsFrame:RegisterUnitEvent("UNIT_AURA", "player", "target")
+    end
+    self:RequestDynamicBoundsRefresh()
+  else
+    dynamicBoundsFrame:Hide()
+    dynamicBoundsFrame:UnregisterEvent("UNIT_AURA")
+  end
 
   ready = ns.PCMCatalog:GetGeneration() > 0
   AbilityRuntime:SetGroupLayoutReady(ready)
@@ -1481,6 +1497,7 @@ function GroupManager:Disable()
   editing = false
   flushFrame:Hide()
   dynamicBoundsFrame:Hide()
+  dynamicBoundsFrame:UnregisterAllEvents()
   wipe(dynamicBoundsRows)
   wipe(dynamicBoundsRecords)
   PCMRuntime:SetSubscriberEnabled("GroupManager", false)
@@ -1512,6 +1529,9 @@ PCMRuntime:RegisterSubscriber("GroupManager", {
       end
     end
 
+    if event == "PLAYER_TARGET_CHANGED" then
+      GroupManager:RequestDynamicBoundsRefresh()
+    end
     if event == "PLAYER_ENTERING_WORLD"
       or event == "PLAYER_REGEN_ENABLED"
       or restrictionsCleared

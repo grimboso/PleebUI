@@ -223,7 +223,7 @@ function MemDebug:SetDebuggingEnabledAndReload(enabled)
   self:Stop()
   db.debuggingEnabled = enabled
   db.openAfterReload = true
-  self.CPU:SetScriptProfile(enabled and db.debugMode == "light")
+  self.CPU:SetScriptProfile(enabled)
   ReloadUI()
   return true
 end
@@ -248,7 +248,7 @@ function MemDebug:SetDebugMode(mode)
     db.trackFuncs = true
   end
 
-  local wantScriptProfile = (mode == "light")
+  local wantScriptProfile = true
   if self.CPU and self.CPU.SetScriptProfile then
     self.CPU:SetScriptProfile(wantScriptProfile)
   else
@@ -563,6 +563,21 @@ end
 function MemDebug:GetModuleAddon(moduleName)
   local mdb = _ensureDB()
   return mdb and mdb.moduleAddon and mdb.moduleAddon[moduleName] or nil
+end
+
+function MemDebug:RegisterFrameScriptSource(addonName, relativeFile, filename)
+  local db = _ensureDB()
+  if db.moduleAddon[filename] == addonName then
+    return filename
+  end
+
+  local moduleName = addonName .. "/" .. relativeFile:gsub("%.", ":")
+  if not db.moduleAddon[moduleName] then
+    db.moduleAddon[moduleName] = addonName
+    self:_RegisterKnownModule(moduleName)
+    self:RegisterAddon(addonName, nil, { [moduleName] = filename .. " frame scripts" })
+  end
+  return moduleName
 end
 
 function MemDebug:GetAddonDisplayName(addonName)
@@ -1521,6 +1536,7 @@ function MemDebug:Start()
   end
   if self.CPU and self.CPU.StartOverview then
     self.CPU:StartOverview()
+    self.CPU:DiscoverFrameScripts()
   end
 
   -- Self-test: guarantees UI shows something immediately when running.
@@ -1928,9 +1944,7 @@ end
 if not SLASH_PLEEBBUG1 then
   SLASH_PLEEBBUG1 = "/pleebug"
   SLASH_PLEEBBUG2 = "/pbug"
-  SlashCmdList.PLEEBBUG = function()
-    _ToggleMemDebugWindow()
-  end
+  SlashCmdList.PLEEBBUG = _ToggleMemDebugWindow
 end
 
 -- One-shot migration cleanup and reopen after debugging reload controls.

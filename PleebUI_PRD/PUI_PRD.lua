@@ -436,10 +436,6 @@ function M:IsModuleEnabled()
 end
 
 function M:SetModuleEnabled(enabled)
-  if not self.db or not self.db.profile then
-    return false
-  end
-
   local want = not not enabled
   local profile = self.db.profile
 
@@ -712,10 +708,6 @@ function M:OnNativePRDCVarChanged(event, cvarName)
 end
 
 function M:SyncEnabledState()
-  if not self.db or not self.db.profile then
-    return false
-  end
-
   local wantEnabled = self.db.profile.enabled == true
   local isEnabled = self:IsEnabled()
 
@@ -938,6 +930,11 @@ end
 
 function M:OnPrimaryRestrictionsCleared()
   self:ReassertBlizzardPRDRoot()
+  local secondaryShown = self._puiBlizzardSecondaryShownPending
+  if ns.Client.IsRetail122 and secondaryShown ~= nil then
+    self:SetBlizzardSecondaryShown(secondaryShown)
+  end
+
   local geometryRefresh = self._puiNativeGeometryRefresh
   if geometryRefresh then
     self._puiNativeGeometryRefresh = nil
@@ -1029,6 +1026,7 @@ function M:StopRuntime()
   self:UnregisterSecondaryEvents()
   self._puiBarTextLayoutRefreshPending = nil
   self._puiNativeGeometryRefresh = nil
+  self._puiBlizzardSecondaryShownPending = nil
 
   if self._puiBarTextSyncTimer then
     self._puiBarTextSyncTimer:Cancel()
@@ -1456,7 +1454,7 @@ local function _AddPRDLayoutSlot(activeStack, count, key, record)
 end
 
 function M:ApplyLayout()
-  if not self.frame or not self.db or not self.db.profile then
+  if not self.frame then
     return
   end
 
@@ -1680,10 +1678,6 @@ function M:ApplyLayout()
 end
 
 function M:RefreshVisibility()
-  if not self.db or not self.db.profile then
-    return
-  end
-
   local db = self.db.profile
   local usePlayerHealth = self:IsPlayerHealthReplacementActive()
   local hideHealth  = db.hideHealth  == true
@@ -2389,10 +2383,6 @@ function M:RefreshIconFonts()
 end
 
 function M:ApplySettings(flags)
-  if not self.db or not self.db.profile then
-    return
-  end
-
   ns.PRDPreview.MarkDirty()
 
   if not flags or flags.profile or flags.profileChanged then

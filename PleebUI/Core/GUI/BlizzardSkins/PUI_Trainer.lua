@@ -26,8 +26,8 @@ local function InstallTrainerRow(row)
 end
 
 Skins.Register("Blizzard_TrainerUI", "ClassTrainerFrame", {
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     Skins.Chrome(frame.bottomInset)
     Skins.Hide(ClassTrainerFrameMoneyBg)
     Skins.Dropdown(frame.FilterDropdown)

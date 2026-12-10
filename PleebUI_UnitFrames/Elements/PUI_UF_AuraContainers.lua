@@ -20,7 +20,6 @@ local ipairs = _G.ipairs
 local pairs = _G.pairs
 local setmetatable = _G.setmetatable
 local table_concat = _G.table.concat
-local table_sort = _G.table.sort
 local tonumber = _G.tonumber
 local tostring = _G.tostring
 
@@ -595,24 +594,6 @@ local function ConfigureDisplayRuntime(frame, aDB, display, runtime)
 
 end
 
-local function GetSortedDisplays(aDB)
-  local displays = {}
-
-  for _, display in pairs(aDB.customDisplays or {}) do
-    displays[#displays + 1] = display
-  end
-
-  table_sort(displays, function(left, right)
-    if left.order == right.order then
-      return left.id < right.id
-    end
-
-    return left.order < right.order
-  end)
-
-  return displays
-end
-
 local function SetAllRuntimeElementState(frame, enabled)
   for _, record in pairs(frame.__puiCustomAuraDisplays or {}) do
     for _, runtime in pairs(record.runtimes) do
@@ -817,7 +798,7 @@ local function ConfigureDisplays(frame, aDB)
     frame.__puiCustomAuraDisplays = records
   end
 
-  local displays = GetSortedDisplays(aDB)
+  local displays = AuraFilters.GetSortedDisplays(aDB.customDisplays)
   local active = {}
 
   frame.AuraBuffs = nil
@@ -901,7 +882,7 @@ local function RefreshFrameDisplay(frame, request)
   end
 
   local aDB = AuraFilters.BuildFrameAuraDB(frame, frame.__unit or frame.__puiConfigUnit)
-  local displays = aDB.customDisplays or {}
+  local displays = aDB.customDisplays
   local records = frame.__puiCustomAuraDisplays
 
   if not records then
@@ -981,6 +962,115 @@ function AuraContainers.RefreshAvailability(frame, event)
   AuditAvailabilityFrame(frame, refreshNativeAuras)
 end
 
+local function RefreshGroupedAuraFrame(frame, request)
+  local fullRefresh = request.display or request.filters or request.highlight
+  local highlightCovered = false
+
+  if fullRefresh then
+    AuraContainers.RefreshFrame(frame)
+  elseif request.displayRequests then
+    for _, displayRequest in pairs(request.displayRequests) do
+      AuraContainers.RefreshFrame(frame, displayRequest)
+
+      if displayRequest.displayID == ns.UFAuraFilters.BUILT_IN_DISPLAY_IDS.DEFAULT_DEBUFF then
+        highlightCovered = true
+      end
+    end
+  end
+
+  if (request.highlightState or request.highlightPresentation)
+    and not fullRefresh
+    and not highlightCovered
+  then
+    AuraContainers.RefreshHighlight(frame)
+  end
+end
+
+function AuraContainers.QueueGroupedRefresh(owner, flags, invalidateAuraDB, iterateFrames)
+  if not flags
+    or (
+      flags.highlight ~= true
+      and flags.highlightState ~= true
+      and flags.highlightPresentation ~= true
+    )
+  then
+    invalidateAuraDB()
+  end
+
+  local request = owner._pendingAuraRefresh
+  if not request then
+    request = {}
+    owner._pendingAuraRefresh = request
+  end
+
+  if flags and flags.highlight then
+    request.highlight = true
+  end
+
+  if flags and flags.highlightState then
+    request.highlightState = true
+  end
+
+  if flags and flags.highlightPresentation then
+    request.highlightPresentation = true
+  end
+
+  if flags and tonumber(flags.displayID) and flags.auraChange ~= "topology" then
+    request.displayRequests = request.displayRequests or {}
+    local displayID = tonumber(flags.displayID)
+    local previousRequest = request.displayRequests[displayID]
+    local auraChange = flags.auraChange or "display"
+
+    if previousRequest
+      and (previousRequest.auraChange == "sharedAppearance" or auraChange == "sharedAppearance")
+    then
+      auraChange = "sharedAppearance"
+    elseif previousRequest and previousRequest.auraChange ~= auraChange then
+      auraChange = "display"
+    end
+
+    request.displayRequests[displayID] = {
+      displayID = displayID,
+      auraChange = auraChange,
+      auraType = flags.auraType or (previousRequest and previousRequest.auraType),
+    }
+  elseif flags and flags.rebuildDB then
+    request.filters = true
+  elseif not flags
+    or (
+      flags.highlight ~= true
+      and flags.highlightState ~= true
+      and flags.highlightPresentation ~= true
+    )
+  then
+    request.display = true
+  end
+
+  if owner._auraRefreshScheduled then
+    return
+  end
+
+  owner._auraRefreshScheduled = true
+  C_Timer.After(0, function()
+    owner._auraRefreshScheduled = nil
+
+    if not owner:IsEnabled() then
+      owner._pendingAuraRefresh = nil
+      return
+    end
+
+    local pending = owner._pendingAuraRefresh
+    owner._pendingAuraRefresh = nil
+    if not pending then
+      return
+    end
+
+    iterateFrames(owner, function(frame)
+      RefreshGroupedAuraFrame(frame, pending)
+    end)
+  end)
+end
+
 function AuraContainers.RestoreConfiguredState(frame)
   if not frame or not frame.__puiCustomAuraDisplays then
     return
@@ -1026,7 +1116,6 @@ BuildRuntimeCreationKey = P:Def("BuildRuntimeCreationKey", BuildRuntimeCreationK
 CreateDisplayRuntime = P:Def("CreateDisplayRuntime", CreateDisplayRuntime)
 ConfigureAuraGroup = P:Def("ConfigureAuraGroup", ConfigureAuraGroup)
 ConfigureDisplayRuntime = P:Def("ConfigureDisplayRuntime", ConfigureDisplayRuntime)
-GetSortedDisplays = P:Def("GetSortedDisplays", GetSortedDisplays)
 SetAllRuntimeElementState = P:Def("SetAllRuntimeElementState", SetAllRuntimeElementState)
 SyncUnknownRuntimeElementState = P:Def("SyncUnknownRuntimeElementState", SyncUnknownRuntimeElementState)
 IsGroupAuraUnitAvailable = P:Def("IsGroupAuraUnitAvailable", IsGroupAuraUnitAvailable, nil, nil, false)
@@ -1040,6 +1129,7 @@ Round = P:Def("Round", Round)
 AuraContainers.GetSortMethod = P:Def("AuraContainers.GetSortMethod", AuraContainers.GetSortMethod)
 AuraContainers.GetSortDirection = P:Def("AuraContainers.GetSortDirection", AuraContainers.GetSortDirection)
 AuraContainers.Configure = P:Def("AuraContainers.Configure", AuraContainers.Configure)
+AuraContainers.QueueGroupedRefresh = P:Def("AuraContainers.QueueGroupedRefresh", AuraContainers.QueueGroupedRefresh)
 AuraContainers.RefreshFrame = P:Def("AuraContainers.RefreshFrame", AuraContainers.RefreshFrame)
 AuraContainers.RefreshHighlight = P:Def("AuraContainers.RefreshHighlight", AuraContainers.RefreshHighlight)
 AuraContainers.RefreshAvailability = P:Def("AuraContainers.RefreshAvailability", AuraContainers.RefreshAvailability)

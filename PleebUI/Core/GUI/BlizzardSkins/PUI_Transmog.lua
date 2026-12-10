@@ -28,8 +28,14 @@ local function RefreshSituations(frame)
 end
 
 Skins.Register("Blizzard_Transmog", "TransmogFrame", {
+  prepareOnLoad = true,
+  motionPages = function(frame, watchPage)
+    local pages = frame.WardrobeCollection.TabContent
+    watchPage(frame, pages.ItemsFrame)
+    watchPage(frame, pages.SetsFrame)
+  end,
+  shell = Skins.Shell,
   install = function(frame)
-    Skins.Shell(frame)
     local outfits = frame.OutfitCollection
     for _, key in ipairs({ "Background", "GradientTop", "GradientBottom", "DividerBar" }) do
       Skins.Hide(outfits[key])

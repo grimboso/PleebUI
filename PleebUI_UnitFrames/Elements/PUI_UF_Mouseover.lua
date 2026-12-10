@@ -28,7 +28,7 @@ _G.TooltipDataProcessor.AddLinePreCall(_G.Enum.TooltipDataLineType.QuestPlayer, 
 
 
 local function BuildMouseoverRuntimeConfig()
-  local db = ns.UnitFrames.db.profile or {}
+  local db = ns.UnitFrames.db.profile
   local mode = db.mouseoverHighlightMode
   local strength = db.mouseoverHighlightStrength
   local borderSize = db.mouseoverHighlightBorderSize
@@ -267,10 +267,6 @@ end
 
 
 local function Mouseover_OnEnter(self)
-  if not self then
-    return
-  end
-
   self.__puiIsMouseover = true
 
   local cfg = MouseoverRuntimeConfig or EnsureMouseoverRuntimeConfig()
@@ -345,10 +341,6 @@ local function Mouseover_OnEnter(self)
 end
 
 local function Mouseover_OnLeave(self)
-  if not self then
-    return
-  end
-
   self.__puiIsMouseover = false
 
   Mouseover_HideUnitTooltip(self)

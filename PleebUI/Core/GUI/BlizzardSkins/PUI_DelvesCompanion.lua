@@ -22,8 +22,8 @@ end
 Skins.Register("Blizzard_DelvesCompanionConfiguration", "DelvesCompanionConfigurationFrame", {
   label = "Delves companion",
   category = "Delves",
+  shell = Skins.Panel,
   install = function(frame)
-    Skins.Panel(frame)
     Theme.WidgetSkins.CloseButton(frame.CloseButton)
     Skins.Hide(frame.CompanionInfoFrame.InfoFrameShadow)
     Skins.Hide(_G.CompanionInfoGLine)

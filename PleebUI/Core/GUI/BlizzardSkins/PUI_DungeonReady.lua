@@ -18,9 +18,11 @@ local function RefreshDungeonReady(dialog)
   end
 end
 
-Skins.Register("Blizzard_GroupFinder", "LFGDungeonReadyDialog", function(dialog)
-  RefreshDungeonReady(dialog)
-  Skins.Hook(_G, "LFGDungeonReadyPopup_Update", function()
+Skins.Register("Blizzard_GroupFinder", "LFGDungeonReadyDialog", {
+  repaint = function(dialog)
     RefreshDungeonReady(dialog)
-  end)
-end)
+    Skins.Hook(_G, "LFGDungeonReadyPopup_Update", function()
+      RefreshDungeonReady(dialog)
+    end)
+  end,
+})

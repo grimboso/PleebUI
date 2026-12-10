@@ -16,31 +16,32 @@ local function RefreshTabText(tab)
   SetTabTextShown(tab, not owner.fadeText or owner.tabHovered or owner.frameHovered)
 end
 
-function ChatLinks:AlignChatDockTabs(dock)
-  if not Enabled or not canaccessvalue(dock) or dock ~= GeneralDockManager then return end
-  if InCombatLockdown() then
-    self._puiPendingChatDockLayout = true
-    return
+local function QueueTabLayout()
+  if Enabled then ChatLinks:QueueChatVisualRefresh() end
+end
+
+hooksecurefunc("FCF_StopDragging", QueueTabLayout)
+
+function ChatLinks:PositionChatTabArtwork(tab, fill)
+  local baseline, leftInset = tab, 0
+  local dock = GeneralDockManager
+  local scrollChild = dock.scrollFrame:GetScrollChild()
+  local parent = tab:GetParent()
+  if canaccessvalue(parent) then
+    if parent == dock or parent == scrollChild then baseline = ChatFrame1Tab end
+    if parent == scrollChild then
+      local _, relativeTo = tab:GetPoint(1)
+      -- The first scrolling tab has no native gap before it.
+      if canaccessvalue(relativeTo) and relativeTo == scrollChild then leftInset = 1 end
+    end
   end
 
-  local primary = dock.primary
-  if not canaccessvalue(primary) or not primary then return end
-  local staticTab = _G[primary:GetName() .. "Tab"]
-  local combatLog = _G.ChatFrame2
-  if combatLog and canaccessvalue(combatLog.isDocked) and combatLog.isDocked then
-    staticTab = _G.ChatFrame2Tab
-  end
-
-  local overflow = dock.overflowButton
-  overflow:ClearAllPoints()
-  overflow:SetPoint("RIGHT", dock, "RIGHT", -4, 0)
-
-  local scrollFrame = dock.scrollFrame
-  scrollFrame:ClearAllPoints()
-  scrollFrame:SetPoint("RIGHT", overflow, "LEFT", 0, 0)
-  scrollFrame:SetPoint("TOPLEFT", staticTab, "TOPRIGHT", 0, 0)
-  scrollFrame:SetHeight(22)
-  scrollFrame:GetScrollChild():SetHeight(22)
+  fill:ClearAllPoints()
+  fill:SetPoint("LEFT", tab, "LEFT", leftInset, 0)
+  fill:SetPoint("RIGHT", tab, "RIGHT", 0, 0)
+  fill:SetPoint("BOTTOM", baseline, "BOTTOM", 0, 0)
+  fill:SetHeight(22)
+  fill:Show()
 end
 
 function ChatLinks:ApplyChatWindowFading(frame)
@@ -51,6 +52,10 @@ end
 
 function ChatLinks:UpdateChatFading()
   if not Enabled then return end
+  if self:IsChatLockedDown() then
+    self:QueueChatVisualRefresh()
+    return
+  end
   for _, name in ipairs(CHAT_FRAMES) do
     local frame = _G[name]
     if canaccessvalue(frame) and frame then self:ApplyChatWindowFading(frame) end
@@ -69,6 +74,7 @@ function ChatLinks:AttachChatTabVisuals(frame)
     tab:HookScript("OnLeave", function()
       if Enabled then owner.tabHovered = false; RefreshTabText(tab) end
     end)
+    tab:HookScript("OnHide", QueueTabLayout)
     frame:HookScript("OnEnter", function()
       if Enabled then owner.frameHovered = true; RefreshTabText(tab) end
     end)

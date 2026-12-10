@@ -15,6 +15,7 @@ local ChatRuntimeHost = CreateFrame("Frame")
 ChatRuntimeHost:Hide()
 local ChatStartPending = false
 local ChatThemePending = false
+local PrimaryChatMoverPending = false
 local PrimaryChatResizeHost = CreateFrame("Button", "PleebUI_PrimaryChatResizeHandle", UIParent)
 PrimaryChatResizeHost:Hide()
 
@@ -53,7 +54,7 @@ local function _PUI_IsChatFrameOpen(chatFrame)
   end
 
   local id = chatFrame:GetID()
-  return id > 0 and FCF_IsChatWindowIndexActive(id)
+  return canaccessvalue(id) and id > 0 and FCF_IsChatWindowIndexActive(id)
 end
 
 local function _PUI_IsChattynatorLoaded()
@@ -216,6 +217,15 @@ local ChatFrameState = setmetatable({}, { __mode = "k" })
 local ChatTabState = setmetatable({}, { __mode = "k" })
 local ChatEditBoxState = setmetatable({}, { __mode = "k" })
 local NativeVisuals = setmetatable({}, { __mode = "k" })
+
+local ChatRestriction = Enum.AddOnRestrictionType.Chat
+local RestrictionInactive = Enum.AddOnRestrictionState.Inactive
+
+function ChatLinks:IsChatLockedDown()
+  return InCombatLockdown()
+    or C_ChatInfo.InChatMessagingLockdown()
+    or C_RestrictedActions.GetAddOnRestrictionState(ChatRestriction) ~= RestrictionInactive
+end
 
 local function CanChangeChatLayout(region)
   if not InCombatLockdown() then return true end
@@ -1270,7 +1280,7 @@ function ChatLinks:SetUrlFiltersEnabled(enabled)
   self.__puiUrlFiltersEnabled = enabled
 
   for event in pairs(_G.ChatTypeGroupInverted) do
-    if event:sub(1, 8) == "CHAT_MSG" then
+    if event ~= "CHAT_MSG_SYSTEM" and event:sub(1, 8) == "CHAT_MSG" then
       if enabled then
         ChatFrameUtil.AddMessageEventFilter(event, _PUI_UrlMessageFilter)
       else
@@ -1322,9 +1332,7 @@ local function _PUI_CF_SetShowTimestamps(fmt)
 end
 
 function ChatLinks:ApplyChatFormatting()
-  if not self.db or not self.db.profile then return end
   local fmt = _PUI_CF_GetFormatDB()
-  if not fmt then return end
 
   -- Apply Blizzard timestamps (before name)
   _PUI_CF_SetShowTimestamps(fmt)
@@ -1491,7 +1499,11 @@ local function _PUI_ApplyTypographyToChatFrame(chatFrame)
 end
 
 function ChatLinks:ApplyChatTypography()
-  self._puiPendingTypography = nil
+  if self._puiRuntimeEnabled ~= true then return end
+  if self:IsChatLockedDown() then
+    self:QueueChatVisualRefresh()
+    return
+  end
   ForEachBlizzardChatFrame(_PUI_ApplyTypographyToChatFrame)
 end
 
@@ -1696,23 +1708,23 @@ local function _PUI_EnsureTextureBackdrop(frame)
 
   local top = frame:CreateTexture(nil, "BORDER")
   top:SetTexture("Interface\\Buttons\\WHITE8x8")
-  top:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-  top:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  top:SetPoint("TOPLEFT", fill, "TOPLEFT", 0, 0)
+  top:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
 
   local bottom = frame:CreateTexture(nil, "BORDER")
   bottom:SetTexture("Interface\\Buttons\\WHITE8x8")
-  bottom:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
-  bottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+  bottom:SetPoint("BOTTOMLEFT", fill, "BOTTOMLEFT", 0, 0)
+  bottom:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
 
   local left = frame:CreateTexture(nil, "BORDER")
   left:SetTexture("Interface\\Buttons\\WHITE8x8")
-  left:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-  left:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+  left:SetPoint("TOPLEFT", fill, "TOPLEFT", 0, 0)
+  left:SetPoint("BOTTOMLEFT", fill, "BOTTOMLEFT", 0, 0)
 
   local right = frame:CreateTexture(nil, "BORDER")
   right:SetTexture("Interface\\Buttons\\WHITE8x8")
-  right:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-  right:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+  right:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
+  right:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
 
   visual = {
     fill = fill,
@@ -2077,8 +2089,8 @@ local function ApplyPrimaryChatHolderLayout(db)
 
   local holder = EnsurePrimaryChatHolder()
 
-  if not CanChangeChatLayout(holder) or not CanChangeChatLayout(_G.ChatFrame1) then
-    ChatLinks._puiPendingPrimaryChatBind = true
+  if ChatLinks:IsChatLockedDown() then
+    ChatLinks:QueueChatVisualRefresh()
     return holder
   end
 
@@ -2110,8 +2122,7 @@ BindPrimaryChatFrame = function(holder, chatFrame)
     return false
   end
 
-  if not ChatLinks:IsChatLayoutReady() or not CanChangeChatLayout(chatFrame) then
-    ChatLinks._puiPendingPrimaryChatBind = true
+  if not ChatLinks:IsChatLayoutReady() then
     return false
   end
 
@@ -2120,7 +2131,6 @@ BindPrimaryChatFrame = function(holder, chatFrame)
   chatFrame:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 0, 0)
   chatFrame:SetClampRectInsets(0, 0, 0, 0)
   chatFrame:SetClampedToScreen(false)
-  ChatLinks._puiPendingPrimaryChatBind = nil
 
   return true
 end
@@ -2161,7 +2171,11 @@ local function SavePrimaryChatLayout(holder)
   local cfg = db.chatFrame1
 
   local point, relativeTo, relativePoint, x, y = holder:GetPoint(1)
-  local relativeName = (relativeTo and relativeTo.GetName and relativeTo:GetName()) or "UIParent"
+  local width, height = holder:GetSize()
+  if not canaccessallvalues(point, relativeTo, relativePoint, x, y, width, height) then return end
+  local relativeName = relativeTo and relativeTo:GetName()
+  if not canaccessvalue(relativeName) then return end
+  relativeName = relativeName or "UIParent"
   if relativeName == "" then
     relativeName = "UIParent"
   end
@@ -2171,8 +2185,8 @@ local function SavePrimaryChatLayout(holder)
   cfg.relativePoint = relativePoint or cfg.point
   cfg.x = Round(x or 0)
   cfg.y = Round(y or 0)
-  cfg.width = ClampInt(holder:GetWidth(), 220, 1000)
-  cfg.height = ClampInt(holder:GetHeight(), 100, 700)
+  cfg.width = ClampInt(width, 220, 1000)
+  cfg.height = ClampInt(height, 100, 700)
 end
 
 local function StopPrimaryChatResize()
@@ -2184,6 +2198,10 @@ local function StopPrimaryChatResize()
   handle._resizeState = nil
   handle:SetScript("OnUpdate", nil)
   handle:SetAlpha(PRIMARY_CHAT_RESIZE_IDLE_ALPHA)
+  if ChatLinks:IsChatLockedDown() then
+    ChatLinks:QueueChatVisualRefresh()
+    return
+  end
 
   local holder = ChatLinks._primaryChatHolder
   if holder then
@@ -2196,6 +2214,10 @@ end
 local function UpdatePrimaryChatResize(handle)
   local state = handle._resizeState
   if not state then
+    return
+  end
+  if ChatLinks:IsChatLockedDown() then
+    StopPrimaryChatResize()
     return
   end
 
@@ -2216,16 +2238,18 @@ local function UpdatePrimaryChatResize(handle)
 end
 
 local function StartPrimaryChatResize(handle)
-  if ChatLinks._puiRuntimeEnabled ~= true or InCombatLockdown() then
+  if ChatLinks._puiRuntimeEnabled ~= true or ChatLinks:IsChatLockedDown() then
     return
   end
 
   local holder = ChatLinks._primaryChatHolder
   local left = holder and holder:GetLeft()
   local top = holder and holder:GetTop()
-  if not left or not top then
+  if not canaccessallvalues(left, top) or not left or not top then
     return
   end
+  local width, height = holder:GetSize()
+  if not canaccessallvalues(width, height) then return end
 
   local cursorX, cursorY = GetCursorPosition()
   local scale = UIParent:GetEffectiveScale()
@@ -2239,8 +2263,8 @@ local function StartPrimaryChatResize(handle)
     cursorY = cursorY / scale,
     left = Round(left),
     top = Round(top),
-    width = holder:GetWidth(),
-    height = holder:GetHeight(),
+    width = width,
+    height = height,
   }
   handle:SetScript("OnUpdate", UpdatePrimaryChatResize)
 end
@@ -2319,6 +2343,13 @@ local function RegisterPrimaryChatMover()
     SetPrimaryChatResizeHandleShown(false)
     return
   end
+
+  if ChatLinks:IsChatLockedDown() then
+    PrimaryChatMoverPending = true
+    ChatLinks:QueueChatVisualRefresh()
+    return
+  end
+  PrimaryChatMoverPending = false
 
   local holder = EnsurePrimaryChatHolder()
 
@@ -2412,7 +2443,7 @@ function ChatLinks:OnEditModeChanged(enable)
   self:UpdateChatFocusFading(enable)
   if enable then
     RegisterPrimaryChatMover()
-  else
+  elseif not self:IsChatLockedDown() then
     SetPrimaryChatResizeHandleShown(self._puiRuntimeEnabled == true)
   end
 end
@@ -2508,8 +2539,8 @@ local function SkinChatTab(chatFrame)
   local Theme = ns.Theme
   local style = _GetChatWindowStyle()
   _PUI_ApplyTextureBackdrop(tab, style.bg, style.border, tonumber(style.borderSize) or Theme.GetEdgeSize())
-  SaveNativeVisual(tab, true)
-  tab:SetHeight(22)
+  local fill = tab._puiTextureBackdrop.fill
+  ChatLinks:PositionChatTabArtwork(tab, fill)
 
   if not state.skinned then
     for _, key in ipairs({ "Left", "Middle", "Right", "ActiveLeft", "ActiveRight", "HighlightLeft", "HighlightRight" }) do
@@ -2520,13 +2551,13 @@ local function SkinChatTab(chatFrame)
     SaveNativeVisual(tab.HighlightMiddle, true)
     SaveNativeVisual(tab.glow, true)
     tab.ActiveMiddle:SetTexture("Interface\\Buttons\\WHITE8x8")
-    tab.ActiveMiddle:SetAllPoints(tab)
+    tab.ActiveMiddle:SetAllPoints(fill)
     tab.HighlightMiddle:SetTexture("Interface\\Buttons\\WHITE8x8")
-    tab.HighlightMiddle:SetAllPoints(tab)
+    tab.HighlightMiddle:SetAllPoints(fill)
     tab.glow:SetTexture("Interface\\Buttons\\WHITE8x8")
     tab.glow:ClearAllPoints()
-    tab.glow:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 4, 1)
-    tab.glow:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -4, 1)
+    tab.glow:SetPoint("BOTTOMLEFT", fill, "BOTTOMLEFT", 4, 1)
+    tab.glow:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", -4, 1)
     tab.glow:SetHeight(2)
     state.skinned = true
   end
@@ -2541,7 +2572,7 @@ local function SkinChatTab(chatFrame)
   -- Reserve half the icon-and-gap width so the whole label stays centered.
   SaveNativeVisual(text, true)
   text:ClearAllPoints()
-  text:SetPoint("CENTER", tab, "CENTER", labelOffset, -1)
+  text:SetPoint("CENTER", fill, "CENTER", labelOffset, -1)
   text:SetJustifyH("CENTER")
   text:SetJustifyV("MIDDLE")
   if icon then
@@ -2608,7 +2639,6 @@ local function SkinChatFrame(chatFrame)
 end
 
 HideChatSideButtons = function()
-  ChatLinks._puiPendingChatSideButtons = nil
   local sideButtons = {
     "ChatFrameChannelButton",
     "ChatFrameToggleVoiceDeafenButton",
@@ -2616,33 +2646,17 @@ HideChatSideButtons = function()
     "ChatFrameMenuButton",
     "QuickJoinToastButton",
     "TextToSpeechButton",
+    "TextToSpeechButtonFrame",
   }
 
-  for _, n in ipairs(sideButtons) do
-    local f = _G[n]
-    if f then
-      if not CanChangeChatLayout(f) then
-        ChatLinks._puiPendingChatSideButtons = true
-      else
-        SaveNativeVisual(f)
-        NativeVisuals[f].opacityReset = true
-        f:Hide()
-        f:SetAlpha(0)
-        f:EnableMouse(false)
-      end
-    end
-  end
-
-  local ttsFrame = _G.TextToSpeechButtonFrame
-  if ttsFrame then
-    if not CanChangeChatLayout(ttsFrame) then
-      ChatLinks._puiPendingChatSideButtons = true
-    else
-      SaveNativeVisual(ttsFrame)
-      NativeVisuals[ttsFrame].opacityReset = true
-      ttsFrame:Hide()
-      ttsFrame:SetAlpha(0)
-      ttsFrame:EnableMouse(false)
+  for _, name in ipairs(sideButtons) do
+    local button = _G[name]
+    if button then
+      SaveNativeVisual(button)
+      NativeVisuals[button].opacityReset = true
+      button:Hide()
+      button:SetAlpha(0)
+      button:EnableMouse(false)
     end
   end
 end
@@ -2783,26 +2797,17 @@ function ChatLinks:RefreshChatFrameVisuals(chatFrame, refreshStyle)
         HideChatFrameVisuals(chatFrame)
       end
       state.open = nil
-      state.pendingVisualRefresh = nil
-      state.pendingVisualStyle = nil
     end
     return
   end
 
   state = state or GetChatFrameState(chatFrame)
-  if state.open and refreshStyle ~= true and not state.pendingVisualRefresh then
+  if state.open and refreshStyle ~= true then
     return
   end
 
   self:ApplyChatWindowFading(chatFrame)
   self:ApplyChatHistoryCapacity(chatFrame)
-
-  if not CanChangeChatLayout(chatFrame) or not CanChangeChatLayout(chatFrame.editBox) then
-    state.open = true
-    state.pendingVisualRefresh = true
-    state.pendingVisualStyle = refreshStyle == true
-    return
-  end
 
   SkinChatFrame(chatFrame)
   _PUI_ApplyTypographyToChatFrame(chatFrame)
@@ -2822,14 +2827,13 @@ function ChatLinks:RefreshChatFrameVisuals(chatFrame, refreshStyle)
   self:AttachChatFocusFading(chatFrame, state)
 
   state.open = true
-  state.pendingVisualRefresh = nil
-  state.pendingVisualStyle = nil
 
   if not state.visibilityHooked then
     state.visibilityHooked = true
     chatFrame:HookScript("OnShow", function()
       if ChatLinks._puiRuntimeEnabled == true and not state.open then
-        ChatLinks:RefreshChatFrameVisuals(chatFrame)
+        -- Blizzard can show a whisper window while copying private history into it.
+        ChatLinks:QueueChatFrameDiscovery()
       end
     end)
   end
@@ -2839,9 +2843,13 @@ function ChatLinks:RefreshChatTabs()
   if self._puiRuntimeEnabled ~= true then
     return
   end
+  if self:IsChatLockedDown() then
+    self:QueueChatVisualRefresh()
+    return
+  end
   ForEachBlizzardChatFrame(function(chatFrame)
     local state = ChatFrameState[chatFrame]
-    if state and state.skinned and _PUI_IsChatFrameOpen(chatFrame) and CanChangeChatLayout(chatFrame) then
+    if state and state.skinned and _PUI_IsChatFrameOpen(chatFrame) then
       SkinChatTab(chatFrame)
       self:AttachChatFocusFading(chatFrame, state)
     end
@@ -2860,22 +2868,11 @@ local function ApplyChatDockLayout()
     return
   end
 
-  if InCombatLockdown() or not CanChangeChatLayout(dock) then
-    ChatLinks._puiPendingChatDockLayout = true
-    return
-  end
-
-  ChatLinks._puiPendingChatDockLayout = nil
   SaveNativeVisual(dock, true)
-  SaveNativeVisual(dock.overflowButton, true)
-  SaveNativeVisual(dock.scrollFrame, true)
-  SaveNativeVisual(dock.scrollFrame:GetScrollChild(), true)
 
   dock:ClearAllPoints()
   dock:SetPoint("BOTTOMLEFT", primary, "TOPLEFT", 0, 3)
   dock:SetPoint("BOTTOMRIGHT", primary, "TOPRIGHT", 0, 3)
-  dock:SetHeight(22)
-  ChatLinks:AlignChatDockTabs(dock)
 end
 
 function ChatLinks:DiscoverChatFrames()
@@ -2897,34 +2894,12 @@ function ChatLinks:DiscoverChatFrames()
   end)
 end
 
-function ChatLinks:RefreshPendingChatVisuals()
+function ChatLinks:RefreshChatFrames()
   if not self.db or not self.db.profile or self._puiRuntimeEnabled ~= true then
     return
   end
-
-  for chatFrame, state in pairs(ChatFrameState) do
-    if state.pendingVisualRefresh then
-      self:RefreshChatFrameVisuals(chatFrame, state.pendingVisualStyle == true)
-    elseif state.open then
-      self:ApplyChatHistoryCapacity(chatFrame)
-    end
-  end
-
-  if self._puiPendingChatDockLayout then
-    ApplyChatDockLayout()
-  end
-
-  if self._puiPendingPrimaryChatBind then
-    ApplyPrimaryChatLayout()
-  end
-
-  if self._puiPendingChatSideButtons then
-    HideChatSideButtons()
-  end
-end
-
-function ChatLinks:RefreshChatFrames()
-  if not self.db or not self.db.profile or self._puiRuntimeEnabled ~= true then
+  if self:IsChatLockedDown() then
+    self:QueueChatVisualRefresh()
     return
   end
 
@@ -2932,6 +2907,7 @@ function ChatLinks:RefreshChatFrames()
     self:RefreshChatFrameVisuals(chatFrame, true)
   end)
 
+  if PrimaryChatMoverPending then RegisterPrimaryChatMover() end
   ApplyChatDockLayout()
   ApplyPrimaryChatLayout()
 
@@ -2959,7 +2935,7 @@ function ChatLinks:RefreshChatFrames()
 end
 
 function ChatLinks:RefreshTheme()
-  if not self.db or not self.db.profile or self._puiRuntimeEnabled ~= true then
+  if self._puiRuntimeEnabled ~= true then
     return
   end
 
@@ -2968,11 +2944,6 @@ function ChatLinks:RefreshTheme()
 end
 
 function ChatLinks:OnProfileChanged()
-
-  if not self.db or not self.db.profile then
-    return
-  end
-
   if not _PUI_RefreshChatRuntimeState() then
     self:OnDisable()
     return
@@ -2986,10 +2957,6 @@ function ChatLinks:OnProfileChanged()
 end
 
 function ChatLinks:StartRuntime()
-  if not self.db or not self.db.profile then
-    return
-  end
-
   local db  = self.db.profile
   local cdb = _PUI_GetChatConflictDB()
 
@@ -3108,8 +3075,8 @@ function ChatLinks:StartRuntime()
   self._puiRuntimeEnabled = true
   self:StartChatTabs()
   self:StartChatFocusFading()
-  RegisterPrimaryChatMover()
   self:StartChatVisualLifecycle()
+  RegisterPrimaryChatMover()
   self:UpdateChatFocusFading(ns.Flags.IsEditing)
   self:ApplyChatFormatting()
   self:UpdateChatFading()
@@ -3147,13 +3114,13 @@ ChatRuntimeHost:SetScript("OnEvent", FlushChatStartup)
 function ChatLinks:OnDisable()
   ChatStartPending = false
   ChatThemePending = false
+  PrimaryChatMoverPending = false
   ChatRuntimeHost:Hide()
   ChatRuntimeHost:UnregisterAllEvents()
   self._puiRuntimeEnabled = false
   self:UnregisterEvent("ADDON_LOADED")
   self.__puiChatConflictAddonHook = nil
   self:StopChatHistory()
-  self:StopChatVisualLifecycle()
   self:StopChatTabs()
   self:StopChatFocusFading()
   self:SetUrlFiltersEnabled(false)
@@ -3185,7 +3152,7 @@ function ChatLinks:OnDisable()
     end
   end)
 
-  RestoreNativeVisuals()
+  self:StopChatVisualLifecycle(RestoreNativeVisuals)
   for _, chatFrameName in ipairs(CHAT_FRAMES) do
     local editBox = _G[chatFrameName .. "EditBox"]
     if editBox and ChatEditBoxState[editBox] then
@@ -3202,8 +3169,6 @@ function ChatLinks:OnDisable()
     local tab = _G[chatFrameName .. "Tab"]
     if tab and ChatTabState[tab] then ChatTabState[tab].skinned = nil end
   end
-  self._puiPendingPrimaryChatBind = nil
-  self._puiPendingChatSideButtons = nil
   if CopyFrame then
     CopyFrame:Hide()
   end
@@ -3281,7 +3246,6 @@ end
   ChatLinks.RefreshChatTabs = P:Def("ChatLinks.RefreshChatTabs", ChatLinks.RefreshChatTabs)
   ApplyChatDockLayout = P:Def("ApplyChatDockLayout", ApplyChatDockLayout)
   ChatLinks.DiscoverChatFrames = P:Def("ChatLinks.DiscoverChatFrames", ChatLinks.DiscoverChatFrames)
-  ChatLinks.RefreshPendingChatVisuals = P:Def("ChatLinks.RefreshPendingChatVisuals", ChatLinks.RefreshPendingChatVisuals)
   ChatLinks.RefreshChatFrames = P:Def("ChatLinks.RefreshChatFrames", ChatLinks.RefreshChatFrames)
   ChatLinks.RefreshTheme = P:Def("ChatLinks.RefreshTheme", ChatLinks.RefreshTheme)
   ChatLinks.OnProfileChanged = P:Def("ChatLinks.OnProfileChanged", ChatLinks.OnProfileChanged)

@@ -168,8 +168,8 @@ function DamageMeters:GetOptions()
           },
           refreshRate = {
             type = "range",
-            name = "Combat update interval (seconds)",
-            desc = "Time between scheduled bar updates during combat. 0.05 seconds allows up to 20 updates per second when new data is available. Visible windows update in turn.",
+            name = "Meter update interval (seconds)",
+            desc = "How often bars refresh when new data arrives. Visible windows update in turn.",
             order = 30,
             min = 0.05,
             max = 2,
