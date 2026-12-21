@@ -6171,12 +6171,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
       return 2
     end
 
-    local maxCharges = chargeInfo.maxCharges
-    if _G.issecretvalue(maxCharges) then
-      return 2
-    end
-
-    maxCharges = math.floor((tonumber(maxCharges) or 2) + 0.5)
+    local maxCharges = math.floor(chargeInfo.maxCharges + 0.5)
     if maxCharges < 1 then maxCharges = 1 end
     if maxCharges > 60 then maxCharges = 60 end
     return maxCharges

@@ -60,6 +60,15 @@ local function IsTrackedSpellKnown(spellID)
   return not issecretvalue(known) and known == true
 end
 
+function Runtime:GetReadableCooldownActivity(duration)
+  if duration then
+    local active = duration:IsActive()
+    if not issecretvalue(active) then
+      return active
+    end
+  end
+end
+
 function Runtime:ResolveTrackedSpell(spellID)
   if issecretvalue(spellID) or type(spellID) ~= "number" or spellID <= 0 then
     return nil, false
@@ -118,11 +127,8 @@ end)
 local function DispatchLifecycleEvent(event, ...)
   for index = 1, #subscriberOrder do
     local subscriber = subscribers[subscriberOrder[index]]
-    if subscriber and subscriber.enabled == true then
-      local callback = subscriber.callbacks.OnLifecycleEvent
-      if callback then
-        callback(event, ...)
-      end
+    if subscriber.enabled then
+      subscriber.callbacks.OnLifecycleEvent(event, ...)
     end
   end
 end
@@ -138,10 +144,7 @@ function Runtime:RegisterSubscriber(name, callbacks)
 end
 
 function Runtime:SetSubscriberEnabled(name, active)
-  local subscriber = subscribers[name]
-  if subscriber then
-    subscriber.enabled = active == true
-  end
+  subscribers[name].enabled = active == true
 end
 
 function Runtime:IsDataRestricted()

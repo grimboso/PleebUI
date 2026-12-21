@@ -6,6 +6,7 @@ local Combo = { supported = class == "ROGUE" or class == "DRUID" }
 ns.UFTargetComboPoints = Combo
 if not Combo.supported then return end
 
+local P = ns.Pleebug:DropIn(Combo)
 local POINTS = 5
 local SIZE = 6
 local GAP = 2
@@ -41,6 +42,8 @@ local function Refresh(bar, event, _, powerToken)
   if event == "UNIT_POWER_UPDATE" and (issecretvalue(powerToken) or powerToken ~= "COMBO_POINTS") then return end
   Paint(bar, GetComboPoints("player", "target"))
 end
+
+Refresh = P:Def("Refresh", Refresh)
 
 local function Stop(frame)
   local bar = frame.__puiTargetComboPoints

@@ -626,5 +626,24 @@ function PluginMixin:Unregister()
   end
 end
 
+if ns.Client.IsForever then
+  function API:GetBiomeServices()
+    return ns.Biomes, ns.BossTypes, ns.Theme.ApplyFont
+  end
+
+  function API:GetLegacyBiomeSettings()
+    local q = Addon.db.profile.quality or {}
+    local m = ns.Registry.Minimap.db.profile
+    return {
+      trinketPanel = q.trinketPanel,
+      trinketPanelSize = q.trinketPanelSize,
+      trinketPanelPosition = q.trinketPanelPosition and CopyTable(q.trinketPanelPosition),
+      biomeEquipmentReminders = m.biomeEquipmentReminders,
+      bossEquipmentReminders = m.bossEquipmentReminders,
+      equipmentTrinketsOnly = m.equipmentTrinketsOnly,
+    }
+  end
+end
+
 ns.PublicAPI = API
 _G.PleebUIAPI = API

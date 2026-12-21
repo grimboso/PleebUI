@@ -1995,12 +1995,7 @@ local function PCMPreview_GetLiveMaxCharges(spellID)
     return 2
   end
 
-  local maxCharges = chargeInfo.maxCharges
-  if _G.issecretvalue(maxCharges) then
-    return 2
-  end
-
-  return PCMPreview_Clamp(maxCharges or 2, 1, 60)
+  return PCMPreview_Clamp(chargeInfo.maxCharges, 1, 60)
 end
 
 local function PCMPreview_ConfigureChargeSlots(bar, config, spellID, zoom, texture)
@@ -3390,11 +3385,9 @@ local function PCMPreview_UpdateIcon(icon, phase)
     saturation = icon.__puiPCMPreviewReadySaturation
   end
   icon.frame:SetAlpha(alpha)
-  if icon.icon.SetDesaturation then
-    icon.icon:SetDesaturation(
-      saturation == nil and 0 or 1 - math_max(0, math_min(1, tonumber(saturation) or 1))
-    )
-  end
+  icon.icon:SetDesaturation(
+    saturation == nil and 0 or 1 - math_max(0, math_min(1, tonumber(saturation) or 1))
+  )
 
   if icon.__puiPCMPreviewCooldownEnabled then
     local cycle = math_floor(

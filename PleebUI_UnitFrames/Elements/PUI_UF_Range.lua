@@ -329,7 +329,8 @@ local function IsIndividualFrameAffected(frame, event, eventUnit)
   return unit == eventUnit
 end
 
-individualRangeDriver:SetScript("OnEvent", function(_, event, unit)
+UpdateIndividualRangeFrame = P:Def("UpdateIndividualRangeFrame", UpdateIndividualRangeFrame)
+individualRangeDriver:SetScript("OnEvent", P:Def("Range.OnIndividualEvent", function(_, event, unit)
   if event == "SPELLS_CHANGED" then
     RefreshActiveRangeSpells()
     UpdateIndividualRangeFrames()
@@ -341,7 +342,7 @@ individualRangeDriver:SetScript("OnEvent", function(_, event, unit)
       UpdateIndividualRangeFrame(frame)
     end
   end
-end)
+end))
 
 local function GetNormalizedRangeConfig(db)
   if type(db) ~= "table" then

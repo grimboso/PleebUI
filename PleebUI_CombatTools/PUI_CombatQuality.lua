@@ -621,6 +621,8 @@ local function CombatWarning_Update()
   CombatWarning_UpdateRange()
 end
 
+CombatWarning_Update = P:Def("CombatWarning_Update", CombatWarning_Update)
+
 local function EnsureCombatWarningEvents()
   if CombatWarningEventFrame then
     return CombatWarningEventFrame
@@ -628,7 +630,7 @@ local function EnsureCombatWarningEvents()
 
   local f = ActivateRuntimeFrame("PleebUI_QualityCombatWarningEvents")
   CombatWarningEventFrame = f
-  f:SetScript("OnEvent", function(_, event, unit)
+  f:SetScript("OnEvent", P:Def("CombatWarning_OnEvent", function(_, event, unit)
     if event == "PLAYER_REGEN_DISABLED" then
       CombatWarningPlayerInCombat = true
     elseif event == "PLAYER_REGEN_ENABLED" then
@@ -648,7 +650,7 @@ local function EnsureCombatWarningEvents()
     end
 
     CombatWarning_Update()
-  end)
+  end))
 
   function f:RefreshState()
     local q = GetQ()

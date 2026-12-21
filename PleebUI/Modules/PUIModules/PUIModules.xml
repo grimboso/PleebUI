@@ -1,6 +1,9 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
   <Script file="PUI_MinimapData.lua"/>
   <Script file="PUI_Minimap.lua"/>
+  <Script file="PUI_BiomeData.lua"/>
+  <Script file="PUI_MinimapBiomes.lua"/>
+  <Script file="PUI_BossTypes.lua"/>
   <Script file="PUI_Dragonriding.lua"/>
   <Include file="..\..\Core\GUI\BlizzardSkins\BlizzardSkins.xml"/>
   <Script file="PUI_Bags.lua"/>

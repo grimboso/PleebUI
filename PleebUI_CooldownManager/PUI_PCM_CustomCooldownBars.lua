@@ -84,7 +84,7 @@ end
 local function _SB_EnsureBarFrame(id)
   local bars = __PUI_PCM_SpellBars.bars
   local bd = bars[id]
-  if bd and bd.frame and bd.frame.GetObjectType then
+  if bd then
     return bd
   end
 
@@ -116,10 +116,6 @@ end
 
 
 local function _SB_ApplyAnchor(f, cfg, defaultY)
-  if not (f and f.ClearAllPoints and f.SetPoint and UIParent) then
-    return
-  end
-
   local pos = cfg and cfg.pos or nil
 
   local point    = (pos and pos.point) or "CENTER"
@@ -425,13 +421,13 @@ local function _SB_ApplyStateAppearance(bd, cfg)
     return
   end
 
-  if bd.__puiCooldownStateKnown ~= true then
+  local active = bd.__puiCooldownActive
+  if active == nil then
     return
   end
 
   bd.__puiStateAppearanceMode = "BAR"
 
-  local active = bd.__puiCooldownActive == true
   local stateAlpha = active and cfg.onCooldownAlpha or cfg.readyAlpha
   local alpha = (tonumber(stateAlpha) or 100) / 100 * (bd.__puiVisibilityAlpha or 1)
   if bd.__puiStateAlpha ~= alpha then
@@ -476,6 +472,9 @@ local function _SB_ApplyStateAppearance(bd, cfg)
   end
 end
 
+local _SB_PendingCooldownActivity = {}
+local _SB_FlushingCooldownActivity = {}
+
 local function _SB_UpdateCooldownBar(bd, cfg)
   local trackedSpellID = cfg and tonumber(cfg.trackedSpellID)
   local spellID = PCMRuntime:ResolveTrackedSpell(trackedSpellID)
@@ -487,29 +486,11 @@ local function _SB_UpdateCooldownBar(bd, cfg)
     __PUI_PCM_SpellBars._cooldownSpellIndexGen = nil
     bd.__puiIconSpellID = nil
     bd.__puiCooldownActive = nil
-    bd.__puiCooldownStateKnown = nil
     bd.__puiPresentationMode = nil
     bd.__puiTextDurationCleared = nil
     _SB_ReleaseStateAppearance(bd)
     BarWidget.StopTimerBar(bd.cooldownBar)
     _SB_ClearTextDuration(bd)
-  end
-
-  local stateKnown = false
-  local activeState
-  bd.__puiCooldownStateKnown = nil
-  if spellID then
-    local cooldownInfo = C_Spell.GetSpellCooldown(spellID)
-    if not issecretvalue(cooldownInfo) and type(cooldownInfo) == "table" then
-      local isActive = cooldownInfo.isActive
-      local isOnGCD = cooldownInfo.isOnGCD
-      if not issecretvalue(isActive) and not issecretvalue(isOnGCD) then
-        stateKnown = true
-        activeState = isActive == true and isOnGCD ~= true
-        bd.__puiCooldownActive = activeState
-        bd.__puiCooldownStateKnown = true
-      end
-    end
   end
 
   local bar = bd.cooldownBar
@@ -548,6 +529,15 @@ local function _SB_UpdateCooldownBar(bd, cfg)
   end
 
   local duration = C_Spell.GetSpellCooldownDuration(spellID, true)
+  if not duration then
+    bd.__puiCooldownActive = nil
+    return
+  end
+  local active = PCMRuntime:GetReadableCooldownActivity(duration)
+  if active == nil then
+    active = _SB_FlushingCooldownActivity[spellID]
+  end
+  bd.__puiCooldownActive = active
   if barEnabled then
     bar:SetTimerDuration(duration, _PUI_SB_TimerInterpLinear, _PUI_SB_TimerDirRemaining)
     if cfg.showText ~= false then
@@ -555,19 +545,9 @@ local function _SB_UpdateCooldownBar(bd, cfg)
     else
       _SB_ClearTextDuration(bd)
     end
-    if stateKnown then
-      _SB_ApplyStateAppearance(bd, cfg)
-    end
+    _SB_ApplyStateAppearance(bd, cfg)
   else
-    local presentationActive
-    if stateKnown then
-      presentationActive = activeState
-    end
-    CustomIcons:UpdateCooldown(
-      "cooldown:" .. tostring(bd.id),
-      duration,
-      presentationActive
-    )
+    CustomIcons:UpdateCooldown("cooldown:" .. tostring(bd.id), duration, active)
   end
 end
 
@@ -695,18 +675,10 @@ _SB_RebuildAll = function()
         _SB_ClearTextDuration(bd)
         BarWidget.StopTimerBar(bd.cooldownBar)
 
-        if bd.cooldownBar and bd.cooldownBar.Hide then
-          bd.cooldownBar:Hide()
-        end
-        if bd.icon and bd.icon.Hide then
-          bd.icon:Hide()
-        end
-        if bd.iconFrame and bd.iconFrame.Hide then
-          bd.iconFrame:Hide()
-        end
-        if bd.frame and bd.frame.Hide then
-          bd.frame:Hide()
-        end
+        bd.cooldownBar:Hide()
+        bd.icon:Hide()
+        bd.iconFrame:Hide()
+        bd.frame:Hide()
       end
     else
       local bd = _SB_EnsureBarFrame(key)
@@ -765,18 +737,10 @@ _SB_RebuildAll = function()
         _SB_ClearTextDuration(bd)
         BarWidget.StopTimerBar(bd.cooldownBar)
 
-        if bd.cooldownBar and bd.cooldownBar.Hide then
-          bd.cooldownBar:Hide()
-        end
-        if bd.icon and bd.icon.Hide then
-          bd.icon:Hide()
-        end
-        if bd.iconFrame and bd.iconFrame.Hide then
-          bd.iconFrame:Hide()
-        end
-        if bd.frame and bd.frame.Hide then
-          bd.frame:Hide()
-        end
+        bd.cooldownBar:Hide()
+        bd.icon:Hide()
+        bd.iconFrame:Hide()
+        bd.frame:Hide()
 
         FrameUtil:RefreshGhostMover("PCM_SpellBar_" .. tostring(bd.id))
       end
@@ -924,33 +888,45 @@ local function _SB_HasActiveCooldownPresentations()
   return type(cooldownKeys) == "table" and #cooldownKeys > 0
 end
 
-local function _SB_MatchesCooldownEvent(spellID, baseSpellID)
+local function _SB_CaptureCooldownActivity(bd)
+  local runtimeSpellID = bd.__puiTrackedSpellID
+  if not runtimeSpellID then return end
+
+  -- isOnGCD is reliable only during SPELL_UPDATE_COOLDOWN. Keep only the public state for this flush.
+  local info = C_Spell.GetSpellCooldown(runtimeSpellID)
+  if info and info.isOnGCD ~= nil then
+    _SB_PendingCooldownActivity[runtimeSpellID] = info.isActive and not info.isOnGCD
+  else
+    _SB_PendingCooldownActivity[runtimeSpellID] = nil
+  end
+end
+
+local function _SB_CaptureCooldownEvent(spellID, baseSpellID)
   if issecretvalue(spellID) or type(spellID) ~= "number" then
+    local host = __PUI_PCM_SpellBars
+    for _, key in ipairs(host._cooldownKeys) do
+      _SB_CaptureCooldownActivity(host.bars[key])
+    end
     return true
   end
 
-  local host = __PUI_PCM_SpellBars
-  local spellIndex = host and host._cooldownSpellIndex or nil
-  if not spellIndex or host._cooldownSpellIndexGen ~= host._cfgGen then
-    spellIndex = _SB_GetCooldownSpellIndex()
+  local spellIndex = _SB_GetCooldownSpellIndex()
+  local direct = spellIndex[spellID]
+  local base = not issecretvalue(baseSpellID) and type(baseSpellID) == "number"
+    and baseSpellID ~= spellID and spellIndex[baseSpellID]
+  if direct then
+    for bd in pairs(direct) do
+      _SB_CaptureCooldownActivity(bd)
+    end
   end
-  if not spellIndex then
-    return false
+  if base then
+    for bd in pairs(base) do
+      if not direct or not direct[bd] then
+        _SB_CaptureCooldownActivity(bd)
+      end
+    end
   end
-
-  if spellIndex[spellID] then
-    return true
-  end
-
-  if not issecretvalue(baseSpellID)
-    and type(baseSpellID) == "number"
-    and baseSpellID ~= spellID
-    and spellIndex[baseSpellID]
-  then
-    return true
-  end
-
-  return false
+  return direct or base
 end
 
 local function _SB_SetCooldownEventRegistered(self, enabled)
@@ -979,6 +955,7 @@ local function _SB_FlushCooldownUpdate()
   local dirtySpellIDs = _SB_DirtyCooldownSpellIDs
   _SB_DirtyCooldownSpellIDs = _SB_DirtyCooldownFlush
   _SB_DirtyCooldownFlush = dirtySpellIDs
+  _SB_PendingCooldownActivity, _SB_FlushingCooldownActivity = _SB_FlushingCooldownActivity, _SB_PendingCooldownActivity
 
   for spellID in pairs(_SB_DirtyCooldownSpellIDs) do
     _SB_DirtyCooldownSpellIDs[spellID] = nil
@@ -992,9 +969,8 @@ local function _SB_FlushCooldownUpdate()
     _SB_UpdateCooldownBarsAll(_SB_DirtyCooldownFlush, updateAll)
   end
 
-  for spellID in pairs(_SB_DirtyCooldownFlush) do
-    _SB_DirtyCooldownFlush[spellID] = nil
-  end
+  wipe(_SB_FlushingCooldownActivity)
+  wipe(_SB_DirtyCooldownFlush)
 end
 
 local function _SB_ScheduleCooldownUpdate(spellID, baseSpellID)
@@ -1027,7 +1003,7 @@ function Cooldowns:_SpellBars_OnSpellUpdate(event, spellID, baseSpellID)
     return
   end
 
-  if _SB_MatchesCooldownEvent(spellID, baseSpellID) then
+  if _SB_CaptureCooldownEvent(spellID, baseSpellID) then
     _SB_ScheduleCooldownUpdate(spellID, baseSpellID)
   end
 end
@@ -1073,26 +1049,12 @@ local function _SB_DeleteRuntimeBar(id)
   _SB_ClearTextDuration(bd)
   BarWidget.StopTimerBar(bd.cooldownBar)
 
-  if bd.cooldownBar and bd.cooldownBar.Hide then
-    bd.cooldownBar:Hide()
-  end
-  if bd.text then
-    if bd.text.SetText then
-      bd.text:SetText("")
-    end
-    if bd.text.Hide then
-      bd.text:Hide()
-    end
-  end
-  if bd.icon and bd.icon.Hide then
-    bd.icon:Hide()
-  end
-  if bd.iconFrame and bd.iconFrame.Hide then
-    bd.iconFrame:Hide()
-  end
-  if bd.frame and bd.frame.Hide then
-    bd.frame:Hide()
-  end
+  bd.cooldownBar:Hide()
+  bd.text:SetText("")
+  bd.text:Hide()
+  bd.icon:Hide()
+  bd.iconFrame:Hide()
+  bd.frame:Hide()
 
   bars[key] = nil
 
@@ -1288,6 +1250,8 @@ function Cooldowns:SpellBars_Disable()
   _SB_UpdateFrame:Hide()
   wipe(_SB_DirtyCooldownSpellIDs)
   wipe(_SB_DirtyCooldownFlush)
+  wipe(_SB_PendingCooldownActivity)
+  wipe(_SB_FlushingCooldownActivity)
   _SB_FullCooldownUpdate = false
   PCMRuntime:SetSubscriberEnabled("SpellBars", false)
   _SB_SetCooldownEventRegistered(self, false)
@@ -1304,9 +1268,7 @@ function Cooldowns:SpellBars_Disable()
       CustomIcons:Release("cooldown:" .. tostring(bd.id))
       _SB_ClearTextDuration(bd)
       BarWidget.StopTimerBar(bd.cooldownBar)
-      if bd.frame and bd.frame.Hide then
-        bd.frame:Hide()
-      end
+      bd.frame:Hide()
     end
   end
 end
@@ -1357,7 +1319,7 @@ end
   _SB_GetCooldownSpellIndex = P:Def('_SB_GetCooldownSpellIndex', _SB_GetCooldownSpellIndex)
   _SB_UpdateCooldownBarsAll = P:Def('_SB_UpdateCooldownBarsAll', _SB_UpdateCooldownBarsAll)
   _SB_HasActiveCooldownPresentations = P:Def('_SB_HasActiveCooldownPresentations', _SB_HasActiveCooldownPresentations)
-  _SB_MatchesCooldownEvent = P:Def('_SB_MatchesCooldownEvent', _SB_MatchesCooldownEvent)
+  _SB_CaptureCooldownEvent = P:Def('_SB_CaptureCooldownEvent', _SB_CaptureCooldownEvent)
   _SB_SetCooldownEventRegistered = P:Def('_SB_SetCooldownEventRegistered', _SB_SetCooldownEventRegistered)
   _SB_ScheduleCooldownUpdate = P:Def('_SB_ScheduleCooldownUpdate', _SB_ScheduleCooldownUpdate)
   Cooldowns._SpellBars_OnSpellUpdate = P:Def('Cooldowns:_SpellBars_OnSpellUpdate', Cooldowns._SpellBars_OnSpellUpdate)

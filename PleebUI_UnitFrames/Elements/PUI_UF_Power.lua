@@ -6,8 +6,8 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 
-ns.UFPower = ns.UFPower or {}
-local Power = ns.UFPower
+local Power = {}
+ns.UFPower = Power
 local P = select(1, ns.Pleebug:DropIn(Power, { name = "UnitFrames.Power" }))
 local _G = _G
 local CreateFrame = _G.CreateFrame
@@ -37,9 +37,8 @@ function Power.PostUpdatePower(element, unit, cur, min, max)
   end
 end
 
-local function ConstructPowerPrediction(frame, unit)
-  local power = frame and frame.Power
-  if not power or unit ~= "player" or power.CostPrediction then
+local function ConstructPowerPrediction(power, unit)
+  if unit ~= "player" or power.CostPrediction then
     return
   end
 
@@ -49,12 +48,7 @@ local function ConstructPowerPrediction(frame, unit)
   power.CostPrediction = costPrediction
 end
 
-local function ConfigurePowerPrediction(frame, unit, cfg)
-  local power = frame and frame.Power
-  if not power then
-    return
-  end
-
+local function ConfigurePowerPrediction(power, unit, cfg)
   if unit ~= "player" then
     if power.CostPrediction then
       power.CostPrediction:Hide()
@@ -62,12 +56,9 @@ local function ConfigurePowerPrediction(frame, unit, cfg)
     return
   end
 
-  ConstructPowerPrediction(frame, unit)
+  ConstructPowerPrediction(power, unit)
 
   local costPrediction = power.CostPrediction
-  if not costPrediction then
-    return
-  end
 
   costPrediction:SetReverseFill(true)
   costPrediction:ClearAllPoints()
@@ -107,7 +98,7 @@ function Power.Construct(frame, unit)
     powerBar.bg = powerBG
   end
 
-  ConstructPowerPrediction(frame, unit)
+  ConstructPowerPrediction(powerBar, unit)
 end
 
 function Power.RefreshColors(frame, cfg, colors)
@@ -161,7 +152,7 @@ function Power.ConfigureFrame(frame, unit, cfg, layout, colors, opts)
   powerBar:SetHeight(layout.powerHeight or 0)
 
   powerBar:SetStatusBarTexture(ns.UFStyle.ResolveStatusbarTexture("power", unit, cfg))
-  ConfigurePowerPrediction(frame, unit, cfg)
+  ConfigurePowerPrediction(powerBar, unit, cfg)
 
   powerBar.bg:ClearAllPoints()
   powerBar.bg:SetAllPoints(powerBar)

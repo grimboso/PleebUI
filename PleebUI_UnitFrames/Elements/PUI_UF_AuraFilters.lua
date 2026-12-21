@@ -77,6 +77,12 @@ local BUILT_IN_DISPLAY_IDS = {
   DEFAULT_DEBUFF = 1000003,
   IMPORTANT_BUFFS = 1000004,
   CROWD_CONTROL = 1000005,
+  ARMOR_DEBUFF = 1000006,
+}
+
+local ARMOR_DEBUFF_SPELL_IDS = {
+  [7386] = true, [7405] = true, [8380] = true, [11596] = true, [11597] = true,
+  [8647] = true, [8649] = true, [8650] = true, [11197] = true, [11198] = true,
 }
 
 local USER_DISPLAY_ID_LIMIT = 999999
@@ -584,6 +590,17 @@ local function CreateCrowdControlDisplay(auraDB)
   return display
 end
 
+local function CreateArmorDebuffDisplay(auraDB)
+  local display = AuraFilters.CreateDisplay(BUILT_IN_DISPLAY_IDS.ARMOR_DEBUFF)
+  display.builtInKey = "ARMOR_DEBUFF"
+  display.enabled = false
+  display.anchorPoint = "LEFT"
+  display.relativePoint = "RIGHT"
+  display.xOffset = 4
+  display.iconSize = tonumber(auraDB.debuffIconSize or auraDB.iconSize) or 25
+  return display
+end
+
 local function CreateDefaultDebuffDisplay(auraDB)
   local display = AuraFilters.CreateDisplay(BUILT_IN_DISPLAY_IDS.DEFAULT_DEBUFF)
   local perRow = tonumber(auraDB.debuffsPerRow or auraDB.maxIcons) or 8
@@ -640,6 +657,9 @@ function AuraFilters.ResetBuiltInDisplay(auraDB, builtInKey, defaultAuraDB)
   elseif builtInKey == "CROWD_CONTROL" and (source.kind == "party" or source.kind == "raid") then
     displayID = BUILT_IN_DISPLAY_IDS.CROWD_CONTROL
     display = CreateCrowdControlDisplay(source)
+  elseif builtInKey == "ARMOR_DEBUFF" and ns.Client.IsForever and source.kind == "target" then
+    displayID = BUILT_IN_DISPLAY_IDS.ARMOR_DEBUFF
+    display = CreateArmorDebuffDisplay(source)
   elseif builtInKey == "DEFAULT_DEBUFF" then
     displayID = BUILT_IN_DISPLAY_IDS.DEFAULT_DEBUFF
     display = CreateDefaultDebuffDisplay(source)
@@ -752,6 +772,17 @@ function AuraFilters.NormalizeDisplay(display, id)
     display.maxIcons = 1
     display.sortMethod = "TIME_REMAINING"
     display.sortDirection = "DESCENDING"
+  elseif display.builtInKey == "ARMOR_DEBUFF" then
+    display.name = "Sunder Armor / Expose Armor"
+    display.displayType = "slot"
+    display.auraType = "HARMFUL"
+    display.order = 1102
+    display.filterPreset = "DEFAULT"
+    display.spellFilterMode = "WHITELIST"
+    display.includeSpellIDs = CopyMap(ARMOR_DEBUFF_SPELL_IDS)
+    display.excludeSpellIDs = {}
+    display.onlyPlayer = false
+    display.maxIcons = 1
   elseif display.builtInKey == "DEFAULT_DEBUFF" then
     display.name = "Default Debuff Group"
     display.displayType = "group"
@@ -778,6 +809,7 @@ function AuraFilters.NormalizeDisplay(display, id)
   local usesBuiltInSlotFilter = display.builtInKey == "DEFENSIVES_EXTERNALS"
     or display.builtInKey == "IMPORTANT_BUFFS"
     or display.builtInKey == "CROWD_CONTROL"
+    or display.builtInKey == "ARMOR_DEBUFF"
 
   if display.displayType == "slot" and not usesBuiltInSlotFilter then
     display.filterPreset = "DEFAULT"
@@ -925,6 +957,15 @@ function AuraFilters.NormalizeDisplays(auraDB)
     output[crowdControlID] = crowdControl
   else
     output[crowdControlID] = nil
+  end
+
+  local armorDebuffID = BUILT_IN_DISPLAY_IDS.ARMOR_DEBUFF
+  if ns.Client.IsForever and auraDB.kind == "target" then
+    local armorDebuff = output[armorDebuffID] or CreateArmorDebuffDisplay(auraDB)
+    armorDebuff.builtInKey = "ARMOR_DEBUFF"
+    output[armorDebuffID] = armorDebuff
+  else
+    output[armorDebuffID] = nil
   end
 
   local defaultDebuffID = BUILT_IN_DISPLAY_IDS.DEFAULT_DEBUFF

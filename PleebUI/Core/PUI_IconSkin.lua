@@ -332,7 +332,7 @@ function IconSkin.ApplySimpleBorder(target, thickness, color, placement, anchorR
     border.right:SetColorTexture(r, g, b, a)
     border.right:Show()
 
-    return
+    return border
   end
 
   -- Inside (default)
@@ -367,6 +367,7 @@ function IconSkin.ApplySimpleBorder(target, thickness, color, placement, anchorR
   border.right:SetWidth(thickness)
   border.right:SetColorTexture(r, g, b, a)
   border.right:Show()
+  return border
 end
 
 function IconSkin.HideCooldownViewerDebuffAndPandemic(frame, opts)

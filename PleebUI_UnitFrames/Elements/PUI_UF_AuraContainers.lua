@@ -840,6 +840,7 @@ local function FlushPendingFrameRequests(_, event)
   end
 end
 
+FlushPendingFrameRequests = P:Def("FlushPendingFrameRequests", FlushPendingFrameRequests)
 RefreshDriver:SetScript("OnEvent", FlushPendingFrameRequests)
 
 AuraContainers.BuildDisplayLayout = BuildDisplayLayout
@@ -1084,7 +1085,6 @@ function AuraContainers.RestoreConfiguredState(frame)
 end
 
 QueueFrameConfigure = P:Def("QueueFrameConfigure", QueueFrameConfigure)
-FlushPendingFrameRequests = P:Def("FlushPendingFrameRequests", FlushPendingFrameRequests)
 ConfigureDisplayRecord = P:Def("ConfigureDisplayRecord", ConfigureDisplayRecord)
 RefreshFrameDisplay = P:Def("RefreshFrameDisplay", RefreshFrameDisplay)
 BuildDisplayOptions = P:Def("BuildDisplayOptions", BuildDisplayOptions)

@@ -28,17 +28,12 @@ function Secondary:RegisterAdapter(key, adapter)
 end
 
 local PLAYER_CLASS = select(2, UnitClass("player"))
-local GetPlayerSpecID = ns.ResourceSettings.GetPlayerSpecialization
 local GetResolvedDefinitionCandidates = ns.ResourceSettings.GetResolvedDefinitionCandidates
 local RESOURCE_NAMES = ns.ResourceSettings.ResourceNames
 local NUMERIC_CUE_RESOURCES = ns.ResourceSettings.NumericCueResources
 local APPLICATION_COUNTDOWN_MAX_BY_RESOURCE = ns.ResourceSettings.ApplicationCountdownMaxByResource
 
 local function IsDefinitionEnabled(definition, profile, specID)
-  if type(definition) ~= "table" then
-    return false
-  end
-
   if definition.isAlternatePower == true then
     return profile.primary.hideAlternateMana ~= true
   end
@@ -171,10 +166,6 @@ local function CopyColor(color, r, g, b, a)
 end
 
 local function ResolveResourceConfig(profile, definition, specID)
-  if not definition then
-    return nil
-  end
-
   local revision = M._puiRuntimeConfigRevision or 0
   local cacheKey = definition.resourceKey
   local cached = M._puiResourceConfigCache[cacheKey]

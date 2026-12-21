@@ -130,7 +130,8 @@ function AuraSlotDriver:RefreshUnit(unit)
   end
 end
 
-refreshFrame:SetScript("OnEvent", function(_, event, unit)
+local P = select(1, ns.Pleebug:DropIn(AuraSlotDriver, { name = "PCM.AuraSlotDriver" }))
+refreshFrame:SetScript("OnEvent", P:Def("AuraSlotDriver.OnEvent", function(_, event, unit)
   if event == "UNIT_TARGETABLE_CHANGED" then
     AuraSlotDriver:RefreshUnit(unit)
   elseif event == "PLAYER_ENTERING_WORLD" then
@@ -138,8 +139,7 @@ refreshFrame:SetScript("OnEvent", function(_, event, unit)
   else
     AuraSlotDriver:RefreshUnit("target")
   end
-end)
-local P = select(1, ns.Pleebug:DropIn(AuraSlotDriver, { name = "PCM.AuraSlotDriver" }))
+end))
 EnsureUnitRuntime = P:Def("AuraSlotDriver.EnsureUnitRuntime", EnsureUnitRuntime)
 UpdateRefreshEvents = P:Def("AuraSlotDriver.UpdateRefreshEvents", UpdateRefreshEvents)
 UpdateUnitRuntime = P:Def("AuraSlotDriver.UpdateUnitRuntime", UpdateUnitRuntime)

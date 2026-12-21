@@ -116,19 +116,21 @@ end
 
 local function SeedSlots()
   for slot = 1, GetNumTotemSlots() do
-    local duration = GetTotemDuration(slot)
-    local spellID = ReadSlot(slot, duration)
-    if duration == nil then
-      slotBindings[slot] = nil
-    elseif not issecretvalue(spellID) then
-      if spellID and spellID > 0 then
-        sequence = sequence + 1
-        slotBindings[slot] = { slot = slot, spellID = spellID, duration = duration, sequence = sequence }
-      else
+    if not pendingSlotSet[slot] then
+      local duration = GetTotemDuration(slot)
+      local spellID = ReadSlot(slot, duration)
+      if duration == nil then
         slotBindings[slot] = nil
+      elseif not issecretvalue(spellID) then
+        if spellID and spellID > 0 then
+          sequence = sequence + 1
+          slotBindings[slot] = { slot = slot, spellID = spellID, duration = duration, sequence = sequence }
+        else
+          slotBindings[slot] = nil
+        end
+      elseif slotBindings[slot] then
+        slotBindings[slot].duration = duration
       end
-    elseif slotBindings[slot] then
-      slotBindings[slot].duration = duration
     end
   end
 end
@@ -199,12 +201,12 @@ monitor:SetScript("OnEvent", function(_, event, arg1, arg2, spellID)
     end
     monitor:SetScript("OnUpdate", FlushSlots)
   elseif event == "PLAYER_ENTERING_WORLD" then
-    queuedSpellID = nil
-    monitor:SetScript("OnUpdate", nil)
-    wipe(pendingSlots)
-    wipe(pendingSlotSet)
     SeedSlots()
-    NotifyListeners()
+    -- Pending updates already have a next-frame pass to resolve cast and slot identities.
+    if #pendingSlots == 0 then
+      queuedSpellID = nil
+      NotifyListeners()
+    end
   end
 end)
 

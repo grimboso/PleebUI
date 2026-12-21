@@ -3,7 +3,7 @@
 -- Purpose: Castbar defaults only.
 
 
-local ADDON_NAME, ns = ...
+local _, ns = ...
 
 
 

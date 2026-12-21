@@ -48,15 +48,13 @@ local function IsAvailable(entry)
   return not issecretvalue(initialized) and initialized
 end
 
-local function GetScale(key)
-  local scales = Addon.db.profile.pui.hudMoverScales
-  return scales and scales[key] or 1
+function HUD.GetMaxScalePercent(key)
+  return ns.Client.IsForever and key == "PlayerDebuffs" and 500 or 150
 end
 
-local function SetScale(key, value)
-  local profile = Addon.db.profile.pui
-  if not profile.hudMoverScales then profile.hudMoverScales = {} end
-  profile.hudMoverScales[key] = value ~= 1 and value or nil
+function HUD.GetScale(key)
+  local scales = Addon.db.profile.pui.hudMoverScales
+  return scales and scales[key] or 1
 end
 
 local function ScaleFrame(entry, frame, factor)
@@ -178,7 +176,7 @@ local function ApplyHUDAnchors()
   for key, entry in pairs(movers) do
     if IsAvailable(entry) then
       local position, factor = nil, 1
-      if not blizzardEditing then position, factor = GetPosition(key), GetScale(key) end
+      if not blizzardEditing then position, factor = GetPosition(key), HUD.GetScale(key) end
       if entry.alertContainer then
         ns.NotificationSkins.SetScale(entry.alertContainer, factor)
       elseif entry.customScale then
@@ -190,9 +188,9 @@ local function ApplyHUDAnchors()
   end
   if Options.IsEnabled("LootFrame") then
     if LootFrame and not LootFrame:IsForbidden() then
-      ScaleFrame(lootScale, LootFrame, blizzardEditing and 1 or GetScale("LootFrame"))
+      ScaleFrame(lootScale, LootFrame, blizzardEditing and 1 or HUD.GetScale("LootFrame"))
     end
-    ns.GroupLootSkins.SetScale(blizzardEditing and 1 or GetScale("GroupLootContainer"))
+    ns.GroupLootSkins.SetScale(blizzardEditing and 1 or HUD.GetScale("GroupLootContainer"))
     ns.GroupLootSkins.ApplyPosition(not blizzardEditing and GetPosition("GroupLootContainer") or nil)
   end
 end
@@ -202,6 +200,13 @@ local function QueueHUDAnchorUpdate()
   anchorUpdateQueued = true
   -- Apply after Blizzard's layout and scale updates have finished.
   C_Timer.After(0, ApplyHUDAnchors)
+end
+
+function HUD.SetScale(key, value)
+  local profile = Addon.db.profile.pui
+  if not profile.hudMoverScales then profile.hudMoverScales = {} end
+  profile.hudMoverScales[key] = value ~= 1 and value or nil
+  QueueHUDAnchorUpdate()
 end
 
 local function RegisterHUDMover(key, label, entry)
@@ -220,11 +225,11 @@ local function RegisterHUDMover(key, label, entry)
       return {
         ownerKey = key, title = label,
         controls = { {
-          type = "slider", label = "Size (%)", min = 75, max = 150, step = 5,
-          get = function() return GetScale(key) * 100 end,
+          type = "slider", label = "Size (%)",
+          min = 75, max = HUD.GetMaxScalePercent(key), step = 5,
+          get = function() return HUD.GetScale(key) * 100 end,
           set = function(value)
-            SetScale(key, value / 100)
-            QueueHUDAnchorUpdate()
+            HUD.SetScale(key, value / 100)
           end,
         } },
       }
@@ -245,7 +250,7 @@ local function RegisterHUDMover(key, label, entry)
     getSize = function()
       if not IsMoverAvailable() then return end
       if entry.alertContainer then
-        local factor = GetScale(key)
+        local factor = HUD.GetScale(key)
         return entry.previewWidth * factor, entry.previewHeight * factor
       end
       local width, height = sizeFrame:GetSize()
@@ -309,7 +314,7 @@ local function RegisterHUDMover(key, label, entry)
   if entry.editModeSystem then
     hooksecurefunc(frame, "ApplySystemAnchor", function()
       entry.nativeAnchors = nil
-      if GetPosition(key) or GetScale(key) ~= 1 then QueueHUDAnchorUpdate() end
+      if GetPosition(key) or HUD.GetScale(key) ~= 1 then QueueHUDAnchorUpdate() end
     end)
   end
   if not entry.editModeSystem or entry.trackNativePoints then
@@ -342,10 +347,9 @@ function HUD.AddOptions(args)
     args[key .. "Scale"] = {
       type = "range", name = label, order = 4 + index, min = 75, max = 150, step = 5,
       disabled = InCombatLockdown,
-      get = function() return GetScale(key) * 100 end,
+      get = function() return HUD.GetScale(key) * 100 end,
       set = function(_, value)
-        SetScale(key, value / 100)
-        QueueHUDAnchorUpdate()
+        HUD.SetScale(key, value / 100)
       end,
     }
   end
@@ -372,12 +376,12 @@ driver:SetScript("OnEvent", function(self, event)
     if BuffFrame and not BuffFrame:IsForbidden() then
       -- The status tray also reanchors buffs outside Edit Mode layout updates.
       RegisterHUDMover("PlayerBuffs", "Player Buffs", {
-        frame = BuffFrame, editModeSystem = true, trackNativePoints = true,
+        frame = BuffFrame, editModeSystem = true, trackNativePoints = true, customScale = true,
       })
     end
     if DebuffFrame and not DebuffFrame:IsForbidden() then
       RegisterHUDMover("PlayerDebuffs", "Player Debuffs", {
-        frame = DebuffFrame, editModeSystem = true,
+        frame = DebuffFrame, editModeSystem = true, customScale = true,
       })
     end
   end

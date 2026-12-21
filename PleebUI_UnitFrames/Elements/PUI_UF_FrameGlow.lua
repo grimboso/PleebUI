@@ -458,6 +458,7 @@ local function HasTargetGlowFrames()
   return false
 end
 
+TargetGlow_OnEvent = P:Def("TargetGlow_OnEvent", TargetGlow_OnEvent)
 TargetGlowDriver:SetScript("OnEvent", TargetGlow_OnEvent)
 
 local function EnsureFrameGlowDriver()
@@ -582,7 +583,6 @@ end
   UFFrameGlow.UpdateTargetHighlight = P:Def("UFFrameGlow.UpdateTargetHighlight", UFFrameGlow.UpdateTargetHighlight)
   TargetGlow_Refresh = P:Def("TargetGlow_Refresh", TargetGlow_Refresh)
   QueueTargetGlowRosterRefresh = P:Def("QueueTargetGlowRosterRefresh", QueueTargetGlowRosterRefresh)
-  TargetGlow_OnEvent = P:Def("TargetGlow_OnEvent", TargetGlow_OnEvent)
   EnsureFrameGlowDriver = P:Def("EnsureFrameGlowDriver", EnsureFrameGlowDriver)
   RegisterTargetGlowFrame = P:Def("RegisterTargetGlowFrame", RegisterTargetGlowFrame)
   UnregisterTargetGlowFrame = P:Def("UnregisterTargetGlowFrame", UnregisterTargetGlowFrame)

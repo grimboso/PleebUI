@@ -283,7 +283,7 @@ PetBar.eventFrame:SetScript("OnEvent", function(_, event)
 end)
 
 PetBar.visibleEventFrame = CreateFrame("Frame")
-PetBar.visibleEventFrame:SetScript("OnEvent", function(_, event)
+PetBar.visibleEventFrame:SetScript("OnEvent", P:Def("PetBar.VisibleEvent", function(_, event)
   if event == "PET_BAR_UPDATE_COOLDOWN" then
     PetBar:QueueRuntimeUpdate("cooldown")
   elseif event == "UPDATE_VEHICLE_ACTIONBAR" then
@@ -293,7 +293,7 @@ PetBar.visibleEventFrame:SetScript("OnEvent", function(_, event)
   else
     PetBar:QueueRuntimeUpdate("state")
   end
-end)
+end))
 
 PetBar.runtimeUpdateFrame = CreateFrame("Frame")
 PetBar.runtimeUpdateFrame:Hide()

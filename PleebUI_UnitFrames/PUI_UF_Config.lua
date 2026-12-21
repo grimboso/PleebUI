@@ -1839,6 +1839,10 @@ local function UFCB_BuildUnitTextArgs(unitKey, kind)
         if kind == "name" then
           text.hideNameText = defaultText.hideNameText
           text.showLevel = defaultText.showLevel
+          if ns.Client.IsForever and (unitKey == "target" or unitKey == "boss") then
+            text.showCreatureType = defaultText.showCreatureType
+            text.creatureFontSize = defaultText.creatureFontSize
+          end
           text.nameFormat = defaultText.nameFormat
 
         elseif kind == "health" then
@@ -1912,6 +1916,29 @@ local function UFCB_BuildUnitTextArgs(unitKey, kind)
     local key, label
     if kind == "name" then
       key, label = "showLevel", "Show level"
+      if ns.Client.IsForever then
+        prefixArgs.showCreatureType = {
+          type = "toggle", name = "Show creature type", order = 26,
+          desc = "Include family or race when available.",
+          get = function() return text.showCreatureType end,
+          set = function(_, value)
+            if UFCB_BlockCombat() then return end
+            text.showCreatureType = value
+            Addon:ApplyOptionsChange("UnitFrames", { mode = "text", unit = unitKey })
+          end,
+        }
+        prefixArgs.creatureFontSize = {
+          type = "range", name = "Creature font size", order = 27,
+          min = 8, max = 20, step = 1,
+          disabled = function() return not text.showCreatureType end,
+          get = function() return text.creatureFontSize end,
+          set = function(_, value)
+            if UFCB_BlockCombat() then return end
+            text.creatureFontSize = value
+            Addon:ApplyOptionsChange("UnitFrames", { mode = "text", unit = unitKey })
+          end,
+        }
+      end
     elseif kind == "health" then
       key, label = "colorHealthByDifficulty", "Color health numbers by difficulty"
     end
@@ -2729,6 +2756,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
       and builtInKey ~= "DEFENSIVES_EXTERNALS"
       and builtInKey ~= "IMPORTANT_BUFFS"
       and builtInKey ~= "CROWD_CONTROL"
+      and builtInKey ~= "ARMOR_DEBUFF"
       and builtInKey ~= "DEFAULT_DEBUFF"
     then
       return
@@ -2850,7 +2878,9 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
   end
 
   local function HasFixedAuraFilter()
+    local display = GetDisplay()
     return IsDefensivesDisplay() or IsImportantBuffsDisplay() or IsCrowdControlDisplay()
+      or (display and display.builtInKey == "ARMOR_DEBUFF")
   end
 
   local function IsDefaultDebuffDisplay()
@@ -3123,6 +3153,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
                 and display.builtInKey ~= "DEFENSIVES_EXTERNALS"
                 and display.builtInKey ~= "IMPORTANT_BUFFS"
                 and display.builtInKey ~= "CROWD_CONTROL"
+                and display.builtInKey ~= "ARMOR_DEBUFF"
                 and display.builtInKey ~= "DEFAULT_DEBUFF"
               )
           end,
@@ -4108,13 +4139,16 @@ local function UFCB_BuildAuraManagerTreeArgs(getAuras, refresh, defaultAuras, un
     args = UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, defaultDebuffID, defaultAuras, unitKey),
   }
 
-  if displays[crowdControlID] then
-    tree["display_" .. crowdControlID] = {
-      type = "group",
-      name = displays[crowdControlID].name,
-      order = 1001,
-      args = UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, crowdControlID, defaultAuras, unitKey),
-    }
+  for index, displayID in ipairs({ crowdControlID, builtInIDs.ARMOR_DEBUFF }) do
+    local display = displays[displayID]
+    if display then
+      tree["display_" .. displayID] = {
+        type = "group",
+        name = display.name,
+        order = 1000 + index,
+        args = UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, defaultAuras, unitKey),
+      }
+    end
   end
 
   for _, auraType in ipairs({ "HELPFUL", "HARMFUL" }) do

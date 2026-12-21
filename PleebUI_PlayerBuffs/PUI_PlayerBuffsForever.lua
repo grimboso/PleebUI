@@ -11,6 +11,7 @@ local P = select(1, ns.Pleebug:DropIn(PlayerBuffs, { name = "Modules.PlayerBuffs
 
 
 local Theme = ns.Theme
+local HUD = ns.BlizzardHUD
 local DEFAULTS = ns.PlayerBuffsDefaults
 local PLAYER_BUFFS_DEFAULTS_VERSION = 2
 local ICON_CROP = 0.07
@@ -20,6 +21,26 @@ local auraFonts = {
   debuffs = CreateFont("PUI_PlayerDebuffFont"),
 }
 local auraButtons
+local debuffDisplay = AuraUtil.GetDebuffDisplayInfoTable()
+local debuffBorderColors = {}
+for _, info in pairs(debuffDisplay) do
+  debuffBorderColors[info.basicAtlas] = info.color
+  if info.dispelAtlas then debuffBorderColors[info.dispelAtlas] = info.color end
+end
+local defaultDebuffColor = debuffDisplay.None.color
+
+local function TintDebuffBorder(appearance, atlas)
+  local edges = appearance.borderEdges
+  if not edges then return end
+
+  local color = defaultDebuffColor
+  if not issecretvalue(atlas) then color = debuffBorderColors[atlas] or color end
+  if appearance.borderColor == color then return end
+  appearance.borderColor = color
+
+  local r, g, b = color:GetRGB()
+  for _, edge in pairs(edges) do edge:SetVertexColor(r, g, b) end
+end
 
 local function CopyTable(src)
   local out = {}
@@ -109,6 +130,12 @@ local function CaptureAuraButtons(frame, kind)
       }
       auraButtons[#auraButtons + 1] = appearance
 
+      if kind == "debuffs" then
+        hooksecurefunc(button.DebuffBorder, "SetAtlas", function(_, atlas)
+          TintDebuffBorder(appearance, atlas)
+        end)
+      end
+
       -- Blizzard reapplies the duration font when creating Edit Mode samples.
       hooksecurefunc(duration, "SetFontObject", function(region, newFont)
         if PlayerBuffs.skinEnabled and not issecretvalue(newFont) and newFont ~= font then
@@ -166,9 +193,11 @@ function PlayerBuffs:ApplySettings(flags)
       button.Icon:SetTexCoord(0, 1, 0, 1)
       button.Count:SetFontObject(appearance.countFont)
       button.Duration:SetFontObject(appearance.durationFont)
-      if appearance.kind == "buffs" then
-        ns.IconSkin.ApplySimpleBorder(button.Icon, 0)
+      if appearance.kind == "debuffs" then
+        appearance.borderEdges = nil
+        button.DebuffBorder:SetAlpha(1)
       end
+      ns.IconSkin.ApplySimpleBorder(button.Icon, 0)
     end
     return
   end
@@ -181,7 +210,9 @@ function PlayerBuffs:ApplySettings(flags)
   end
 
   self:RefreshFonts()
-  local thickness = ns.Pixel.Round(Clamp(self.db.buffs.borderSize, 0, 8) * ns.Pixel.GetOnePixel())
+  local pixel = ns.Pixel.GetOnePixel()
+  local buffBorder = ns.Pixel.Round(Clamp(self.db.buffs.borderSize, 0, 8) * pixel)
+  local debuffBorder = ns.Pixel.Round(Clamp(self.db.debuffs.borderSize, 0, 8) * pixel)
   local border = Theme.GetColors().border
   for _, appearance in ipairs(auraButtons) do
     local button = appearance.button
@@ -193,8 +224,14 @@ function PlayerBuffs:ApplySettings(flags)
     button.Icon:SetTexCoord(ICON_CROP, 1 - ICON_CROP, ICON_CROP, 1 - ICON_CROP)
     button.Count:SetFontObject(font)
     button.Duration:SetFontObject(font)
-    if appearance.kind == "buffs" then
-      ns.IconSkin.ApplySimpleBorder(button.Icon, thickness, border)
+    if appearance.kind == "debuffs" then
+      -- Blizzard's atlas selection supplies the color without reading aura data.
+      button.DebuffBorder:SetAlpha(0)
+      appearance.borderEdges = ns.IconSkin.ApplySimpleBorder(button.Icon, debuffBorder)
+      appearance.borderColor = nil
+      TintDebuffBorder(appearance, button.DebuffBorder:GetAtlas())
+    else
+      ns.IconSkin.ApplySimpleBorder(button.Icon, buffBorder, border)
     end
   end
 end
@@ -210,6 +247,7 @@ function PlayerBuffs:GetOptions()
   end
 
   local function BuildAuraOptions(kind, name, order)
+    local moverKey = kind == "debuffs" and "PlayerDebuffs" or "PlayerBuffs"
     local function GetValue(info)
       return GetAuraFrameDB(GetProfileDB(), kind)[info[#info]]
     end
@@ -221,11 +259,18 @@ function PlayerBuffs:GetOptions()
       type = "group", name = name, order = order, inline = true,
       arg = { puiExplicit = true },
       args = {
-        borderSize = kind == "buffs" and {
+        frameScale = {
+          type = "range", name = "Frame size (%)", order = 10, width = "relative", relWidth = 1 / 3,
+          min = 75, max = HUD.GetMaxScalePercent(moverKey), step = 5,
+          get = function() return HUD.GetScale(moverKey) * 100 end,
+          set = function(_, value) HUD.SetScale(moverKey, value / 100) end,
+        },
+        borderSize = {
           type = "range", name = "Border thickness", order = 20, width = "relative", relWidth = 1 / 3,
-          desc = "Uses the UI theme border color. Zero hides the skin border.",
+          desc = kind == "debuffs" and "Uses Blizzard's debuff-type colors. Zero hides the border."
+            or "Uses the UI theme border color. Zero hides the border.",
           min = 0, max = 8, step = 1, get = GetValue, set = SetValue,
-        } or nil,
+        },
         textSize = {
           type = "range", name = "Font size", order = 30, width = "relative", relWidth = 1 / 3,
           min = 8, max = 32, step = 1,
@@ -294,7 +339,7 @@ function PlayerBuffs:GetOptions()
           enabled = {
             type = "toggle",
             name = "Skin Blizzard buffs and debuffs",
-            desc = "Move the frames in PleebUI Edit Mode (/pe). Use Blizzard Edit Mode to size the icons.",
+            desc = "Style your player auras. Move or resize the frames in PleebUI Edit Mode (/pe).",
             order = 10,
             get = GetValue,
             set = function(_, value)
@@ -334,6 +379,7 @@ MergeDefaults = P:Def("MergeDefaults", MergeDefaults)
 Clamp = P:Def("Clamp", Clamp)
 GetProfileDB = P:Def("GetProfileDB", GetProfileDB)
 GetAuraFrameDB = P:Def("GetAuraFrameDB", GetAuraFrameDB)
+TintDebuffBorder = P:Def("TintDebuffBorder", TintDebuffBorder)
 CaptureAuraButtons = P:Def("CaptureAuraButtons", CaptureAuraButtons)
 PlayerBuffs.RefreshFonts = P:Def("PlayerBuffs.RefreshFonts", PlayerBuffs.RefreshFonts)
 PlayerBuffs.ApplySettings = P:Def("PlayerBuffs.ApplySettings", PlayerBuffs.ApplySettings)

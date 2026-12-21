@@ -22,8 +22,8 @@ local MinimapModule = Addon:NewModule("Minimap", "NumyAceEvent-3.0")
 ns.Registry.Minimap = MinimapModule
 
 local foreverLayout, foreverHolder
-local foreverLayoutWanted, foreverLayoutQueued
-local QueueForeverLayout
+local layoutWanted, layoutQueued
+local QueueMinimapLayout
 local RegisterMinimapMover
 
 local function CapturePoints(frame)
@@ -54,7 +54,7 @@ local P = select(1, ns.Pleebug:DropIn(MinimapModule, { name = "Modules.Minimap" 
 
 
 function MinimapModule:OnInitialize()
-  self.db = Addon.db:RegisterNamespace("Minimap", {
+  local defaults = {
     profile = {
       enabled               = true,
       size                  = 200,      -- square width/height
@@ -62,9 +62,6 @@ function MinimapModule:OnInitialize()
       -- Position is stored as TOPRIGHT offsets (20px from top-right by default).
       x                     = -20,
       y                     = -20,
-      dayNightX             = -4,
-      dayNightY             = -4,
-
 
       -- Minimap-attached element toggles
       hideBorderTop         = false,
@@ -97,8 +94,13 @@ function MinimapModule:OnInitialize()
       pleebUIButtonOnMinimap= false,
 
     },
-  })
-
+  }
+  if ns.Client.IsForever then
+    defaults.profile.showBiomes = true
+    defaults.profile.biomeFontSize = 11
+    defaults.profile.biomeNotification = true
+  end
+  self.db = Addon.db:RegisterNamespace("Minimap", defaults)
 
   ns.MinimapData.Initialize()
   _G.PleebUIAPI:RegisterPlugin("PleebUI_Minimap", {
@@ -327,7 +329,7 @@ local function ApplyMinimapAnchor(db)
   if ns.Client.IsForever then
     if not foreverLayout then return end
     if InCombatLockdown() then
-      QueueForeverLayout(true)
+      QueueMinimapLayout(true)
       return
     end
   end
@@ -481,6 +483,22 @@ local function _CancelClockCoordinateTicker(box)
   box.__pui_coordTicker = nil
 end
 
+local function ApplyHybridMinimapMask()
+  -- Hybrid minimap (world map overlay) also needs a square mask
+  local HybridMinimap = _G.HybridMinimap
+  if HybridMinimap and HybridMinimap.MapCanvas and HybridMinimap.CircleMask then
+    HybridMinimap.CircleMask:SetTexture("Interface\\Buttons\\WHITE8X8")
+    HybridMinimap.MapCanvas:SetUseMaskTexture(true)
+  end
+end
+
+function MinimapModule:OnMinimapPlayerEvent(event)
+  if event == "PLAYER_ENTERING_WORLD" and self.db.profile.enabled then
+    ApplyHybridMinimapMask()
+  end
+  self:RefreshCoordinateUpdates()
+end
+
 function MinimapModule:RefreshCoordinateUpdates()
   local cluster = _G.MinimapCluster
   local box = cluster and cluster.__pui_clockBox
@@ -527,6 +545,60 @@ local function RestoreMinimapMailLayout()
   mail:GetParent():Layout()
 end
 
+local dayNightLayout, dayNightHooked
+local dayNightScale = 0.5
+local panelPadding = 2
+
+local function AnchorDayNight(indicator, box)
+  indicator:SetScale(dayNightLayout.scale * dayNightScale)
+  indicator:ClearAllPoints()
+  local inset = panelPadding / dayNightScale
+  indicator:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -inset, inset)
+end
+
+local function LayoutDayNight(cluster, box)
+  local indicator = cluster.DielFrame
+  if not indicator or indicator:IsForbidden() then return 0 end
+
+  if not box then
+    if dayNightLayout then
+      indicator:SetScale(dayNightLayout.scale)
+      RestorePoints(indicator, dayNightLayout.points)
+      indicator:SetFrameStrata(dayNightLayout.strata)
+      indicator:SetFrameLevel(dayNightLayout.level)
+      dayNightLayout = nil
+    end
+    return 0
+  end
+
+  if not dayNightLayout then
+    dayNightLayout = {
+      scale = indicator:GetScale(),
+      points = CapturePoints(indicator),
+      strata = indicator:GetFrameStrata(),
+      level = indicator:GetFrameLevel(),
+    }
+  end
+  if not dayNightHooked then
+    dayNightHooked = true
+    -- Blizzard resets both the anchor and the inverse container scale in Edit Mode.
+    hooksecurefunc(cluster, "SetEditModeScale", function()
+      if not dayNightLayout then return end
+      dayNightLayout.scale = indicator:GetScale()
+      dayNightLayout.points = CapturePoints(indicator)
+      if InCombatLockdown() then
+        QueueMinimapLayout(layoutWanted)
+      else
+        AnchorDayNight(indicator, cluster.__pui_clockBox)
+      end
+    end)
+  end
+  indicator:SetFrameStrata(box:GetFrameStrata())
+  indicator:SetFrameLevel(box:GetFrameLevel() + 20)
+  AnchorDayNight(indicator, box)
+  return indicator:GetWidth() * dayNightScale
+end
+
 local function ApplyClockCoordsBox(db, restore)
   local map = _G.Minimap
   if not map or map:IsForbidden() then
@@ -549,6 +621,7 @@ local function ApplyClockCoordsBox(db, restore)
   local showClock = db.hideClock ~= true
 
   if not enableBox then
+    if ns.Client.IsForever then LayoutDayNight(_G.MinimapCluster, nil) end
     RestoreMinimapMailLayout()
     _CancelClockCoordinateTicker(box)
     if restore and not box:IsShown() then return end
@@ -590,6 +663,7 @@ local function ApplyClockCoordsBox(db, restore)
       if o.p1 then
         zoneText:SetPoint(o.p1, o.relTo, o.p2, o.x, o.y)
       end
+      if ns.Client.IsForever then zoneText:SetWidth(o.width) end
       zoneText.__pui_zoneTextOrig = nil
     end
 
@@ -677,7 +751,7 @@ local function ApplyClockCoordsBox(db, restore)
     bgFrame:SetBackdropColor(c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 0.55)
   end
 
-  local pad = 2
+  local pad = panelPadding
 
   -- Resolve optional buttons we want inside the box.
   local cluster = _G.MinimapCluster
@@ -892,6 +966,16 @@ local function ApplyClockCoordsBox(db, restore)
     mail:SetScale(iconSize / mail:GetWidth())
   end
 
+  local textWidth
+  local biomeHeight = 0
+  if ns.Client.IsForever then
+    local dayNightWidth = LayoutDayNight(cluster, box)
+    local inset = math.max(iconSize, dayNightWidth) + pad * 2
+    textWidth = math.max(1, cluster.__pui_baseSize - 2 * inset)
+    biomeHeight = MinimapModule:LayoutBiomeRow(box, false, textWidth)
+  else
+    textWidth = math.max(1, box:GetWidth() - pad * 2)
+  end
   do
     local zoneBtn = _G.MinimapCluster.ZoneTextButton
     local zoneFS = _G.MinimapZoneText
@@ -909,13 +993,14 @@ local function ApplyClockCoordsBox(db, restore)
       local p1, relTo, p2, x, y = zoneFS:GetPoint(1)
       zoneFS.__pui_zoneTextOrig = {
         parent = zoneFS:GetParent(),
+        width = ns.Client.IsForever and zoneFS:GetWidth() or nil,
         p1 = p1, relTo = relTo, p2 = p2, x = x, y = y,
       }
     end
 
     zoneBtn:SetParent(box)
     zoneBtn:ClearAllPoints()
-    zoneBtn:SetPoint("BOTTOM", box, "BOTTOM", 0, pad)
+    zoneBtn:SetPoint("BOTTOM", box, "BOTTOM", 0, pad + biomeHeight)
     zoneBtn:SetWidth(box:GetWidth() or 1)
     if ns.Client.IsForever then
       zoneBtn:DisableDrawLayer("BACKGROUND")
@@ -923,9 +1008,9 @@ local function ApplyClockCoordsBox(db, restore)
 
     zoneFS:SetParent(box)
     zoneFS:ClearAllPoints()
-    zoneFS:SetPoint("BOTTOM", box, "BOTTOM", 0, pad)
+    zoneFS:SetPoint("BOTTOM", box, "BOTTOM", 0, pad + biomeHeight)
     zoneFS:SetJustifyH("CENTER")
-    zoneFS:SetWidth(math.max(1, box:GetWidth() - (pad * 2)))
+    zoneFS:SetWidth(textWidth)
     zoneFS:SetWordWrap(false)
     zoneFS:SetMaxLines(1)
     box.__pui_zoneFS = zoneFS
@@ -1014,6 +1099,7 @@ local function ApplyClockCoordsBox(db, restore)
 
     h = math.ceil((thClock + thZone) + 6)
   end
+  h = h + biomeHeight
   box:SetHeight(h)
   _SetLastBoxHeight(h)
   _SyncMinimapCompositeBounds(db)
@@ -1096,7 +1182,8 @@ local function ApplyBottomZoneText(map, db)
   zoneText:SetParent(map)
   zoneButton:Hide()
   zoneText:ClearAllPoints()
-  zoneText:SetPoint("BOTTOM", map, "BOTTOM", 0, 4)
+  local biomeHeight = ns.Client.IsForever and MinimapModule:LayoutBiomeRow(map, true, _G.MinimapCluster.__pui_baseSize - 48) or 0
+  zoneText:SetPoint("BOTTOM", map, "BOTTOM", 0, 4 + biomeHeight)
   zoneText:SetWidth(math.max(1, map:GetWidth() - 12))
   zoneText:SetJustifyH("CENTER")
   zoneText:SetWordWrap(false)
@@ -1211,61 +1298,6 @@ local function ApplyMinimapElementHides(db)
 end
 
 
-local dayNightBlizzardLayout
-local dayNightScaleHooked
-local dayNightMoverKey = "MinimapDayNight"
-
-local function ApplyDayNightPosition(indicator, db)
-  indicator:ClearAllPoints()
-  indicator:SetPoint("TOPRIGHT", _G.Minimap, "TOPRIGHT", db.dayNightX, db.dayNightY)
-end
-
-local function UpdateDayNightPosition(enabled)
-  local cluster = _G.MinimapCluster
-  local indicator = cluster and cluster.DielFrame
-  if not indicator or indicator:IsForbidden() then
-    return
-  end
-
-  if enabled then
-    if not dayNightBlizzardLayout then
-      dayNightBlizzardLayout = {
-        anchor = { indicator:GetPoint(1) },
-        strata = indicator:GetFrameStrata(),
-        level = indicator:GetFrameLevel(),
-      }
-    end
-
-    local map = _G.Minimap
-    local box = cluster.__pui_clockBox
-    local level = math.max(map:GetFrameLevel(), cluster.__pui_mmBorder:GetFrameLevel())
-    if box and box:IsShown() then
-      level = math.max(level, box:GetFrameLevel())
-    end
-    indicator:SetFrameStrata(map:GetFrameStrata())
-    indicator:SetFrameLevel(level + 1)
-    if not dayNightScaleHooked then
-      dayNightScaleHooked = true
-      hooksecurefunc(cluster, "SetEditModeScale", function()
-        if dayNightBlizzardLayout then
-          dayNightBlizzardLayout.anchor = { indicator:GetPoint(1) }
-          ApplyDayNightPosition(indicator, MinimapModule.db.profile)
-          FrameUtil:RefreshGhostMover(dayNightMoverKey)
-        end
-      end)
-    end
-    ApplyDayNightPosition(indicator, MinimapModule.db.profile)
-  elseif dayNightBlizzardLayout then
-    indicator:ClearAllPoints()
-    indicator:SetPoint(unpack(dayNightBlizzardLayout.anchor, 1, 5))
-    indicator:SetFrameStrata(dayNightBlizzardLayout.strata)
-    indicator:SetFrameLevel(dayNightBlizzardLayout.level)
-    dayNightBlizzardLayout = nil
-  end
-
-  FrameUtil:RefreshGhostMover(dayNightMoverKey)
-end
-
 local clusterMouseState
 local clusterMouseAfterCombat
 
@@ -1299,6 +1331,40 @@ local function SetMinimapClusterMousePassthrough(cluster, passthrough)
   end
 end
 
+local function ApplyMinimapMask(map)
+  map:SetMaskTexture("Interface\\Buttons\\WHITE8X8")
+  if ns.Client.IsForever then MinimapCompassTextureUnderlay:Hide() end
+end
+
+local function ApplyMinimapSkin(map, cluster, db)
+  ApplyMinimapMask(map)
+  MinimapCompassTexture:Hide()
+
+  if not cluster or cluster:IsForbidden() then return end
+  local edge = math.max(0, math.min(16, tonumber(db.clockBoxBorderSize) or 1))
+  local b = cluster.__pui_mmBorder
+  if not b then
+    -- The Forever border follows the rendered map's visibility.
+    b = CreateFrame("Frame", nil, ns.Client.IsForever and map or cluster)
+    b.__puiUseTextureBackdrop = ns.Client.IsForever
+    cluster.__pui_mmBorder = b
+  end
+  b:SetFrameStrata((map.GetFrameStrata and map:GetFrameStrata()) or "MEDIUM")
+  if b.SetFrameLevel and map.GetFrameLevel then
+    b:SetFrameLevel((map:GetFrameLevel() or 0) + 40)
+  end
+
+  b:ClearAllPoints()
+  b:SetPoint("TOPLEFT", map, "TOPLEFT", 0, 0)
+  b:SetPoint("BOTTOMRIGHT", map, "BOTTOMRIGHT", 0, 0)
+
+  Theme.SetSquareBackdrop(b, {
+    bg = { 0, 0, 0, 0 },
+    border = Theme.GetColors().border,
+  }, edge)
+  b:Show()
+end
+
 local function ApplySquareMask(db)
   local map = _G.Minimap
   if not map or map:IsForbidden() then
@@ -1309,14 +1375,12 @@ local function ApplySquareMask(db)
 
   if ns.Client.IsForever then
     if not foreverLayout or InCombatLockdown() then
-      QueueForeverLayout(true)
+      QueueMinimapLayout(true)
       return
     end
-    foreverLayoutWanted = true
+    layoutWanted = true
   end
 
-  -- Square mask (must be on the real Minimap)
-  map:SetMaskTexture("Interface\\Buttons\\WHITE8X8")
   map:SetHitRectInsets(0, 0, 0, 0)
 
 
@@ -1372,56 +1436,12 @@ local function ApplySquareMask(db)
     map:SetSize(size, size)
   end
 
+  MinimapBackdrop:Hide()
+  ApplyMinimapSkin(map, cluster, db)
 
-
-
-  -- Hide round Blizzard art so it does not clash with the square map
-  _G.MinimapBackdrop:Hide()
-  _G.MinimapCompassTexture:Hide()
-
-  -- Hybrid minimap (world map overlay) also needs a square mask
-  local HybridMinimap = _G.HybridMinimap
-  if HybridMinimap and HybridMinimap.MapCanvas and HybridMinimap.CircleMask then
-    HybridMinimap.CircleMask:SetTexture("Interface\\Buttons\\WHITE8X8")
-    HybridMinimap.MapCanvas:SetUseMaskTexture(true)
-  end
-
-  -- Minimap border (same border sizing as the top box).
-  do
-    local edge = tonumber(db and db.clockBoxBorderSize) or 1
-    if edge < 0 then edge = 0 end
-    if edge > 16 then edge = 16 end
-
-    local cluster = _G.MinimapCluster
-    local map = _G.Minimap
-    if cluster and map and not cluster:IsForbidden() and not map:IsForbidden() then
-      local b = cluster.__pui_mmBorder
-      if not b then
-        -- The Forever border follows the rendered map's visibility.
-        b = CreateFrame("Frame", nil, ns.Client.IsForever and map or cluster)
-        b.__puiUseTextureBackdrop = ns.Client.IsForever
-        cluster.__pui_mmBorder = b
-      end
-      b:SetFrameStrata((map.GetFrameStrata and map:GetFrameStrata()) or "MEDIUM")
-      if b.SetFrameLevel and map.GetFrameLevel then
-        b:SetFrameLevel((map:GetFrameLevel() or 0) + 40)
-      end
-
-      b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", map, "TOPLEFT", 0, 0)
-      b:SetPoint("BOTTOMRIGHT", map, "BOTTOMRIGHT", 0, 0)
-
-      Theme.SetSquareBackdrop(b, {
-        bg = { 0, 0, 0, 0 },
-        border = Theme.GetColors().border,
-      }, edge)
-      b:Show()
-    end
-  end
-
+  ApplyHybridMinimapMask()
   ApplyMinimapElementHides(db)
   ApplyBottomZoneText(map, db)
-  UpdateDayNightPosition(true)
 end
 
 
@@ -1452,75 +1472,6 @@ local function GetMinimapMoverGeometry(minimapCluster)
   return width, height
 end
 
-local function RegisterDayNightMover(minimapMover)
-  if not dayNightBlizzardLayout then
-    return
-  end
-
-  local cluster = _G.MinimapCluster
-  local indicator = cluster.DielFrame
-  local map = _G.Minimap
-  local function IsAvailable()
-    return dayNightBlizzardLayout ~= nil
-  end
-
-  FrameUtil:EnsureGhostMover(dayNightMoverKey, {
-    label = "Day/night indicator",
-    moduleKey = "minimap",
-    moduleLabel = "Minimap",
-    optionsString = "Minimap",
-    liveFrame = indicator,
-    isAvailable = IsAvailable,
-    smartSnap = { family = "positionOnly", isRuntimeActive = IsAvailable },
-    getSize = function()
-      local scale = indicator:GetEffectiveScale() / UIParent:GetEffectiveScale()
-      return indicator:GetWidth() * scale, indicator:GetHeight() * scale
-    end,
-    getPoint = function()
-      return "TOPRIGHT", indicator, "TOPRIGHT", 0, 0
-    end,
-    shouldShow = function()
-      return IsAvailable() and ns.Flags.IsEditing == true
-    end,
-    savePosition = function(mover)
-      local right, top = mover:GetRight(), mover:GetTop()
-      local mapRight, mapTop = map:GetRight(), map:GetTop()
-      if not (right and top and mapRight and mapTop) then
-        return
-      end
-
-      local uiScale = UIParent:GetEffectiveScale()
-      local mapScale = map:GetEffectiveScale() / uiScale
-      mapRight, mapTop = mapRight * mapScale, mapTop * mapScale
-
-      -- The map mover can reach its new position before the live map in a group drag.
-      if minimapMover:IsShown() then
-        local _, _, left, bottom = GetMinimapMoverGeometry(foreverLayout and foreverHolder or cluster)
-        local moverLeft, moverBottom = minimapMover:GetLeft(), minimapMover:GetBottom()
-        if left and bottom and moverLeft and moverBottom then
-          mapRight = mapRight + moverLeft - left - (UIParent:GetLeft() or 0)
-          mapTop = mapTop + moverBottom - bottom - (UIParent:GetBottom() or 0)
-        end
-      end
-
-      local scale = indicator:GetEffectiveScale() / uiScale
-      local db = MinimapModule.db.profile
-      db.dayNightX = (right - mapRight) / scale
-      db.dayNightY = (top - mapTop) / scale
-      ApplyDayNightPosition(indicator, db)
-    end,
-    onDragStop = function()
-      FrameUtil:RefreshGhostMover(dayNightMoverKey)
-    end,
-    resetPosition = function()
-      local db = MinimapModule.db.profile
-      db.dayNightX, db.dayNightY = -4, -4
-      ApplyDayNightPosition(indicator, db)
-      FrameUtil:RefreshGhostMover(dayNightMoverKey)
-    end,
-  })
-end
-
 RegisterMinimapMover = function()
   if ns.Client.IsForever and not foreverLayout then return end
   local mm = foreverLayout and foreverHolder or _G.MinimapCluster
@@ -1540,7 +1491,7 @@ RegisterMinimapMover = function()
     ApplyMinimapAnchor(db)
   end
 
-  local minimapMover = FrameUtil:EnsureGhostMover("Minimap", {
+  FrameUtil:EnsureGhostMover("Minimap", {
     frameName = "PleebUI_MinimapGhostMover",
     label = "Minimap",
     moduleKey = "minimap",
@@ -1625,11 +1576,12 @@ RegisterMinimapMover = function()
       }
     end,
   })
-  RegisterDayNightMover(minimapMover)
 end
 
-if ns.Client.IsForever then
+local ApplyMinimapLayout
+do
   local combatWait = CreateFrame("Frame")
+  local compassShown, configHooked
 
   local function CaptureZoomButton(button)
     return {
@@ -1641,20 +1593,39 @@ if ns.Client.IsForever then
     }
   end
 
-  local function ApplyForeverLayout()
-    foreverLayoutQueued = false
+  ApplyMinimapLayout = function()
+    layoutQueued = false
+    local map, cluster = _G.Minimap, _G.MinimapCluster
+    if not map or not cluster or map:IsForbidden() or cluster:IsForbidden() then return end
+
+    if ns.Client.IsForever and layoutWanted and compassShown == nil then
+      compassShown = MinimapCompassTexture:IsShown()
+      if not configHooked then
+        configHooked = true
+        hooksecurefunc(cluster, "UpdateMinimapConfig", function()
+          if compassShown ~= nil then ApplyMinimapMask(map) end
+        end)
+      end
+    end
+
     if InCombatLockdown() then
+      -- A combat reload can skin the map before its protected layout is available.
+      if layoutWanted then ApplyMinimapSkin(map, cluster, MinimapModule.db.profile) end
       combatWait:RegisterEvent("PLAYER_REGEN_ENABLED")
       return
     end
     combatWait:UnregisterAllEvents()
 
-    local map, cluster = _G.Minimap, _G.MinimapCluster
-    if not map or not cluster or map:IsForbidden() or cluster:IsForbidden() then return end
-
-    if not foreverLayoutWanted then
-      if not foreverLayout then return end
-      UpdateDayNightPosition(false)
+    if not layoutWanted then
+      if not ns.Client.IsForever then return end
+      if compassShown == nil then return end
+      MinimapCompassTexture:SetShown(compassShown)
+      compassShown = nil
+      if cluster.__pui_mmBorder then cluster.__pui_mmBorder:Hide() end
+      if not foreverLayout then
+        cluster:UpdateMinimapConfig()
+        return
+      end
       ApplyAddonCompartmentVisibility(false)
       RestoreBottomZoneText()
       ApplyClockCoordsBox(MinimapModule.db.profile, true)
@@ -1682,9 +1653,7 @@ if ns.Client.IsForever then
       foreverHolder:Hide()
       cluster.__pui_baseSize = nil
       cluster.__pui_effectiveSize = nil
-      if cluster.__pui_mmBorder then cluster.__pui_mmBorder:Hide() end
       MinimapBackdrop:SetShown(previous.backdropShown)
-      MinimapCompassTexture:SetShown(previous.compassShown)
       cluster:UpdateMinimapConfig()
       SetMinimapClusterMousePassthrough(cluster, false)
       if _G.GetMinimapShape == PleebUI_GetMinimapShape then
@@ -1694,7 +1663,7 @@ if ns.Client.IsForever then
       return
     end
 
-    if not foreverLayout then
+    if ns.Client.IsForever and not foreverLayout then
       if not foreverHolder then
         foreverHolder = CreateFrame("Frame", nil, UIParent)
         cluster:HookScript("OnShow", function()
@@ -1702,9 +1671,6 @@ if ns.Client.IsForever then
         end)
         cluster:HookScript("OnHide", function()
           if foreverLayout then foreverHolder:Hide() end
-        end)
-        hooksecurefunc(cluster, "UpdateMinimapConfig", function()
-          if foreverLayout then map:SetMaskTexture("Interface\\Buttons\\WHITE8X8") end
         end)
       end
 
@@ -1714,7 +1680,6 @@ if ns.Client.IsForever then
         cluster = CaptureGeometry(cluster),
         hitInsets = { map:GetHitRectInsets() },
         backdropShown = MinimapBackdrop:IsShown(),
-        compassShown = MinimapCompassTexture:IsShown(),
         zoomHitAreaPoints = CapturePoints(map.ZoomHitArea),
         zoomButtons = { CaptureZoomButton(map.ZoomIn), CaptureZoomButton(map.ZoomOut) },
       }
@@ -1758,16 +1723,16 @@ if ns.Client.IsForever then
     FrameUtil.RefreshSmartSnapRuntimeLayout("Minimap")
   end
 
-  QueueForeverLayout = function(wanted)
-    foreverLayoutWanted = wanted
-    if foreverLayoutQueued then return end
-    foreverLayoutQueued = true
-    C_Timer.After(0, ApplyForeverLayout)
+  QueueMinimapLayout = function(wanted)
+    layoutWanted = wanted
+    if layoutQueued then return end
+    layoutQueued = true
+    C_Timer.After(0, ApplyMinimapLayout)
   end
 
   combatWait:SetScript("OnEvent", function()
     combatWait:UnregisterAllEvents()
-    QueueForeverLayout(foreverLayoutWanted)
+    QueueMinimapLayout(layoutWanted)
   end)
 end
 
@@ -1776,7 +1741,6 @@ function MinimapModule:OnEditModeChanged(enable)
     RegisterMinimapMover()
   else
     FrameUtil:RefreshGhostMover("Minimap")
-    FrameUtil:RefreshGhostMover(dayNightMoverKey)
   end
 end
 
@@ -1820,12 +1784,13 @@ local function StopMinimapLayout()
   local cluster = _G.MinimapCluster
   _CancelClockCoordinateTicker(cluster and cluster.__pui_clockBox)
   if ns.Client.IsForever then
-    QueueForeverLayout(false)
+    MinimapModule:StopBiomes()
+    QueueMinimapLayout(false)
   else
+    layoutWanted = false
     SetMinimapClusterMousePassthrough(cluster, false)
     RestoreBottomZoneText()
     RestoreMinimapMailLayout()
-    UpdateDayNightPosition(false)
     ApplyAddonCompartmentVisibility(false)
   end
 end
@@ -1840,6 +1805,7 @@ function MinimapModule:RefreshFromOptions(flags)
     return
   end
 
+  if ns.Client.IsForever then self:ConfigureBiomes() end
   ApplySquareMask(db)
   ApplyMinimapAnchor(db)
   RegisterMinimapMover()
@@ -1851,8 +1817,12 @@ function MinimapModule:RefreshFonts()
     return
   end
 
-  ApplyMinimapClockFont(db)
+  if ns.Client.IsForever and self:RefreshBiomeFont() then
+    QueueMinimapLayout(true)
+    return
+  end
 
+  ApplyMinimapClockFont(db)
   if bottomZoneLayout and db.zoneTextAtBottom then
     ApplyBottomZoneFont(_G.MinimapZoneText, db)
   end
@@ -1907,9 +1877,9 @@ function MinimapModule:OnEnable()
   ns.MinimapData.Initialize()
 
   self:RegisterEvent("PLAYER_MAP_CHANGED", "RefreshCoordinateUpdates")
-  self:RegisterEvent("PLAYER_ENTERING_WORLD", "RefreshCoordinateUpdates")
-  self:RegisterEvent("PLAYER_REGEN_DISABLED", "RefreshCoordinateUpdates")
-  self:RegisterEvent("PLAYER_REGEN_ENABLED", "RefreshCoordinateUpdates")
+  self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnMinimapPlayerEvent")
+  self:RegisterEvent("PLAYER_REGEN_DISABLED", "OnMinimapPlayerEvent")
+  self:RegisterEvent("PLAYER_REGEN_ENABLED", "OnMinimapPlayerEvent")
   self:RegisterEvent("CHALLENGE_MODE_START", "RefreshCoordinateUpdates")
   self:RegisterEvent("CHALLENGE_MODE_COMPLETED", "RefreshCoordinateUpdates")
   self:RegisterEvent("CHALLENGE_MODE_RESET", "RefreshCoordinateUpdates")
@@ -1918,17 +1888,11 @@ function MinimapModule:OnEnable()
     return
   end
 
-  ApplySquareMask(self.db.profile)
-  ApplyMinimapAnchor(self.db.profile)
-  RegisterMinimapMover()
+  if ns.Client.IsForever then self:ConfigureBiomes() end
+  -- Apply the saved layout during login, before a combat reload can enter lockdown.
+  layoutWanted = true
+  ApplyMinimapLayout()
   HookMinimapEditModeReapply()
-
-
-  -- Only override once
-  if not ns.Client.IsForever and _G.GetMinimapShape ~= PleebUI_GetMinimapShape then
-    _G.GetMinimapShape = PleebUI_GetMinimapShape
-  end
-
 end
 
 function MinimapModule:OnDisable()
@@ -2328,6 +2292,27 @@ local function MinimapProvider(AddonObj)
       hideZoneText = text.hideZoneText,
       fontSize = text.zoneTextFontSize,
     }
+    if ns.Client.IsForever then
+      zone.showBiomes = {
+        type = "toggle", name = "Show biomes", order = 40,
+        disabled = text.zoneTextFontSize.disabled,
+        get = function() return db.showBiomes end,
+        set = function(_, value) db.showBiomes = value; Refresh() end,
+      }
+      zone.biomeFontSize = {
+        type = "range", name = "Biome font size", order = 50, min = 8, max = 20, step = 1,
+        desc = "Long biome names shrink to fit the minimap.",
+        disabled = function() return not db.showBiomes or text.zoneTextFontSize.disabled() end,
+        get = function() return db.biomeFontSize end,
+        set = function(_, value) db.biomeFontSize = value; Refresh() end,
+      }
+      zone.biomeNotification = {
+        type = "toggle", name = "Biome notification", order = 60,
+        desc = "Show biomes below the zone banner when entering a zone or changing biomes.",
+        get = function() return db.biomeNotification end,
+        set = function(_, value) db.biomeNotification = value; Refresh() end,
+      }
+    end
     source.coordinates.args.clockBoxCoordFontSize.name = "Font size"
     source.coordinates.order = 60
     options.arg = { puiExplicit = true }
@@ -2361,6 +2346,7 @@ end
   _EnsureClockBox = P:Def("_EnsureClockBox", _EnsureClockBox)
   _ClockBox_UpdateCoords = P:Def("_ClockBox_UpdateCoords", _ClockBox_UpdateCoords)
   _CancelClockCoordinateTicker = P:Def("_CancelClockCoordinateTicker", _CancelClockCoordinateTicker)
+  MinimapModule.OnMinimapPlayerEvent = P:Def("MinimapModule.OnMinimapPlayerEvent", MinimapModule.OnMinimapPlayerEvent)
   MinimapModule.RefreshCoordinateUpdates = P:Def("MinimapModule.RefreshCoordinateUpdates", MinimapModule.RefreshCoordinateUpdates)
   ApplyClockCoordsBox = P:Def("ApplyClockCoordsBox", ApplyClockCoordsBox)
   ApplyAddonCompartmentVisibility = P:Def("ApplyAddonCompartmentVisibility", ApplyAddonCompartmentVisibility)

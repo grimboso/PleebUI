@@ -120,7 +120,7 @@ end
 local function _CSB_EnsureBarFrame(id)
   local bars = __PUI_PCM_CooldownStackBars.bars
   local bd = bars[id]
-  if bd and bd.frame and bd.frame.GetObjectType then
+  if bd then
     return bd
   end
 
@@ -399,15 +399,10 @@ local function _CSB_ApplyLayout(barData, cfg, index)
 end
 
 local function _CSB_ResolveMaxCharges(barData, cfg, chargeInfo)
-  local maxCharges = tonumber(cfg and cfg.maxCharges) or tonumber(barData and barData.maxCharges) or 2
-  local liveMax
-  if chargeInfo then
-    liveMax = chargeInfo.maxCharges
-  end
-
-  if not _G.issecretvalue(liveMax) then
-    maxCharges = tonumber(liveMax) or maxCharges
-  end
+  local maxCharges = chargeInfo and chargeInfo.maxCharges
+    or tonumber(cfg and cfg.maxCharges)
+    or tonumber(barData and barData.maxCharges)
+    or 2
 
   maxCharges = math_floor(maxCharges + 0.5)
   if maxCharges < 1 then maxCharges = 1 end
@@ -1217,10 +1212,7 @@ local function _CSB_RefreshSpellAvailability()
     end
     local maxCharges
     if available then
-      maxCharges = entry.maxCharges
-      if not _G.issecretvalue(chargeInfo.maxCharges) then
-        maxCharges = _CSB_ResolveMaxCharges(__PUI_PCM_CooldownStackBars.bars[key], entry.cfg, chargeInfo)
-      end
+      maxCharges = _CSB_ResolveMaxCharges(__PUI_PCM_CooldownStackBars.bars[key], entry.cfg, chargeInfo)
     end
     if available ~= entry.available or maxCharges ~= entry.maxCharges then
       Cooldowns:CooldownStackBars_RefreshAfterTalentSwap()

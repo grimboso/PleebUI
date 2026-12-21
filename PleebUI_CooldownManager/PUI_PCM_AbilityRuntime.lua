@@ -1079,20 +1079,10 @@ local function RefreshVerifiedSpellCategorySource(record)
     if C_Secrets.ShouldCooldownsBeSecret() == true then
       return
     end
-    local cooldownInfo = C_Spell.GetSpellCooldown(spellID)
-    if not cooldownInfo
-      or IsSecret(cooldownInfo.isActive)
-      or IsSecret(cooldownInfo.isOnGCD)
-    then
-      return
+    local active = PCMRuntime:GetReadableCooldownActivity(duration)
+    if active ~= nil then
+      ApplyStateAppearance(record, active and "COOLDOWN" or "READY", false)
     end
-    ApplyStateAppearance(
-      record,
-      cooldownInfo.isActive == true and cooldownInfo.isOnGCD ~= true
-        and "COOLDOWN"
-        or "READY",
-      false
-    )
   else
     PCMPresentation.SetItemCooldown(record.parts, 0, 0)
     PCMPresentation.SetSpellCooldownDuration(record.parts, nil)
@@ -1145,8 +1135,7 @@ local function HasAuraStateAppearance(appearance)
 end
 
 local function RefreshStateAppearance(record)
-  local entry = record.entry
-  if entry.entryKind ~= "spell" or not record.runtimeSpellID then
+  if not record.runtimeSpellID then
     return
   end
 
@@ -1167,36 +1156,30 @@ local function RefreshStateAppearance(record)
     return
   end
 
-  local stateName
+  local duration, active
+  if record.hasEventCooldownState and record.cooldownIsOnGCD ~= nil then
+    active = record.cooldownIsActive and not record.cooldownIsOnGCD
+  else
+    duration = C_Spell.GetSpellCooldownDuration(record.runtimeSpellID, true)
+    active = PCMRuntime:GetReadableCooldownActivity(duration)
+    if active == nil then
+      return duration
+    end
+  end
+
   local atMaxCharges = false
   if appearance.maxChargeGlowStyle ~= nil
     and record.runtimeHasCharges
     and record.runtimeChargeSpellID
   then
     local chargeInfo = C_Spell.GetSpellCharges(record.runtimeChargeSpellID)
-    if chargeInfo and not IsSecret(chargeInfo.isActive) then
+    if chargeInfo then
       atMaxCharges = chargeInfo.isActive ~= true
     end
   end
 
-  local cooldownIsActive = record.cooldownIsActive
-  local cooldownIsOnGCD = record.cooldownIsOnGCD
-  if not record.hasEventCooldownState then
-    local cooldownInfo = C_Spell.GetSpellCooldown(record.runtimeSpellID)
-    if not cooldownInfo
-      or IsSecret(cooldownInfo.isActive)
-      or IsSecret(cooldownInfo.isOnGCD)
-    then
-      return
-    end
-    cooldownIsActive = cooldownInfo.isActive == true
-    cooldownIsOnGCD = cooldownInfo.isOnGCD == true
-  end
-  stateName = cooldownIsActive and not cooldownIsOnGCD
-    and "COOLDOWN"
-    or "READY"
-
-  ApplyStateAppearance(record, stateName, atMaxCharges)
+  ApplyStateAppearance(record, active and "COOLDOWN" or "READY", atMaxCharges)
+  return duration
 end
 
 local function RefreshRecordState(record, stateMask)
@@ -1240,26 +1223,24 @@ local function RefreshRecordState(record, stateMask)
   then
     RefreshTotemState(record)
   end
-  if HasMask(stateMask, bit_bor(STATE_COOLDOWN, STATE_CHARGE, STATE_TOTEM)) then
-    RefreshStateAppearance(record)
-  end
-  if HasMask(stateMask, bit_bor(STATE_COOLDOWN, STATE_CHARGE, STATE_TOTEM)) then
-    if entry.entryKind == "spell" then
-      local parts = record.parts
-      local isTotem = record.totemActive == true
-      local duration, cooldownActive
-      if not isTotem
-        and parts.readyDesaturation ~= parts.cooldownDesaturation
-        and record.runtimeSpellID
-      then
-        if ns.Client.IsRetail122 and record.hasEventCooldownState and not record.cooldownIsOnGCD then
-          cooldownActive = record.cooldownIsActive
-        else
-          duration = C_Spell.GetSpellCooldownDuration(record.runtimeSpellID, true)
-        end
+  if entry.entryKind == "spell"
+    and HasMask(stateMask, bit_bor(STATE_COOLDOWN, STATE_CHARGE, STATE_TOTEM))
+  then
+    local duration = RefreshStateAppearance(record)
+    local parts = record.parts
+    local isTotem = record.totemActive == true
+    local cooldownActive
+    if not isTotem
+      and parts.readyDesaturation ~= parts.cooldownDesaturation
+      and record.runtimeSpellID
+    then
+      if ns.Client.IsRetail122 and record.hasEventCooldownState and record.cooldownIsOnGCD == false then
+        cooldownActive = record.cooldownIsActive
+      elseif not duration then
+        duration = C_Spell.GetSpellCooldownDuration(record.runtimeSpellID, true)
       end
-      PCMPresentation.SetOwnedIconSaturation(parts, duration, isTotem, cooldownActive)
     end
+    PCMPresentation.SetOwnedIconSaturation(parts, duration, isTotem, cooldownActive)
   end
 end
 
@@ -1689,7 +1670,7 @@ local function MarkCooldownEventBucket(bucketName, stateMask, spellID, baseSpell
       if bucketName == "cooldown" then
         local cooldownInfo = C_Spell.GetSpellCooldown(record.runtimeSpellID)
         -- isOnGCD is never secret and is only reliable during SPELL_UPDATE_COOLDOWN.
-        local isOnGCD = cooldownInfo and cooldownInfo.isOnGCD == true or false
+        local isOnGCD = cooldownInfo and cooldownInfo.isOnGCD
         if canRefreshGCDOnly and not directMatch then
           needsRefresh = record.totemActive ~= true
             and (isOnGCD or record.displayedCooldownIsOnGCD == true)

@@ -309,7 +309,9 @@ local function NormalizeDB()
   q.acceptRoleCheckCommunityMembers = NormalizeBool(q.acceptRoleCheckCommunityMembers, false)
 
   q.entryCountdown = NormalizeBool(q.entryCountdown, false)
-  if ns.Client.IsForever then q.flightTimer = NormalizeBool(q.flightTimer, true) end
+  if ns.Client.IsForever then
+    q.flightTimer = NormalizeBool(q.flightTimer, true)
+  end
   q.disableScreenGlow = NormalizeBool(q.disableScreenGlow, false)
   q.disableScreenEffects = NormalizeBool(q.disableScreenEffects, false)
   q.customWeatherDensity = NormalizeBool(q.customWeatherDensity, false)

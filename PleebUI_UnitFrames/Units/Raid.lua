@@ -428,6 +428,21 @@ local function SetHeaderAttribute(header, name, value)
   end
 end
 
+function RaidFrames:SetHeaderVisibility(header, enabled, forceRefresh)
+  if enabled then
+    if forceRefresh or not header.visibility then
+      header:SetVisibility("raid")
+    end
+    return
+  end
+
+  if header.visibility then
+    UnregisterAttributeDriver(header, "state-visibility")
+    header.visibility = nil
+  end
+  header:Hide()
+end
+
 local function ApplyHeaderAttributes(header, db, groupIndex)
   header.__puiRaidHeaderReset = nil
 
@@ -461,10 +476,7 @@ local function ApplyHeaderAttributes(header, db, groupIndex)
 
   SetHeaderAttribute(header, "startingIndex", 1)
 
-  if header.__puiRaidVisibility ~= "raid" or expandsPrecreatedCapacity then
-    header.__puiRaidVisibility = "raid"
-    header:SetVisibility("raid")
-  end
+  RaidFrames:SetHeaderVisibility(header, true, expandsPrecreatedCapacity)
 end
 
 local function RF_ClearHeaderChildPoints(header)
@@ -484,13 +496,7 @@ local function RF_ResetHeader(header)
     return
   end
 
-  if header.__puiRaidVisibility then
-    UnregisterAttributeDriver(header, "state-visibility")
-    header.__puiRaidVisibility = nil
-    header.visibility = nil
-  end
-
-  header:Hide()
+  RaidFrames:SetHeaderVisibility(header, false)
   RF_ClearHeaderChildPoints(header)
   header:ClearAllPoints()
 
@@ -831,6 +837,7 @@ function RaidFrames:EnsureAnchor()
   end
 
   self.anchor = CreateFrame("Frame", "PleebUI_RaidFramesAnchor", UIParent)
+  self.anchor:SetRoundLayoutToNearestPixel(true)
   self.anchor:SetFrameStrata("LOW")
   Pixel.Size(self.anchor, 1, 1)
   return self.anchor
@@ -910,6 +917,7 @@ function RaidFrames:CreateHeaders()
 
   for index = 1, maxHeaders do
     local header = oUF:SpawnHeader("PleebUI_RaidHeader" .. index, "SecureRaidGroupHeaderTemplate")
+    header:SetRoundLayoutToNearestPixel(true)
     header:SetParent(self.anchor)
     self.headers[index] = header
   end
@@ -1492,6 +1500,7 @@ local P = select(1, ns.Pleebug:DropIn(RaidFrames, { name = "UnitFrames.Raid", tr
   RaidFrames.LayoutTestFrames = P:Def("RaidFrames.LayoutTestFrames", RaidFrames.LayoutTestFrames)
   RaidFrames.ConfigureChildren = P:Def("RaidFrames.ConfigureChildren", RaidFrames.ConfigureChildren)
   RaidFrames.RefreshRosterPreview = P:Def("RaidFrames.RefreshRosterPreview", RaidFrames.RefreshRosterPreview)
+  RaidFrames.SetHeaderVisibility = P:Def("RaidFrames.SetHeaderVisibility", RaidFrames.SetHeaderVisibility)
   RaidFrames.RefreshVisibility = P:Def("RaidFrames.RefreshVisibility", RaidFrames.RefreshVisibility)
   RaidFrames.RefreshText = P:Def("RaidFrames.RefreshText", RaidFrames.RefreshText)
   RaidFrames.RefreshAuraDisplay = P:Def("RaidFrames.RefreshAuraDisplay", RaidFrames.RefreshAuraDisplay)

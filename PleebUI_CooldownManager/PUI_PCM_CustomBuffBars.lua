@@ -386,10 +386,6 @@ local function _CustomBars_GetAnchorVisualOffset(cfg)
 end
 
 local function _CustomBars_ApplyAnchor(f, cfg)
-  if not (f and f.ClearAllPoints and f.SetPoint and UIParent) then
-    return
-  end
-
   local pos = cfg and cfg.pos or nil
   local point    = (pos and pos.point) or "CENTER"
   local relPoint = (pos and pos.relPoint) or "CENTER"
@@ -2901,9 +2897,7 @@ function BB:OnDisable()
       _customBarsAuraDriver:ClearGroundDuration(f)
       PCMPresentation.DisableCustomBarBuffGlow("buff:" .. tostring(id))
       CustomIcons:Release("aura:" .. tostring(id))
-      if f.Hide then
-        f:Hide()
-      end
+      f:Hide()
     end
   end
 end

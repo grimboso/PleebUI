@@ -704,7 +704,7 @@ function AuraRuntime:SetPresentationActive(active)
 end
 
 function AuraRuntime:SetBuffIconHiddenResolver(resolver)
-  hiddenResolver = type(resolver) == "function" and resolver or nil
+  hiddenResolver = resolver
   self:RefreshBuffIconVisibility()
 end
 

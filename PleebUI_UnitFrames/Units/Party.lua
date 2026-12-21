@@ -160,27 +160,13 @@ local function GetPartyVisibilityDriver(db)
     return "[@raid1,exists] show; hide"
   end
 
-  if ns.Client.IsForever then
-    if db.hideInRaid == false then
-      return db.showSolo == true and "show" or "[@party1,exists][@raid1,exists] show; hide"
-    elseif db.showSolo == true then
-      return "[@raid1,exists] hide; show"
-    end
-
-    return "[@raid1,exists] hide; [@party1,exists] show; hide"
-  end
-
   if db.hideInRaid == false then
-    if db.showSolo == true then
-      return "show"
-    end
-
-    return "[group:party] show; [group:raid] show; hide"
+    return db.showSolo == true and "show" or "[@party1,exists][@raid1,exists] show; hide"
   elseif db.showSolo == true then
-    return "[group:raid] hide; show"
+    return "[@raid1,exists] hide; show"
   end
 
-  return "[group:party,nogroup:raid] show; hide"
+  return "[@raid1,exists] hide; [@party1,exists] show; hide"
 end
 
 local function ShouldProcessPartyGroupEvents(db)

@@ -298,6 +298,7 @@ UFDefaults.Target = {
     x = 275,
     y = -350,
     auras = {
+      kind = "target",
       showBuffs = true,
       onlyPlayerBuffs = false,
       hidePermanentBuffs = true,
@@ -521,6 +522,13 @@ UFDefaults.Boss = {
     y = -30,
   },
 }
+
+if ns.Client.IsForever then
+  UFDefaults.Target.target.text.showCreatureType = true
+  UFDefaults.Target.target.text.creatureFontSize = 10
+  UFDefaults.Boss.boss.text.showCreatureType = true
+  UFDefaults.Boss.boss.text.creatureFontSize = 10
+end
 
 UFDefaults.PartyRoleIcon = {
   roleIconSize = 17,

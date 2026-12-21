@@ -936,8 +936,10 @@ function M:OnPrimaryRestrictionsCleared()
   end
 
   local geometryRefresh = self._puiNativeGeometryRefresh
-  if geometryRefresh then
-    self._puiNativeGeometryRefresh = nil
+  self._puiNativeGeometryRefresh = nil
+  if not self._puiBlizzardRootGhosted then
+    self:RequestRefresh({ all = true })
+  elseif geometryRefresh then
     self:RequestRefresh(geometryRefresh)
   end
   self:RequestBlizzardBarTextSync()

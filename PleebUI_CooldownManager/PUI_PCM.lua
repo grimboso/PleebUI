@@ -103,8 +103,7 @@ ns.PCM_IsModuleEnabledFast = _PCM_IsModuleEnabledFast
 
 local function _PCM_HasSoundAlerts()
   local configuration = ns.PCMCatalog:GetNativeConfiguration()
-  local getAlertType = _G.CooldownViewerAlert_GetType
-  if not configuration or type(getAlertType) ~= "function" then
+  if not configuration then
     return nil
   end
   local cooldownIDs = configuration.orderedCooldownIDs
@@ -115,7 +114,7 @@ local function _PCM_HasSoundAlerts()
         return nil
       end
       for alertIndex = 1, #alerts do
-        if getAlertType(alerts[alertIndex]) == Enum.CooldownViewerAlertType.Sound then
+        if CooldownViewerAlert_GetType(alerts[alertIndex]) == Enum.CooldownViewerAlertType.Sound then
           return true
         end
       end
@@ -870,6 +869,28 @@ local function _PCM_FinalizeTransition(token, catalogReady)
   FrameUtil.CompleteProfileTransition()
 end
 
+local function _PCM_OnNativeLayoutChanged()
+  if Cooldowns.__puiPCMStartupPending then
+    PCMInitialPassFrame:Show()
+  end
+  _PCM_QueueTransitionFlush()
+end
+
+local function _PCM_IsNativeLayoutReady()
+  local settings = _G.CooldownViewerSettings
+  local provider = settings and settings:GetDataProvider()
+  if not provider then
+    return false
+  end
+  if type(provider.IsLayoutUpdateQueued) == "function" and not provider:IsLayoutUpdateQueued() then
+    return true
+  end
+
+  -- Both initialization and queued spec changes select a layout, even when no data changes.
+  PCMHooks.HookMethod(provider, "SwitchToBestLayoutForSpec", "PCM_NativeLayout", _PCM_OnNativeLayoutChanged)
+  return false
+end
+
 local function _PCM_FlushTransition(token)
   if token ~= (PCMTransitionState.Token or 0) then
     return
@@ -899,15 +920,7 @@ local function _PCM_FlushTransition(token)
     return
   end
 
-  local settings = _G.CooldownViewerSettings
-  local provider = settings and settings:GetDataProvider() or nil
-  if not provider then
-    return
-  end
-
-  if type(provider.IsLayoutUpdateQueued) == "function"
-    and provider:IsLayoutUpdateQueued()
-  then
+  if not _PCM_IsNativeLayoutReady() then
     return
   end
 
@@ -1796,16 +1809,9 @@ _PCM_RunInitialViewerPass = function(owner)
     IconSettings:PrimeRuntimeCache()
   end
 
-  if not PCMRuntime:IsInitializing() then
-    local settings = _G.CooldownViewerSettings
-    local provider = settings and settings:GetDataProvider() or nil
-    if not provider
-      or type(provider.IsLayoutUpdateQueued) ~= "function"
-      or provider:IsLayoutUpdateQueued()
-    then
-      owner.__puiPCMStartupPending = true
-      return false
-    end
+  if not PCMRuntime:IsInitializing() and not _PCM_IsNativeLayoutReady() then
+    owner.__puiPCMStartupPending = true
+    return false
   end
 
   if ns.PCMGroupManager:IsStructureLocked() then
@@ -1922,7 +1928,7 @@ function Cooldowns:StartRuntime()
   )
   EventRegistry:RegisterCallback(
     "CooldownViewerSettings.OnDataChanged",
-    _PCM_QueueTransitionFlush,
+    _PCM_OnNativeLayoutChanged,
     self
   )
 end
@@ -2121,6 +2127,7 @@ local function _PCM_RuntimeLifecycleEvent(event, ...)
     Cooldowns:_OnSpellsChanged()
   elseif event == "ADDON_LOADED" then
     _PCM_RunInitialViewerPass(Cooldowns)
+    _PCM_QueueTransitionFlush()
   elseif event == "EDIT_MODE_LAYOUTS_UPDATED" or event == "LOADING_SCREEN_DISABLED" then
     if Cooldowns.__puiPCMStartupPending then
       _PCM_RunInitialViewerPass(Cooldowns)

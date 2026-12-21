@@ -74,18 +74,6 @@ function FrameScale:SetUIScale(scale, deferApply)
   end
 end
 
-function FrameScale:SetUseCustomUIScale(enabled)
-  local options = Addon:GetGlobalOptionsDB()
-  options.useCustomUIScale = enabled == true
-
-  if options.useCustomUIScale then
-    self:_OnScaleContextChanged("SET_USE_CUSTOM_UI_SCALE")
-  else
-    RecomputePixelContext()
-    NotifyScaleChanged()
-  end
-end
-
 function FrameScale:ApplyPendingUIScale()
   if Addon._puiPendingUIScaleApply then
     Addon._puiPendingUIScaleApply = nil

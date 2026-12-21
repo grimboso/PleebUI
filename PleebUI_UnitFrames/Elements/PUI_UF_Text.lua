@@ -445,6 +445,73 @@ function Text.ApplyUnitTextFont(fontString, unit, kind, baseSize, cfg, useConfig
   )
 end
 
+local ConfigureCreatureText
+if ns.Client.IsForever then
+  local function UpdateCreatureText(frame, event, unit)
+    if event == "UNIT_NAME_UPDATE" and unit ~= frame.__unit then return end
+    unit = frame.__unit
+    local label = frame.CreatureText
+    if not unit then
+      label:SetText("")
+      return
+    end
+
+    ns.BossTypes.SetCreatureText(label, unit, "")
+  end
+
+  local function EnableCreatureText(frame)
+    if not frame.__puiCreatureSize then return end
+    frame:RegisterEvent("UNIT_NAME_UPDATE", UpdateCreatureText)
+    frame:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED", UpdateCreatureText, true)
+    frame.CreatureText:Show()
+    return true
+  end
+
+  local function DisableCreatureText(frame)
+    frame:UnregisterEvent("UNIT_NAME_UPDATE", UpdateCreatureText)
+    frame:UnregisterEvent("ADDON_RESTRICTION_STATE_CHANGED", UpdateCreatureText)
+    frame.CreatureText:Hide()
+    frame.CreatureText:SetText("")
+  end
+
+  UpdateCreatureText = P:Def("UpdateCreatureText", UpdateCreatureText)
+  EnableCreatureText = P:Def("EnableCreatureText", EnableCreatureText)
+  DisableCreatureText = P:Def("DisableCreatureText", DisableCreatureText)
+  ns.oUF:AddElement("PUICreatureText", UpdateCreatureText, EnableCreatureText, DisableCreatureText)
+
+  ConfigureCreatureText = function(frame, unit, size)
+    frame.__puiCreatureSize = size
+    local label = frame.CreatureText
+    if not size then
+      if frame.__puiPresentationFrame then
+        if label then label:Hide() end
+      else
+        frame:DisableElement("PUICreatureText")
+      end
+      return
+    end
+
+    if not label then
+      label = frame.TextParent:CreateFontString(nil, "OVERLAY", "PleebUI_UnitFrameTextTemplate")
+      label:SetWordWrap(false)
+      label:SetMaxLines(1)
+      label:SetJustifyH("CENTER")
+      label:SetPoint("BOTTOM", frame, "BOTTOM", 0, 1)
+      frame.CreatureText = label
+    end
+    local font, _, flags = Theme.GetRuntimeFont(frame.NameText)
+    Theme.SetRuntimeFont(label, font, Theme.ResolveFontSize(size, "unitFrames"), flags)
+    if frame.__puiPresentationFrame then
+      label:SetText(unit == "target" and "Humanoid · Orc" or "Elemental")
+      label:Show()
+    else
+      frame:EnableElement("PUICreatureText")
+      UpdateCreatureText(frame)
+    end
+  end
+  ConfigureCreatureText = P:Def("ConfigureCreatureText", ConfigureCreatureText)
+end
+
 local function ConfigureRaidLabelBox(fontString, row, healthBar, isRaid, isPreview)
   if not isRaid then
     if isPreview then
@@ -456,18 +523,13 @@ local function ConfigureRaidLabelBox(fontString, row, healthBar, isRaid, isPrevi
 
   local onePixel = PixelUtil.ConvertPixelsToUIForRegion(1, fontString)
   local heightPixels = math_ceil(fontString:GetLineHeight() / onePixel - PIXEL_ROUNDING_TOLERANCE)
-  local topOffsetPixels = 0
   if row == "MIDDLE" then
     -- Match the bar's height parity so a centred box has whole-pixel edges.
     local healthPixels = math_floor(healthBar:GetHeight() / onePixel + 0.5)
     heightPixels = heightPixels + (healthPixels - heightPixels) % 2
-    topOffsetPixels = (heightPixels - healthPixels) / 2
-  elseif row == "BOTTOM" then
-    topOffsetPixels = heightPixels
   end
   fontString:SetHeight(heightPixels * onePixel)
   fontString:SetJustifyV(row)
-  return topOffsetPixels * onePixel
 end
 
 function Text.ApplyUnitTextLayout(frame, unit, cfg, useConfigText, groupKind)
@@ -540,21 +602,18 @@ function Text.ApplyUnitTextLayout(frame, unit, cfg, useConfigText, groupKind)
     frame.HealthText:ClearAllPoints()
     frame.HealthText:SetJustifyH(justifyH)
     local healthRow = GetAnchorRow(healthAnchor)
-    local topOffset = ConfigureRaidLabelBox(frame.HealthText, healthRow, healthBar, isRaid, isPreview)
-    if isRaid then
-      frame.HealthText:SetWidth(0)
+    if isRaid and textCfg and textCfg.healthMode == "PERCENT" then
+      frame.HealthText:SetWidth(healthBar:GetWidth())
+      frame.HealthText:SetHeight(0)
+      frame.HealthText:SetJustifyV(healthRow)
+    else
+      ConfigureRaidLabelBox(frame.HealthText, healthRow, healthBar, isRaid, isPreview)
+      if isRaid then
+        frame.HealthText:SetWidth(0)
+      end
     end
 
-    if isRaid and textCfg and textCfg.healthMode == "PERCENT" then
-      -- Anchor to a bar edge so the text origin does not round around a fractional midpoint.
-      local barEdge = healthRow == "BOTTOM" and "BOTTOM" or "TOP"
-      local offsetY = (healthDY or 0) + topOffset
-      frame.HealthText:SetJustifyV("TOP")
-      frame.HealthText:SetPoint("TOPLEFT", healthBar, barEdge .. "LEFT", healthDX or 0, offsetY)
-      frame.HealthText:SetPoint("TOPRIGHT", healthBar, barEdge .. "RIGHT", healthDX or 0, offsetY)
-    else
-      frame.HealthText:SetPoint(healthAnchor, healthBar, healthAnchor, healthDX or 0, healthDY or 0)
-    end
+    frame.HealthText:SetPoint(healthAnchor, healthBar, healthAnchor, healthDX or 0, healthDY or 0)
   end
 
   if frame.PowerText and powerBar then
@@ -876,6 +935,10 @@ function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
   local textKey = Text.GetConfigTextKey(cfg)
   local classColoredNames = opts.colors and opts.colors.useClassForNames == true
   local showLevel = textCfg.showLevel == true
+  local creatureSize
+  if ns.Client.IsForever and textCfg.showCreatureType and (unit == "target" or unit:match("^boss%d+$")) then
+    creatureSize = textCfg.creatureFontSize
+  end
   local nameTag = "[pui:name]"
   if ns.Client.IsForever then
     nameTag = NAME_TAGS[textCfg.nameFormat] or NAME_TAGS.full
@@ -889,6 +952,7 @@ function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
     or frame.__puiTextApplyShortenValues ~= shortenValues
     or frame.__puiTextApplyHideNameText ~= hideNameText
     or frame.__puiTextApplyShowLevel ~= showLevel
+    or frame.__puiCreatureSize ~= creatureSize
     or frame.__puiTextApplyNameTag ~= nameTag
     or frame.__puiTextApplyShowHealth ~= showHealth
     or frame.__puiTextApplyShowPower ~= showPower
@@ -912,6 +976,10 @@ function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
 
       frame.__puiFontRev = fontRev
       frame.__puiTextConfigKey = textKey
+    end
+
+    if ns.Client.IsForever and (creatureSize or frame.CreatureText) then
+      ConfigureCreatureText(frame, unit, creatureSize)
     end
 
     frame.__puiTextApplyUnit = unit
@@ -970,6 +1038,7 @@ function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
     or frame.__puiTextLayoutHealthMode ~= hpMode
     or frame.__puiTextLayoutPowerMode ~= ppMode
     or frame.__puiTextLayoutHideNameText ~= hideNameText
+    or frame.__puiTextLayoutCreatureSize ~= creatureSize
     or frame.__puiTextLayoutShowHealth ~= showHealth
     or frame.__puiTextLayoutShowPower ~= showPower
     or frame.__puiTextLayoutHealthWidth ~= healthWidth
@@ -985,6 +1054,7 @@ function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
     frame.__puiTextLayoutHealthMode = hpMode
     frame.__puiTextLayoutPowerMode = ppMode
     frame.__puiTextLayoutHideNameText = hideNameText
+    frame.__puiTextLayoutCreatureSize = creatureSize
     frame.__puiTextLayoutShowHealth = showHealth
     frame.__puiTextLayoutShowPower = showPower
     frame.__puiTextLayoutHealthWidth = healthWidth
@@ -992,6 +1062,10 @@ function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
     frame.__puiTextLayoutPowerWidth = powerWidth
     frame.__puiTextLayoutPowerHeight = powerHeight
 
+    if ns.Client.IsForever and creatureSize then
+      local reserveSides = showPower and ppMode ~= "HIDE"
+      frame.CreatureText:SetWidth(Round(cfg.width * (reserveSides and 0.6 or 1)))
+    end
     Text.ApplyUnitTextLayout(frame, unit, cfg, useConfigText, groupKind)
   end
 

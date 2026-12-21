@@ -11,8 +11,6 @@ local TankFrames = ns.UFTankFrames
 
 local _G = _G
 local UIParent = _G.UIParent
-local RegisterAttributeDriver = _G.RegisterAttributeDriver
-local UnregisterAttributeDriver = _G.UnregisterAttributeDriver
 local type = _G.type
 
 local FrameUtil = ns.FrameUtil
@@ -30,21 +28,6 @@ local Round = ns.Pixel.Round
 local function SetHeaderAttribute(header, name, value)
   if header:GetAttribute(name) ~= value then
     header:SetAttribute(name, value)
-  end
-end
-
-local function SetSecureHeaderShown(header, shown)
-  if header.__puiTankVisibilityEnabled == shown then
-    return
-  end
-  header.__puiTankVisibilityEnabled = shown
-
-  if shown then
-    header:Hide()
-    RegisterAttributeDriver(header, "state-visibility", "[@raid1,exists] show;hide")
-  else
-    UnregisterAttributeDriver(header, "state-visibility")
-    header:Hide()
   end
 end
 
@@ -225,7 +208,7 @@ end
 function TankFrames.RefreshVisibility(owner)
   if owner.mainTankHeader then
     local show = owner.db.profile.enableMainTankFrames == true and not ns.Modules.PartyFrames:IsUsingArenaRoster()
-    SetSecureHeaderShown(owner.mainTankHeader, show)
+    owner:SetHeaderVisibility(owner.mainTankHeader, show)
   end
 end
 
@@ -234,7 +217,7 @@ function TankFrames.RefreshLayout(owner)
 
   if db.enableMainTankFrames ~= true then
     if owner.mainTankHeader then
-      SetSecureHeaderShown(owner.mainTankHeader, false)
+      owner:SetHeaderVisibility(owner.mainTankHeader, false)
     end
 
     if owner.mainTankMover then
@@ -298,7 +281,7 @@ end
 
 function TankFrames.Hide(owner)
   if owner.mainTankHeader then
-    SetSecureHeaderShown(owner.mainTankHeader, false)
+    owner:SetHeaderVisibility(owner.mainTankHeader, false)
   end
 
   if owner.mainTankMover then
@@ -327,7 +310,6 @@ end
 
 Round = P:Def("Round", Round)
 SetHeaderAttribute = P:Def("SetHeaderAttribute", SetHeaderAttribute)
-SetSecureHeaderShown = P:Def("SetSecureHeaderShown", SetSecureHeaderShown)
 ConfigureTankChildren = P:Def("ConfigureTankChildren", ConfigureTankChildren)
 TankFrames.EnsureMoverDB = P:Def("TankFrames.EnsureMoverDB", TankFrames.EnsureMoverDB)
 TankFrames.ReanchorMover = P:Def("TankFrames.ReanchorMover", TankFrames.ReanchorMover)

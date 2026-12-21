@@ -250,7 +250,8 @@ function M:RebuildSecondary(forceBuild)
     self:SetBlizzardSecondaryShown(false)
   end
 
-  if self._puiBlizzardRootGhosted ~= true then
+  -- Leave native bars visible until their first reparent can run outside combat.
+  if self._puiBlizzardRootGhosted ~= true and not InCombatLockdown() then
     self._puiBlizzardRootGhosted = true
     self:SetBlizzardRootGhosted(true)
   end
