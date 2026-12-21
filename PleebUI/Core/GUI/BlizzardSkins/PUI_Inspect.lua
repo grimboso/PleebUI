@@ -14,7 +14,6 @@ local CS_SkinCloseButton = Shared.CS_SkinCloseButton
 local CS_SkinTextureIcon = Shared.CS_SkinTextureIcon
 local CS_IsInspectReady = Shared.CS_IsInspectReady
 local CS_RefreshInspectData = Shared.CS_RefreshInspectData
-local UpdateInspectAverageItemLevelText = Shared.UpdateInspectAverageItemLevelText
 local CS_ClearInspectSlotOverlays = Shared.CS_ClearInspectSlotOverlays
 local CS_ClearInspectAverageItemLevelText = Shared.CS_ClearInspectAverageItemLevelText
 local CS_RefreshInspectSlotButtons = Shared.CS_RefreshInspectSlotButtons
@@ -239,15 +238,10 @@ local function SetupInspectFrameSkinning()
 
   local function UpdateInspectPaperDollVisibility()
     local unit = InspectFrame and InspectFrame.unit
-    local guid = unit and UnitGUID(unit) or nil
     local show = InspectPaperDollFrame and InspectPaperDollFrame.IsShown and InspectPaperDollFrame:IsShown()
 
     if show and unit and CS_IsInspectReady(unit) then
-      if guid then
-        CS_RefreshInspectData(guid)
-      else
-        UpdateInspectAverageItemLevelText()
-      end
+      CS_RefreshInspectData()
     else
       CS_ClearInspectSlotOverlays()
       CS_ClearInspectAverageItemLevelText()
@@ -272,9 +266,8 @@ local function SetupInspectFrameSkinning()
         return
       end
 
-      local guid = UnitGUID(unit)
-      if guid and CS_IsInspectReady(unit) then
-        CS_RefreshInspectData(guid)
+      if CS_IsInspectReady(unit) then
+        CS_RefreshInspectData()
       else
         CS_RefreshInspectSlotButtons(unit)
       end

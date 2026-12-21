@@ -3,7 +3,6 @@ local Skins = ns.BlizzardSkins
 local GroupLoot = {}
 ns.GroupLootSkins = GroupLoot
 local scales = setmetatable({}, { __mode = "k" })
-local skinnedRolls = setmetatable({}, { __mode = "k" })
 
 local function ScaleRollFrame(frame, factor)
   local base = scales[frame] or frame:GetScale()
@@ -23,7 +22,7 @@ function GroupLoot.SetScale(factor)
 end
 
 local function RaiseRollTimer(frame)
-  if not skinnedRolls[frame] then return end
+  -- Blizzard puts the timer below the popup during its OnShow script.
   local level = frame:GetFrameLevel()
   if not issecretvalue(level) then frame.Timer:SetFrameLevel(level + 1) end
 end
@@ -130,14 +129,9 @@ local function InstallRoll(frame)
   ns.Theme.ApplyFont(frame.Name, "body")
   ns.Theme.ApplyFont(frame.IconFrame.Count, "tiny")
   local timer = frame.Timer
-  -- Keep the native fill bound to the timer and above its black track.
-  ns.Pixel.SetTexture(timer.Bar, ns.Theme.GetBarTexture())
-  timer.Bar:SetDrawLayer("ARTWORK")
+  ns.Pixel.SetStatusBarTexture(timer, ns.Theme.GetBarTexture())
+  timer:GetStatusBarTexture():SetDrawLayer("ARTWORK")
   ns.Theme.ApplyStatusBarBorder(timer, ns.Theme.statusBarRoles.primary.border)
-  skinnedRolls[frame] = true
-  -- Item setup lowers the timer, which can put its fill behind the popup shell.
-  Skins.Hook(_G, "GroupLootFrame_SetupItemDisplay", RaiseRollTimer)
-  RaiseRollTimer(frame)
   RefreshRollColors(frame)
   InstallRollDragging(frame)
   -- Need/Greed/Transmog/Pass glyphs, eligibility and roll animations stay native.
@@ -148,6 +142,7 @@ for index = 1, 4 do
     shell = Skins.Panel,
     install = InstallRoll,
     manageControls = false,
+    onShow = RaiseRollTimer,
     onTheme = RefreshRollColors,
   })
 end
