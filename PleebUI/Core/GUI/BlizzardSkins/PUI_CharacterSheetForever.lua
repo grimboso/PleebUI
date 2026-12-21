@@ -53,18 +53,16 @@ local function GetGearEnchantText(tooltipData)
   end
 end
 
-local function RefreshGearEnchant(slot, gear)
-  local label = gear.enchant
-  if not label or not slot:IsVisible() then return end
-  if not CharacterSheet.GetShowEnchants() then
-    label:Hide()
-    return
-  end
+local function RefreshGearLabels(slot, gear)
+  if not gear.item or not slot:IsVisible() then return end
 
   local slotID = slot:GetID()
   local link = GetInventoryItemLink("player", slotID)
+  local enchant = gear.enchant
+  local itemLevel = gear.itemLevel
   if issecretvalue(link) then
-    label:Hide()
+    enchant:Hide()
+    itemLevel:Hide()
     return
   end
 
@@ -72,30 +70,40 @@ local function RefreshGearEnchant(slot, gear)
     gear.link = link
     gear.enchantText = nil
     gear.requested = nil
-    label:Hide()
-  elseif gear.enchantText then
-    label:Show()
+    enchant:Hide()
+    itemLevel:Hide()
+  end
+  if not link then return end
+
+  if not gear.item:IsItemDataCached() then
+    if not gear.requested then
+      gear.requested = true
+      gear.item:ContinueOnItemLoad(function()
+        if gear.link == link then RefreshGearLabels(slot, gear) end
+      end)
+    end
     return
   end
 
-  local itemID, enchantID
-  if link then itemID, enchantID = link:match("item:(%d+):(%d+)") end
-  if not enchantID or enchantID == "0" then return end
+  local level = gear.item:GetCurrentItemLevel()
+  local showLevel = not issecretvalue(level) and level ~= nil and level > 0
+  if showLevel then itemLevel:SetFormattedText("%d", level) end
+  itemLevel:SetShown(showLevel)
 
-  local text = GetGearEnchantText(C_TooltipInfo.GetInventoryItem("player", slotID))
-  if text then
+  if not CharacterSheet.GetShowEnchants() then
+    enchant:Hide()
+    return
+  end
+
+  if not gear.enchantText then
+    local enchantID = link:match("item:%d+:(%d+)")
+    if not enchantID or enchantID == "0" then return end
+    local text = GetGearEnchantText(C_TooltipInfo.GetInventoryItem("player", slotID))
+    if not text then return end
     gear.enchantText = text
-    label:SetText(text)
-    label:Show()
-    return
+    enchant:SetText(text)
   end
-
-  if not gear.requested and not C_Item.IsItemDataCachedByID(tonumber(itemID)) then
-    gear.requested = true
-    Item:CreateFromItemLink(link):ContinueOnItemLoad(function()
-      if gear.link == link then RefreshGearEnchant(slot, gear) end
-    end)
-  end
+  enchant:Show()
 end
 
 local function PaintGearSlot(slot)
@@ -112,7 +120,7 @@ local function PaintGearSlot(slot)
     color = { r, g, b, 1 }
   end
   IconSkin.ApplySimpleBorder(slot, Theme.GetEdgeSize(), color)
-  RefreshGearEnchant(slot, gear)
+  RefreshGearLabels(slot, gear)
 end
 
 local function InstallWeaponEnchantLayout(slot, label)
@@ -163,6 +171,13 @@ local function InstallGearSlot(slot)
   local gear = { icon = icon }
   gearSlots[slot] = gear
   if slot ~= CharacterAmmoSlot then
+    gear.item = Item:CreateFromEquipmentSlot(slot:GetID())
+    local itemLevel = slot:CreateFontString(nil, "OVERLAY")
+    Skins.Font(itemLevel, "tiny")
+    itemLevel:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", -1, 1)
+    itemLevel:Hide()
+    gear.itemLevel = itemLevel
+
     local label = slot:CreateFontString(nil, "OVERLAY")
     Skins.Font(label, "tiny")
     label:SetWordWrap(false)

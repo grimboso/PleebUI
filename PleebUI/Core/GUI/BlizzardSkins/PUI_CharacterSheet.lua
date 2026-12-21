@@ -83,8 +83,15 @@ local function CS_ClearSlotInfoCache()
   CS_SLOT_CACHE_VERSION = CS_SLOT_CACHE_VERSION + 1
 end
 
+local function CS_GetReadableUnitGUID(unit)
+  local guid = unit and UnitGUID(unit)
+  if not issecretvalue(guid) then
+    return guid
+  end
+end
+
 local function CS_ClearSlotInfoCacheForGUID(guid)
-  if not guid then
+  if issecretvalue(guid) or not guid then
     return
   end
 
@@ -118,7 +125,10 @@ local function CS_GetCachedSlotInfo(unit, slotId)
     return nil, nil
   end
 
-  local guid = UnitGUID(unit) or unit
+  local guid = CS_GetReadableUnitGUID(unit)
+  if not guid then
+    return nil, itemLink
+  end
   local slotCache = CS_SLOT_INFO_CACHE[guid]
   if not slotCache then
     slotCache = {}
@@ -1221,13 +1231,14 @@ local function UpdateInspectAverageItemLevelText(expectedGUID)
   end
 
   local unit = InspectFrame.unit
-  if not unit or not UnitExists(unit) then
+  local guid = CS_GetReadableUnitGUID(unit)
+  if not guid then
     fs:SetText("")
     fs:Hide()
     return
   end
 
-  if expectedGUID and UnitGUID(unit) ~= expectedGUID then
+  if issecretvalue(expectedGUID) or (expectedGUID and guid ~= expectedGUID) then
     return
   end
 
@@ -1302,12 +1313,12 @@ local function CS_ClearInspectSlotOverlays()
 end
 
 local function CS_IsInspectReady(unit)
-  local guid = unit and UnitGUID(unit)
+  local guid = CS_GetReadableUnitGUID(unit)
   return guid and CharacterSheet._inspectReadyGUID and guid == CharacterSheet._inspectReadyGUID
 end
 
 local function CS_RefreshInspectSlotButtons(unit)
-  if not unit or not UnitExists(unit) then
+  if not unit then
     CS_ClearInspectSlotOverlays()
     return
   end
@@ -1334,16 +1345,9 @@ local function CS_RefreshInspectData(expectedGUID)
   end
 
   local unit = InspectFrame.unit
-  if not unit or not UnitExists(unit) then
-    return
-  end
-
-  local guid = UnitGUID(unit)
-  if expectedGUID and guid ~= expectedGUID then
-    return
-  end
-
-  if not CS_IsInspectReady(unit) then
+  local guid = CS_GetReadableUnitGUID(unit)
+  if not guid or guid ~= CharacterSheet._inspectReadyGUID
+      or issecretvalue(expectedGUID) or (expectedGUID and guid ~= expectedGUID) then
     return
   end
 
@@ -1926,7 +1930,7 @@ local function GetSlotItemLevel(unit, slotId)
   if itemID and not C_Item.IsItemDataCachedByID(itemID) then
     local inspectGUID
     if InspectFrame and unit == InspectFrame.unit then
-      inspectGUID = UnitGUID(unit)
+      inspectGUID = CS_GetReadableUnitGUID(unit)
     end
 
     if inspectGUID then
@@ -2381,7 +2385,7 @@ UpdateItemSlotOverlay = function(button, unit, allowDurability)
 
     signature = tostring(CS_SLOT_CACHE_VERSION)
       .. "|" .. tostring(unit or "")
-      .. "|" .. tostring(UnitGUID(unit) or "")
+      .. "|" .. (CS_GetReadableUnitGUID(unit) or "")
       .. "|" .. tostring(slotId)
       .. "|" .. tostring(sigLink or "")
       .. "|" .. tostring(sigQuality or "")
@@ -2831,7 +2835,7 @@ local function CS_RefreshSlotDisplaySettings()
 
   local unit = InspectFrame.unit
   if unit and CS_IsInspectReady(unit) then
-    CS_RefreshInspectData(UnitGUID(unit))
+    CS_RefreshInspectData()
   else
     CS_ClearInspectSlotOverlays()
     CS_ClearInspectAverageItemLevelText()
@@ -3501,6 +3505,12 @@ do
 
     if event == "INSPECT_READY" then
       CS_ResetInspectItemDataRequests()
+      if issecretvalue(arg1) then
+        CharacterSheet._inspectReadyGUID = nil
+        CS_ClearInspectSlotOverlays()
+        CS_ClearInspectAverageItemLevelText()
+        return
+      end
       CS_ClearSlotInfoCacheForGUID(arg1)
       CharacterSheet._inspectReadyGUID = arg1
       CS_RefreshInspectData(arg1)
@@ -3655,7 +3665,6 @@ CharacterSheet.InspectSkinHelpers = {
   CS_SkinTextureIcon = CS_SkinTextureIcon,
   CS_IsInspectReady = CS_IsInspectReady,
   CS_RefreshInspectData = CS_RefreshInspectData,
-  UpdateInspectAverageItemLevelText = UpdateInspectAverageItemLevelText,
   CS_ClearInspectSlotOverlays = CS_ClearInspectSlotOverlays,
   CS_ClearInspectAverageItemLevelText = CS_ClearInspectAverageItemLevelText,
   CS_RefreshInspectSlotButtons = CS_RefreshInspectSlotButtons,
