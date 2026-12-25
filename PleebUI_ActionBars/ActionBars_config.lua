@@ -1667,7 +1667,7 @@ local function ActionBarsOptionsProvider(Addon)
     end
 
     local function ExperienceDisabled()
-      return not experience.enabled
+      return not ns.ActionStatusBars:IsEnabled()
     end
 
     local function ExperienceSize(key, name, order, min, max)
@@ -1690,7 +1690,7 @@ local function ActionBarsOptionsProvider(Addon)
 
     tabs.experienceBar = {
       type = "group",
-      name = ns.Client.IsForever and "Status Tracking Bars" or "Experience Bar",
+      name = "Status Tracking Bars",
       order = 200,
       args = {
         enabled = {
@@ -1698,9 +1698,9 @@ local function ActionBarsOptionsProvider(Addon)
           name = "Enable",
           desc = ns.Client.IsForever
             and "Style Experience, Honor, and Reputation and move them in PleebUI Edit Mode."
-            or "Move the bar in PleebUI Edit Mode.",
+            or "Style Experience and Reputation and move them in PleebUI Edit Mode.",
           order = 10,
-          get = function() return experience.enabled end,
+          get = function() return ns.ActionStatusBars:IsEnabled() end,
           set = function(_, value) SetExperienceOption("enabled", value) end,
         },
         width = ExperienceSize("width", "Width", 20, 100, 1200),
@@ -1718,7 +1718,7 @@ local function ActionBarsOptionsProvider(Addon)
 
         text = {
           type = "select",
-          name = ns.Client.IsForever and "Bar text" or "XP text",
+          name = "Bar text",
           order = 60,
           values = { blizzard = "Blizzard setting", always = "Always show", hidden = "Hide" },
           disabled = ExperienceDisabled,

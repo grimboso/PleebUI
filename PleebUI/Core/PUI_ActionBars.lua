@@ -17,7 +17,6 @@ ns.ActionBarsDefaults = {
     useBlizzardVehicleUI = false,
 
     experienceBar = {
-      enabled = false,
       width = 500,
       height = 14,
       fillColor = { 0.56, 0.36, 0.82, 1 },

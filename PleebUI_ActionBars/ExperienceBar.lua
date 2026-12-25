@@ -16,19 +16,36 @@ if ns.Client.IsForever then
     label = "Honor Bar",
     moverKey = "PUI_HonorBar",
   }
-  definitions[3] = {
-    label = "Reputation Bar",
-    moverKey = "PUI_ReputationBar",
-  }
 end
+
+local reputationBar = {
+  label = "Reputation Bar",
+  moverKey = "PUI_ReputationBar",
+}
+definitions[#definitions + 1] = reputationBar
 
 local containers = {}
 local running = false
+local shuttingDown = false
 local atMaxLevel = false
 local combatEvents = CreateFrame("Frame")
 
+local logoutEvents = CreateFrame("Frame")
+logoutEvents:RegisterEvent("PLAYER_LOGOUT")
+logoutEvents:SetScript("OnEvent", function()
+  shuttingDown = true
+end)
+
 local function GetSettings()
   return Core:GetDB().experienceBar
+end
+
+function StatusBars:IsEnabled()
+  -- Keep explicit choices in SavedVariables for releases with a different default.
+  local settings = GetSettings()
+  return not shuttingDown
+    and settings ~= nil
+    and settings.enabled ~= false
 end
 
 local function ApplyFill(slot)
@@ -38,8 +55,11 @@ local function ApplyFill(slot)
 end
 
 local function ApplyText(slot)
+  local settings = GetSettings()
+  if not settings then return end
+
   local bar = slot.bar
-  local mode = GetSettings().text
+  local mode = settings.text
   if mode ~= "blizzard" then
     bar.OverlayFrame.Text:SetShown(mode == "always")
   end
@@ -47,7 +67,13 @@ end
 
 local function HideChrome(slot)
   local container = slot.container
-  container.BarFrameTexture:Hide()
+  local frame = container.BarFrameTexture
+  local atlas = frame:GetAtlas()
+  if atlas then
+    slot.original.frameAtlas = atlas
+    frame:SetTexture(nil)
+  end
+  frame:Hide()
   local dividers = container.HorizontalDividersPool
   if not dividers then return end
   for divider in dividers:EnumerateActive() do
@@ -102,8 +128,12 @@ local function ApplyPosition(bar, position)
 end
 
 local function ApplyGeometry(slot)
+  if shuttingDown then return end
+
   local bar = slot.bar
   local settings = GetSettings()
+  if not settings then return end
+
   UpdateTicks(slot, settings)
   bar:SetSize(settings.width, settings.height)
   bar.StatusBar:SetSize(settings.width, settings.height)
@@ -112,6 +142,14 @@ local function ApplyGeometry(slot)
   end
   ApplyPosition(bar, GetSlotPosition(slot))
   bar:UpdateTick()
+end
+
+local function ReplaceAnimationMask(status, previousMask, mask)
+  local flare, levelUp = status.GainFlareAnimationTexture, status.LevelUpTexture
+  flare:RemoveMaskTexture(previousMask)
+  levelUp:RemoveMaskTexture(previousMask)
+  flare:AddMaskTexture(mask)
+  levelUp:AddMaskTexture(mask)
 end
 
 local function RestoreSlot(slot)
@@ -126,12 +164,20 @@ local function RestoreSlot(slot)
   bar:SetSize(unpack(original.size))
   status:SetSize(unpack(original.statusSize))
 
-  container.BarFrameTexture:SetShown(original.frameShown)
+  local frame = container.BarFrameTexture
+  -- Blizzard may have already set the atlas for the next bar in this container.
+  if original.frameAtlas and not frame:GetAtlas() then
+    frame:SetAtlas(original.frameAtlas)
+  end
+  frame:SetShown(original.frameShown)
   for texture, shown in pairs(slot.dividerShown) do
     texture:SetShown(shown)
   end
   wipe(slot.dividerShown)
-  status.Background:SetAlpha(original.backgroundAlpha)
+  if original.backgroundAtlas then
+    status.Background:SetAtlas(original.backgroundAtlas)
+  end
+  ReplaceAnimationMask(status, slot.animationMask, status.AnimationMask)
   status:SetStatusBarTexture(original.fill)
   status:SetStatusBarColor(unpack(original.fillColor))
 
@@ -161,11 +207,20 @@ local function StyleSlot(slot)
       size = { bar:GetSize() },
       statusSize = { status:GetSize() },
       frameShown = slot.container.BarFrameTexture:IsShown(),
-      backgroundAlpha = status.Background:GetAlpha(),
+      backgroundAtlas = status.Background:GetAtlas(),
       fill = fill:GetAtlas() or fill:GetTexture(),
       fillColor = { status:GetStatusBarColor() },
       font = { label:GetFont() },
     }
+    status.Background:SetTexture(nil)
+    if not slot.animationMask then
+      local mask = status:CreateMaskTexture()
+      mask:SetTexture("Interface\\Buttons\\WHITE8X8", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+      mask:SetAllPoints(status)
+      slot.animationMask = mask
+    end
+    -- Keep gain animations clipped to the skinned bar instead of the native silhouette.
+    ReplaceAnimationMask(status, status.AnimationMask, slot.animationMask)
     if rested then
       slot.original.restedAtlas = rested:GetAtlas()
       slot.original.restedHeight = rested:GetHeight()
@@ -178,7 +233,7 @@ local function StyleSlot(slot)
   slot.fillTexture = Theme.GetBarTexture()
   slot.fillRed, slot.fillGreen, slot.fillBlue, slot.fillAlpha = unpack(settings.fillColor)
   if not slot.backdrop then
-    local backdrop = CreateFrame("Frame", nil, bar, "BackdropTemplate")
+    local backdrop = CreateFrame("Frame", nil, bar)
     backdrop:SetAllPoints(bar)
     backdrop:SetFrameLevel(bar:GetFrameLevel() + 1)
     local background = bar:CreateTexture(nil, "BACKGROUND", nil, -7)
@@ -188,18 +243,11 @@ local function StyleSlot(slot)
   end
 
   HideChrome(slot)
-  status.Background:SetAlpha(0)
   slot.background:SetColorTexture(unpack(skin.frameBgColor))
-  local borderSize = skin.frameBorderSize
-  if borderSize > 0 then
-    slot.backdrop:SetBackdrop({
-      edgeFile = "Interface\\Buttons\\WHITE8X8",
-      edgeSize = borderSize,
-    })
-    slot.backdrop:SetBackdropBorderColor(unpack(skin.frameBorderColor))
-  else
-    slot.backdrop:SetBackdrop(nil)
-  end
+  Theme.ApplyStatusBarBorder(slot.backdrop, {
+    thickness = skin.frameBorderSize,
+    color = skin.frameBorderColor,
+  })
   slot.backdrop:Show()
   slot.background:Show()
   if rested then
@@ -216,9 +264,11 @@ local function StyleSlot(slot)
 end
 
 local function SyncContainer(record, refresh)
+  if shuttingDown or not GetSettings() then return end
+
   local active = record.active
   local shown = record.slots[record.container:GetShownBar()]
-  local wanted = running and shown and GetSettings().enabled and shown or nil
+  local wanted = running and StatusBars:IsEnabled() and shown or nil
   if active == wanted and (not wanted or not refresh) then return end
   if InCombatLockdown() then
     combatEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -241,6 +291,8 @@ local function AttachBar(record, bar, definition)
   record.slots[bar] = slot
 
   hooksecurefunc(bar, "UpdateTextVisibility", function()
+    if shuttingDown then return end
+
     if slot.original then
       ApplyText(slot)
     end
@@ -268,13 +320,13 @@ local function AttachContainer(container)
     local honor = container.bars[barTypes.Honor]
     local honorSlot = AttachBar(record, honor, definitions[2])
     honorSlot.updateOverlayText = honor.UpdateOverlayFrameText
-    AttachBar(record, container.bars[barTypes.Reputation], definitions[3])
   end
+  AttachBar(record, container.bars[barTypes.Reputation], reputationBar)
 
   hooksecurefunc(container, "ApplyPendingBarToShow", function()
     if SyncContainer(record) and ns.Flags.IsEditing and atMaxLevel and record == containers[1] then
       FrameUtil:RefreshGhostMover(definitions[2].moverKey)
-      FrameUtil:RefreshGhostMover(definitions[3].moverKey)
+      FrameUtil:RefreshGhostMover(reputationBar.moverKey)
     end
   end)
 
@@ -324,6 +376,8 @@ local function ApplyMoverPosition(position)
 end
 
 function StatusBars:Update()
+  if shuttingDown or not GetSettings() then return end
+
   for _, record in ipairs(containers) do
     SyncContainer(record, true)
   end
@@ -382,7 +436,7 @@ function StatusBars:Refresh()
           return Core:GetSavedPoint(definition)
         end,
         shouldShow = function()
-          if not running or not GetSettings().enabled or not ns.Flags.IsEditing then return false end
+          if not running or not self:IsEnabled() or not ns.Flags.IsEditing then return false end
           local primary = containers[1].active
           return not primary or primary.definition ~= definition or GetSlotPosition(primary) == definition
         end,
