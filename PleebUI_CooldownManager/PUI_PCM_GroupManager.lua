@@ -70,7 +70,6 @@ local STRUCTURE_RESTRICTION_TYPES = {
   [Enum.AddOnRestrictionType.Encounter] = true,
   [Enum.AddOnRestrictionType.ChallengeMode] = true,
   [Enum.AddOnRestrictionType.PvPMatch] = true,
-  [Enum.AddOnRestrictionType.Map] = true,
 }
 
 flushFrame:Hide()
@@ -475,10 +474,12 @@ local function RefreshDynamicBounds()
   AuraRuntime:RefreshLayoutBounds(dynamicBoundsRecords)
   for index = 1, #dynamicBoundsRows do
     local row = dynamicBoundsRows[index]
-    row:SetIgnoringChildrenForBounds(false)
-    row:SetSize(0.001, 0.001)
-    row:ResizeToBoundsRect()
-    row:SetIgnoringChildrenForBounds(true)
+    if ns.Client.IsForever or row:IsVisible() then
+      row:SetIgnoringChildrenForBounds(false)
+      row:SetSize(0.001, 0.001)
+      row:ResizeToBoundsRect()
+      row:SetIgnoringChildrenForBounds(true)
+    end
   end
 end
 
@@ -493,7 +494,9 @@ dynamicBoundsFrame:SetScript("OnEvent", function()
 end)
 
 dynamicBoundsFrame:SetScript("OnUpdate", function(frame)
-  frame:Hide()
+  if ns.Client.IsForever then
+    frame:Hide()
+  end
   RefreshDynamicBounds()
 end)
 
@@ -1240,7 +1243,7 @@ function GroupManager:RequestLayout(structureChanged, targetGroupID)
   flushFrame:Show()
 end
 
-function GroupManager:Flush()
+function GroupManager:Flush(useCurrentCatalog)
   if not enabled then
     flushFrame:Hide()
     return
@@ -1249,11 +1252,12 @@ function GroupManager:Flush()
     flushFrame:Hide()
     return
   end
-  if pendingOrderLayout and IsStructureLocked() then
+  local transitionPending = ns.PCM_IsTransitionPending()
+  if pendingOrderLayout and (transitionPending or IsStructureLocked()) then
     flushFrame:Hide()
     return
   end
-  if ns.PCM_IsTransitionPending() or ns.PCMCatalog:GetGeneration() == 0 then
+  if (transitionPending and not useCurrentCatalog) or ns.PCMCatalog:GetGeneration() == 0 then
     flushFrame:Hide()
     return
   end
@@ -1283,7 +1287,7 @@ function GroupManager:Flush()
 
   if #dynamicBoundsRows > 0 then
     RefreshDynamicBounds()
-    if not dynamicBoundsFrame:IsEventRegistered("UNIT_AURA") then
+    if ns.Client.IsForever and not dynamicBoundsFrame:IsEventRegistered("UNIT_AURA") then
       dynamicBoundsFrame:RegisterUnitEvent("UNIT_AURA", "player", "target")
     end
     self:RequestDynamicBoundsRefresh()
@@ -1328,11 +1332,18 @@ function GroupManager:IsStructureLocked()
 end
 
 function GroupManager:CreateGroup(kind)
-  if IsStructureLocked() then
-    return nil
-  end
   local group = CreateCustomGroup(kind == "BAR" and "BAR" or "ICON", 0, 0)
-  self:RequestLayout(true, group.id)
+  RequestOrderLayout(group.id)
+  if enabled and IsStructureLocked() then
+    FlushOptionsTreeChange()
+    Addon:PUI_ConfirmAction({
+      title = "Reload required",
+      text = "Your group was saved. Reload the UI to apply the layout now.",
+      yesText = "Reload now",
+      noText = "Later",
+      onYes = ReloadUI,
+    })
+  end
   return group.id
 end
 
@@ -1518,10 +1529,11 @@ PCMRuntime:RegisterSubscriber("GroupManager", {
   OnLifecycleEvent = function(event, restrictionType, state)
     local restrictionsCleared = false
     if event == "ADDON_RESTRICTION_STATE_CHANGED" then
-      if not STRUCTURE_RESTRICTION_TYPES[restrictionType] then
+      if restrictionType == Enum.AddOnRestrictionType.Map then
+        restrictionsCleared = state == Enum.AddOnRestrictionState.Inactive
+      elseif not STRUCTURE_RESTRICTION_TYPES[restrictionType] then
         return
-      end
-      if state == Enum.AddOnRestrictionState.Inactive then
+      elseif state == Enum.AddOnRestrictionState.Inactive then
         activeRestrictions[restrictionType] = nil
         restrictionsCleared = next(activeRestrictions) == nil
       else
@@ -1532,7 +1544,7 @@ PCMRuntime:RegisterSubscriber("GroupManager", {
     if event == "PLAYER_TARGET_CHANGED" then
       GroupManager:RequestDynamicBoundsRefresh()
     end
-    if event == "PLAYER_ENTERING_WORLD"
+    if (event == "PLAYER_ENTERING_WORLD" and ns.Client.IsForever)
       or event == "PLAYER_REGEN_ENABLED"
       or restrictionsCleared
     then

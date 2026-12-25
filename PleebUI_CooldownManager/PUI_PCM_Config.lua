@@ -8636,6 +8636,7 @@ _PCM_BuildCustomBarsTreeNodes = function(buildLeaves)
       type = "group",
       name = name,
       childGroups = "tab",
+      arg = { puiSingleRowTabs = true },
       args = nodeArgs,
     }
 
@@ -9282,6 +9283,7 @@ local function _PCM_BuildGroupNode(groupID, group, order, buildContent, activePa
       name = "|T" .. tostring(entry.texture or 134400) .. ":16:16:0:0|t " .. tostring(entry.name),
       order = index + 10,
       childGroups = "tab",
+      arg = { puiSingleRowTabs = true },
       args = buildContent and activePath[4] == "entries"
         and (selectedKey == entry.catalogKey or not selectedKey and firstKey == entry.catalogKey)
         and _PCM_BuildGroupEntryArgs(groupID, record, index) or {},
@@ -9315,12 +9317,10 @@ local function _PCM_BuildUnifiedManagerArgs(activeKey, activePath)
     return {
       createIconGroup = {
         type = "execute", name = "Create icon group", order = 2,
-        disabled = _PCM_IsGroupStructureLocked,
         func = function() ns.PCMGroupManager:CreateGroup("ICON") end,
       },
       createBarGroup = {
         type = "execute", name = "Create bar group", order = 3,
-        disabled = _PCM_IsGroupStructureLocked,
         func = function() ns.PCMGroupManager:CreateGroup("BAR") end,
       },
     }
@@ -9371,8 +9371,8 @@ local function _PCM_BuildUnifiedManagerArgs(activeKey, activePath)
             end
           end
         end
-        return tostring(#groups.order) .. " groups Â· " .. tostring(trackers) .. " custom trackers ("
-          .. tostring(enabledTrackers) .. " enabled) Â· Items & racials "
+        return tostring(#groups.order) .. " groups | " .. tostring(trackers) .. " custom trackers ("
+          .. tostring(enabledTrackers) .. " enabled) | Items & racials "
           .. (DB.GetConsumableTrackerDB().enabled == true and "enabled" or "disabled")
       end,
     }
@@ -9442,6 +9442,7 @@ local function _PCM_BuildUnifiedManagerArgs(activeKey, activePath)
     name = "Items & racials",
     order = 1010,
     childGroups = "tab",
+    arg = { puiSingleRowTabs = true },
     args = activeKey == "consumables" and _PCM_BuildConsumablesTabArgs() or {},
   }
   args.advanced = {
@@ -9874,7 +9875,7 @@ _PCM_BuildDeveloperTabArgs = function()
     },
     nativeState = {
       type = "group",
-      name = "Native Blizzard Cooldown Manager",
+      name = "Native Cooldown Manager",
       order = 10,
       inline = true,
       args = {
@@ -9885,7 +9886,7 @@ _PCM_BuildDeveloperTabArgs = function()
             local enabled = value == "1"
             return "Native CDM CVar: "
               .. tostring(value)
-              .. " â€” "
+              .. " - "
               .. (enabled and "Enabled" or "Disabled")
           end,
           order = 1,

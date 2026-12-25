@@ -256,19 +256,20 @@ local function PCMPreview_ApplyBackdrop(frame, background, border, thickness)
 end
 
 local function PCMPreview_GetGroupEntries(viewerKey, groupID)
-  local catalogEntries = IconSettings:GetViewerEntries(viewerKey)
   local group = GroupManager:GetActiveGroup(groupID)
+  local data = group and group.data or GroupManager:GetGroups().byID[groupID]
+  local custom = data and not data.isDefault
   if not group then
-    return catalogEntries
+    return custom and {} or IconSettings:GetViewerEntries(viewerKey), nil, custom and data
   end
 
   local entries = {}
   for _, record in ipairs(group.records) do
-    if record.viewerKey == viewerKey then
+    if custom or record.viewerKey == viewerKey then
       entries[#entries + 1] = record.entry
     end
   end
-  return entries, group
+  return entries, group, custom and data
 end
 
 local function PCMPreview_ApplyOrderSlot(frame, slot)
@@ -521,6 +522,7 @@ local function PCMPreview_CreatePanel(box, canvas, key, title)
   panel.__puiPCMPreviewZoom = 1
   panel.__puiPCMPreviewZoomControl = zoomControl
   panel.__puiPCMPreviewContent = content
+  panel.__puiPCMPreviewTitle = titleText
 
   return panel
 end
@@ -902,7 +904,10 @@ local function PCMPreview_ConfigureViewerPanel(box, panel, definition, root)
     or { 0, 0, 0, 0.35 }
   local glowConfig = type(root.glow) == "table" and root.glow or {}
   local glowColor = glowConfig.color or { 0.95, 0.95, 0.32, 1 }
-  local entries, group = PCMPreview_GetGroupEntries(viewerKey, definition.tab)
+  local groupID = box.__puiPCMPreviewGroupID
+  if groupID == "overview" then groupID = definition.tab end
+  local entries, group, customGroup = PCMPreview_GetGroupEntries(viewerKey, groupID)
+  panel.__puiPCMPreviewTitle:SetText(customGroup and customGroup.name or definition.title .. " cooldowns")
   local selectedEntry = IconSettings:GetSelectedEntry(viewerKey)
 
   PCMPreview_EnsureIconCount(box, panel, #entries)
@@ -925,8 +930,8 @@ local function PCMPreview_ConfigureViewerPanel(box, panel, definition, root)
   PCMPreview_LayoutViewerIcons(
     panel,
     panel.__puiPCMPreviewIcons,
-    style,
-    viewerKey,
+    customGroup and customGroup.layout or style,
+    not customGroup and viewerKey or nil,
     viewerBorder.enabled and viewerBorder.thickness or 0
   )
 
@@ -1074,7 +1079,7 @@ local function PCMPreview_ConfigureViewerPanel(box, panel, definition, root)
     icon.keybindText:SetShown(showKeybindText)
     icon.keybindText:SetText(index <= 4 and tostring(index) or "S" .. tostring(index - 4))
 
-    local iconOverridePath = PCMPreview_GetEntryPath(entry, definition.tab)
+    local iconOverridePath = PCMPreview_GetEntryPath(entry, customGroup and groupID or definition.tab)
 
     local function SelectIcon()
       IconSettings:Select(viewerKey, entry.settingsKey)
@@ -1098,7 +1103,7 @@ local function PCMPreview_ConfigureViewerPanel(box, panel, definition, root)
     )
 
 
-    local showGlow = definition.key == "EssentialCooldownViewer"
+    local showGlow = (entry.viewerKey or viewerKey) == "EssentialCooldownViewer"
       and glowConfig.enabled ~= false
       and index == 1
 
@@ -1251,10 +1256,16 @@ end
 local function PCMPreview_ConfigureBuffBarPanel(box, panel, style)
   style = type(style) == "table" and style or {}
   local config = type(style.buffBar) == "table" and style.buffBar or {}
+  local groupID = box.__puiPCMPreviewGroupID
+  local entries, group, customGroup = PCMPreview_GetGroupEntries("BuffBarCooldownViewer", groupID)
+  panel.__puiPCMPreviewTitle:SetText(customGroup and customGroup.name or "Buff bars")
+  if customGroup then
+    config = Mixin({}, config, customGroup.layout)
+  end
   local colors = Theme.GetColors()
   local vertical, _, thickness, iconPlacement, showIcon, iconSize, barWidth, barHeight, rowWidth, rowHeight =
     ns.Modules.PCM_BuffBars.GetLayoutGeometry(config)
-  local spacing = PCMPreview_Clamp(config.rowSpacing or 1, 0, 40)
+  local spacing = PCMPreview_Clamp(config.rowSpacing or 1, customGroup and -20 or 0, 40)
   local content = panel.__puiPCMPreviewContent
   local previewZoom = PCMPreview_GetDisplayScale(panel)
   local displayThickness = math_max(6, Round(thickness * previewZoom))
@@ -1270,9 +1281,8 @@ local function PCMPreview_ConfigureBuffBarPanel(box, panel, style)
   local fillColor = style.buffBarColor or colors.accent
   local borderColor = config.borderColor or { 0.20, 0.20, 0.24, 1 }
   local borderThickness = PCMPreview_Clamp(config.borderThickness or 2, 0, 6)
-  local entries, group = PCMPreview_GetGroupEntries("BuffBarCooldownViewer", "buff-bars")
   local arranging = group and group.data.arrangeWithPleebUI == true
-  local grow = config.layoutMode == "GROW" and not arranging
+  local grow = not customGroup and config.layoutMode == "GROW" and not arranging
   local displayCount = 0
   for index = 1, #entries do
     if not grow or index % 3 ~= 2 then
@@ -1414,7 +1424,7 @@ local function PCMPreview_ConfigureBuffBarPanel(box, panel, style)
     end
     PCMPreview_SetInteraction(
       bar.orderInteraction, entry.name, "Click to open settings.",
-      PCMPreview_GetEntryPath(entry, "buff-bars"), nil, nil, nil,
+      PCMPreview_GetEntryPath(entry, groupID), nil, nil, nil,
       group, panel.__puiPCMPreviewBars, index, entries
     )
     bar.valueText:SetText("12")

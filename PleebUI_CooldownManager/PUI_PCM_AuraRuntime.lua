@@ -384,7 +384,7 @@ SetRecordTotem = function(record, binding)
   end
   record.totemShown = nil
   SetSlotActive(record, record.presentationShown == true)
-  if wasActive ~= (binding ~= nil) then
+  if wasActive ~= (duration ~= nil) then
     if groupLayoutEnabled then
       ns.PCMGroupManager:RequestLayout()
     else
@@ -685,11 +685,6 @@ end
 
 function AuraRuntime:SetPresentationActive(active)
   presentationActive = active == true and enabled
-  if presentationActive then
-    TotemTracker:RegisterListener(self, RefreshTotemBindings)
-  else
-    TotemTracker:UnregisterListener(self)
-  end
   for _, viewer in pairs(viewers) do
     if viewer.frame then
       viewer.frame:SetShown(
@@ -809,10 +804,12 @@ function AuraRuntime:RefreshLayoutBounds(records)
     local record = records[index]
     if record.viewerKey == BUFF_ICON_VIEWER and record.collapseWhenInactive then
       local layoutFrame = record.layoutFrame
-      layoutFrame:SetIgnoringChildrenForBounds(false)
-      layoutFrame:SetSize(0.001, 0.001)
-      layoutFrame:ResizeToBoundsRect()
-      layoutFrame:SetIgnoringChildrenForBounds(true)
+      if ns.Client.IsForever or layoutFrame:IsVisible() then
+        layoutFrame:SetIgnoringChildrenForBounds(false)
+        layoutFrame:SetSize(0.001, 0.001)
+        layoutFrame:ResizeToBoundsRect()
+        layoutFrame:SetIgnoringChildrenForBounds(true)
+      end
     end
   end
 end
@@ -1007,6 +1004,8 @@ function AuraRuntime:Enable()
   readyNotified = false
   presentationActive = false
   groupLayoutReady = false
+  -- Viewer readiness can change during zoning while slot events are still arriving.
+  TotemTracker:RegisterListener(self, RefreshTotemBindings)
   Catalog:RegisterListener(self, self.OnCatalogChanged)
   restrictionFrame:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
   restrictionFrame:RegisterEvent("PLAYER_REGEN_ENABLED")

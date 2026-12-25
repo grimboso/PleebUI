@@ -2014,6 +2014,21 @@ function Cooldowns:_OnPlayerEnteringWorld(isInitialLogin, isReloadingUi)
     and not isInitialLogin and not isReloadingUi
   then
     _PCM_BeginTransition(self, false)
+    if not ns.Client.IsForever then
+      C_Timer.After(0, function()
+        if not self.__puiPCMStartupComplete or not _PCM_IsModuleEnabledFast()
+          or self.__puiPCMProfileRefreshPending
+        then
+          return
+        end
+        self:_RequestViewerRefresh("layout", "BuffIconCooldownViewer")
+        self:_RequestViewerRefresh("layout", "BuffBarCooldownViewer")
+        ns.PCMAuraRuntime:RebuildLayout()
+        ns.PCMAuraRuntime:Flush()
+        ns.PCMGroupManager:RequestLayout()
+        ns.PCMGroupManager:Flush(true)
+      end)
+    end
   else
     _PCM_RunInitialViewerPass(self)
   end

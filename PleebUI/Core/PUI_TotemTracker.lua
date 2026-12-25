@@ -49,6 +49,7 @@ end
 
 local class = UnitClassBase("player")
 local trackElementalSlots = ns.Client.IsForever and class == "SHAMAN"
+local trackPaladinSlots = not ns.Client.IsForever and class == "PALADIN"
 local monitor = CreateFrame("Frame")
 local listeners = {}
 local spellListeners = {}
@@ -65,7 +66,10 @@ local function PublishBindings()
   wipe(bindings)
   for _, binding in pairs(slotBindings) do
     local previous = bindings[binding.spellID]
-    if not previous or binding.sequence > previous.sequence then
+    if not previous
+      or (trackPaladinSlots and binding.slot < previous.slot)
+      or (not trackPaladinSlots and binding.sequence > previous.sequence)
+    then
       bindings[binding.spellID] = binding
     end
   end
@@ -115,6 +119,23 @@ local function ReadSlot(slot, duration)
 end
 
 local function SeedSlots()
+  if trackPaladinSlots then
+    -- A restricted world-entry snapshot cannot replace the last complete slot map.
+    local snapshot = {}
+    for slot = 1, 4 do
+      local spellID = select(7, GetTotemInfo(slot))
+      if issecretvalue(spellID) then
+        return false
+      end
+      if spellID and spellID > 0 then
+        sequence = sequence + 1
+        snapshot[slot] = { slot = slot, spellID = spellID, sequence = sequence }
+      end
+    end
+    slotBindings = snapshot
+    return true
+  end
+
   for slot = 1, GetNumTotemSlots() do
     if not pendingSlotSet[slot] then
       local duration = GetTotemDuration(slot)
@@ -138,18 +159,20 @@ end
 local function FlushSlots()
   monitor:SetScript("OnUpdate", nil)
   table.sort(pendingSlots)
-  for _, slot in ipairs(pendingSlots) do
+  for index, slot in ipairs(pendingSlots) do
     local previous = slotBindings[slot]
     slotBindings[slot] = nil
     local duration = GetTotemDuration(slot)
     local nativeSpellID
-    if trackElementalSlots or (duration ~= nil and not queuedSpellID) then
+    if trackElementalSlots or (not trackPaladinSlots and duration ~= nil and not queuedSpellID) then
       nativeSpellID = ReadSlot(slot, duration)
     end
     if duration ~= nil then
       local spellID = queuedSpellID
       if spellID then
         queuedSpellID = summonSequences[spellID]
+      elseif trackPaladinSlots then
+        spellID = procSpellIDs[class]
       else
         if not issecretvalue(nativeSpellID) and nativeSpellID and nativeSpellID > 0 then
           spellID = nativeSpellID
@@ -162,6 +185,9 @@ local function FlushSlots()
         slotBindings[slot] = { slot = slot, spellID = spellID, duration = duration, sequence = sequence }
       end
     end
+    if trackPaladinSlots and index < #pendingSlots then
+      NotifyListeners()
+    end
   end
   wipe(pendingSlots)
   wipe(pendingSlotSet)
@@ -172,7 +198,9 @@ monitor:SetScript("OnEvent", function(_, event, arg1, arg2, spellID)
   if event == "UNIT_SPELLCAST_SUCCEEDED" then
     -- Cast identities can be secret even though the totem update supplies a public slot.
     if issecretvalue(spellID) then
-      queuedSpellID = nil
+      if not trackPaladinSlots then
+        queuedSpellID = nil
+      end
       return
     end
     local override = petOverrides[spellID]
@@ -201,9 +229,12 @@ monitor:SetScript("OnEvent", function(_, event, arg1, arg2, spellID)
     end
     monitor:SetScript("OnUpdate", FlushSlots)
   elseif event == "PLAYER_ENTERING_WORLD" then
-    SeedSlots()
-    -- Pending updates already have a next-frame pass to resolve cast and slot identities.
-    if #pendingSlots == 0 then
+    local seeded = SeedSlots()
+    if trackPaladinSlots then
+      if seeded then
+        NotifyListeners()
+      end
+    elseif #pendingSlots == 0 then
       queuedSpellID = nil
       NotifyListeners()
     end
