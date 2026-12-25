@@ -956,9 +956,16 @@ local function RefreshButtonChargeCooldown(button)
     chargeCooldown:Clear()
   end
 
-  -- A secret cooldown cannot run visibility scripts. Let the font string handle the visibility result.
   local countdownText = button.cooldown:GetCountdownFontString()
-  countdownText:SetAlphaFromBoolean(chargeCooldown:IsShown(), 0, 1)
+  if ns.Client.IsRetail122 then
+    if duration then
+      countdownText:SetAlphaFromBoolean(duration:IsActive(), 0, 1)
+    else
+      countdownText:SetAlpha(1)
+    end
+  else
+    countdownText:SetAlphaFromBoolean(chargeCooldown:IsShown(), 0, 1)
+  end
 end
 
 local function RefreshLossOfControlCooldown(button)

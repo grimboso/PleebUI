@@ -33,10 +33,12 @@ local MOVEMENT_EVENTS = {
 local anchor
 local rows = {}
 local trackedCount = 0
-local cooldownAlpha = C_CurveUtil.CreateCurve()
+local cooldownAlpha = ns.Client.IsRetail122 and C_CurveUtil.CreateColorCurve() or C_CurveUtil.CreateCurve()
+local hiddenAlpha = ns.Client.IsRetail122 and CreateColor(1, 1, 1, 0) or 0
+local shownAlpha = ns.Client.IsRetail122 and CreateColor(1, 1, 1, 1) or 1
 cooldownAlpha:SetType(Enum.LuaCurveType.Step)
-cooldownAlpha:AddPoint(0, 0)
-cooldownAlpha:AddPoint(3, 1)
+cooldownAlpha:AddPoint(0, hiddenAlpha)
+cooldownAlpha:AddPoint(3, shownAlpha)
 
 local knownSpells = {}
 local spellOptions = {}
@@ -354,18 +356,21 @@ local function RefreshRowCooldown(row)
 
   row.countdown:SetCooldownFromDurationObject(duration)
   row.countdown:Show()
+  local availabilityDuration = duration
   if row.isChargeSpell then
-    -- A banked charge reports only a brief cooldown. The engine classifies
-    -- its secret duration and passes the result directly to the alpha sink.
-    local availabilityDuration = C_Spell.GetSpellCooldownDuration(spellID)
+    -- A banked charge reports only a brief cooldown.
+    availabilityDuration = C_Spell.GetSpellCooldownDuration(spellID)
     if not availabilityDuration then
       row.runtime:Hide()
       row.countdown:Clear()
       return
     end
-    row.runtime:SetAlpha(availabilityDuration:EvaluateTotalDuration(cooldownAlpha))
+  end
+
+  if ns.Client.IsRetail122 then
+    row.runtime:SetAlpha(cooldownAlpha:Evaluate(availabilityDuration:GetTotalDuration()).a)
   else
-    row.runtime:SetAlpha(duration:EvaluateTotalDuration(cooldownAlpha))
+    row.runtime:SetAlpha(availabilityDuration:EvaluateTotalDuration(cooldownAlpha))
   end
   row.runtime:Show()
 end

@@ -17,9 +17,29 @@ local function Update(owner)
   end
 
   local statusBar = owner.secondaryStatusBar
-  local count = C_Spell.GetSpellCastCount(owner.secondaryDef.castCountSpellID)
+  local spellID = owner.secondaryDef.castCountSpellID
+  local count = C_Spell.GetSpellCastCount(spellID)
+  local secretCount = issecretvalue(count)
 
-  if issecretvalue(count) then
+  if ns.Client.IsRetail122 then
+    local text = Secondary.PrepareSecondaryText(owner, owner.secondaryBar)
+    local showText = secretCount and owner.secondaryResourceConfig.text.showNumber
+    statusBar:SetShown(not secretCount)
+    if showText then
+      text._puiLastValue = nil
+      text._puiShown = true
+      text:SetText(C_Spell.GetSpellDisplayCount(spellID))
+      text:Show()
+    else
+      Secondary.SetSecondaryCenterText(text, nil, false)
+    end
+    if secretCount then
+      statusBar._puiSpellCountLastValue = nil
+      return
+    end
+  end
+
+  if secretCount then
     statusBar._puiSpellCountLastValue = nil
     statusBar:SetValue(count)
   elseif statusBar._puiSpellCountLastValue ~= count then
@@ -40,8 +60,12 @@ end
 
 local function OnEvent(owner, event, spellID, baseSpellID)
   local trackedSpellID = owner.secondaryDef.castCountSpellID
-  if spellID ~= trackedSpellID and baseSpellID ~= trackedSpellID then
-    return
+  if event == "SPELL_UPDATE_USES" then
+    if issecretvalue(spellID) or issecretvalue(baseSpellID) then
+      if not ns.Client.IsRetail122 then return end
+    elseif spellID ~= trackedSpellID and baseSpellID ~= trackedSpellID then
+      return
+    end
   end
 
   owner:UpdateSecondary()
@@ -54,6 +78,7 @@ Secondary:RegisterAdapter("SPELL_COUNT", {
   directUpdate = true,
   events = {
     SPELL_UPDATE_USES = true,
+    ADDON_RESTRICTION_STATE_CHANGED = ns.Client.IsRetail122 or nil,
   },
   Build = P:Def("SpellCount.Build", Build),
   OnEvent = OnEvent,
