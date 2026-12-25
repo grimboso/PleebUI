@@ -9,16 +9,25 @@ local hands = {
   { inventorySlot = INVSLOT_MAINHAND, weaponSlot = Enum.WeaponSlot.MainHand, name = "MAIN-HAND" },
   { inventorySlot = INVSLOT_OFFHAND, weaponSlot = Enum.WeaponSlot.OffHand, name = "OFF-HAND" },
 }
+local trackers = {}
+for _, hand in ipairs(hands) do
+  trackers[#trackers + 1] = { hand = hand, enchantType = Enum.ItemEnchantType.Imbue }
+  trackers[#trackers + 1] = { hand = hand, enchantType = Enum.ItemEnchantType.Temporary }
+end
 local poisonsSpellID = 2842
 local imbueSpells = {
   SHAMAN = { 8017, 8024, 8033, 8232 },
   WARLOCK = { 6366, 2362 },
 }
+local expiringSeconds = 300
+local readyCheckSeconds = 10
 local events = CreateFrame("Frame")
 local warning
 local warningText
 local profile
 local pendingUpdate
+local refreshTimer
+local readyCheckEnd = 0
 
 local function GetClassWeaponBuff()
   if class == "ROGUE" then
@@ -39,22 +48,40 @@ function WeaponWarnings.IsEnabled(db)
   return class == "ROGUE" or imbueSpells[class] ~= nil
 end
 
-local function IsMissingWeaponBuff(hand, enchantType)
+local function GetCoatingLabel()
+  if class == "ROGUE" then
+    if profile.weaponStoneWarnings then return "STONE" end
+  elseif not imbueSpells[class] then
+    return "WEAPON COATING"
+  end
+end
+
+local function ScanWeaponBuff(tracker)
+  tracker.missing, tracker.expiration = false, nil
+  if not tracker.label then return end
+
+  local hand = tracker.hand
   local itemID = GetInventoryItemID("player", hand.inventorySlot)
-  if issecretvalue(itemID) or not itemID then return false end
+  if issecretvalue(itemID) or not itemID then return end
 
   local _, _, _, _, _, itemClass = C_Item.GetItemInfoInstant(itemID)
-  if itemClass ~= Enum.ItemClass.Weapon then return false end
+  if itemClass ~= Enum.ItemClass.Weapon then return end
 
   local enchants = C_Item.GetWeaponEnchantInfo(hand.weaponSlot)
-  if issecretvalue(enchants) then return false end
+  if issecretvalue(enchants) then return end
   for _, enchant in pairs(enchants) do
-    if issecretvalue(enchant) then return false end
+    if issecretvalue(enchant) then return end
     local active, kind = enchant.hasEnchant, enchant.enchantType
-    if issecretvalue(active) or issecretvalue(kind) then return false end
-    if active and kind == enchantType then return false end
+    if issecretvalue(active) or issecretvalue(kind) then return end
+    if active and kind == tracker.enchantType then
+      local timeLeft = enchant.timeLeft
+      if not issecretvalue(timeLeft) and timeLeft > 0 then
+        tracker.expiration = GetTime() + timeLeft / 1000
+      end
+      return
+    end
   end
-  return true
+  tracker.missing = true
 end
 
 function WeaponWarnings.RefreshFont()
@@ -86,32 +113,75 @@ local function ShowWarning(message)
   warning:Show()
 end
 
+local function CancelRefresh()
+  if refreshTimer then
+    refreshTimer:Cancel()
+    refreshTimer = nil
+  end
+end
+
+local function HideWarning()
+  CancelRefresh()
+  if warning then warning:Hide() end
+end
+
+local function RenderWarning()
+  CancelRefresh()
+  local now = GetTime()
+  local readyCheck = now < readyCheckEnd
+  local message, delay
+  for _, tracker in ipairs(trackers) do
+    local line, nextChange
+    if tracker.missing then
+      line = tracker.hand.name .. " " .. tracker.label .. " MISSING"
+    elseif tracker.expiration then
+      local remaining = math.max(tracker.expiration - now, 0)
+      local expiring = remaining <= expiringSeconds
+      if expiring or readyCheck then
+        local seconds = math.ceil(remaining)
+        line = tracker.hand.name .. " " .. tracker.label .. " " .. SecondsToClock(seconds)
+        if not expiring then line = "|cffffffff" .. line .. "|r" end
+        if remaining > 0 then nextChange = remaining - seconds + 1 end
+      else
+        nextChange = remaining - expiringSeconds
+      end
+    end
+    if line then message = message and (message .. "\n" .. line) or line end
+    if nextChange then delay = delay and math.min(delay, nextChange) or nextChange end
+  end
+
+  if message then
+    ShowWarning(message)
+  elseif warning then
+    warning:Hide()
+  end
+  if delay then
+    if readyCheck then delay = math.min(delay, readyCheckEnd - now) end
+    refreshTimer = C_Timer.NewTimer(delay, RenderWarning)
+  end
+end
+
 local function UpdateWarning()
   if InCombatLockdown() then
-    if warning then warning:Hide() end
+    HideWarning()
     return
   end
 
   local dead = UnitIsDeadOrGhost("player")
   if not issecretvalue(dead) and not dead then
-    local buff = GetClassWeaponBuff()
-    if buff or (class ~= "ROGUE" and not imbueSpells[class]) then
-      local enchantType = buff and Enum.ItemEnchantType.Imbue or Enum.ItemEnchantType.Temporary
-      local suffix = " " .. (buff or "WEAPON COATING") .. " MISSING"
-      local message
-      for _, hand in ipairs(hands) do
-        if IsMissingWeaponBuff(hand, enchantType) then
-          local line = hand.name .. suffix
-          message = message and (message .. "\n" .. line) or line
-        end
+    local classLabel, coatingLabel = GetClassWeaponBuff(), GetCoatingLabel()
+    for _, tracker in ipairs(trackers) do
+      if tracker.enchantType == Enum.ItemEnchantType.Imbue then
+        tracker.label = classLabel
+      else
+        tracker.label = coatingLabel
       end
-      if message then
-        ShowWarning(message)
-        return
-      end
+      ScanWeaponBuff(tracker)
     end
+    RenderWarning()
+    return
   end
-  if warning then warning:Hide() end
+  HideWarning()
 end
 
 local function FlushUpdate()
@@ -126,13 +196,13 @@ local function UpdateEvents(enteringCombat)
   end
   events:UnregisterAllEvents()
   if not WeaponWarnings.IsEnabled(profile) then
-    if warning then warning:Hide() end
+    HideWarning()
     return
   end
 
   if enteringCombat or InCombatLockdown() then
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
-    if warning then warning:Hide() end
+    HideWarning()
     return
   end
 
@@ -144,6 +214,7 @@ local function UpdateEvents(enteringCombat)
   events:RegisterEvent("PLAYER_DEAD")
   events:RegisterEvent("PLAYER_ALIVE")
   events:RegisterEvent("PLAYER_UNGHOST")
+  events:RegisterEvent("READY_CHECK")
   if class == "ROGUE" or imbueSpells[class] then
     events:RegisterEvent("SPELLS_CHANGED")
   end
@@ -153,8 +224,11 @@ end
 events:SetScript("OnEvent", function(_, event, slot)
   if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
     UpdateEvents(event == "PLAYER_REGEN_DISABLED")
+  elseif event == "READY_CHECK" then
+    readyCheckEnd = GetTime() + readyCheckSeconds
+    UpdateWarning()
   elseif event == "PLAYER_DEAD" then
-    if warning then warning:Hide() end
+    HideWarning()
   elseif not pendingUpdate and (event ~= "PLAYER_EQUIPMENT_CHANGED"
     or slot == INVSLOT_MAINHAND or slot == INVSLOT_OFFHAND)
   then

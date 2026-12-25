@@ -1235,8 +1235,12 @@ local function PetWarn_CheckHealPet(q, hasPet, petDead)
     return false
   end
 
-  local hpColor = UnitHealthPercent("pet", true, PetHealWarnCurve)
-  local _, _, _, hpAlpha = hpColor:GetRGBA()
+  local hpColor
+  if ns.Client.IsRetail122 then
+    hpColor = PetHealWarnCurve:Evaluate(UnitHealthPercent("pet", true))
+  else
+    hpColor = UnitHealthPercent("pet", true, PetHealWarnCurve)
+  end
   local spellID = GetHealPetSpellID()
   local icon = spellID and C_Spell.GetSpellTexture(spellID) or nil
 
@@ -1249,7 +1253,7 @@ local function PetWarn_CheckHealPet(q, hasPet, petDead)
   })
 
   if PetWarnFrame then
-    PetWarnFrame:SetAlpha(hpAlpha or 0)
+    PetWarnFrame:SetAlpha(hpColor.a)
   end
 
   return true
@@ -2108,7 +2112,7 @@ function CombatQuality.BuildOptions(context)
           enabled = {
             type = "toggle",
             name = "Track weapon buffs per hand",
-            desc = "Warns out of combat when an equipped weapon is missing a poison, imbue, or temporary coating.",
+            desc = "Warns out of combat when a weapon is missing its poison, imbue, or temporary coating, or has 5 minutes or less left. A ready check shows the time left for 10 seconds.",
             order = 1,
             get = function() return ns.WeaponWarnings.IsEnabled(GetQ()) end,
             set = function(_, value)
@@ -2118,6 +2122,20 @@ function CombatQuality.BuildOptions(context)
           },
         },
       }
+      if playerClass == "ROGUE" then
+        options.args.combatTab.args.weaponWarnings.args.stones = {
+          type = "toggle",
+          name = "Also track stones",
+          desc = "Reminds you about a sharpening stone or weightstone as well as a poison on each weapon.",
+          order = 2,
+          disabled = function() return not ns.WeaponWarnings.IsEnabled(GetQ()) end,
+          get = function() return GetQ().weaponStoneWarnings == true end,
+          set = function(_, value)
+            GetQ().weaponStoneWarnings = value
+            RequestApply()
+          end,
+        }
+      end
     end
 
     options.args.qualityTab, options.args.automationTab = nil, nil
