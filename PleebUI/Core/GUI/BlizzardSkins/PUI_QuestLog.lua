@@ -2,7 +2,6 @@ local _, ns = ...
 local Skins = ns.BlizzardSkins
 local Theme = ns.Theme
 local styledHeaders = setmetatable({}, { __mode = "k" })
-local styledQuestText = setmetatable({}, { __mode = "k" })
 local refreshDetailPalette
 
 local layout = {
@@ -57,13 +56,6 @@ local function PaintSectionHeader(header)
   styledHeaders[header] = true
   Skins.Surface(header, true, true, true)
   Skins.Font(header.ButtonText or header.Text, "body")
-end
-
-local function ApplyQuestListFont(text)
-  if styledQuestText[text] then return end
-  styledQuestText[text] = true
-  -- Quest difficulty and objective state supply their own text colors.
-  Theme.ApplyFont(text, "body")
 end
 
 local function SkinEventList(events)
@@ -294,20 +286,9 @@ function Skins.InstallQuestLog(frame)
         divider:SetPoint("BOTTOMLEFT", first, "TOPLEFT", 0, 8)
         divider:SetPoint("BOTTOMRIGHT", first, "TOPRIGHT", 0, 8)
       end
-      for title in scroll.titleFramePool:EnumerateActive() do
-        if not title:IsForbidden() then
-          ApplyQuestListFont(title.Text)
-          if title.TagText then ApplyQuestListFont(title.TagText) end
-        end
-      end
-      for objective in scroll.objectiveFramePool:EnumerateActive() do
-        if not objective:IsForbidden() then
-          ApplyQuestListFont(objective.Dash)
-          ApplyQuestListFont(objective.Text)
-        end
-      end
     end)
   end
+  -- Blizzard measures pooled quest titles and objectives when rebuilding the list.
   hooksecurefunc("QuestLogQuests_Update", QueueQuestListPaint)
   QueueQuestListPaint()
 end
