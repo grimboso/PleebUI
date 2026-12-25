@@ -338,6 +338,8 @@ end
 
 local function _CSB_ApplyPresentation(barData, cfg)
   barData.__puiChargeActive = nil
+  barData.__puiCSBDurationStateApplied = false
+  barData.__puiCSBDurationStateCleared = nil
   local color
   if cfg.useClassColor then
     local r, g, b = _CSB_GetClassColor()
@@ -379,8 +381,6 @@ local function _CSB_ApplyPresentation(barData, cfg)
 end
 
 local function _CSB_ApplyLayout(barData, cfg, index)
-  barData.__puiCSBDurationStateApplied = false
-  barData.__puiCSBDurationStateCleared = nil
   barData.__puiCSBAppliedAlpha = nil
   barData.__puiCSBAppliedDesaturated = nil
   _CSB_ApplyPresentation(barData, cfg)
@@ -430,51 +430,24 @@ local function _CSB_ApplyResolvedMaxCharges(barData, maxCharges)
 end
 
 
-local function _CSB_StopRestrictedFirstCharge(barData)
-  local slot = barData.restrictedFirstCharge
-  if not slot then
-    return
-  end
-
-  _CSB_DisableDurationBinding(slot.restrictedTimerBinding, slot.restrictedTimerText, "", false)
-  BarWidget.StopTimerBar(slot.rechargeBar)
-  slot.rechargeBar:Hide()
-  slot.readyCover:Hide()
-  slot.fullBar:SetAlpha(1)
-  slot.frame:SetIsFrameBuffer(false)
-  slot.frame:SetFlattensRenderLayers(false)
-
-  barData.timerTextContainer:SetAlpha(1)
-  barData.rechargingBar:SetAlpha(1)
-  barData.restrictedFirstCharge = nil
-end
-
 local function _CSB_ClearDurationState(barData)
   if not barData or barData.__puiCSBDurationStateCleared == true then
     return
   end
 
-  _CSB_StopRestrictedFirstCharge(barData)
   _CSB_DisableDurationBinding(barData.timerBinding, barData.timerText, "", false)
   barData.timerTextContainer:Hide()
-
-  local recharge = barData.restrictedRechargeBar
-  if recharge then
-    BarWidget.StopTimerBar(recharge)
-    recharge:Hide()
-  end
 
   for _, slot in ipairs(barData.chargeSlots or {}) do
     BarWidget.StopTimerBar(slot.rechargeBar)
     slot.rechargeBar:Hide()
   end
 
-  barData.rechargingBar = nil
   barData.__puiCSBDurationStateApplied = false
   barData.__puiCSBDurationStateCleared = true
 end
 
-local function _CSB_ApplyDurationState(barData, cfg, duration, rechargeBar, restrictedFirstCharge, currentCharges)
+local function _CSB_ApplyDurationState(barData, cfg, duration)
   local showText = cfg.showText ~= false
   local direction = cfg.durationBarFillMode == "drain"
     and Enum.StatusBarTimerDirection.RemainingTime
@@ -482,64 +455,10 @@ local function _CSB_ApplyDurationState(barData, cfg, duration, rechargeBar, rest
   local stateChanged = not barData.__puiCSBDurationStateApplied
     or barData.__puiCSBShowText ~= showText
     or barData.__puiCSBDirection ~= direction
-  if barData.restrictedRechargeBar then
-    if not restrictedFirstCharge then
-      _CSB_StopRestrictedFirstCharge(barData)
-    end
-
-    local previous = barData.rechargingBar
-    if previous ~= rechargeBar then
-      if previous then
-        BarWidget.StopTimerBar(previous)
-        previous:Hide()
-      end
-      barData.rechargingBar = rechargeBar
-    end
-    if rechargeBar then
-      rechargeBar:SetTimerDuration(duration, INTERP, direction)
-      if stateChanged or previous ~= rechargeBar then
-        rechargeBar:Show()
-      end
-    end
-    if stateChanged or previous ~= rechargeBar then
-      PCMPresentation.AnchorChargeTimerText(barData, cfg, true, rechargeBar)
-    end
-
-    if restrictedFirstCharge then
-      local slot = restrictedFirstCharge
-      local starting = barData.restrictedFirstCharge ~= slot
-      if starting then
-        -- Composite the first slot before applying the bar's opacity so its ready fill covers the timer.
-        slot.frame:SetFlattensRenderLayers(true)
-        slot.frame:SetIsFrameBuffer(true)
-        slot.readyCover:Show()
-        slot.rechargeBar:Show()
-        barData.restrictedFirstCharge = slot
-      end
-
-      -- While recharging, a two-charge spell has either zero or one charge ready.
-      -- Forward that count as alpha and let the renderer select the visible layers.
-      slot.fullBar:SetAlpha(currentCharges)
-      rechargeBar:SetAlpha(currentCharges)
-      barData.timerTextContainer:SetAlpha(currentCharges)
-      slot.rechargeBar:SetTimerDuration(duration, INTERP, direction)
-
-      if showText then
-        slot.restrictedTimerBinding:SetDuration(duration)
-        if starting or stateChanged then
-          slot.restrictedTimerBinding:Enable()
-          slot.restrictedTimerText:Show()
-        end
-      elseif starting or stateChanged then
-        _CSB_DisableDurationBinding(slot.restrictedTimerBinding, slot.restrictedTimerText, "", false)
-      end
-    end
-  else
-    for _, slot in ipairs(barData.chargeSlots) do
-      if stateChanged then
-        slot.rechargeBar:Show()
-      end
-      slot.rechargeBar:SetTimerDuration(duration, INTERP, direction)
+  for _, slot in ipairs(barData.chargeSlots) do
+    slot.rechargeBar:SetTimerDuration(duration, INTERP, direction)
+    if stateChanged then
+      slot.rechargeBar:Show()
     end
   end
 
@@ -591,9 +510,6 @@ local function _CSB_ApplyStateAppearance(barData, cfg)
     or not active and cfg.desaturateReady == true
   if barData.__puiCSBAppliedDesaturated ~= desaturated then
     barData.__puiCSBAppliedDesaturated = desaturated
-    if barData.restrictedRechargeBar then
-      barData.restrictedRechargeBar:GetStatusBarTexture():SetDesaturated(desaturated)
-    end
     for index = 1, #(barData.chargeSlots or {}) do
       local slot = barData.chargeSlots[index]
       local texture = slot and slot.rechargeBar and slot.rechargeBar:GetStatusBarTexture()
@@ -672,6 +588,13 @@ _CSB_UpdateOneBar = function(barData, cfg, chargeInfo)
     end
     return
   end
+  if barEnabled and ns.Client.IsRetail122 and chargeInfo.maxCharges ~= barData.maxCharges
+    and _CSB_ApplyResolvedMaxCharges(barData, chargeInfo.maxCharges)
+  then
+    barData.__puiCSBAppliedDesaturated = nil
+    _CSB_ApplyPresentation(barData, cfg)
+  end
+
   local active = chargeInfo.isActive == true
   local activeChanged = barData.__puiChargeActive ~= active
   local chargesAtMaximum = not _G.issecretvalue(chargeInfo.currentCharges)
@@ -697,28 +620,9 @@ _CSB_UpdateOneBar = function(barData, cfg, chargeInfo)
   barData.frame:SetShown(barEnabled)
 
   if barEnabled then
-    local currentCharges = chargeInfo.currentCharges
-    local restrictedFirstCharge
-    if ns.Client.IsRetail122 and _G.issecretvalue(currentCharges) then
-      if not active then
-        currentCharges = barData.maxCharges
-      elseif duration and chargeInfo.maxCharges == 2 and #barData.chargeSlots == 2 then
-        restrictedFirstCharge = barData.chargeSlots[1]
-      end
-    end
-
-    local showSegments = PCMPresentation.ApplyChargeCount(barData, restrictedFirstCharge and 1 or currentCharges)
-    if active and (not ns.Client.IsRetail122 or duration) then
-      local rechargeBar
-      if restrictedFirstCharge then
-        rechargeBar = barData.chargeSlots[2].rechargeBar
-      elseif not showSegments then
-        rechargeBar = barData.restrictedRechargeBar
-      elseif ns.Client.IsRetail122 then
-        local slot = barData.chargeSlots[currentCharges + 1]
-        rechargeBar = slot and slot.rechargeBar
-      end
-      _CSB_ApplyDurationState(barData, cfg, duration, rechargeBar, restrictedFirstCharge, currentCharges)
+    PCMPresentation.ApplyChargeCount(barData, chargeInfo.currentCharges)
+    if duration then
+      _CSB_ApplyDurationState(barData, cfg, duration)
     else
       _CSB_ClearDurationState(barData)
     end
@@ -1002,15 +906,7 @@ local function _CSB_DeleteRuntimeBar(id)
     PCMPresentation.ReleaseCustomTrackerStateGlow("charge-state:" .. tostring(barData.id))
   barData.cfg = nil
 
-  _CSB_StopRestrictedFirstCharge(barData)
-  if barData.restrictedRechargeBar then
-    BarWidget.StopTimerBar(barData.restrictedRechargeBar)
-    barData.restrictedRechargeBar:Hide()
-  end
-  _CSB_DisableDurationBinding(barData.timerBinding, barData.timerText, "", false)
-  if barData.timerTextContainer then
-    barData.timerTextContainer:Hide()
-  end
+  _CSB_ClearDurationState(barData)
 
   _CSB_ForEachChargeSlot(barData, function(slot)
     _CSB_DeactivateChargeSlot(slot)
@@ -1135,15 +1031,7 @@ function Cooldowns:CooldownStackBars_Disable()
       PCMPresentation.DisableCustomBarBuffGlow("charge:" .. tostring(barData.id))
       PCMPresentation.ReleaseCustomTrackerStateGlow("charge-state:" .. tostring(barData.id))
       CustomIcons:Release("charge:" .. tostring(barData.id))
-      _CSB_StopRestrictedFirstCharge(barData)
-      if barData.restrictedRechargeBar then
-        BarWidget.StopTimerBar(barData.restrictedRechargeBar)
-        barData.restrictedRechargeBar:Hide()
-      end
-      _CSB_DisableDurationBinding(barData.timerBinding, barData.timerText, "", false)
-      if barData.timerTextContainer then
-        barData.timerTextContainer:Hide()
-      end
+      _CSB_ClearDurationState(barData)
       _CSB_ForEachChargeSlot(barData, _CSB_DeactivateChargeSlot)
       if barData.frame then
         barData.frame:Hide()

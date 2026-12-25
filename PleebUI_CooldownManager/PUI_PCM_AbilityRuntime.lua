@@ -281,6 +281,7 @@ local function AssignRuntimeSpellIDs(record)
   if entry.entryKind ~= "spell" then
     record.runtimeSpellID = nil
     record.runtimeChargeSpellID = nil
+    record.procGlowFromEvent = nil
     record.runtimeHasCharges = false
     record.cooldownIsOnGCD = false
     record.displayedCooldownIsOnGCD = false
@@ -336,6 +337,9 @@ local function AssignRuntimeSpellIDs(record)
     or record.runtimeChargeSpellID ~= castSpellID
     or record.runtimeHasCharges ~= runtimeHasCharges
     or record.preferRecharge ~= preferRecharge
+  if record.runtimeSpellID ~= runtimeSpellID or record.runtimeChargeSpellID ~= castSpellID then
+    record.procGlowFromEvent = nil
+  end
   if changed and record.runtimeSpellID then
     record.previousRuntimeSpellID = record.runtimeSpellID
   end
@@ -395,21 +399,16 @@ end
 local function BuildCandidateSet(record)
   local includeSpellIDs = {}
   local entry = record.entry
-  local spellIDs = entry.identitySpellIDs
-  if spellIDs then
-    for _, spellID in ipairs(spellIDs) do
-      if not record.runtimeOverrideKnown or spellID ~= entry.overrideSpellID then
-        ns.PCMCatalog:AddAuraCandidates(includeSpellIDs, spellID)
-      end
-    end
-  end
-  if record.runtimeSpellID then
-    ns.PCMCatalog:AddAuraCandidates(includeSpellIDs, record.runtimeSpellID)
-  end
-  if record.runtimeOverrideKnown and entry.overrideSpellID
-    and entry.overrideSpellID ~= record.runtimeSpellID
-  then
-    includeSpellIDs[entry.overrideSpellID] = nil
+  local baseSpellID = entry.baseSpellID
+  local tooltipSpellID = entry.overrideTooltipSpellID
+  local overrideSpellID = record.runtimeOverrideSpellID
+  local runtimeSpellID = record.runtimeSpellID
+  if baseSpellID then includeSpellIDs[baseSpellID] = true end
+  if tooltipSpellID then includeSpellIDs[tooltipSpellID] = true end
+  if overrideSpellID then includeSpellIDs[overrideSpellID] = true end
+  if runtimeSpellID then includeSpellIDs[runtimeSpellID] = true end
+  for _, linkedSpellID in ipairs(entry.linkedSpellIDs) do
+    includeSpellIDs[linkedSpellID] = true
   end
   return includeSpellIDs
 end
@@ -641,9 +640,12 @@ local function ApplySpellOverride(baseSpellID, overrideSpellID)
 
   for _, record in pairs(buckets.spellAppearance.records) do
     if record.entry.baseSpellID == baseSpellID then
+      local overrideChanged = record.runtimeOverrideSpellID ~= overrideSpellID
       record.runtimeOverrideKnown = true
       record.runtimeOverrideSpellID = overrideSpellID
-      RefreshRuntimeSpellIdentity(record)
+      if not RefreshRuntimeSpellIdentity(record) and overrideChanged then
+        ConfigureAuraSlots(record)
+      end
     elseif record.runtimeChargeSpellID == baseSpellID
       or (record.isAvengingCrusader and baseSpellID == AVENGING_CRUSADER_SPELL_ID)
     then
@@ -673,45 +675,40 @@ local function RecordMatchesSpellIdentity(record, spellID, baseSpellID)
   return false
 end
 
-local function MarkProcRecordsForSpell(spellID)
+local function MarkProcRecordsForSpell(spellID, active)
   if IsSecret(spellID) or type(spellID) ~= "number" then
-    MarkBucket("proc", DIRTY_STATE, STATE_PROC)
     return
   end
 
   local baseSpellID = C_Spell.GetBaseSpell(spellID)
   if IsSecret(baseSpellID) or type(baseSpellID) ~= "number" then
-    MarkBucket("proc", DIRTY_STATE, STATE_PROC)
     return
   end
 
-  for _, record in pairs(buckets.proc.records) do
-    if RecordMatchesSpellIdentity(record, spellID, baseSpellID) then
-      MarkRecordDirty(record, DIRTY_STATE, STATE_PROC)
-    end
-  end
-end
+  for _, record in pairs(activeByCooldownID) do
+    local runtimeSpellID = record.runtimeSpellID
 
-local function IsAnyIdentityOverlayed(record)
-  local runtimeSpellID = record.runtimeSpellID
-  if runtimeSpellID then
-    local overlayed = C_SpellActivationOverlay.IsSpellOverlayed(runtimeSpellID)
-    if not IsSecret(overlayed) and overlayed == true then
-      return true
-    end
-  end
+    if record.entry.entryKind == "spell"
+      and not IsSecret(runtimeSpellID)
+      and type(runtimeSpellID) == "number"
+      and record.parts
+    then
+      local runtimeBaseSpellID =
+        C_Spell.GetBaseSpell(runtimeSpellID)
 
-  local identitySpellIDs = record.entry.identitySpellIDs
-  for index = 1, #identitySpellIDs do
-    local spellID = identitySpellIDs[index]
-    if spellID ~= runtimeSpellID then
-      local overlayed = C_SpellActivationOverlay.IsSpellOverlayed(spellID)
-      if not IsSecret(overlayed) and overlayed == true then
-        return true
+      if not IsSecret(runtimeBaseSpellID)
+        and runtimeBaseSpellID == baseSpellID
+      then
+        record.procGlowFromEvent = active
+
+        PCMPresentation.SetProcState(
+          record.parts,
+          active,
+          GetRecordStyle(record).procGlow
+        )
       end
     end
   end
-  return false
 end
 
 local function GetUniqueActiveRecordForSpellID(spellID)
@@ -966,9 +963,25 @@ local function RefreshRangeState(record)
 end
 
 local function RefreshProcState(record)
+  local active = record.procGlowFromEvent
+
+  if active == nil then
+    local spellID = record.runtimeSpellID
+
+    if spellID and not IsSecret(spellID) then
+      local overlayed =
+        C_SpellActivationOverlay.IsSpellOverlayed(spellID)
+
+      if not IsSecret(overlayed) then
+        active = overlayed == true
+        record.procGlowFromEvent = active
+      end
+    end
+  end
+
   PCMPresentation.SetProcState(
     record.parts,
-    IsAnyIdentityOverlayed(record),
+    active == true,
     GetRecordStyle(record).procGlow
   )
 end
@@ -1350,6 +1363,7 @@ local function ReleaseRecord(record)
   record.stateDirtyMask = 0
   record.appearanceDirtyMask = 0
   record.hasEventCooldownState = nil
+  record.procGlowFromEvent = nil
   record.auraStylePending = nil
   record.auraAlphaRestorePending = nil
   record.parts.frame:SetScript("OnEnter", nil)
@@ -1620,7 +1634,7 @@ local function WantsEvent(event)
   elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW"
     or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE"
   then
-    return buckets.proc.count > 0
+    return next(activeByCooldownID) ~= nil
   elseif event == "BAG_UPDATE_COOLDOWN"
     or event == "ITEM_LOCK_CHANGED"
     or event == "ITEM_PUSH"
@@ -2146,7 +2160,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4, arg5)
   elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW"
     or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE"
   then
-    MarkProcRecordsForSpell(arg1)
+    MarkProcRecordsForSpell(arg1, event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
   elseif event == "BAG_UPDATE_COOLDOWN"
     or event == "ITEM_LOCK_CHANGED"
     or event == "ITEM_PUSH"
@@ -2169,7 +2183,6 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4, arg5)
     MarkBucket("displayCount", DIRTY_STATE, STATE_DISPLAY_COUNT)
     MarkBucket("usable", DIRTY_STATE, STATE_USABLE)
     MarkBucket("range", DIRTY_STATE, STATE_RANGE)
-    MarkBucket("proc", DIRTY_STATE, STATE_PROC)
     MarkBucket("item", DIRTY_STATE, STATE_ITEM)
     MarkBucket(
       "equipment",

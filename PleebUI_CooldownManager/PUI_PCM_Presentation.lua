@@ -30,6 +30,10 @@ local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8x8"
 local FALLBACK_BAR_TEXTURE = Theme.GetBarTexture()
 local InstanceIndex = 0
 local OWNED_PROC_GLOW_KEY = "PUI_PCM_OwnedProcGlow"
+local DEFAULT_PROC_GLOW = {}
+local STANDARD_PROC_GLOW = { type = "proc" }
+-- Clears the aura timer and its border, which sit up to 11 levels above the icon.
+local OWNED_PROC_GLOW_FRAME_LEVEL_OFFSET = 12
 local ICON_COUNT_FRAME_LEVEL_OFFSET = 13
 
 local CustomBarPresentation = setmetatable({}, { __mode = "k" })
@@ -273,13 +277,7 @@ local function CreateChargeParts(parent, context)
   parts.timerText:SetShadowOffset(1, -1)
 
   if ns.Client.IsRetail122 then
-    local recharge = CreateFrame("StatusBar", nil, parts.slotsContainer)
-    recharge:SetStatusBarTexture(FALLBACK_BAR_TEXTURE)
-    recharge:SetMinMaxValues(0, 1)
-    recharge:SetValue(0)
-    recharge:SetFrameLevel(parts.slotsContainer:GetFrameLevel() + 3)
-    recharge:Hide()
-    parts.restrictedRechargeBar = recharge
+    parts.chargeTrackerBar:Hide()
   end
 
   return parts
@@ -323,6 +321,17 @@ local function EnsureChargeSlots(parts, count)
     if not slot then
       local frame = CreateFrame("Frame", nil, parts.slotsContainer, "PUI_ChargeSlotTemplate")
       slot = BindChargeSlot(frame)
+      if ns.Client.IsRetail122 then
+        local offsetBar = CreateFrame("StatusBar", nil, frame)
+        offsetBar:SetStatusBarTexture(WHITE_TEXTURE)
+        offsetBar:SetStatusBarColor(1, 1, 1, 0)
+        slot.offsetBar = offsetBar
+
+        local mask = frame:CreateMaskTexture()
+        mask:SetTexture(WHITE_TEXTURE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetAllPoints(slot.fullBar)
+        slot.rechargeMask = mask
+      end
     else
       slot.frame:SetParent(parts.slotsContainer)
     end
@@ -332,6 +341,10 @@ local function EnsureChargeSlots(parts, count)
 
   for index = #parts.chargeSlots, count + 1, -1 do
     local slot = table.remove(parts.chargeSlots, index)
+    if slot.offsetBar then
+      BarWidget.StopTimerBar(slot.rechargeBar)
+      slot.rechargeBar:Hide()
+    end
     slot.frame:Hide()
     slot.borderFrame:Hide()
     parts.chargeSlotPool[#parts.chargeSlotPool + 1] = slot
@@ -374,29 +387,21 @@ local function LayoutChargeSlots(parts, state)
     or not vertical and fillDirection == "LEFT"
   local rotateTexture = cfg.rotateTexture == true or (cfg.rotateTexture ~= false and vertical)
 
-  parts.chargeTrackerBar:ClearAllPoints()
-  parts.chargeTrackerBar:SetPoint("BOTTOMLEFT", parts.slotsContainer, "BOTTOMLEFT", 0, 0)
-  parts.chargeTrackerBar:SetMinMaxValues(0, count)
-  parts.chargeTrackerBar:SetValue(0)
-  parts.chargeTrackerBar:SetOrientation(vertical and "VERTICAL" or "HORIZONTAL")
-  parts.chargeTrackerBar:SetSize(vertical and thickness or totalSize, vertical and totalSize or thickness)
-  parts.chargeTrackerBar:Show()
-
-  local recharge = parts.restrictedRechargeBar
-  if recharge then
-    recharge:ClearAllPoints()
-    recharge:SetPoint("TOPLEFT", parts.slotsContainer, "TOPLEFT", inset, -inset)
-    recharge:SetPoint("BOTTOMRIGHT", parts.slotsContainer, "BOTTOMRIGHT", -inset, inset)
-    recharge:SetOrientation(vertical and "VERTICAL" or "HORIZONTAL")
-    recharge:SetReverseFill(reverseFill)
-    recharge:SetRotatesTexture(rotateTexture)
-    recharge:SetStatusBarTexture(texture)
-    recharge:SetStatusBarColor(barColor[1], barColor[2], barColor[3], barColor[4])
+  local orientation = vertical and "VERTICAL" or "HORIZONTAL"
+  local pitch = span + spacing
+  if not ns.Client.IsRetail122 then
+    parts.chargeTrackerBar:ClearAllPoints()
+    parts.chargeTrackerBar:SetPoint("BOTTOMLEFT", parts.slotsContainer, "BOTTOMLEFT", 0, 0)
+    parts.chargeTrackerBar:SetMinMaxValues(0, count)
+    parts.chargeTrackerBar:SetValue(0)
+    parts.chargeTrackerBar:SetOrientation(orientation)
+    parts.chargeTrackerBar:SetSize(vertical and thickness or totalSize, vertical and totalSize or thickness)
+    parts.chargeTrackerBar:Show()
   end
 
   for index = 1, count do
     local slot = slots[index]
-    local offset = (index - 1) * (span + spacing)
+    local offset = (index - 1) * pitch
     local size = index == count and math_max(1, totalSize - offset) or span
     local width = vertical and thickness or size
     local height = vertical and size or thickness
@@ -444,14 +449,30 @@ local function LayoutChargeSlots(parts, state)
     slot.rechargeBar:SetParent(slot.frame)
     slot.rechargeBar:ClearAllPoints()
     slot.rechargeBar:SetSize(contentWidth, contentHeight)
-    if recharge then
-      slot.rechargeBar:SetPoint("BOTTOMLEFT", slot.frame, "BOTTOMLEFT", leftInset, bottomInset)
+    if slot.offsetBar then
+      -- Include the gaps in the offset bar so its fill edge lands at the next slot.
+      slot.offsetBar:ClearAllPoints()
+      slot.offsetBar:SetPoint("BOTTOMLEFT", slot.frame, "BOTTOMLEFT", vertical and 0 or -offset, vertical and -offset or 0)
+      slot.offsetBar:SetSize(vertical and thickness or pitch * count, vertical and pitch * count or thickness)
+      slot.offsetBar:SetOrientation(orientation)
+      slot.offsetBar:SetMinMaxValues(0, count)
+
+      local fill = slot.offsetBar:GetStatusBarTexture()
+      local edge = vertical and "TOPLEFT" or "BOTTOMRIGHT"
+      slot.rechargeBar:SetPoint("BOTTOMLEFT", fill, edge, leftInset, bottomInset)
     elseif vertical then
       slot.rechargeBar:SetPoint("BOTTOM", parts.chargeTrackerTexture, "TOP", 0, bottomInset)
     else
       slot.rechargeBar:SetPoint("LEFT", parts.chargeTrackerTexture, "RIGHT", leftInset, 0)
     end
+    if slot.rechargeMask and slot.rechargeTexture then
+      slot.rechargeTexture:RemoveMaskTexture(slot.rechargeMask)
+    end
     slot.rechargeBar:SetStatusBarTexture(texture)
+    if slot.rechargeMask then
+      slot.rechargeTexture = slot.rechargeBar:GetStatusBarTexture()
+      slot.rechargeTexture:AddMaskTexture(slot.rechargeMask)
+    end
     slot.rechargeBar:SetStatusBarColor(slotColor[1], slotColor[2], slotColor[3], slotColor[4])
     slot.rechargeBar:SetOrientation(vertical and "VERTICAL" or "HORIZONTAL")
     slot.rechargeBar:SetReverseFill(reverseFill)
@@ -469,28 +490,8 @@ local function LayoutChargeSlots(parts, state)
     slot.fullBar:SetReverseFill(reverseFill)
     slot.fullBar:SetRotatesTexture(rotateTexture)
     slot.fullBar:SetFrameLevel(slot.frame:GetFrameLevel() + 2)
-    slot.fullBar:SetMinMaxValues(index - 0.01, index)
+    slot.fullBar:SetMinMaxValues(ns.Client.IsRetail122 and index - 1 or index - 0.01, index)
     slot.fullBar:SetValue(0)
-
-    if recharge and count == 2 and index == 1 then
-      if not slot.readyCover then
-        local cover = slot.fullBar:CreateTexture(nil, "BACKGROUND")
-        cover:SetAllPoints(slot.fullBar)
-        cover:Hide()
-        slot.readyCover = cover
-
-        local timer = slot.rechargeBar:CreateFontString(nil, "OVERLAY")
-        timer:SetAllPoints(slot.rechargeBar)
-        timer:SetJustifyH("CENTER")
-        timer:SetJustifyV("MIDDLE")
-        timer:Hide()
-        slot.restrictedTimerText = timer
-        slot.restrictedTimerBinding = BarWidget.CreateDurationBinding(timer)
-      end
-
-      slot.readyCover:SetColorTexture(background[1], background[2], background[3], 1)
-      ApplyFont(slot.restrictedTimerText, state.font or cfg, "cooldown", 14)
-    end
 
     slot.borderFrame:SetParent(parts.slotsContainer)
     slot.borderFrame:ClearAllPoints()
@@ -527,24 +528,16 @@ function PCMPresentation.ApplyChargeCount(parts, currentCharges)
     return
   end
 
-  local recharge = parts.restrictedRechargeBar
-  local showSegments = not recharge or not issecretvalue(currentCharges)
-  if not showSegments then
-    currentCharges = 0
-  elseif recharge and recharge:IsShown() then
-    BarWidget.StopTimerBar(recharge)
-    recharge:Hide()
+  if not ns.Client.IsRetail122 then
+    parts.chargeTrackerBar:SetValue(currentCharges)
   end
 
-  parts.chargeTrackerBar:SetValue(currentCharges)
-
-  for index = 1, #(parts.chargeSlots or {}) do
-    local slot = parts.chargeSlots[index]
-    if slot and slot.fullBar then
-      slot.fullBar:SetValue(currentCharges)
+  for _, slot in ipairs(parts.chargeSlots) do
+    slot.fullBar:SetValue(currentCharges)
+    if slot.offsetBar then
+      slot.offsetBar:SetValue(currentCharges)
     end
   end
-  return showSegments
 end
 
 function PCMPresentation.AnchorChargeTimerText(parts, cfg, isRecharging, rechargeBar)
@@ -560,8 +553,9 @@ function PCMPresentation.AnchorChargeTimerText(parts, cfg, isRecharging, recharg
 
   container:ClearAllPoints()
 
-  if parts.restrictedRechargeBar then
-    container:SetAllPoints(rechargeBar or parts.slotsContainer)
+  if ns.Client.IsRetail122 then
+    local timerBar = rechargeBar or (isRecharging and firstSlot and firstSlot.rechargeBar)
+    container:SetAllPoints(timerBar or parts.slotsContainer)
     return
   end
 
@@ -699,7 +693,7 @@ function PCMBarAdapter.ApplyGeometry(parts, state)
     LayoutChargeSlots(parts, state)
 
     parts.timerTextContainer:SetParent(parts.slotsContainer)
-    PCMPresentation.AnchorChargeTimerText(parts, cfg, true, parts.rechargingBar)
+    PCMPresentation.AnchorChargeTimerText(parts, cfg, true)
     return
   end
 
@@ -1562,11 +1556,14 @@ local function StopOwnedProcGlow(parts)
 end
 
 function PCMPresentation.SetProcState(parts, active, config)
-  if active ~= true or not config or config.enabled == false then
+  config = config or DEFAULT_PROC_GLOW
+  local isStandard = config.enabled == false
+  if isStandard then
+    config = STANDARD_PROC_GLOW
+  end
+  if active ~= true then
     local glowType = parts.ownedProcGlowType
-    if active ~= true and config and config.enabled ~= false
-      and (glowType == "pixel" or glowType == "autocast")
-    then
+    if not isStandard and (glowType == "pixel" or glowType == "autocast") then
       -- A hidden parent stops child OnUpdate scripts while retaining the glow geometry.
       parts.ownedProcGlowFrame:Hide()
     else
@@ -1586,7 +1583,7 @@ function PCMPresentation.SetProcState(parts, active, config)
   local lines = math.max(2, math.min(16, tonumber(config.lines) or 8))
   local thickness = math.max(1, math.min(6, tonumber(config.thickness) or 2))
   local style = parts.ownedProcGlowStyle
-  if style and parts.ownedProcGlowType == glowType
+  if style and parts.ownedProcGlowType == glowType and style.isStandard == isStandard
     and style.r == r and style.g == g and style.b == b and style.a == a
     and style.speed == speed and style.scale == scale
     and style.lines == lines and style.thickness == thickness
@@ -1606,18 +1603,19 @@ function PCMPresentation.SetProcState(parts, active, config)
   end
   frame:Show()
 
-  color = { r, g, b, a }
+  -- An untinted glow keeps Blizzard's own colors.
+  color = not isStandard and { r, g, b, a } or nil
   local speedMultiplier = speed / 100
   local frequency = (glowType == "autocast" and 0.6 or glowType == "pixel" and 0.25 or 1)
     * speedMultiplier
   local duration = math.max(0.05, 1 / speedMultiplier)
 
   if glowType == "pixel" then
-    LCG.PixelGlow_Start(frame, color, lines, frequency, nil, thickness, 0, 0, true, OWNED_PROC_GLOW_KEY, 8)
+    LCG.PixelGlow_Start(frame, color, lines, frequency, nil, thickness, 0, 0, true, OWNED_PROC_GLOW_KEY, OWNED_PROC_GLOW_FRAME_LEVEL_OFFSET)
   elseif glowType == "autocast" then
-    LCG.AutoCastGlow_Start(frame, color, lines, frequency, scale, 0, 0, OWNED_PROC_GLOW_KEY, 8)
+    LCG.AutoCastGlow_Start(frame, color, lines, frequency, scale, 0, 0, OWNED_PROC_GLOW_KEY, OWNED_PROC_GLOW_FRAME_LEVEL_OFFSET)
   elseif glowType == "actionbutton" then
-    LCG.ButtonGlow_Start(frame, color, frequency, 8)
+    LCG.ButtonGlow_Start(frame, color, frequency, OWNED_PROC_GLOW_FRAME_LEVEL_OFFSET)
   elseif glowType == "proc" then
     LCG.ProcGlow_Start(frame, {
       key = OWNED_PROC_GLOW_KEY,
@@ -1626,7 +1624,7 @@ function PCMPresentation.SetProcState(parts, active, config)
       xOffset = 0,
       yOffset = 0,
       duration = duration,
-      frameLevel = 8,
+      frameLevel = OWNED_PROC_GLOW_FRAME_LEVEL_OFFSET,
     })
   else
     return
@@ -1634,6 +1632,7 @@ function PCMPresentation.SetProcState(parts, active, config)
 
   parts.ownedProcGlowType = glowType
   parts.ownedProcGlowStyle = {
+    isStandard = isStandard,
     r = r, g = g, b = b, a = a,
     speed = speed, scale = scale, lines = lines, thickness = thickness,
   }
