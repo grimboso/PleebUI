@@ -54,6 +54,32 @@ local function SkinForeverBankBags(frame)
   end
 end
 
+-- Forever 1.60.2 replaced the bank tabs and item pool with one paged grid.
+local function SkinForeverGridButtons(grid)
+  for button in grid:EnumerateValidEntries() do
+    Skins.BankItemButton(button)
+    -- Each refresh sets the vertex color, which can restore the texture's alpha.
+    button.Background:Hide()
+  end
+  for button in grid:EnumerateValidHeaders() do
+    Skins.BankItemButton(button)
+  end
+end
+
+local function InstallForeverGrid(panel)
+  local grid = panel.PaginatedContainerGrid
+  Skins.Hide(panel.TopBackgroundStripHost)
+  Skins.Hide(panel.EdgeShadows)
+  Skins.EditBox(panel.BankItemSearchBox)
+  Skins.Surface(panel.AutoSortButton, true)
+  Skins.Button(panel.PurchaseButton)
+  Skins.Font(panel.BagText)
+  Skins.Font(panel.BagCost)
+  Skins.Paging(grid.PagingControls)
+  Skins.Hook(grid, "PostCurrentPageDisplay", SkinForeverGridButtons)
+  SkinForeverGridButtons(grid)
+end
+
 local function SkinBankCheckbox(checkbox)
   Skins.CheckBox(checkbox)
   Skins.Hook(checkbox, "Init", function(control) Skins.Font(control.Text) end)
@@ -63,9 +89,13 @@ Skins.Register("Blizzard_UIPanels_Game", "BankFrame", {
   label = "Bank and Warband bank", category = "Bags",
   shell = Skins.Shell,
   install = function(frame)
+    local panel = frame.BankPanel
+    if ns.Client.IsForever and panel.PaginatedContainerGrid then
+      InstallForeverGrid(panel)
+      return
+    end
     if not ns.Client.IsForever then Skins.TabSystem(frame.TabSystem) end
     Skins.EditBox(frame.BankItemSearchBox)
-    local panel = frame.BankPanel
     Skins.Hide(panel.NineSlice)
     Skins.Hide(panel.EdgeShadows)
     if not ns.Client.IsForever then Skins.Font(panel.Header.Text, "header") end

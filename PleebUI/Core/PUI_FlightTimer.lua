@@ -14,6 +14,7 @@ local ticker, flight
 local hooked, enabled
 local mover
 local taxiNodes, taxiOrigin, taxiPreview
+local hookedTaxiButtons = 0
 
 local function GetFlightTimerPoint()
   local position = ns.Addon.db.profile.quality.flightTimerPosition
@@ -170,6 +171,14 @@ local function AddFlightTimeToTooltip(button)
   end
 end
 
+-- Blizzard creates taxi buttons as the map first needs them and never discards them.
+local function HookTaxiButtons()
+  for index = hookedTaxiButtons + 1, NUM_TAXI_BUTTONS do
+    _G["TaxiButton" .. index]:HookScript("OnEnter", AddFlightTimeToTooltip)
+    hookedTaxiButtons = index
+  end
+end
+
 local function SaveFlightTime(sample, elapsed)
   local global = ns.Addon.db.global
   local times = global.taxiFlightTimes or {}
@@ -313,7 +322,8 @@ function ns.ApplyFlightTimer(active)
   end
 
   if not hooked then
-    hooksecurefunc("TaxiNodeOnButtonEnter", AddFlightTimeToTooltip)
+    TaxiFrame:HookScript("OnShow", HookTaxiButtons)
+    HookTaxiButtons()
     hooksecurefunc("TakeTaxiNode", function(slot)
       if enabled and not issecretvalue(slot) then StartFlight(slot) end
     end)
