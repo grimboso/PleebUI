@@ -1889,8 +1889,8 @@ local function CS_SkinEquipmentFlyout()
 
     StripTextures(nav, true)
     CS_ApplyBackdrop(nav, CS_BG)
-    CS_SkinButton(nav.PrevButton)
-    CS_SkinButton(nav.NextButton)
+    ns.BlizzardSkins.Arrow(nav.PrevButton, "<")
+    ns.BlizzardSkins.Arrow(nav.NextButton, ">")
   end
 
   if _G.EquipmentFlyoutFrameHighlight then

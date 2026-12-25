@@ -1640,7 +1640,6 @@ function Theme.SeedBlizzardFontsDB(db)
   Seed("friendsList",      14)
   Seed("chat",             14)
   Seed("chatBubbles",      14)
-  Seed("raidWarnings",     28)
   Seed("questText",        16)
   Seed("objectives",       14)
   Seed("adventureGuide",   14)
@@ -1762,19 +1761,6 @@ local function ApplyChat(db, area)
   end
 end
 ApplyChat = PUI_OptionsProfiler:Def("ApplyChat", ApplyChat)
-
-
-local function ApplyRaidWarnings(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
-
-  local delta = _PUI_GetAreaDelta(db, area)
-  local flags = area.flags -- allow forcing, nil keeps current
-
-  if _G.RaidWarningFrameSlot1 then _PUI_ApplyToFontStringKeepSize(_G.RaidWarningFrameSlot1, fontPath, delta, flags) end
-  if _G.RaidWarningFrameSlot2 then _PUI_ApplyToFontStringKeepSize(_G.RaidWarningFrameSlot2, fontPath, delta, flags) end
-end
-ApplyRaidWarnings = PUI_OptionsProfiler:Def("ApplyRaidWarnings", ApplyRaidWarnings)
 
 
 local function ApplyQuestText(db, area)
@@ -2040,7 +2026,6 @@ function Theme.ApplyBlizzardFonts(db)
   if bf.tooltips.enabled then ApplyTooltips(db, bf.tooltips) end
   if bf.friendsList.enabled then ApplyFriendsList(db, bf.friendsList) end
   if bf.chat.enabled then ApplyChat(db, bf.chat) end
-  if bf.raidWarnings.enabled then ApplyRaidWarnings(db, bf.raidWarnings) end
   if bf.questText.enabled then ApplyQuestText(db, bf.questText) end
   if bf.objectives.enabled then ApplyObjectiveTracker(db, bf.objectives) end
   if bf.adventureGuide.enabled then ApplyAdventureGuide(db, bf.adventureGuide) end

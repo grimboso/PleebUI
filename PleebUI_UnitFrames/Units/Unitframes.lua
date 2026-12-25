@@ -2040,11 +2040,7 @@ function UF.AfterStyleCallback(frame)
       ns.Modules.PartyFrames:Update_PartyFrames(frame)
     end
   elseif frame.__puiGroupKind == "raid" then
-    if frame.__puiIsRaidSpotlight == true then
-      ns.Modules.RaidFrames:Update_SpotlightFrames(frame)
-    else
-      ns.Modules.RaidFrames:Update_RaidFrames(frame)
-    end
+    ns.Modules.RaidFrames:Update_RaidFrames(frame)
   end
 end
 
