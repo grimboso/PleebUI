@@ -1,7 +1,7 @@
 ![PleebUI](PleebUI/Media/PleebUI.png)
 # PleebUI
 
-I developed PleebUI as an all-in-one UI addon for World of Warcraft Retail, built around the changes introduced with Midnight.
+I developed PleebUI as an all-in-one UI addon for World of Warcraft. It works on both Retail, where it is built around the changes introduced with Midnight, and Forever.
 
 I wanted to have as much control over my interface as possible without having to install and configure a dozen different addons to get everything looking and working the way I wanted.
 
@@ -102,6 +102,10 @@ Customizable Chat features, including styling, font settings, timestamps, clicka
 The Minimap can  be customized, with options for its appearance, addon buttons, coordinates, clock, zone text, and other details.
 
 
+### Forever
+
+PleebUI is the same addon on Retail and Forever, and features that only make sense in one of them only show up there. On Forever that includes a swing timer, combo points on the target frame, threat in the Damage Meters, and biome information on the Minimap.
+
 ## Edit Mode
 
 Separate Edit Mode for PleebUI, accessible using `/pe`.
@@ -128,7 +132,7 @@ I've also added a public API for addon developers who want to integrate with Ple
 
 Other addons can register their own configuration pages and Edit Mode movers while keeping ownership of their own frames and settings.
 
-The API is documented in the GitHub repo. 
+The API is documented in the [Public API guide](PleebUI/PublicAPI/README.md).
 
 ## Feedback and development
 
