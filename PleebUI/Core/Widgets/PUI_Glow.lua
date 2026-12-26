@@ -14,20 +14,38 @@ local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
 
+local INHERIT_VALUE = "__INHERIT"
 local WHITE_TEXTURE = [[Interface\Buttons\WHITE8X8]]
 local SHINE_DOT_TEXTURE = [[Interface\Artifacts\Artifacts]]
 local SHINE_DOT_COORDS = { 0.8115234375, 0.9169921875, 0.8798828125, 0.9853515625 }
-local PROC_LOOP_ATLAS = "UI-HUD-ActionBar-Proc-Loop-Flipbook"
-local PROC_BURST_ATLAS = "UI-HUD-ActionBar-Proc-Start-Flipbook"
+local PROC_LOOP_ART = {
+  atlas = "UI-HUD-ActionBar-Proc-Loop-Flipbook", blendMode = "ADD", rows = 6, columns = 5, frames = 30, frameSize = 0,
+}
+local PROC_BURST_ART = {
+  atlas = "UI-HUD-ActionBar-Proc-Start-Flipbook", blendMode = "ADD", rows = 6, columns = 5, frames = 30, frameSize = 0,
+}
+-- The sheet is wider than its five columns, so the frame size has to be given.
+local ANTS_ART = {
+  file = [[Interface\SpellActivationOverlay\IconAlertAnts]],
+  blendMode = "BLEND", rows = 5, columns = 5, frames = 22, frameSize = 48,
+}
+local ANTS_HALO_ART = {
+  file = [[Interface\SpellActivationOverlay\IconAlert]],
+  coords = { 0.0078125, 0.5078125, 0.27734375, 0.52734375 },
+  blendMode = "BLEND",
+}
 local PIXEL_EDGE_TEXTURES = 10
 local PIXEL_PERIOD = 4
 local AUTOCAST_SIZES = { 7, 6, 5, 4 }
 local AUTOCAST_PERIOD = 4
 local PROC_DURATION = 1
 local PROC_PADDING = 8
-local PROC_CAP = 0.3
+local ART_CAP = 0.3
 local PROC_BURST_DURATION = 0.7
 local PROC_BURST_SCALE = 150 / 42 / 1.4
+local ANTS_DURATION = 0.3
+local ANTS_SCALE = 1.19
+local ANTS_HALO_SCALE = 1.4
 local PULSE_RING_ALPHA = { 1, 0.5, 0.25, 0.1 }
 local PULSE_DURATION = 0.6
 local PULSE_LOW_ALPHA = 0.2
@@ -41,15 +59,22 @@ local STYLE_VALUES = {
   PROC = "Proc glow",
   PULSE = "Pulse",
   SHINE = "Shine",
+  ANTS = "Action button glow",
 }
 
+Glow.REFRESH_COLOR = { 1, 0.3, 0.2, 1 }
+Glow.PROC_COLOR = { 0.95, 0.95, 0.32, 1 }
+
+local ART_STYLES = { PROC = true, ANTS = true }
+local STYLES_SAVED_AS_PIXEL = { PULSE = true, SHINE = true, ANTS = true }
+
 local DESIGN_RANGES = {
-  speed = { 1, 0.25, 3 },
+  speed = { 1, 0.2, 5 },
   size = { 1, 0.8, 1.5 },
   lines = { 8, 2, 16 },
   length = { 12, 2, 40 },
   thickness = { 2, 1, 8 },
-  dots = { 8, 2, 12 },
+  dots = { 8, 2, 16 },
   dotSize = { 1, 0.5, 2 },
 }
 
@@ -74,8 +99,19 @@ function Glow.GetStyleValues(includeNone)
   return values
 end
 
--- Releases without Pulse and Shine reset unknown styles to None. Those styles are saved as PIXEL,
--- with the real style in the design, so these releases still show a glow.
+-- A changed design is always a new table, so shown glows can tell by identity that it changed.
+local function CopyDesign(design)
+  local copy = {}
+  if design then
+    for key, value in pairs(design) do
+      copy[key] = value
+    end
+  end
+  return copy
+end
+
+-- Earlier releases reset unknown styles to None. Newer styles are saved as PIXEL, with the real
+-- style in the design, so these releases still show a glow.
 function Glow.ResolveStyle(style, design)
   if style == "PIXEL" and type(design) == "table" and STYLE_VALUES[design.style] then
     return design.style
@@ -84,19 +120,20 @@ function Glow.ResolveStyle(style, design)
 end
 
 function Glow.StoreStyle(style, design)
-  if style == "PULSE" or style == "SHINE" then
-    design = design or {}
+  if STYLES_SAVED_AS_PIXEL[style] then
+    design = CopyDesign(design)
     design.style = style
     return "PIXEL", design
   end
   if design then
+    design = CopyDesign(design)
     design.style = nil
   end
   return style, design
 end
 
 function Glow.UsesBlizzardColor(style, design)
-  return Glow.ResolveStyle(style, design) == "PROC" and design ~= nil and design.blizzardColor == true
+  return ART_STYLES[Glow.ResolveStyle(style, design)] == true and design ~= nil and design.blizzardColor == true
 end
 
 function Glow.GetDesignKey(design)
@@ -334,67 +371,81 @@ local function ConfigureAutocast(autocast, width, height, design)
   return groups
 end
 
-local function ConfigureFlipbook(flipbook)
-  flipbook:SetFlipBookRows(6)
-  flipbook:SetFlipBookColumns(5)
-  flipbook:SetFlipBookFrames(30)
-  flipbook:SetFlipBookFrameWidth(0)
-  flipbook:SetFlipBookFrameHeight(0)
+local function ConfigureFlipbook(flipbook, art)
+  flipbook:SetFlipBookRows(art.rows)
+  flipbook:SetFlipBookColumns(art.columns)
+  flipbook:SetFlipBookFrames(art.frames)
+  flipbook:SetFlipBookFrameWidth(art.frameSize)
+  flipbook:SetFlipBookFrameHeight(art.frameSize)
 end
 
-local function CreateProcTexture(parent, atlas, textures)
+local function CreateArtTexture(parent, art, textures)
   local texture = parent:CreateTexture(nil, "ARTWORK", nil, 7)
-  texture:SetAtlas(atlas)
-  texture:SetBlendMode("ADD")
+  if art.atlas then
+    texture:SetAtlas(art.atlas)
+  else
+    texture:SetTexture(art.file)
+  end
+  if art.coords then
+    texture:SetTexCoord(art.coords[1], art.coords[2], art.coords[3], art.coords[4])
+  end
+  texture:SetBlendMode(art.blendMode)
   textures[#textures + 1] = texture
   return texture
 end
 
-local function CreateProcLoop(texture)
+local function CreateArtLoop(texture, art)
   local group = texture:CreateAnimationGroup()
   group:SetLooping("REPEAT")
   local flipbook = group:CreateAnimation("FlipBook")
-  ConfigureFlipbook(flipbook)
+  ConfigureFlipbook(flipbook, art)
   return { group = group, flipbook = flipbook }
 end
 
-local function CreateProcSlices(parent, atlas, textures)
+local function CreateArtSlices(parent, art, textures)
   local slices = {}
   for index = 1, 3 do
     local clip = CreateFrame("Frame", nil, parent)
     clip:SetClipsChildren(true)
     local holder = CreateFrame("Frame", nil, clip)
     holder:SetAllPoints(clip)
-    slices[index] = { clip = clip, texture = CreateProcTexture(holder, atlas, textures) }
+    slices[index] = { clip = clip, texture = CreateArtTexture(holder, art, textures) }
   end
   return slices
+end
+
+-- Square glows show the art whole. Bars show it in three slices.
+local function CreateArtLayer(parent, art, textures)
+  return {
+    full = CreateArtTexture(parent, art, textures),
+    slices = CreateArtSlices(parent, art, textures),
+  }
+end
+
+local function AddArtLoops(layer, art)
+  layer.fullLoops = { CreateArtLoop(layer.full, art) }
+  layer.fullGroups = { layer.fullLoops[1].group }
+  layer.sliceLoops = {}
+  layer.sliceGroups = {}
+  local groups = { layer.fullGroups[1] }
+  for index = 1, 3 do
+    layer.sliceLoops[index] = CreateArtLoop(layer.slices[index].texture, art)
+    layer.sliceGroups[index] = layer.sliceLoops[index].group
+    groups[#groups + 1] = layer.sliceGroups[index]
+  end
+  return groups
 end
 
 local function CreateProc(root)
   local frame = CreateStyleFrame(root)
   local loopFrame = CreateStyleFrame(frame)
   local textures = {}
-  local full = CreateProcTexture(loopFrame, PROC_LOOP_ATLAS, textures)
-  local slices = CreateProcSlices(loopFrame, PROC_LOOP_ATLAS, textures)
-  local fullLoops = { CreateProcLoop(full) }
-  local sliceLoops, sliceGroups = {}, {}
-  local groups = { fullLoops[1].group }
-  for index = 1, 3 do
-    sliceLoops[index] = CreateProcLoop(slices[index].texture)
-    sliceGroups[index] = sliceLoops[index].group
-    groups[#groups + 1] = sliceGroups[index]
-  end
-
+  local loop = CreateArtLayer(loopFrame, PROC_LOOP_ART, textures)
   return {
     frame = frame,
     loopFrame = loopFrame,
-    full = full,
-    fullLoops = fullLoops,
-    fullGroups = { fullLoops[1].group },
-    slices = slices,
-    sliceLoops = sliceLoops,
-    sliceGroups = sliceGroups,
-    groups = groups,
+    loop = loop,
+    groups = AddArtLoops(loop, PROC_LOOP_ART),
     textures = textures,
   }
 end
@@ -403,7 +454,7 @@ end
 local function CreateProcBurst(proc)
   local frame = CreateStyleFrame(proc.frame)
   frame:SetAlpha(0)
-  local slices = CreateProcSlices(frame, PROC_BURST_ATLAS, proc.textures)
+  local slices = CreateArtSlices(frame, PROC_BURST_ART, proc.textures)
   local group = proc.frame:CreateAnimationGroup()
   local animations = {}
 
@@ -422,21 +473,22 @@ local function CreateProcBurst(proc)
   for index = 1, 3 do
     local flipbook = group:CreateAnimation("FlipBook")
     flipbook:SetTarget(slices[index].texture)
-    ConfigureFlipbook(flipbook)
+    ConfigureFlipbook(flipbook, PROC_BURST_ART)
     animations[index + 2] = flipbook
   end
 
   proc.burstSlices = slices
   proc.burstAnimations = animations
   proc.burstGroup = group
-  proc.fullBurstGroups = { proc.fullGroups[1], group }
-  proc.sliceBurstGroups = { proc.sliceGroups[1], proc.sliceGroups[2], proc.sliceGroups[3], group }
+  local fullGroups, sliceGroups = proc.loop.fullGroups, proc.loop.sliceGroups
+  proc.fullBurstGroups = { fullGroups[1], group }
+  proc.sliceBurstGroups = { sliceGroups[1], sliceGroups[2], sliceGroups[3], group }
   proc.groups[#proc.groups + 1] = group
 end
 
--- The proc art has a transparent margin that grows when it is stretched, which pulls the glow
+-- The art has a transparent margin that grows when it is stretched, which pulls the glow
 -- inward on bars. The ends keep their proportions and only the middle of the art is stretched.
-local function LayoutProcSlices(slices, frame, width, height, artSize, cap)
+local function LayoutArtSlices(slices, frame, width, height, artSize, cap)
   local vertical = height > width
   local padding = (artSize - math_min(width, height)) / 2
   local capSize = artSize * cap
@@ -476,6 +528,38 @@ local function LayoutProcSlices(slices, frame, width, height, artSize, cap)
   end
 end
 
+local function LayoutArtLayer(layer, frame, width, height, artSize)
+  local sliced = width ~= height
+  layer.full:SetShown(not sliced)
+  for index = 1, 3 do
+    layer.slices[index].clip:SetShown(sliced)
+  end
+
+  if sliced then
+    LayoutArtSlices(layer.slices, frame, width, height, artSize, ART_CAP)
+  else
+    local padding = (artSize - width) / 2
+    layer.full:ClearAllPoints()
+    layer.full:SetPoint("TOPLEFT", frame, "TOPLEFT", -padding, padding)
+    layer.full:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", padding, -padding)
+  end
+  return sliced
+end
+
+local function ConfigureArtLoops(layer, sliced, duration)
+  for _, loop in ipairs(sliced and layer.sliceLoops or layer.fullLoops) do
+    loop.flipbook:SetDuration(duration)
+  end
+  return sliced and layer.sliceGroups or layer.fullGroups
+end
+
+local function SetArtDesaturation(textures, design)
+  local desaturated = not (design and design.blizzardColor == true)
+  for _, texture in ipairs(textures) do
+    texture:SetDesaturated(desaturated)
+  end
+end
+
 local function ConfigureProc(proc, width, height, design)
   local burst = not (design and design.burst == false)
   proc.hasBurst = burst
@@ -484,46 +568,43 @@ local function ConfigureProc(proc, width, height, design)
   end
 
   local speed = GetDesignNumber(design, "speed")
-  local shortSide = math_min(width, height)
-  local artSize = (shortSide + PROC_PADDING * 2) * GetDesignNumber(design, "size")
-  local sliced = width ~= height
-  proc.full:SetShown(not sliced)
-  for index = 1, 3 do
-    proc.slices[index].clip:SetShown(sliced)
-  end
-
-  if sliced then
-    LayoutProcSlices(proc.slices, proc.frame, width, height, artSize, PROC_CAP)
-  else
-    local padding = (artSize - shortSide) / 2
-    proc.full:ClearAllPoints()
-    proc.full:SetPoint("TOPLEFT", proc.frame, "TOPLEFT", -padding, padding)
-    proc.full:SetPoint("BOTTOMRIGHT", proc.frame, "BOTTOMRIGHT", padding, -padding)
-  end
+  local artSize = (math_min(width, height) + PROC_PADDING * 2) * GetDesignNumber(design, "size")
+  local sliced = LayoutArtLayer(proc.loop, proc.frame, width, height, artSize)
 
   if burst then
-    LayoutProcSlices(
+    LayoutArtSlices(
       proc.burstSlices,
       proc.frame,
       width,
       height,
       artSize * PROC_BURST_SCALE,
-      0.5 - (0.5 - PROC_CAP) / PROC_BURST_SCALE
+      0.5 - (0.5 - ART_CAP) / PROC_BURST_SCALE
     )
     for _, animation in ipairs(proc.burstAnimations) do
       animation:SetDuration(PROC_BURST_DURATION / speed)
     end
   end
 
-  local desaturated = not (design and design.blizzardColor == true)
-  for _, texture in ipairs(proc.textures) do
-    texture:SetDesaturated(desaturated)
-  end
-  local loopGroups = sliced and proc.sliceGroups or proc.fullGroups
-  for _, loop in ipairs(sliced and proc.sliceLoops or proc.fullLoops) do
-    loop.flipbook:SetDuration(PROC_DURATION / speed)
-  end
+  SetArtDesaturation(proc.textures, design)
+  local loopGroups = ConfigureArtLoops(proc.loop, sliced, PROC_DURATION / speed)
   return burst and (sliced and proc.sliceBurstGroups or proc.fullBurstGroups) or loopGroups, loopGroups
+end
+
+local function CreateAnts(root)
+  local frame = CreateStyleFrame(root)
+  local textures = {}
+  local halo = CreateArtLayer(frame, ANTS_HALO_ART, textures)
+  local antsFrame = CreateStyleFrame(frame)
+  local ants = CreateArtLayer(antsFrame, ANTS_ART, textures)
+  return { frame = frame, halo = halo, ants = ants, groups = AddArtLoops(ants, ANTS_ART), textures = textures }
+end
+
+local function ConfigureAnts(ants, width, height, design)
+  local size = math_min(width, height) * GetDesignNumber(design, "size")
+  LayoutArtLayer(ants.halo, ants.frame, width, height, size * ANTS_HALO_SCALE)
+  local sliced = LayoutArtLayer(ants.ants, ants.frame, width, height, size * ANTS_SCALE)
+  SetArtDesaturation(ants.textures, design)
+  return ConfigureArtLoops(ants.ants, sliced, ANTS_DURATION / GetDesignNumber(design, "speed"))
 end
 
 local function CreatePulse(root)
@@ -623,11 +704,13 @@ local STYLE_BUILDERS = {
   PIXEL = { create = CreatePixel, configure = ConfigurePixel },
   AUTOCAST = { create = CreateAutocast, configure = ConfigureAutocast },
   PROC = { create = CreateProc, configure = ConfigureProc },
+  ANTS = { create = CreateAnts, configure = ConfigureAnts },
   PULSE = { create = CreatePulse, configure = ConfigurePulse, setColor = SetPulseColor },
   SHINE = { create = CreateSweep, configure = ConfigureSweep, setColor = SetSweepColor },
 }
 
 -- Whether the aura is active can be secret, so the aura button starts and stops these groups itself.
+-- Refresh glows play while the aura can be refreshed without losing time.
 local function SetAuraGroups(glow, groups)
   if glow.auraGroups == groups then
     return
@@ -636,13 +719,29 @@ local function SetAuraGroups(glow, groups)
   local auraButton = glow.auraButton
   if glow.auraGroups then
     for _, group in ipairs(glow.auraGroups) do
-      auraButton:RemoveAuraShownAnimation(group)
+      if glow.isRefresh then
+        auraButton:RemovePandemicActiveAnimation(group)
+      else
+        auraButton:RemoveAuraShownAnimation(group)
+      end
     end
   end
   glow.auraGroups = groups
   if groups then
     for _, group in ipairs(groups) do
-      auraButton:AddAuraShownAnimation(group)
+      if glow.isRefresh then
+        auraButton:AddPandemicActiveAnimation(group)
+      else
+        auraButton:AddAuraShownAnimation(group)
+      end
+    end
+  end
+end
+
+local function PlayLoops(glow)
+  if glow.loopGroups then
+    for _, group in ipairs(glow.loopGroups) do
+      group:Play()
     end
   end
 end
@@ -663,6 +762,7 @@ function Glow.Configure(glow, width, height, style, color, design, thickness)
 
   local builder = STYLE_BUILDERS[style]
   if not builder then
+    glow.loopGroups = nil
     if glow.auraButton then
       SetAuraGroups(glow, nil)
     end
@@ -694,12 +794,11 @@ function Glow.Configure(glow, width, height, style, color, design, thickness)
     end
   end
 
-  for _, group in ipairs(loopGroups or auraGroups) do
-    group:Play()
-  end
+  glow.loopGroups = loopGroups or auraGroups
+  PlayLoops(glow)
 end
 
--- Aura buttons play the burst themselves. Other frames call this when their effect starts.
+-- Aura buttons play the burst themselves. Glow.Show plays it for other frames.
 function Glow.PlayBurst(glow)
   local proc = glow.styles.PROC
   if glow.style == "PROC" and proc.hasBurst then
@@ -707,18 +806,102 @@ function Glow.PlayBurst(glow)
   end
 end
 
-function Glow.Create(button, width, height, style, color, design, thickness)
-  local root = CreateFrame("Frame", nil, button)
-  root:SetAllPoints(button)
-  root:SetFrameLevel(button:GetFrameLevel() + 8)
+local function CreateRoot(frame, levelOffset)
+  local root = CreateFrame("Frame", nil, frame)
+  root:SetAllPoints(frame)
+  root:SetFrameLevel(frame:GetFrameLevel() + levelOffset)
   root:EnableMouse(false)
+  return root
+end
+
+function Glow.Create(button, width, height, style, color, design, thickness)
   local glow = {
     auraButton = button.AddAuraShownAnimation and button or nil,
-    root = root,
+    root = CreateRoot(button, 8),
     styles = {},
   }
+  if not glow.auraButton then
+    glow.root:SetScript("OnShow", function()
+      PlayLoops(glow)
+    end)
+  end
   Glow.Configure(glow, width, height, style, color, design, thickness)
   return glow
+end
+
+-- Aura buttons only. Blizzard shows the region while the aura is in its refresh window, so the
+-- timing never has to be read. Returns the glow, or nil while none has been needed.
+function Glow.ConfigureRefresh(glow, button, width, height, style, color, design)
+  if not glow then
+    if style == nil or style == "NONE" then
+      return nil
+    end
+    glow = { auraButton = button, isRefresh = true, root = CreateRoot(button, 10), styles = {} }
+    button:AddPandemicRegion(glow.root)
+  end
+  Glow.Configure(glow, width, height, style or "NONE", color or Glow.REFRESH_COLOR, design)
+  return glow
+end
+
+local function ConfigureShownGlow(glow, width, height)
+  glow.width = width
+  glow.height = height
+  Glow.Configure(glow, width, height, glow.savedStyle, glow.color, glow.design)
+end
+
+-- For frames that are not aura buttons. The glow follows the size of the frame and stays hidden
+-- until Glow.Show.
+function Glow.Attach(frame, levelOffset)
+  local root = CreateRoot(frame, levelOffset)
+  local glow = { frame = frame, root = root, styles = {}, color = {}, shown = false }
+  root:Hide()
+  -- Animations stop while their frame is hidden, also when only a parent is hidden.
+  root:SetScript("OnShow", function()
+    PlayLoops(glow)
+  end)
+  root:SetScript("OnSizeChanged", function()
+    local width, height = frame:GetSize()
+    if glow.shown and (glow.width ~= width or glow.height ~= height) then
+      ConfigureShownGlow(glow, width, height)
+    end
+  end)
+  return glow
+end
+
+function Glow.Hide(glow)
+  if glow.shown then
+    glow.shown = false
+    glow.root:Hide()
+  end
+end
+
+function Glow.Show(glow, style, color, design)
+  if style == nil or style == "NONE" then
+    Glow.Hide(glow)
+    return
+  end
+
+  local r = color and tonumber(color[1] or color.r) or 1
+  local g = color and tonumber(color[2] or color.g) or 1
+  local b = color and tonumber(color[3] or color.b) or 1
+  local a = color and tonumber(color[4] or color.a) or 1
+  local current = glow.color
+  local width, height = glow.frame:GetSize()
+  if glow.savedStyle ~= style or glow.design ~= design
+    or glow.width ~= width or glow.height ~= height
+    or current[1] ~= r or current[2] ~= g or current[3] ~= b or current[4] ~= a
+  then
+    current[1], current[2], current[3], current[4] = r, g, b, a
+    glow.savedStyle = style
+    glow.design = design
+    ConfigureShownGlow(glow, width, height)
+  end
+
+  if not glow.shown then
+    glow.shown = true
+    glow.root:Show()
+    Glow.PlayBurst(glow)
+  end
 end
 
 -- context: GetStyle, GetDesign, SetDesign, GetColor, SetColor, and GetThickness with SetThickness
@@ -735,7 +918,7 @@ function Glow.AddDesignOptions(args, prefix, order, context)
   end
 
   local function SetValue(key, value)
-    local design = context.GetDesign() or {}
+    local design = CopyDesign(context.GetDesign())
     design[key] = value
     context.SetDesign(design)
   end
@@ -804,10 +987,10 @@ function Glow.AddDesignOptions(args, prefix, order, context)
   }
   AddRange("Speed", "speed", "Glow speed", STYLE_VALUES, 0.02, 0.05, true)
 
-  AddRange("Size", "size", "Glow size", { PROC = true }, 0.03, 0.05, true)
+  AddRange("Size", "size", "Glow size", ART_STYLES, 0.03, 0.05, true)
   AddToggle("Burst", "burst", "Start burst", { PROC = true }, 0.04, true,
-    "Play a burst when the buff appears. Not shown in bar previews.")
-  AddToggle("BlizzardColor", "blizzardColor", "Use Blizzard's glow color", { PROC = true }, 0.05, false)
+    "Play a burst when the glow starts. Not shown in bar previews.")
+  AddToggle("BlizzardColor", "blizzardColor", "Use Blizzard's glow color", ART_STYLES, 0.05, false)
 
   AddRange("Lines", "lines", "Number of lines", { PIXEL = true }, 0.03, 1, nil, "More lines sit closer together.")
   AddRange("Length", "length", "Line length", { PIXEL = true }, 0.04, 1)
@@ -823,6 +1006,102 @@ function Glow.AddDesignOptions(args, prefix, order, context)
   AddRange("DotSize", "dotSize", "Dot size", { AUTOCAST = true }, 0.04, 0.05, true)
 end
 
+-- Style, color and design options for a glow saved as <field>Style, <field>Color and <field>Design.
+-- context: name, desc, colorName, defaultStyle, defaultColor, Get(key), Set(key, value),
+-- Refresh(styleChanged) and IsHidden(). Overrides also have shared, the settings they follow while
+-- unset, and sharedLabel.
+function Glow.AddOptions(args, field, order, context)
+  local styleKey, colorKey, designKey = field .. "Style", field .. "Color", field .. "Design"
+
+  local function GetStyle()
+    return context.Get(styleKey) or context.shared and "NONE" or context.defaultStyle
+  end
+
+  local function GetColor()
+    return context.Get(colorKey) or context.defaultColor
+  end
+
+  local values = Glow.GetStyleValues(context.defaultStyle == "NONE")
+  if context.shared then
+    values[INHERIT_VALUE] = context.sharedLabel
+  end
+
+  args[styleKey] = {
+    type = "select",
+    name = context.name,
+    desc = context.desc,
+    order = order,
+    values = values,
+    hidden = context.IsHidden,
+    get = function()
+      if context.shared and context.Get(styleKey) == nil then
+        return INHERIT_VALUE
+      end
+      return Glow.ResolveStyle(GetStyle(), context.Get(designKey))
+    end,
+    set = function(_, value)
+      if value == INHERIT_VALUE then
+        context.Set(styleKey, nil)
+        context.Set(colorKey, nil)
+        context.Set(designKey, nil)
+        context.Refresh(true)
+        return
+      end
+
+      local design = context.Get(designKey)
+      if context.shared and context.Get(styleKey) == nil then
+        design = context.shared[designKey]
+        context.Set(colorKey, context.shared[colorKey])
+      end
+      local style
+      style, design = Glow.StoreStyle(value, design)
+      context.Set(designKey, design)
+      context.Set(styleKey, (style ~= "NONE" or context.shared) and style or nil)
+      context.Refresh(true)
+    end,
+  }
+  args[colorKey] = {
+    type = "color",
+    name = context.colorName,
+    order = order + 0.01,
+    hasAlpha = true,
+    hidden = function()
+      return context.IsHidden() or GetStyle() == "NONE"
+    end,
+    disabled = function()
+      return Glow.UsesBlizzardColor(GetStyle(), context.Get(designKey))
+    end,
+    get = function()
+      local color = GetColor()
+      return color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a or 1
+    end,
+    set = function(_, r, g, b, a)
+      context.Set(colorKey, { r, g, b, a or 1 })
+      context.Refresh()
+    end,
+  }
+  Glow.AddDesignOptions(args, field, order + 0.02, {
+    GetStyle = function()
+      return context.IsHidden() and "NONE" or GetStyle()
+    end,
+    GetDesign = function()
+      return context.Get(designKey)
+    end,
+    SetDesign = function(design)
+      context.Set(designKey, design)
+      context.Refresh()
+    end,
+    GetColor = GetColor,
+    SetColor = function(color)
+      context.Set(colorKey, color)
+      context.Refresh()
+    end,
+  })
+end
+
 local P = select(1, ns.Pleebug:DropIn(Glow, { name = "Core.Glow" }))
 Glow.Create = P:Def("Glow.Create", Glow.Create)
 Glow.Configure = P:Def("Glow.Configure", Glow.Configure)
+Glow.ConfigureRefresh = P:Def("Glow.ConfigureRefresh", Glow.ConfigureRefresh)
+Glow.Show = P:Def("Glow.Show", Glow.Show)
+Glow.Hide = P:Def("Glow.Hide", Glow.Hide)
