@@ -321,7 +321,5 @@ function WidgetSkins.CloseButton(button)
   text:SetText("×")
   text:SetTextColor(color[1], color[2], color[3], color[4])
   text:Show()
-
-  Theme.StripIcon(button)
 end
 WidgetSkins.CloseButton = PUI_OptionsProfiler:Def("WidgetSkins.CloseButton", WidgetSkins.CloseButton)

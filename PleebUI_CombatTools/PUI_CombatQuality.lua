@@ -49,11 +49,10 @@ end
 
 local function SaveMoverPosition(frame, anchorKey)
   local q = NormalizeDB()
-  q[anchorKey] = q[anchorKey] or {}
   local x, y = ns.FrameUtil.GetMoverOffsets(frame)
 
-  q[anchorKey].x = math.floor((x or 0) + 0.5)
-  q[anchorKey].y = math.floor((y or 0) + 0.5)
+  q[anchorKey].x = math.floor(x + 0.5)
+  q[anchorKey].y = math.floor(y + 0.5)
 end
 
 local CombatMsgFrame
@@ -70,7 +69,6 @@ local function EnsureCombatMsgFrame()
   end
 
   local q = GetQ()
-  q.combatMessageAnchor = SeedAnchorDefaults(q.combatMessageAnchor, d)
 
   local f = ActivateRuntimeFrame("PleebUI_QualityCombatMsg")
   CombatMsgFrame = f
@@ -91,9 +89,9 @@ local function EnsureCombatMsgFrame()
 
   local function ApplyAnchor()
     local qq = GetQ()
-    local a = qq.combatMessageAnchor or d
+    local a = qq.combatMessageAnchor
     f:ClearAllPoints()
-    f:SetPoint("CENTER", UIParent, "CENTER", a.x or d.x, a.y or d.y)
+    f:SetPoint("CENTER", UIParent, "CENTER", a.x, a.y)
   end
 
   f.__puiApplyAnchor = ApplyAnchor
@@ -131,7 +129,7 @@ local function EnsureCombatMsgFrame()
     end
 
     ApplyAnchor()
-    CombatMsgText:SetText(tostring(text or ""))
+    CombatMsgText:SetText(text)
 
     if CombatMsgAnimOut:IsPlaying() then
       CombatMsgAnimOut:Stop()
@@ -250,7 +248,6 @@ local function EnsureCombatTimer()
 
   local q = GetQ()
   local d = QUALITY_POSITION_DEFAULTS.combatTimer
-  q.combatTimerAnchor = SeedAnchorDefaults(q.combatTimerAnchor, d)
 
   local f = ActivateRuntimeFrame("PleebUI_CombatTimer")
   CombatTimerFrame = f
@@ -270,9 +267,9 @@ local function EnsureCombatTimer()
 
   local function ApplyAnchor()
     local qq = GetQ()
-    local a = qq.combatTimerAnchor or d
+    local a = qq.combatTimerAnchor
     f:ClearAllPoints()
-    f:SetPoint("CENTER", UIParent, "CENTER", a.x or d.x, a.y or d.y)
+    f:SetPoint("CENTER", UIParent, "CENTER", a.x, a.y)
   end
 
   f.__puiApplyAnchor = ApplyAnchor
@@ -326,7 +323,7 @@ local function EnsureCombatTimer()
     if elapsed < 0 then elapsed = 0 end
 
     local total = math.floor(elapsed)
-    if total == (f.__puiCombatTimerLastSecond or -1) then
+    if total == f.__puiCombatTimerLastSecond then
       return
     end
     f.__puiCombatTimerLastSecond = total
@@ -365,18 +362,14 @@ local function EnsureCombatTimerEvents()
       ct.__puiCombatTimerLastSecond = -1
       StopCombatTimerTicker()
 
-      if q.combatTimerAnchor then
-        local d = QUALITY_POSITION_DEFAULTS.combatTimer
-        ct:ClearAllPoints()
-        ct:SetPoint("CENTER", UIParent, "CENTER", q.combatTimerAnchor.x or d.x, q.combatTimerAnchor.y or d.y)
-      end
+      ct:__puiApplyAnchor()
 
       local fontPath, _, flags = ns.Theme.GetRuntimeFont(CombatTimerText)
       ns.Theme.SetRuntimeFont(
         CombatTimerText,
         fontPath,
-        ns.Theme.ResolveFontSize(q.combatTimerFontSize or 14, "qualityOfLife"),
-        flags or "OUTLINE"
+        ns.Theme.ResolveFontSize(q.combatTimerFontSize, "qualityOfLife"),
+        flags
       )
       ct.__puiCombatTimerUpdate()
       RefreshCombatTimerVisibility()
@@ -475,8 +468,6 @@ local function EnsureCombatWarningFrame()
   end
 
   local d = QUALITY_POSITION_DEFAULTS.combatWarning
-  local q = GetQ()
-  q.combatWarningAnchor = SeedAnchorDefaults(q.combatWarningAnchor, d)
 
   local f = ActivateRuntimeFrame("PleebUI_CombatWarning")
   CombatWarningFrame = f
@@ -512,9 +503,9 @@ local function EnsureCombatWarningFrame()
 
   local function ApplyAnchor()
     local qq = GetQ()
-    local a = qq.combatWarningAnchor or d
+    local a = qq.combatWarningAnchor
     f:ClearAllPoints()
-    f:SetPoint("CENTER", UIParent, "CENTER", a.x or d.x, a.y or d.y)
+    f:SetPoint("CENTER", UIParent, "CENTER", a.x, a.y)
   end
 
   function f:RefreshVisuals()
@@ -703,7 +694,6 @@ end
 
 local function CursorRing_UpdateClickOutline()
   local f = CursorRing
-  if not f then return end
 
   CursorRingClicking = CursorRingCachedShowOutline
     and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton"))
@@ -725,12 +715,12 @@ local function EnsureCursorRing()
   f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", 0, 0)
 
   -- Never participate in input.
-  if f.EnableMouse then f:EnableMouse(false) end
-  if f.EnableMouseWheel then f:EnableMouseWheel(false) end
-  if f.SetMouseClickEnabled then f:SetMouseClickEnabled(false) end
-  if f.SetMouseMotionEnabled then f:SetMouseMotionEnabled(false) end
-  if f.EnableKeyboard then f:EnableKeyboard(false) end
-  if f.SetPropagateKeyboardInput then f:SetPropagateKeyboardInput(true) end
+  f:EnableMouse(false)
+  f:EnableMouseWheel(false)
+  f:SetMouseClickEnabled(false)
+  f:SetMouseMotionEnabled(false)
+  f:EnableKeyboard(false)
+  f:SetPropagateKeyboardInput(true)
 
   local texPath = [[Interface\AddOns\PleebUI\Media\Textures\Pleebring.tga]]
 
@@ -759,11 +749,6 @@ local function CursorRing_Apply()
   local q = NormalizeDB()
   local f = EnsureCursorRing()
 
-  q.cursorRingSize = Clamp(q.cursorRingSize or 26, 8, 128)
-  q.cursorRingOutlineSize = Clamp(q.cursorRingOutlineSize or 10, 0, 128)
-
-  q.cursorRingColor = q.cursorRingColor or { r = 1, g = 1, b = 1, a = 0.55 }
-  q.cursorRingOutlineColor = q.cursorRingOutlineColor or { r = 1, g = 1, b = 1, a = 0.35 }
   if q.cursorRingShowOutline == nil then q.cursorRingShowOutline = true end
   if q.cursorRingShowInner == nil then q.cursorRingShowInner = true end
 
@@ -834,10 +819,10 @@ local function EnsureCrosshair()
   f:SetAllPoints(UIParent)
 
   -- Fullscreen visual only, never capture mouse.
-  if f.EnableMouse then f:EnableMouse(false) end
-  if f.EnableMouseWheel then f:EnableMouseWheel(false) end
-  if f.SetMouseClickEnabled then f:SetMouseClickEnabled(false) end
-  if f.SetMouseMotionEnabled then f:SetMouseMotionEnabled(false) end
+  f:EnableMouse(false)
+  f:EnableMouseWheel(false)
+  f:SetMouseClickEnabled(false)
+  f:SetMouseMotionEnabled(false)
 
   local function MakeLine(layer)
     local t = f:CreateTexture(nil, layer)
@@ -856,10 +841,6 @@ end
 local function Crosshair_Apply()
   local q = NormalizeDB()
   local f = EnsureCrosshair()
-
-  q.crosshairLength = Clamp(q.crosshairLength or 10, 2, 100)
-  q.crosshairThickness = Clamp(q.crosshairThickness or 1, 1, 10)
-  q.crosshairColor = q.crosshairColor or { r = 1, g = 1, b = 1, a = 0.35 }
 
   local lineLength = Round(q.crosshairLength * 2)
   local lineThickness = Round(q.crosshairThickness)
@@ -915,7 +896,7 @@ end
 
 local function BuildPetHealWarnCurve()
   local q = GetQ()
-  local threshold = Clamp(q.petHealWarningThreshold or 50, 10, 50) / 100
+  local threshold = q.petHealWarningThreshold / 100
   if PetHealWarnCurve and PetHealWarnCurveThreshold == threshold then
     return
   end
@@ -992,9 +973,7 @@ local function EnsurePetWarnFrame()
   fs:SetText("")
 
   local q = NormalizeDB()
-  local d = QUALITY_POSITION_DEFAULTS.petWarning
-  q.petWarningAnchor = SeedAnchorDefaults(q.petWarningAnchor, d)
-  f:SetPoint("CENTER", UIParent, "CENTER", q.petWarningAnchor.x or d.x, q.petWarningAnchor.y or d.y)
+  f:SetPoint("CENTER", UIParent, "CENTER", q.petWarningAnchor.x, q.petWarningAnchor.y)
 
   ns.FrameUtil:RegisterMover("quality_pet_warning", f, {
     label = "Pet Warning",
@@ -1029,9 +1008,7 @@ local function EnsurePetWarnFrame()
             set = function(value)
               qq.petHealWarningFontSize = Clamp(value, 5, 100)
 
-              if PetWarnFrame then
-                PetWarnFrame.__puiPetWarnBaseFontSize = qq.petHealWarningFontSize
-              end
+              PetWarnFrame.__puiPetWarnBaseFontSize = qq.petHealWarningFontSize
 
               ns.Theme.SetRuntimeFont(
                 PetWarnText,
@@ -1066,23 +1043,17 @@ local function FormatPetWarningText(message, size, iconOnly, showIcon, icon)
   return message
 end
 
-local function PetWarn_Show(msg, opts)
+local function PetWarn_Show(message, opts)
   local f = EnsurePetWarnFrame()
-  local size = 20
-
-  if opts and opts.fontSize then
-    size = Clamp(opts.fontSize, 5, 100)
-  end
-
-  local color = opts and opts.color or nil
-  local r = color and tonumber(color.r or color[1]) or 1
-  local g = color and tonumber(color.g or color[2]) or 1
-  local b = color and tonumber(color.b or color[3]) or 1
-  local a = color and tonumber(color.a or color[4]) or 1
-  local iconOnly = opts and opts.iconOnly == true or false
-  local showIcon = opts and opts.showIcon == true or false
-  local icon = opts and opts.icon or nil
-  local message = tostring(msg or "")
+  local size = opts.fontSize
+  local color = opts.color
+  local r = color and color.r or 1
+  local g = color and color.g or 1
+  local b = color and color.b or 1
+  local a = color and color.a or 1
+  local iconOnly = opts.iconOnly == true
+  local showIcon = opts.showIcon == true
+  local icon = opts.icon
 
   if f:IsShown()
     and f.__puiPetWarnMessage == message
@@ -1119,14 +1090,11 @@ local function PetWarn_Show(msg, opts)
 
   PetWarnText:SetText(FormatPetWarningText(message, size, iconOnly, showIcon, icon))
 
-  f:SetSize((PetWarnText:GetStringWidth() or 300) + 40, (PetWarnText:GetStringHeight() or 30) + 20)
+  f:SetSize(PetWarnText:GetStringWidth() + 40, PetWarnText:GetStringHeight() + 20)
 
   local q = GetQ()
-  if q.petWarningAnchor then
-    local d = QUALITY_POSITION_DEFAULTS.petWarning
-    f:ClearAllPoints()
-    f:SetPoint("CENTER", UIParent, "CENTER", q.petWarningAnchor.x or d.x, q.petWarningAnchor.y or d.y)
-  end
+  f:ClearAllPoints()
+  f:SetPoint("CENTER", UIParent, "CENTER", q.petWarningAnchor.x, q.petWarningAnchor.y)
 
   f:SetAlpha(1)
   f:Show()
@@ -1170,12 +1138,12 @@ local function PetWarn_CheckMissingPet(q, hasPet, petDead)
   if petDead then
     if UnitAffectingCombat("player") then
       PetWarn_Show("PET DIED", {
-        fontSize = q.petDeadWarningFontSize or 52,
+        fontSize = q.petDeadWarningFontSize,
         color = q.petDeadWarningColor,
       })
     else
       PetWarn_Show("DEAD PET", {
-        fontSize = q.petMissingWarningFontSize or 34,
+        fontSize = q.petMissingWarningFontSize,
         color = q.petMissingWarningColor,
       })
     end
@@ -1184,7 +1152,7 @@ local function PetWarn_CheckMissingPet(q, hasPet, petDead)
 
   if not hasPet then
     PetWarn_Show(PetWarnReadyCheckActive and "NO PET" or "SUMMON PET", {
-      fontSize = q.petMissingWarningFontSize or 34,
+      fontSize = q.petMissingWarningFontSize,
       color = q.petMissingWarningColor,
     })
     return true
@@ -1241,20 +1209,17 @@ local function PetWarn_CheckHealPet(q, hasPet, petDead)
   else
     hpColor = UnitHealthPercent("pet", true, PetHealWarnCurve)
   end
-  local spellID = GetHealPetSpellID()
-  local icon = spellID and C_Spell.GetSpellTexture(spellID) or nil
+  local icon = C_Spell.GetSpellTexture(GetHealPetSpellID())
 
-  PetWarn_Show(q.petHealWarningText or "Heal Pet", {
-    fontSize = q.petHealWarningFontSize or 20,
+  PetWarn_Show(q.petHealWarningText, {
+    fontSize = q.petHealWarningFontSize,
     color = class == "HUNTER" and q.petLowHealthWarningColor or nil,
     showIcon = not not q.petHealWarningShowIcon,
     iconOnly = not not q.petHealWarningIconOnly,
     icon = icon,
   })
 
-  if PetWarnFrame then
-    PetWarnFrame:SetAlpha(hpColor.a)
-  end
+  PetWarnFrame:SetAlpha(hpColor.a)
 
   return true
 end
@@ -1415,7 +1380,7 @@ function Quality:RefreshFonts()
   end
 
   local q = GetQ()
-  local baseSize = PetWarnFrame and PetWarnFrame.__puiPetWarnBaseFontSize or q.petHealWarningFontSize or 20
+  local baseSize = PetWarnFrame.__puiPetWarnBaseFontSize or q.petHealWarningFontSize
 
   ns.Theme.SetRuntimeFont(
     PetWarnText,
@@ -1502,7 +1467,7 @@ local function Quality_RefreshPreview(root)
   if isGroup then
     root.Title:SetText("Group tools — sample displays")
     root.PreviewHelp:SetText("Disabled tools are dimmed")
-    local size = Clamp(q.bresLustWidgetIconSize or 32, 16, 64)
+    local size = q.bresLustWidgetIconSize
     root.Bres:SetSize(size, size)
     root.Lust:SetSize(size, size)
     root.Bres:SetAlpha(q.bresWidgetEnable and 1 or 0.35)
@@ -1510,18 +1475,18 @@ local function Quality_RefreshPreview(root)
     ns.Glow.Show(root.LustGlow, q.lustWidgetEnable and q.lustGlowStyle or "NONE", q.lustGlowColor, q.lustGlowDesign)
     root.Ready:SetAlpha(q.raidUtilityButtonsEnable and 1 or 0.35)
     root.Pull:SetAlpha(q.raidUtilityButtonsEnable and 1 or 0.35)
-    root.Pull:SetText("Pull " .. tostring(q.raidUtilityPullTimerSeconds or 10))
+    root.Pull:SetText("Pull " .. q.raidUtilityPullTimerSeconds)
     return
   end
 
   if isCursor then
-    local ringSize = Clamp(q.cursorRingSize or 26, 8, 128)
-    local extraSize = Clamp(q.cursorRingOutlineSize or 10, 0, 128)
-    local ringColor = q.cursorRingColor or { r = 1, g = 1, b = 1, a = 0.55 }
-    local clickColor = q.cursorRingOutlineColor or { r = 1, g = 1, b = 1, a = 0.35 }
-    local crosshairColor = q.crosshairColor or { r = 1, g = 1, b = 1, a = 0.35 }
-    local length = Clamp(q.crosshairLength or 10, 2, 100) * 2
-    local thickness = Clamp(q.crosshairThickness or 1, 1, 10)
+    local ringSize = q.cursorRingSize
+    local extraSize = q.cursorRingOutlineSize
+    local ringColor = q.cursorRingColor
+    local clickColor = q.cursorRingOutlineColor
+    local crosshairColor = q.crosshairColor
+    local length = q.crosshairLength * 2
+    local thickness = q.crosshairThickness
 
     root.Ring:SetSize(ringSize, ringSize)
     root.Ring:SetVertexColor(ringColor.r, ringColor.g, ringColor.b, ringColor.a)
@@ -1692,7 +1657,7 @@ local function Quality_BuildPreview(_, _, shell, path)
       texture:SetTexture(sample.texture)
       icon.icon = texture
       ns.IconSkin.MakeIconSquare(icon, { crop = 0.08 })
-      ns.IconSkin.ApplyBorder(icon, { enabled = true, thickness = 2, useThemeColor = true })
+      ns.IconSkin.ApplyBorder(icon, { thickness = 2 })
       local timer = icon:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
       timer:SetPoint("TOP", icon, "BOTTOM", 0, -4)
       timer:SetText(sample.time)

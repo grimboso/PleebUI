@@ -531,16 +531,6 @@ if ns.Client.IsForever then
   UFDefaults.Boss.boss.text.creatureFontSize = 10
 end
 
-UFDefaults.PartyRoleIcon = {
-  roleIconSize = 17,
-  roleIconPosition = "BOTTOM",
-}
-
-UFDefaults.RaidRoleIcon = {
-  roleIconSize = 17,
-  roleIconPosition = "TOPLEFT",
-}
-
 UFDefaults.DefaultRoleSortOrder = "TANK,DAMAGER,HEALER,NONE"
 
 function UFDefaults.GetRoleSortRank(roleOrder, role)

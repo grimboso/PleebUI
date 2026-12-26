@@ -9,19 +9,12 @@ local ipairs = _G.ipairs
 local math_floor = _G.math.floor
 local math_max = _G.math.max
 local math_min = _G.math.min
-local tonumber = _G.tonumber
-local type = _G.type
 
 local Round = ns.Pixel.Round
 
 local VIEWER_ORDER = {
   "EssentialCooldownViewer",
   "UtilityCooldownViewer",
-}
-
-local VIEWER_SET = {
-  EssentialCooldownViewer = true,
-  UtilityCooldownViewer = true,
 }
 
 local MIN_ICON_SIZE = 8
@@ -42,76 +35,27 @@ flushFrame:Hide()
 
 local Clamp = ns.Util.Clamp
 
-local function IsViewerKey(viewerKey)
-  return VIEWER_SET[viewerKey] == true
-end
-
-local function RoundPixel(value)
-  return Round(value)
-end
-
 local function FloorToPixel(value)
   local onePixel = ns.Pixel.GetOnePixel()
   return math_floor(value / onePixel) * onePixel
 end
 
 local function ResolveStyle(resolvedStyle)
-  if type(resolvedStyle) ~= "table" then
-    return nil
-  end
-
   local widthMode = resolvedStyle.widthMode
-  if widthMode ~= "icon" and widthMode ~= "fixed" then
-    return nil
-  end
-
-  local iconSize = tonumber(resolvedStyle.iconSize)
-  local spacing = tonumber(resolvedStyle.spacing)
-  local firstRowLimit = tonumber(resolvedStyle.firstRowLimit)
-  local borderThickness = tonumber(resolvedStyle.borderThickness)
-
-  if iconSize == nil
-    or spacing == nil
-    or firstRowLimit == nil
-    or borderThickness == nil
-  then
-    return nil
-  end
-
-  iconSize = Clamp(RoundPixel(iconSize), MIN_ICON_SIZE, MAX_ICON_SIZE)
-  spacing = Clamp(RoundPixel(spacing), MIN_SPACING, MAX_SPACING)
-  firstRowLimit = Clamp(math_floor(firstRowLimit), MIN_FIRST_ROW, MAX_FIRST_ROW)
-  borderThickness = Clamp(RoundPixel(borderThickness), MIN_BORDER, MAX_BORDER)
-
-  local fixedWidth
-  if widthMode == "fixed" then
-    fixedWidth = tonumber(resolvedStyle.fixedWidth)
-    if fixedWidth == nil then
-      return nil
-    end
-    fixedWidth = Clamp(RoundPixel(fixedWidth), MIN_FIXED_WIDTH, MAX_FIXED_WIDTH)
-  end
-
   return {
     widthMode = widthMode,
-    fixedWidth = fixedWidth,
-    iconSize = iconSize,
-    spacing = spacing,
-    firstRowLimit = firstRowLimit,
-    rowGrowth = resolvedStyle.rowGrowth == "UP" and "UP" or "DOWN",
-    borderThickness = borderThickness,
+    fixedWidth = widthMode == "fixed"
+      and Clamp(Round(resolvedStyle.fixedWidth), MIN_FIXED_WIDTH, MAX_FIXED_WIDTH) or nil,
+    iconSize = Clamp(Round(resolvedStyle.iconSize), MIN_ICON_SIZE, MAX_ICON_SIZE),
+    spacing = Clamp(Round(resolvedStyle.spacing), MIN_SPACING, MAX_SPACING),
+    firstRowLimit = Clamp(math_floor(resolvedStyle.firstRowLimit), MIN_FIRST_ROW, MAX_FIRST_ROW),
+    rowGrowth = resolvedStyle.rowGrowth,
+    borderThickness = Clamp(Round(resolvedStyle.borderThickness), MIN_BORDER, MAX_BORDER),
   }
 end
 
 function AbilityLayout:Plan(viewerKey, count, resolvedStyle)
-  if not IsViewerKey(viewerKey) then
-    return nil
-  end
-
   local style = ResolveStyle(resolvedStyle)
-  if not style then
-    return nil
-  end
 
   local plan = {
     viewerKey = viewerKey,
@@ -173,8 +117,8 @@ function AbilityLayout:Plan(viewerKey, count, resolvedStyle)
   end
 
   local borderPad = style.borderThickness * 2
-  local containerWidth = math_max(1, RoundPixel(contentWidth + borderPad))
-  local containerHeight = math_max(1, RoundPixel(contentHeight + borderPad))
+  local containerWidth = math_max(1, Round(contentWidth + borderPad))
+  local containerHeight = math_max(1, Round(contentHeight + borderPad))
 
   local row1Y = (containerHeight / 2) - (row1Size / 2)
   local row2Y = row1Y - (row1Size / 2) - style.spacing - (row2Size / 2)
@@ -187,8 +131,8 @@ function AbilityLayout:Plan(viewerKey, count, resolvedStyle)
   local row1StartX = -(row1Width / 2) + (row1Size / 2)
   for index = 1, row1Count do
     plan.items[index] = {
-      x = RoundPixel(row1StartX + ((index - 1) * (row1Size + style.spacing))),
-      y = RoundPixel(row1Y),
+      x = Round(row1StartX + ((index - 1) * (row1Size + style.spacing))),
+      y = Round(row1Y),
       size = row1Size,
     }
   end
@@ -198,8 +142,8 @@ function AbilityLayout:Plan(viewerKey, count, resolvedStyle)
     for column = 1, row2Count do
       local index = row1Count + column
       plan.items[index] = {
-        x = RoundPixel(row2StartX + ((column - 1) * (row2Size + style.spacing))),
-        y = RoundPixel(row2Y),
+        x = Round(row2StartX + ((column - 1) * (row2Size + style.spacing))),
+        y = Round(row2Y),
         size = row2Size,
       }
     end
@@ -230,10 +174,6 @@ function AbilityLayout:RegisterOwnedViewer(viewerKey, container, sources)
 end
 
 function AbilityLayout:UnregisterOwnedViewer(viewerKey)
-  if not IsViewerKey(viewerKey) then
-    return
-  end
-
   registeredViewers[viewerKey] = nil
   pendingViewers[viewerKey] = nil
 end
@@ -279,14 +219,6 @@ function AbilityLayout:FlushPendingLayouts()
     end
   end
 
-  if flushFrame then
-    for _, viewerKey in ipairs(VIEWER_ORDER) do
-      if pendingViewers[viewerKey] then
-        flushFrame:Show()
-        return
-      end
-    end
-  end
 end
 
 flushFrame:SetScript("OnUpdate", function(frame)
@@ -295,13 +227,12 @@ flushFrame:SetScript("OnUpdate", function(frame)
 end)
 
 function AbilityLayout:RequestLayout(viewerKey)
-  if not IsViewerKey(viewerKey) or not registeredViewers[viewerKey] then
-    return false
+  if not registeredViewers[viewerKey] then
+    return
   end
 
   pendingViewers[viewerKey] = true
   flushFrame:Show()
-  return true
 end
 
 local P = select(1, ns.Pleebug:DropIn(AbilityLayout, { name = "PCM", bucket = "AbilityLayout" }))

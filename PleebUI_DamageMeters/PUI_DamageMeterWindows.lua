@@ -73,7 +73,7 @@ end
 
 local function ShowHeaderButtonTooltip(button)
   GameTooltip:SetOwner(button, "ANCHOR_TOP")
-  GameTooltip:SetText(button.__puiTooltipTitle or "")
+  GameTooltip:SetText(button.__puiTooltipTitle)
   if button.__puiTooltipDescription then
     GameTooltip:AddLine(button.__puiTooltipDescription, 0.78, 0.78, 0.78, true)
   end
@@ -318,11 +318,7 @@ local function ResetWindowPosition(window)
 end
 
 local function GetWindowRect(window)
-  local frame = window and window.frame
-  if not frame then
-    return nil
-  end
-
+  local frame = window.frame
   local left = frame:GetLeft()
   local right = frame:GetRight()
   local top = frame:GetTop()
@@ -458,10 +454,10 @@ end
 
 function DamageMeters:ResizeWindow(index, width, height)
   local windowDB = GetWindowDB(index)
-  width = Clamp(math_floor(width or windowDB.width), 220, 700)
-  height = Clamp(math_floor(height or windowDB.height), 90, 600)
+  width = Clamp(math_floor(width), 220, 700)
+  height = Clamp(math_floor(height), 90, 600)
 
-  local window = self.windows and self.windows[index]
+  local window = self.windows[index]
   if not window or not window.frame:IsShown() then
     windowDB.width = width
     windowDB.height = height
@@ -1133,8 +1129,7 @@ local function SetRowSource(
 end
 
 local function HideWindowRowsFrom(window, firstIndex)
-  local usedRows = window.usedRows or 0
-  for index = firstIndex, usedRows do
+  for index = firstIndex, window.usedRows do
     local row = window.rows[index]
     row.window = nil
     row.sourceIndex = nil
@@ -1173,7 +1168,7 @@ local function PaintWindowRows(window, session, windowDB)
   if not session then
     window.firstSource = 1
     window.sourceCount = 0
-    if (window.usedRows or 0) > 0 then
+    if window.usedRows > 0 then
       HideWindowRowsFrom(window, 1)
     end
     window.emptyText:Show()
@@ -1188,7 +1183,7 @@ local function PaintWindowRows(window, session, windowDB)
 
   if sourceCount == 0 then
     window.firstSource = 1
-    if (window.usedRows or 0) > 0 then
+    if window.usedRows > 0 then
       HideWindowRowsFrom(window, 1)
     end
     window.emptyText:Show()
@@ -1205,7 +1200,7 @@ local function PaintWindowRows(window, session, windowDB)
 
   window.scrollSession = sourceCount > visibleCount and session or nil
   local maximumFirstSource = math_max(1, sourceCount - visibleCount + 1)
-  window.firstSource = Clamp(window.firstSource or 1, 1, maximumFirstSource)
+  window.firstSource = Clamp(window.firstSource, 1, maximumFirstSource)
 
   local lastSource = math_min(sourceCount, window.firstSource + visibleCount - 1)
   local localPlayerIndex
@@ -1259,7 +1254,7 @@ local function PaintWindowRows(window, session, windowDB)
     )
   end
 
-  if (window.usedRows or 0) > rowIndex then
+  if window.usedRows > rowIndex then
     HideWindowRowsFrom(window, rowIndex + 1)
   end
   window.usedRows = rowIndex
@@ -1280,13 +1275,11 @@ local function RefreshWindow(window, session, windowDB)
 
   if window.navigationMode then
     UpdateHeaderText(window, windowDB)
-    if (window.usedRows or 0) > 0 then
+    if window.usedRows > 0 then
       HideWindowRowsFrom(window, 1)
     end
     window.emptyText:Hide()
-    if window.meterNavigation then
-      window.meterNavigation:Show()
-    end
+    window.meterNavigation:Show()
     return
   end
 
@@ -1396,10 +1389,6 @@ local function UpdateBreakdownForWindow(window)
 end
 
 local function SetWindowNavigationMode(window, enabled)
-  if not window then
-    return
-  end
-
   window.navigationMode = enabled == true
 
   if window.navigationMode then
@@ -1409,18 +1398,12 @@ local function SetWindowNavigationMode(window, enabled)
     window.emptyText:Hide()
   end
 
-  if window.meterNavigation then
-    window.meterNavigation:SetShown(window.navigationMode)
-  end
+  window.meterNavigation:SetShown(window.navigationMode)
 
   UpdateHeaderText(window)
 end
 
 local function ShowMeterNavigation(window)
-  if not window then
-    return
-  end
-
   SegmentPicker.Hide()
   local selection = DamageMeters.breakdownSelection
   if selection and selection.ownerWindow == window then
@@ -1432,10 +1415,6 @@ local function ShowMeterNavigation(window)
 end
 
 local function SelectWindowMeter(window, meterKey)
-  if not window or not METER_NAMES[meterKey] then
-    return
-  end
-
   local windowDB = GetWindowDB(window.index)
   windowDB.meter = meterKey
   window.firstSource = 1
@@ -1503,11 +1482,8 @@ local function SelectWindowSegment(window, sessionKey, selection)
 end
 
 function DamageMeters:InvalidateScrollSessions()
-  if not self.windows then
-    return
-  end
-  for index = 1, self.runtimeWindowCount do
-    self.windows[index].scrollSession = nil
+  for _, window in ipairs(self.windows) do
+    window.scrollSession = nil
   end
 end
 
@@ -1810,7 +1786,7 @@ local function CreateDamageMeterWindow(index)
 
     local visibleCount = window.visibleRowCount or GetVisibleRowCount(window)
     local maximumFirstSource = math_max(1, window.sourceCount - visibleCount + 1)
-    local firstSource = window.firstSource or 1
+    local firstSource = window.firstSource
     local nextSource = Clamp(firstSource - delta, 1, maximumFirstSource)
     if nextSource == firstSource then
       return
@@ -1950,8 +1926,6 @@ local function CreateDamageMeterWindow(index)
 end
 
 function DamageMeters:EnsureWindows()
-  self.windows = self.windows or {}
-
   for index = 1, self.db.profile.windowCount do
     if not self.windows[index] then
       self.windows[index] = CreateDamageMeterWindow(index)
@@ -1969,7 +1943,7 @@ function DamageMeters:CompileCombatWindowRouting()
   local windows = {}
   local windowsByMeterType = {}
 
-  if self.runtimeVisible and self.windows then
+  if self.runtimeVisible then
     for index = 1, self.runtimeWindowCount do
       local window = self.windows[index]
       if window and window.frame:IsShown() and window.runtime and window.runtime.meter ~= "THREAT" then
@@ -2037,7 +2011,7 @@ function DamageMeters:ApplyWindowConfiguration()
 end
 
 function DamageMeters:RefreshWindowAppearance(index)
-  local window = self.windows and self.windows[index]
+  local window = self.windows[index]
   if not window or not window.frame:IsShown() then
     return
   end
@@ -2178,8 +2152,7 @@ end
 
 function DamageMeters:MarkWindowsDirtyForMeterEvent(meterType, sessionID, refreshBreakdown)
   local marked = false
-  local meterWindows = self.combatEventWindowsByMeterType
-    and self.combatEventWindowsByMeterType[meterType]
+  local meterWindows = self.combatEventWindowsByMeterType[meterType]
 
   if meterWindows then
     for index = 1, #meterWindows do
@@ -2292,10 +2265,10 @@ function DamageMeters:RefreshSelectionWindows()
 end
 
 function DamageMeters:ResetWindowPosition(index)
-  if not self.windows or not self.windows[index] then
-    return
+  local window = self.windows[index]
+  if window then
+    ResetWindowPosition(window)
   end
-  ResetWindowPosition(self.windows[index])
 end
 
 function DamageMeters:HasShownWindow()
@@ -2417,23 +2390,17 @@ function DamageMeters:DeleteWindow(index)
 
   for windowIndex = index, db.windowCount - 1 do
     db.windows[windowIndex] = db.windows[windowIndex + 1]
-    if self.windowSelections then
-      self.windowSelections[windowIndex] = self.windowSelections[windowIndex + 1]
-    end
-    if self.windows and self.windows[windowIndex] then
-      local window = self.windows[windowIndex]
+    self.windowSelections[windowIndex] = self.windowSelections[windowIndex + 1]
+    local window = self.windows[windowIndex]
+    if window then
       window.firstSource = 1
       window.navigationMode = false
-      if window.meterNavigation then
-        window.meterNavigation:Hide()
-      end
+      window.meterNavigation:Hide()
     end
   end
 
   db.windows[db.windowCount] = nil
-  if self.windowSelections then
-    self.windowSelections[db.windowCount] = nil
-  end
+  self.windowSelections[db.windowCount] = nil
   db.windowCount = db.windowCount - 1
 
   if db.windowCount == 0 then

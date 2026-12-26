@@ -29,40 +29,12 @@ _G.TooltipDataProcessor.AddLinePreCall(_G.Enum.TooltipDataLineType.QuestPlayer, 
 
 local function BuildMouseoverRuntimeConfig()
   local db = ns.UnitFrames.db.profile
-  local mode = db.mouseoverHighlightMode
-  local strength = db.mouseoverHighlightStrength
-  local borderSize = db.mouseoverHighlightBorderSize
-
-  if mode ~= "FRAME" and mode ~= "BORDER" and mode ~= "BOTH" then
-    mode = "BOTH"
-  end
-
-  if type(strength) ~= "number" then
-    strength = 0.55
-  end
-
-  if strength < 0 then
-    strength = 0
-  elseif strength > 1 then
-    strength = 1
-  end
-
-  if type(borderSize) ~= "number" then
-    borderSize = __PUI_SHARED_MOUSEOVER_FRAME_GLOW_SIZE
-  end
-
-  if borderSize < 0 then
-    borderSize = 0
-  elseif borderSize > 12 then
-    borderSize = 12
-  end
-
   return {
     tooltipsEnabled = db.enableMouseoverTooltips ~= false,
     highlightEnabled = db.enableMouseoverHighlight ~= false,
-    highlightMode = mode,
-    highlightStrength = strength,
-    borderSize = borderSize,
+    highlightMode = db.mouseoverHighlightMode,
+    highlightStrength = db.mouseoverHighlightStrength,
+    borderSize = db.mouseoverHighlightBorderSize,
   }
 end
 
@@ -81,15 +53,7 @@ end
 
 
 local function PositionMouseoverTexture(frame, texture)
-  if not frame or not texture then
-    return
-  end
-
   local health = frame.Health
-  if not health then
-    return
-  end
-
   local fill = health:GetStatusBarTexture()
   if texture.__puiCachedHealthAnchor == health and texture.__puiCachedFillAnchor == fill then
     return
@@ -97,11 +61,7 @@ local function PositionMouseoverTexture(frame, texture)
 
   texture:ClearAllPoints()
   texture:SetPoint("TOPLEFT", health, "TOPLEFT", 0, 0)
-  if fill then
-    texture:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
-  else
-    texture:SetPoint("BOTTOMRIGHT", health, "BOTTOMRIGHT", 0, 0)
-  end
+  texture:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
 
   texture.__puiCachedHealthAnchor = health
   texture.__puiCachedFillAnchor = fill
@@ -109,10 +69,6 @@ local function PositionMouseoverTexture(frame, texture)
 end
 
 function UFMouseover.HideSharedMouseoverHighlight(frame)
-  if not frame then
-    return
-  end
-
   if frame.__puiMouseoverActive ~= true
     and frame.__puiMouseoverTextureShown ~= true
     and frame.__puiMouseoverFrameGlowShown ~= true
@@ -157,10 +113,6 @@ function UFMouseover.HideSharedMouseoverHighlight(frame)
 end
 
 function UFMouseover.EnsureSharedMouseoverHighlight(frame)
-  if not frame then
-    return nil
-  end
-
   if frame.__puiMouseoverHighlight then
     return frame.__puiMouseoverHighlight
   end
@@ -171,20 +123,11 @@ function UFMouseover.EnsureSharedMouseoverHighlight(frame)
 end
 
 local function EnsureSharedMouseoverTexture(frame, highlight)
-  if not frame or not highlight then
-    return nil
-  end
-
   if highlight.Texture then
     return highlight.Texture
   end
 
-  local parent = frame.TextureParent or frame.Health or frame.RaisedElementParent or frame
-  if not parent then
-    return nil
-  end
-
-  local texture = parent:CreateTexture(nil, "ARTWORK", nil, 1)
+  local texture = frame.TextureParent:CreateTexture(nil, "ARTWORK", nil, 1)
   texture:SetTexture("Interface\\Buttons\\WHITE8x8")
   texture:Hide()
   highlight.Texture = texture
@@ -193,10 +136,6 @@ local function EnsureSharedMouseoverTexture(frame, highlight)
 end
 
 local function EnsureSharedMouseoverFrameGlow(frame, highlight)
-  if not frame or not highlight then
-    return nil
-  end
-
   if highlight.FrameGlow then
     return highlight.FrameGlow
   end
@@ -207,10 +146,6 @@ local function EnsureSharedMouseoverFrameGlow(frame, highlight)
 end
 
 local function WarmMouseoverHighlight(frame)
-  if not frame then
-    return
-  end
-
   local cfg = MouseoverRuntimeConfig or EnsureMouseoverRuntimeConfig()
   if cfg.highlightEnabled ~= true then
     return
@@ -218,22 +153,13 @@ local function WarmMouseoverHighlight(frame)
 
   local mode = cfg.highlightMode
   local highlight = UFMouseover.EnsureSharedMouseoverHighlight(frame)
-  if not highlight then
-    return
-  end
-
   if mode == "BORDER" or mode == "BOTH" then
-    local texture = EnsureSharedMouseoverTexture(frame, highlight)
-    if texture then
-      PositionMouseoverTexture(frame, texture)
-    end
+    PositionMouseoverTexture(frame, EnsureSharedMouseoverTexture(frame, highlight))
   end
 
   if mode == "FRAME" or mode == "BOTH" then
     local frameGlow = EnsureSharedMouseoverFrameGlow(frame, highlight)
-    if frameGlow then
-      UFFrameGlow.PositionBorderHighlight(frame, frameGlow, cfg.borderSize, __PUI_MOUSEOVER_FRAME_GLOW_LEVEL)
-    end
+    UFFrameGlow.PositionBorderHighlight(frame, frameGlow, cfg.borderSize, __PUI_MOUSEOVER_FRAME_GLOW_LEVEL)
   end
 end
 
@@ -286,7 +212,7 @@ local function Mouseover_OnEnter(self)
 
   local mode = cfg.highlightMode
   local strength = cfg.highlightStrength
-  local borderSize = cfg.borderSize or __PUI_SHARED_MOUSEOVER_FRAME_GLOW_SIZE
+  local borderSize = cfg.borderSize
   local showTexture = mode == "BORDER" or mode == "BOTH"
   local showFrameGlow = mode == "FRAME" or mode == "BOTH"
   local highlight = self.__puiMouseoverHighlight
@@ -379,10 +305,6 @@ function UFMouseover.ApplyScripts(frame)
 end
 
 function UFMouseover.RefreshFrame(frame)
-  if not frame then
-    return
-  end
-
   local wasMouseover = frame.__puiIsMouseover == true
 
   UFMouseover.ApplyScripts(frame)

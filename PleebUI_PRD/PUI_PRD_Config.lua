@@ -61,26 +61,21 @@ local function PRDPreview_SetTexture(statusBar, textureKey)
   statusBar:SetStatusBarTexture(ns.BarWidget.ResolveStatusBarTexture(textureKey))
 
   local texture = statusBar:GetStatusBarTexture()
-  if texture then
-    texture:SetHorizTile(false)
-    texture:SetVertTile(false)
-    texture:SetTexCoord(0, 1, 0, 1)
-  end
+  texture:SetHorizTile(false)
+  texture:SetVertTile(false)
+  texture:SetTexCoord(0, 1, 0, 1)
 end
 
 local function PRDPreview_ResolveClassColor()
   local color = RAID_CLASS_COLORS[PLAYER_CLASS]
-  return color.r, color.g, color.b, color.a or 1
+  return color.r, color.g, color.b, color.a
 end
 
 local function PRDPreview_ResolveNativeColor(role, config)
-  config = config or {}
-
-  local mode = config.colorMode or "DEFAULT"
+  local mode = config.colorMode
 
   if mode == "CUSTOM" then
-    local color = config.customColor or { 1, 1, 1, 1 }
-    return color[1] or 1, color[2] or 1, color[3] or 1, color[4] or 1
+    return UnpackColor(config.customColor)
   elseif mode == "CLASS" then
     return PRDPreview_ResolveClassColor()
   elseif mode == "TEXTURE" then
@@ -91,10 +86,7 @@ local function PRDPreview_ResolveNativeColor(role, config)
   local liveBar = role == "health" and PRD.healthBar or PRD.primaryBar
 
   if liveBar then
-    local r, g, b, a = liveBar:GetStatusBarColor()
-    if r ~= nil then
-      return r, g or 1, b or 1, a or 1
-    end
+    return liveBar:GetStatusBarColor()
   end
 
   if role == "health" then
@@ -102,19 +94,10 @@ local function PRDPreview_ResolveNativeColor(role, config)
   end
 
   local _, token = UnitPowerType("player")
-  local color = token and PowerBarColor[token]
-
-  if color then
-    return color.r or 0.15, color.g or 0.45, color.b or 1, color.a or 1
-  end
-
-  return 0.15, 0.45, 1, 1
+  return UnpackColor(PowerBarColor[token])
 end
 
 local function PRDPreview_ResolveResourceColor(config, definition)
-  config = config or {}
-  definition = definition or {}
-
   if config.useCustomColor == true then
     return UnpackColor(config.customColor)
   elseif config.useClassColor == true then
@@ -122,14 +105,7 @@ local function PRDPreview_ResolveResourceColor(config, definition)
   elseif config.useBlizzardPowerColor == true and definition.defaultColorBySpec then
     return unpack(config.defaultColor)
   elseif config.useBlizzardPowerColor == true then
-    local token = definition.colorToken or definition.token
-    local color = token and PowerBarColor[token]
-
-    if color then
-      return color.r or 1, color.g or 1, color.b or 1, color.a or 1
-    end
-
-    return UnpackColor(config.defaultColor or definition.defaultColor)
+    return UnpackColor(PowerBarColor[definition.colorToken or definition.token] or config.defaultColor)
   end
 
   return 1, 1, 1, 1
@@ -502,18 +478,7 @@ local function PRDPreview_HidePrimaryTicks(bar, keepCount)
 end
 
 local function PRDPreview_LayoutPrimaryTicks(bar, config, maximum)
-  if not bar
-    or not config
-    or config.enabled ~= true
-    or type(config.entries) ~= "table"
-  then
-    if bar then
-      PRDPreview_HidePrimaryTicks(bar, 0)
-    end
-    return
-  end
-
-  if not maximum or maximum <= 0 or #config.entries == 0 then
+  if not config or config.enabled ~= true or not maximum or maximum <= 0 then
     PRDPreview_HidePrimaryTicks(bar, 0)
     return
   end
@@ -528,18 +493,17 @@ local function PRDPreview_LayoutPrimaryTicks(bar, config, maximum)
   local shown = 0
   for index = 1, #config.entries do
     local entry = config.entries[index]
-    local value = type(entry) == "table" and tonumber(entry.value) or nil
+    local value = entry.value
 
     if value and value >= 0 and value <= maximum then
       shown = shown + 1
 
       local tick = PRDPreview_EnsurePrimaryTick(bar, shown)
       local tickWidth = Clamp(entry.width or 2, 1, 50)
-      local configuredHeight = tonumber(entry.height) or 0
+      local configuredHeight = entry.height or 0
       local tickHeight = configuredHeight <= 0
         and autoHeight
         or Clamp(configuredHeight, 1, 50)
-      local color = entry.color or { 1, 1, 1, 1 }
 
       tick:ClearAllPoints()
       tick:SetSize(tickWidth, tickHeight)
@@ -550,12 +514,7 @@ local function PRDPreview_LayoutPrimaryTicks(bar, config, maximum)
         width * (value / maximum),
         0
       )
-      tick:SetColorTexture(
-        tonumber(color[1] or color.r) or 1,
-        tonumber(color[2] or color.g) or 1,
-        tonumber(color[3] or color.b) or 1,
-        tonumber(color[4] or color.a) or 1
-      )
+      tick:SetColorTexture(UnpackColor(entry.color))
       tick:Show()
     end
   end
@@ -645,32 +604,20 @@ local function PRDPreview_ApplyBarStyle(
     width = bar.frame:GetWidth(),
     height = bar.frame:GetHeight(),
     visible = true,
-  }, bar.__puiPRDPreviewProvider)
+  })
 end
 
 local function PRDPreview_LayoutDividers(bar, maximum, config)
-  maximum = math_floor(tonumber(maximum) or 0)
-
-  local show = config
-    and config.showDividers ~= false
-    and maximum > 1
-
-  if not show then
+  if config.showDividers == false or maximum <= 1 then
     PRDPreview_HideDividers(bar, 0)
     return
   end
 
   local dividerSize = Clamp(
-    config.dividerSize or 1,
+    config.dividerSize,
     1,
     6
   )
-  local color = config.dividerColor or {
-    0.20,
-    0.20,
-    0.24,
-    1,
-  }
   local width = bar.status:GetWidth()
 
   if width <= 0 then
@@ -704,12 +651,7 @@ local function PRDPreview_LayoutDividers(bar, maximum, config)
       0
     )
     divider:SetWidth(dividerSize)
-    divider:SetColorTexture(
-      color[1] or 0.20,
-      color[2] or 0.20,
-      color[3] or 0.24,
-      color[4] or 1
-    )
+    divider:SetColorTexture(unpack(config.dividerColor))
     divider:Show()
   end
 
@@ -723,8 +665,6 @@ local function PRDPreview_LayoutSegments(
   textureKey,
   color
 )
-  maximum = math_floor(tonumber(maximum) or 0)
-
   if maximum <= 0 then
     PRDPreview_HideSegments(bar, 0)
     return
@@ -745,7 +685,7 @@ local function PRDPreview_LayoutSegments(
   ) / maximum
 
   local inactiveAlpha = Clamp(
-    config.inactiveAlpha or 0.15,
+    config.inactiveAlpha,
     0,
     1
   )
@@ -807,7 +747,7 @@ end
 
 local function PRDPreview_FormatWhole(value)
   return tostring(
-    math_floor((tonumber(value) or 0) + 0.5)
+    math_floor(value + 0.5)
   )
 end
 
@@ -827,8 +767,6 @@ local function PRDPreview_UpdateNativeText(
   fraction,
   config
 )
-  config = config or {}
-
   local hovered = bar.frame.__puiPRDPreviewHovered == true
   local leftShown = PRDPreview_ShouldShowText(
     config.leftVisibility,
@@ -893,8 +831,8 @@ local function PRDPreview_UpdateSecondaryText(
   maximum,
   config
 )
-  local text = config and config.text or {}
-  local mode = text.mode or "CUR"
+  local text = config.text
+  local mode = text.mode
   if config.resourceKey ~= "IGNORE_PAIN" and bar.__puiPreviewDefinition.adapter == "AURA_STACKS" and (mode == "PCT" or mode == "CURP") then
     mode = "CUR"
   end
@@ -905,7 +843,7 @@ local function PRDPreview_UpdateSecondaryText(
     or 0
 
   if ns.PRDSecondary.ShouldShowApplicationCountdown(config) then
-    local applications = math_floor((tonumber(current) or 0) + 0.5)
+    local applications = math_floor(current + 0.5)
     local remaining
 
     if bar.__puiApplicationCountdownReady == true then
@@ -913,7 +851,7 @@ local function PRDPreview_UpdateSecondaryText(
     else
       remaining = math_max(
         0,
-        (tonumber(config.applicationCountdownMax) or 0) - applications
+        config.applicationCountdownMax - applications
       )
     end
 
@@ -982,7 +920,7 @@ local function PRDPreview_ApplySegmentValues(
     segment.fill:SetMinMaxValues(0, 1)
     segment.fill:SetValue(value)
     segment.fill:SetAlpha(1)
-    local inactiveAlpha = Clamp(config.inactiveAlpha or 0.15, 0, 1)
+    local inactiveAlpha = Clamp(config.inactiveAlpha, 0, 1)
     local fullAlpha = config.resourceKey == "RUNES"
       or config.resourceKey == "ESSENCE" and behavior.completionAnimation == "FADE"
       or value > 0
@@ -1219,7 +1157,7 @@ local function PRDPreview_ConfigureGlow(bar, key, width, height, style, color, d
 end
 
 local function PRDPreview_ConfigureNativeBuffGlow(bar, width, height, config)
-  local enabled = config.buffGlowEnabled == true and (tonumber(config.buffGlowSpellID) or 0) > 0
+  local enabled = config.buffGlowEnabled == true and (config.buffGlowSpellID or 0) > 0
   PRDPreview_ConfigureGlow(
     bar,
     "__puiBuffGlow",
@@ -1239,10 +1177,6 @@ local function PRDPreview_UpdateSecondaryBar(
   now,
   sample
 )
-  if not definition or not config or maximum <= 0 then
-    return
-  end
-
   local adapter = definition.adapter
   local color = {
     PRDPreview_ResolveResourceColor(
@@ -1422,7 +1356,7 @@ local function PRDPreview_ConfigureSecondaryMode(
   maximum,
   config
 )
-  local adapter = definition and definition.adapter
+  local adapter = definition.adapter
   local color = {
     PRDPreview_ResolveResourceColor(
       config,
@@ -1480,27 +1414,20 @@ local function PRDPreview_GetEffectivePrimaryColorConfig(
 )
   local primary = profile.primary
   local config = {
-    colorMode = primary.colorMode or "DEFAULT",
+    colorMode = primary.colorMode,
     customColor = primary.customColor,
   }
 
   local PRD = ns.Modules.PRD
   local formKey = PRD:GetDruidFormKey()
-  local forms = profile.class
-    and profile.class.DRUID
-    and profile.class.DRUID.forms
-
-  local formPrimary = formKey
-    and forms
-    and forms[formKey]
-    and forms[formKey].primary
+  local formPrimary = formKey and profile.class.DRUID.forms[formKey].primary
 
   if formPrimary
     and formPrimary.colorMode ~= nil
   then
     config.colorMode = formPrimary.colorMode
 
-    if type(formPrimary.customColor) == "table" then
+    if formPrimary.customColor then
       config.customColor = formPrimary.customColor
     end
   end
@@ -1510,24 +1437,15 @@ end
 
 local function PRDPreview_GetNativeText(
   profile,
-  role,
-  appearance
+  role
 )
   if role == "primary" then
     local settings = ns.Modules.PRD:GetPrimaryResourceSettings()
-    local text = settings and settings.text or {}
+    local text = settings and settings.text or profile.appearance.text
     return text, text
   end
 
-  local text = profile.text
-    and profile.text[role]
-    or {}
-
-  local fallback = appearance
-    and appearance.text
-    or profile.appearance.text
-
-  return text, fallback or {}
+  return profile.text[role], profile[role].text
 end
 
 local function PRDPreview_ConfigureBar(
@@ -1576,23 +1494,18 @@ end
 local function PRDPreview_RefreshLayout(box)
   box.__puiPRDPreviewDirty = nil
   local PRD = ns.Modules.PRD
-
-  if not PRD or not PRD.db or not PRD.db.profile then
-    return
-  end
-
   local profile = PRD.db.profile
   PRD:GetSecondaryDefinition()
-  local resources = PRD.secondaryResources or {}
-  local resourceByKey = PRD.secondaryResourceByKey or {}
-  local stackWidth = Clamp(profile.size.width or 240, 120, 600)
+  local resources = PRD.secondaryResources
+  local resourceByKey = PRD.secondaryResourceByKey
+  local stackWidth = Clamp(profile.size.width, 120, 600)
 
   local healthAppearance = profile.health
   local primaryAppearance = profile.primary
-  local healthText, healthFont = PRDPreview_GetNativeText(profile, "health", healthAppearance)
-  local primaryText, primaryFont = PRDPreview_GetNativeText(profile, "primary", primaryAppearance)
-  local healthHeight = Clamp(healthAppearance.height or 15, 6, 40)
-  local primaryHeight = Clamp(primaryAppearance.height or 15, 6, 40)
+  local healthText, healthFont = PRDPreview_GetNativeText(profile, "health")
+  local primaryText, primaryFont = PRDPreview_GetNativeText(profile, "primary")
+  local healthHeight = Clamp(healthAppearance.height, 6, 40)
+  local primaryHeight = Clamp(primaryAppearance.height, 6, 40)
   local healthWidth = profile.detachHealth == true
     and Clamp(profile.health.width or stackWidth, 120, 600)
     or stackWidth
@@ -1645,7 +1558,7 @@ local function PRDPreview_RefreshLayout(box)
     PRDPreview_LayoutPrimaryTicks(
       primaryBar,
       primaryTicks,
-      PRD:GetPrimaryTickMaximum(primaryTicks)
+      primaryTicks and PRD:GetPrimaryTickMaximum(primaryTicks)
     )
   end
 
@@ -1653,14 +1566,13 @@ local function PRDPreview_RefreshLayout(box)
     local resource = resources[index]
     local definition = resource.definition
     local config = resource.config
-    local maximum = math_floor(tonumber(resource.maximum) or 0)
-    local visible = config ~= nil and maximum > 0
+    local maximum = math_floor(resource.maximum)
 
-    if visible then
+    if maximum > 0 then
       local width = config.detached == true
-        and Clamp(config.width or stackWidth, 120, 600)
+        and Clamp(config.width, 120, 600)
         or stackWidth
-      local height = Clamp(config.height or 15, 6, 40)
+      local height = Clamp(config.height, 6, 40)
       local color = {
         PRDPreview_ResolveResourceColor(config, definition),
       }
@@ -1722,10 +1634,6 @@ local function PRDPreview_RefreshLayout(box)
   local order = PRD:GetStackOrder()
 
   local function AddBar(list, bar, key)
-    if not bar then
-      return
-    end
-
     list[#list + 1] = {
       bar = bar,
       key = key,
@@ -1743,7 +1651,7 @@ local function PRDPreview_RefreshLayout(box)
     else
       local resource = resourceByKey[key]
       local bar = resource and box.__puiPRDPreviewBars[key]
-      if resource and bar and bar.frame:IsShown() then
+      if bar and bar.frame:IsShown() then
         local list = resource.config.detached == true and detached or attached
         AddBar(
           list,
@@ -1804,7 +1712,7 @@ local function PRDPreview_RefreshLayout(box)
     attachedRoot:Hide()
   end
 
-  local outerBorder = profile.outerBorder or {}
+  local outerBorder = profile.outerBorder
   local showOuterBorderInteraction = attachedHeight > 0 and outerBorder.enabled == true
 
   if showOuterBorderInteraction then
@@ -1817,7 +1725,7 @@ local function PRDPreview_RefreshLayout(box)
     PRD:ApplyBarBorder(attachedRoot, 0)
   end
 
-  for index = 1, #(box.__puiPRDPreviewOuterBorderInteractions or {}) do
+  for index = 1, #box.__puiPRDPreviewOuterBorderInteractions do
     box.__puiPRDPreviewOuterBorderInteractions[index]:SetShown(showOuterBorderInteraction)
   end
 
@@ -1857,7 +1765,7 @@ local function PRDPreview_RefreshLayout(box)
   layout:SetScale(previewZoom)
 
   local resourceLabels = {}
-  for index = 1, #(box.__puiPRDPreviewActiveResources or {}) do
+  for index = 1, #box.__puiPRDPreviewActiveResources do
     local entry = box.__puiPRDPreviewActiveResources[index]
     local resource = entry.resource
     PRDPreview_ConfigureSecondaryMode(
@@ -1932,7 +1840,7 @@ local function PRDPreview_UpdateAnimation(
     )
   end
 
-  local activeResources = box.__puiPRDPreviewActiveResources or {}
+  local activeResources = box.__puiPRDPreviewActiveResources
   for index = 1, #activeResources do
     local entry = activeResources[index]
     local resourceBar = entry.bar
@@ -2224,7 +2132,6 @@ end
 
 
 local function PRD_UseGlobalFont(text)
-  text = text or {}
   if text.useGlobalFont ~= nil then
     return text.useGlobalFont == true
   end
@@ -2268,22 +2175,6 @@ do
 
 
   local function PRD_NormalizeBarColorConfig(cfg, role)
-    if type(cfg) ~= "table" then
-      return
-    end
-
-    if cfg.colorMode == nil then
-      if cfg.useCustomColor == true then
-        cfg.colorMode = "CUSTOM"
-      elseif cfg.useClassColor == true then
-        cfg.colorMode = "CLASS"
-      elseif cfg.useBlizzardHealthColor == false or cfg.useBlizzardPowerColor == false then
-        cfg.colorMode = "TEXTURE"
-      else
-        cfg.colorMode = "DEFAULT"
-      end
-    end
-
     if cfg.colorMode ~= "DEFAULT" and cfg.colorMode ~= "CLASS" and cfg.colorMode ~= "CUSTOM" and cfg.colorMode ~= "TEXTURE" then
       cfg.colorMode = "DEFAULT"
     end
@@ -2322,10 +2213,10 @@ do
           },
           get = function()
             PRD_NormalizeBarColorConfig(cfg, role)
-            return cfg.colorMode or "DEFAULT"
+            return cfg.colorMode
           end,
           set = function(_, value)
-            cfg.colorMode = value or "DEFAULT"
+            cfg.colorMode = value
             PRD_NormalizeBarColorConfig(cfg, role)
             Addon:ApplyOptionsChange("PRD", flags)
           end,
@@ -2341,8 +2232,7 @@ do
             return cfg.colorMode ~= "CUSTOM"
           end,
           get = function()
-            local c = cfg.customColor or { 1, 1, 1, 1 }
-            return c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1
+            return UnpackColor(cfg.customColor)
           end,
           set = function(_, r, g, b, a)
             cfg.customColor = { r, g, b, a }
@@ -2356,10 +2246,6 @@ do
   end
 
   local function PRD_NormalizeNativeTextConfig(text, defaultMode)
-    if type(text) ~= "table" then
-      return
-    end
-
     text.left = text.left or {}
     text.right = text.right or {}
 
@@ -2433,7 +2319,7 @@ do
   )
     settings.text = settings.text or CopyValue(legacyText) or {}
 
-    if type(legacyAppearanceText) == "table" then
+    if legacyAppearanceText then
       if settings.text.size == nil then settings.text.size = legacyAppearanceText.size end
       if settings.text.font == nil then settings.text.font = legacyAppearanceText.font end
       if settings.text.flags == nil then settings.text.flags = legacyAppearanceText.flags end
@@ -2643,27 +2529,7 @@ do
   end
 
   local function PRD_EnsureDefaults(db)
-    db.size              = db.size      or {}
-    db.size.spacingByPair = db.size.spacingByPair or {}
-    db.health            = db.health    or {}
-    db.primary           = db.primary   or {}
-    db.secondary         = db.secondary or {}
-    db.appearance        = db.appearance or {}
-    db.appearance.style  = db.appearance.style or {}
-    db.appearance.text   = db.appearance.text or {}
-    db.health.style      = db.health.style or {}
-    db.health.text       = db.health.text or {}
-    db.primary.style     = db.primary.style or {}
-    db.primary.resourceSettings = db.primary.resourceSettings or {}
-    db.secondary.style   = db.secondary.style or {}
-    db.outerBorder       = db.outerBorder or {}
-    db.anchor            = db.anchor or {}
-    db.health.anchor     = db.health.anchor or { point = "CENTER", x = 0, y = -180 }
-    db.primary.anchor    = db.primary.anchor or { point = "CENTER", x = 0, y = -250 }
-    db.text              = db.text      or {}
-    db.text.health       = db.text.health       or {}
-    db.text.secondary    = db.text.secondary    or {}
-
+    db.health.anchor = db.health.anchor or { point = "CENTER", x = 0, y = -180 }
     PRD_NormalizeNativeTextConfig(db.text.health, "PCT")
 
     if db.primary.__puiResourceSettingsMigrated ~= true then
@@ -2674,7 +2540,7 @@ do
       for index = 1, #PRIMARY_RESOURCE_KEYS do
         local resourceKey = PRIMARY_RESOURCE_KEYS[index]
         local settings = db.primary.resourceSettings[resourceKey]
-        if type(settings) ~= "table" then
+        if not settings then
           settings = {}
           db.primary.resourceSettings[resourceKey] = settings
         end
@@ -2695,72 +2561,17 @@ do
     PRD_MigratePrimaryTickBindings(db.primary)
 
     for _, settings in pairs(db.primary.resourceSettings) do
-      if type(settings) == "table" then
-        PRD_NormalizePrimaryResourceSettings(settings)
-      end
+      PRD_NormalizePrimaryResourceSettings(settings)
     end
 
-    db.class             = db.class or {}
-    db.class.DRUID       = db.class.DRUID or {}
-    db.class.DRUID.forms = db.class.DRUID.forms or {}
-    db.class.DRUID.forms.CAT     = db.class.DRUID.forms.CAT     or { primary = {} }
-    db.class.DRUID.forms.BEAR    = db.class.DRUID.forms.BEAR    or { primary = {} }
-    db.class.DRUID.forms.MOONKIN = db.class.DRUID.forms.MOONKIN or { primary = {} }
-    db.class.DRUID.forms.CASTER  = db.class.DRUID.forms.CASTER  or { primary = {} }
-
-    if db.primary.hideAlternateMana == nil then db.primary.hideAlternateMana = false end
-    db.secondary.resourceSettings = db.secondary.resourceSettings or {}
-
-    if db.secondary.inactiveAlpha == nil then db.secondary.inactiveAlpha = 0.15 end
-    if db.secondary.showDividers == nil then db.secondary.showDividers = true end
-    if db.secondary.dividerSize == nil then db.secondary.dividerSize = 1 end
-    if db.secondary.dividerColor == nil then db.secondary.dividerColor = { 0.20, 0.20, 0.24, 1.00 } end
-    if db.text.secondary.mode == nil then db.text.secondary.mode = "CUR" end
-    if db.text.secondary.showNumber == nil then db.text.secondary.showNumber = true end
-    if db.appearance.height == nil then db.appearance.height = 15 end
     db.appearance.unified = nil
-    if db.appearance.texture == nil then db.appearance.texture = "Pleebar" end
-    if db.appearance.squareTexture == nil then db.appearance.squareTexture = true end
-    if db.appearance.style.borderSize == nil then db.appearance.style.borderSize = 1 end
-    if db.appearance.style.borderColor == nil then db.appearance.style.borderColor = { 0.20, 0.20, 0.24, 1.00 } end
-    if db.appearance.style.bgColor == nil then db.appearance.style.bgColor = { 0, 0, 0, 0.65 } end
-    if db.appearance.text.size == nil then db.appearance.text.size = 14 end
-    if db.appearance.text.flags == nil then db.appearance.text.flags = "" end
-    if db.appearance.text.useGlobalFont == nil then db.appearance.text.useGlobalFont = true end
 
-    local function EnsureElementAppearance(config, textConfig)
-      if config.height == nil then config.height = db.appearance.height end
-      if config.texture == nil then config.texture = db.appearance.texture end
-      if config.squareTexture == nil then config.squareTexture = db.appearance.squareTexture end
-      if config.style.borderSize == nil then config.style.borderSize = db.appearance.style.borderSize end
-      if config.style.borderColor == nil then
-        local color = db.appearance.style.borderColor
-        config.style.borderColor = { color[1], color[2], color[3], color[4] }
-      end
-      if config.style.bgColor == nil then
-        local color = db.appearance.style.bgColor
-        config.style.bgColor = { color[1], color[2], color[3], color[4] }
-      end
-      if textConfig.size == nil then textConfig.size = db.appearance.text.size end
-      if textConfig.flags == nil then textConfig.flags = db.appearance.text.flags end
-      if textConfig.font == nil then textConfig.font = db.appearance.text.font end
-      if textConfig.useGlobalFont == nil then textConfig.useGlobalFont = db.appearance.text.useGlobalFont end
-    end
-
-    EnsureElementAppearance(db.health, db.health.text)
-    EnsureElementAppearance(db.secondary, db.text.secondary)
-
-    if db.outerBorder.enabled == nil then db.outerBorder.enabled = false end
-    if db.outerBorder.size == nil then db.outerBorder.size = 1 end
-    if db.outerBorder.color == nil then db.outerBorder.color = { 0.20, 0.20, 0.24, 1.00 } end
-
+    local sharedFont = db.appearance.text.font
+    db.health.text.font = db.health.text.font or sharedFont
+    db.text.secondary.font = db.text.secondary.font or sharedFont
   end
 
   local function PRD_PrepareProfileDB(db)
-    if type(db) ~= "table" then
-      return nil
-    end
-
     PRD_EnsureDefaults(db)
     if db.secondary.__puiSpecResourcesMigrated ~= true then
       ns.PRDSecondary:NormalizeProfile(db)
@@ -2769,21 +2580,12 @@ do
     PRD_NormalizeBarColorConfig(db.health, "health")
     PRD_NormalizeBarColorConfig(db.primary, "primary")
     PRD_ValidateDB(db)
-
-    return db
   end
 
   local function GetPRDState()
     local M = ns.Modules.PRD
-    if not (M.db and M.db.profile) then
-      return nil
-    end
-
-    local db = PRD_PrepareProfileDB(M.db.profile)
-    if not db then
-      return nil
-    end
-
+    local db = M.db.profile
+    PRD_PrepareProfileDB(db)
     local primaryResourceCfg = M:GetPrimaryResourceSettings()
 
     return {
@@ -2804,7 +2606,7 @@ do
   function PRD:EnsurePrimaryResourceSettings(resourceKey)
     local db = self.db.profile
     local settings = db.primary.resourceSettings[resourceKey]
-    if type(settings) ~= "table" then
+    if not settings then
       settings = {}
       db.primary.resourceSettings[resourceKey] = settings
     end
@@ -2813,11 +2615,7 @@ do
   end
 
   function PRD:NormalizeProfile()
-    local db = self.db and self.db.profile
-    if not db then
-      return
-    end
-
+    local db = self.db.profile
     PRD_EnsureDefaults(db)
     PRD_NormalizeBarColorConfig(db.health, "health")
     PRD_NormalizeBarColorConfig(db.primary, "primary")
@@ -2840,7 +2638,7 @@ do
       targets[#targets + 1] = s.primaryCfg
     end
 
-    local resourceOptions = ns.PRDSecondary:GetResourceOptionsForClass(PLAYER_CLASS) or {}
+    local resourceOptions = ns.PRDSecondary:GetResourceOptionsForClass(PLAYER_CLASS)
     for i = 1, #resourceOptions do
       local settings = ns.PRDSecondary:GetResourceSettings(db, resourceOptions[i].key)
       if settings and settings.detached ~= true then
@@ -2869,12 +2667,12 @@ do
       return db.hidePrimary ~= true
     elseif key == "texture" then
       local targets = PRD_GetMainStackAppearanceTargets(s)
-      return targets[1].texture or "Pleebar"
+      return targets[1].texture
     elseif key == "width" then
-      return Clamp(s.size.width or 240, 120, 600)
+      return Clamp(s.size.width, 120, 600)
     elseif key == "borderSize" then
       local targets = PRD_GetMainStackAppearanceTargets(s)
-      return Clamp(targets[1].style.borderSize or 1, 0, 12)
+      return Clamp(targets[1].style.borderSize, 0, 12)
     end
 
     return nil
@@ -2940,7 +2738,7 @@ do
     width.desc = "Sets the shared stack width while attached, or this bar's width while detached."
     width.disabled, width.arg = nil, nil
     width.get = function()
-      return Clamp(detached.get() and (config.width or state.size.width or 240) or (state.size.width or 240), 120, 600)
+      return Clamp(detached.get() and config.width or state.size.width, 120, 600)
     end
     width.set = function(info, value)
       if detached.get() then
@@ -3354,7 +3152,7 @@ do
     args.buffGlowSpell = {
       type = "description", order = 10.5,
       name = function()
-        local spellID = tonumber(config.buffGlowSpellID) or 0
+        local spellID = config.buffGlowSpellID or 0
         if spellID <= 0 then return "Enter a player buff spell ID." end
         local name = C_Spell.GetSpellName(spellID)
         if not name then return "Unknown spell ID: " .. tostring(spellID) end
@@ -3377,7 +3175,7 @@ do
       Set = function(key, value) config[key] = value end,
       Refresh = function() Addon:ApplyOptionsChange("PRD", flags) end,
       IsHidden = function()
-        return config.buffGlowEnabled ~= true or (tonumber(config.buffGlowSpellID) or 0) <= 0
+        return config.buffGlowEnabled ~= true or (config.buffGlowSpellID or 0) <= 0
       end,
     })
     return group
@@ -3500,8 +3298,7 @@ do
             order = 2,
             hasAlpha = true,
             get = function()
-              local c = style.borderColor
-              return c[1] or 0.20, c[2] or 0.20, c[3] or 0.24, c[4] or 1
+              return UnpackColor(style.borderColor)
             end,
             set = function(_, r, g, b, a)
               style.borderColor = { r, g, b, a }
@@ -3514,8 +3311,7 @@ do
             order = 3,
             hasAlpha = true,
             get = function()
-              local c = style.bgColor
-              return c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 0.65
+              return UnpackColor(style.bgColor)
             end,
             set = function(_, r, g, b, a)
               style.bgColor = { r, g, b, a }
@@ -3581,7 +3377,6 @@ do
     for index = 1, #DRUID_FORM_OPTIONS do
       local option = DRUID_FORM_OPTIONS[index]
       local form = forms[option.key]
-      form.primary = form.primary or {}
       local config = state.M:NormalizeDruidFormPrimary(form.primary)
 
       formArgs[option.key] = {
@@ -3617,8 +3412,7 @@ do
               return config.colorMode ~= "CUSTOM"
             end,
             get = function()
-              local color = config.customColor or { 1, 1, 1, 1 }
-              return color[1] or 1, color[2] or 1, color[3] or 1, color[4] or 1
+              return UnpackColor(config.customColor)
             end,
             set = function(_, r, g, b, a)
               config.customColor = { r, g, b, a }
@@ -3731,7 +3525,7 @@ do
           return "Enter a number greater than 0."
         end,
         get = function()
-          return tostring(tickConfig.maxValue or 0)
+          return tostring(tickConfig.maxValue)
         end,
         set = function(_, value)
           tickConfig.maxValue = tonumber(value) or 0
@@ -3832,8 +3626,7 @@ do
             order = 4,
             hasAlpha = true,
             get = function()
-              local color = tick.color or { 1, 1, 1, 1 }
-              return color[1] or 1, color[2] or 1, color[3] or 1, color[4] or 1
+              return UnpackColor(tick.color)
             end,
             set = function(_, r, g, b, a)
               tick.color = { r, g, b, a }
@@ -4011,8 +3804,7 @@ do
             order = 2,
             hasAlpha = true,
             get = function()
-              local c = style.borderColor
-              return c[1] or 0.20, c[2] or 0.20, c[3] or 0.24, c[4] or 1
+              return UnpackColor(style.borderColor)
             end,
             set = function(_, r, g, b, a)
               style.borderColor = { r, g, b, a }
@@ -4025,8 +3817,7 @@ do
             order = 3,
             hasAlpha = true,
             get = function()
-              local c = style.bgColor
-              return c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 0.65
+              return UnpackColor(style.bgColor)
             end,
             set = function(_, r, g, b, a)
               style.bgColor = { r, g, b, a }
@@ -4492,7 +4283,7 @@ do
     local cues = settings.cues
     local supportsNumericCues = ns.PRDSecondary:ResourceSupportsNumericCues(resource.key)
     local applicationCountdownMax = ns.PRDSecondary:GetApplicationCountdownMax(resource.key)
-    local stackColorMaximum = math.max(50, tonumber(definition.max) or 0)
+    local stackColorMaximum = math.max(50, definition.max or 0)
     local stackColorThresholds = resource.category == "TRACKED_EFFECT"
       and ns.PRDSecondary:ResourceSupportsStackColorShifts(resource.key)
       and AuraWidget.EnsureStackColorThresholds(settings)
@@ -4578,8 +4369,7 @@ do
               return threshold.enabled ~= true or threshold.colorMode ~= "CUSTOM"
             end,
             get = function()
-              local color = threshold.color or { 1, 1, 1, 1 }
-              return color[1] or 1, color[2] or 1, color[3] or 1, color[4] or 1
+              return UnpackColor(threshold.color)
             end,
             set = function(_, r, g, b, a)
               threshold.color = { r, g, b, a }
@@ -4640,7 +4430,7 @@ do
     end
 
     local function BuffGlowDisabled()
-      return cues.buffGlowEnabled ~= true or (tonumber(cues.buffGlowSpellID) or 0) <= 0
+      return cues.buffGlowEnabled ~= true or cues.buffGlowSpellID <= 0
     end
 
     local args = {
@@ -4935,7 +4725,7 @@ do
               return PRD_GetResourceColorMode(settings)
             end,
             set = function(_, value)
-              PRD_SetResourceColorMode(settings, value or "DEFAULT")
+              PRD_SetResourceColorMode(settings, value)
               Addon:ApplyOptionsChange("PRD", { secondaryAppearance = true })
             end,
           },
@@ -4949,8 +4739,7 @@ do
               return PRD_GetResourceColorMode(settings) ~= "CUSTOM"
             end,
             get = function()
-              local color = settings.customColor or { 1, 1, 1, 1 }
-              return color[1] or 1, color[2] or 1, color[3] or 1, color[4] or 1
+              return UnpackColor(settings.customColor)
             end,
             set = function(_, r, g, b, a)
               settings.customColor = { r, g, b, a }
@@ -4998,7 +4787,7 @@ do
               return PRD_GetResourceColorMode(settings)
             end,
             set = function(_, value)
-              PRD_SetResourceColorMode(settings, value or "DEFAULT")
+              PRD_SetResourceColorMode(settings, value)
               Addon:ApplyOptionsChange("PRD", { secondaryUpdate = true })
             end,
           },
@@ -5012,8 +4801,7 @@ do
               return PRD_GetResourceColorMode(settings) ~= "CUSTOM"
             end,
             get = function()
-              local color = settings.customColor or { 1, 1, 1, 1 }
-              return color[1] or 1, color[2] or 1, color[3] or 1, color[4] or 1
+              return UnpackColor(settings.customColor)
             end,
             set = function(_, r, g, b, a)
               settings.customColor = { r, g, b, a }
@@ -5041,10 +4829,10 @@ do
               if resource.key ~= "IGNORE_PAIN" and resource.category == "TRACKED_EFFECT" and (text.mode == "CURP" or text.mode == "PCT") then
                 return "CUR"
               end
-              return text.mode or "CUR"
+              return text.mode
             end,
             set = function(_, value)
-              text.mode = value or "CUR"
+              text.mode = value
               text.showNumber = value ~= "HIDE"
               Addon:ApplyOptionsChange("PRD", { secondaryText = true })
             end,
@@ -5139,8 +4927,7 @@ do
             order = 2,
             hasAlpha = true,
             get = function()
-              local color = style.borderColor or { 0.20, 0.20, 0.24, 1 }
-              return color[1] or 0.20, color[2] or 0.20, color[3] or 0.24, color[4] or 1
+              return UnpackColor(style.borderColor)
             end,
             set = function(_, r, g, b, a)
               style.borderColor = { r, g, b, a }
@@ -5153,8 +4940,7 @@ do
             order = 3,
             hasAlpha = true,
             get = function()
-              local color = style.bgColor or { 0, 0, 0, 0.65 }
-              return color[1] or 0, color[2] or 0, color[3] or 0, color[4] or 0.65
+              return UnpackColor(style.bgColor)
             end,
             set = function(_, r, g, b, a)
               style.bgColor = { r, g, b, a }
@@ -5258,8 +5044,7 @@ do
               return GlowThresholdDisabled() or Glow.UsesBlizzardColor(cues.glowType, cues.glowDesign)
             end,
             get = function()
-              local color = cues.glowColor or { 1, 0.82, 0, 1 }
-              return color[1] or 1, color[2] or 0.82, color[3] or 0, color[4] or 1
+              return UnpackColor(cues.glowColor)
             end,
             set = function(_, r, g, b, a)
               cues.glowColor = { r, g, b, a }
@@ -5298,8 +5083,7 @@ do
               return BuffGlowDisabled() or Glow.UsesBlizzardColor(cues.buffGlowStyle, cues.buffGlowDesign)
             end,
             get = function()
-              local color = cues.buffGlowColor or { 0.25, 0.75, 1, 1 }
-              return color[1] or 0.25, color[2] or 0.75, color[3] or 1, color[4] or 1
+              return UnpackColor(cues.buffGlowColor)
             end,
             set = function(_, r, g, b, a)
               cues.buffGlowColor = { r, g, b, a }

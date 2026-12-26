@@ -923,7 +923,7 @@ function Cooldowns:GetKeybindTextEnabled(viewerKey)
     return true
   end
 
-  local flags = self._GetViewerCountFlagsCached(viewerKey)
+  local flags = self._ViewerCountCache[viewerKey]
   return not flags or flags.keybind == true
 end
 

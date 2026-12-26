@@ -16,6 +16,8 @@ local OptionsUtil = ns.OptionsUtil
 local PCMPresentation = ns.PCMPresentation
 local AuraWidget = ns.AuraWidget
 local Glow = ns.Glow
+local Clamp = ns.Util.Clamp
+local UnpackColor = ns.Util.UnpackColor
 local IconSkin = ns.IconSkin
 local IconSettings = ns.PCMIconSettings
 local DB = ns.PCM_DBExports
@@ -37,7 +39,7 @@ local function _PCM_RefreshPreview()
 end
 
 local function _PCM_ConfigRefreshViewers(viewerKey, opts, refreshMode)
-  opts = type(opts) == "table" and opts or {}
+  opts = opts or {}
 
   if opts.requireReload then
     if opts.markReload then
@@ -76,30 +78,10 @@ end
 
 
 
-local _PCM_ConfigCache = {
-  pcmProfile = nil,
-  buffsProfile = nil,
-}
-
-local function _PCM_ValidateRoot(cm)
-  local style = cm.style or {}
-  cm.style = style
-
-  if style.iconSize ~= nil then
-    style.iconSize = tonumber(style.iconSize) or 36
-  end
-  if style.iconSpacing ~= nil then
-    style.iconSpacing = tonumber(style.iconSpacing) or 2
-  end
-
-  cm.glow.speed = tonumber(cm.glow.speed) or 100
-  cm.glow.scale = tonumber(cm.glow.scale) or 1.0
-  cm.glow.lines = tonumber(cm.glow.lines) or 8
-  cm.glow.thickness = tonumber(cm.glow.thickness) or 2
-end
+local configuredRoot
 
 local function _PCM_EnsureRootDefaults(cm)
-  cm.style   = cm.style   or {}
+  local style = DB.GetStyleDB(cm)
   cm.borders = cm.borders or {}
   cm.flags   = cm.flags   or {}
   cm.viewerSwipes = cm.viewerSwipes or {}
@@ -129,7 +111,6 @@ local function _PCM_EnsureRootDefaults(cm)
     cm.borders.buffBar.enabled = true
   end
 
-  local style = cm.style
   if not style.bgColor then
     style.bgColor = { 0.12, 0.12, 0.12, 0.95 }
   end
@@ -145,30 +126,9 @@ local function _PCM_EnsureRootDefaults(cm)
   if not style.iconBgColor then
     style.iconBgColor = { 0, 0, 0, 0.35 }
   end
-  if not style.buffBarBgColor then
-    style.buffBarBgColor = { 0.12, 0.12, 0.12, 0.95 }
-  end
-
-  if style.buffBarUseClassColor == nil then
-    style.buffBarUseClassColor = true
-  end
   if not style.buffBarTextColor then
     style.buffBarTextColor = { 1, 1, 1, 1 }
   end
-
-  if style.iconSize == nil then
-    style.iconSize = 36
-  end
-  if style.iconSpacing == nil then
-    style.iconSpacing = 2
-  end
-
-  style.viewerSizes      = style.viewerSizes      or {}
-  style.viewerSpacing    = style.viewerSpacing    or {}
-  style.viewerColumns    = style.viewerColumns    or {}
-  style.viewerRowGrowth  = style.viewerRowGrowth  or {}
-  style.viewerWidthMode  = style.viewerWidthMode  or {}
-  style.viewerFixedWidth = style.viewerFixedWidth or {}
 
   if cm.effects.hideEssential == nil then
     cm.effects.hideEssential = false
@@ -204,266 +164,71 @@ local function _PCM_EnsureRootDefaults(cm)
 end
 
 local function GetPCMRoot()
-  local root = Addon.db
-  local cm = root.profile.cooldownManager or {}
-  root.profile.cooldownManager = cm
-
-  if _PCM_ConfigCache.pcmProfile ~= cm then
+  local cm = DB.GetPCMRoot()
+  if configuredRoot ~= cm then
     _PCM_EnsureRootDefaults(cm)
-    _PCM_ValidateRoot(cm)
-    _PCM_ConfigCache.pcmProfile = cm
-  end
-
-  return cm
-end
-
-local function _PCM_EnsureBuffRootDefaults(cm)
-  cm.style   = cm.style   or {}
-  cm.borders = cm.borders or {}
-
-  local style = cm.style
-  style.viewerSizes   = style.viewerSizes   or {}
-  style.viewerSpacing = style.viewerSpacing or {}
-  style.viewerColumns = style.viewerColumns or {}
-  style.viewerGrowth  = style.viewerGrowth  or {}
-
-  if style.iconSize == nil then style.iconSize = 36 end
-  if style.iconSpacing == nil then style.iconSpacing = 1 end
-
-end
-
-local function GetPCMBuffsRoot()
-  local cm = ns.PCM_DBExports.GetProfileBuffsDB()
-
-  if _PCM_ConfigCache.buffsProfile ~= cm then
-    _PCM_EnsureBuffRootDefaults(cm)
-    _PCM_ConfigCache.buffsProfile = cm
+    configuredRoot = cm
   end
 
   return cm
 end
 
 local function GetViewerBorderDB(cm, viewerKey)
-  local borders = cm.borders or {}
-  borders.viewer = borders.viewer or {}
-  borders.viewer.viewers = borders.viewer.viewers or {}
-  cm.borders = borders
+  cm.borders.viewer.viewers = cm.borders.viewer.viewers or {}
 
-  local viewers = borders.viewer.viewers
-
-  local viewerCfg = viewers[viewerKey]
-  if type(viewerCfg) ~= "table" then
-    viewerCfg = {
+  local viewers = cm.borders.viewer.viewers
+  local border = viewers[viewerKey]
+  if not border then
+    border = {
       enabled = true,
       thickness = 2,
       color = { 0.20, 0.20, 0.24, 1.00 },
     }
-    viewers[viewerKey] = viewerCfg
+    viewers[viewerKey] = border
+  end
+  if border.thickness == nil then
+    border.thickness = 2
   end
 
-  if viewerCfg.thickness == nil then
-    viewerCfg.thickness = 2
-  end
-
-  return borders, viewerCfg
-end
-
-local function _PCM_GetStyleMapNumber(cm, mapName, viewerKey, defaultValue, minV, maxV)
-  if not cm then
-    return defaultValue
-  end
-
-  local style = cm.style or {}
-  cm.style = style
-
-  local map = style[mapName]
-  if type(map) ~= "table" then
-    map = {}
-    style[mapName] = map
-  end
-
-  local v = map[viewerKey]
-  if v == nil then
-    v = defaultValue
-  end
-
-  v = tonumber(v) or defaultValue
-  if minV ~= nil and v < minV then
-    v = minV
-  end
-
-  if maxV ~= nil and v > maxV then
-    v = maxV
-  end
-  return v
-end
-
-local function _PCM_SetStyleMapNumber(cm, mapName, viewerKey, value, defaultValue, minV, maxV)
-  if not cm then
-    return
-  end
-
-  local style = cm.style or {}
-  cm.style = style
-
-  local map = style[mapName]
-  if type(map) ~= "table" then
-    map = {}
-    style[mapName] = map
-  end
-
-  local v = tonumber(value)
-  if v == nil then
-    v = defaultValue
-  end
-
-  if minV ~= nil and v < minV then
-    v = minV
-  end
-
-  if maxV ~= nil and v > maxV then
-    v = maxV
-  end
-
-  map[viewerKey] = v
+  return border
 end
 
 local function GetViewerIconSize(cm, viewerKey)
-  local style = cm.style or {}
-  cm.style = style
-  local fallback = style.iconSize or 36
-  return _PCM_GetStyleMapNumber(cm, "viewerSizes", viewerKey, fallback, 12, 86)
+  return Clamp(cm.style.viewerSizes[viewerKey] or cm.style.iconSize, 12, 86)
 end
 
 local function SetViewerIconSize(cm, viewerKey, v)
-  _PCM_SetStyleMapNumber(cm, "viewerSizes", viewerKey, v, 36, 12, 86)
+  cm.style.viewerSizes[viewerKey] = Clamp(v, 12, 86)
 end
 
 local function GetViewerIconSpacing(cm, viewerKey)
-  local style = cm.style or {}
-  cm.style = style
-  local fallback = style.iconSpacing or 0
-  return _PCM_GetStyleMapNumber(cm, "viewerSpacing", viewerKey, fallback, 0, 8)
+  return Clamp(cm.style.viewerSpacing[viewerKey] or cm.style.iconSpacing, 0, 8)
 end
 
 local function SetViewerIconSpacing(cm, viewerKey, v)
-  _PCM_SetStyleMapNumber(cm, "viewerSpacing", viewerKey, v, 4, 0, 8)
-end
-
-local function SetViewerWidthMode(cm, viewerKey, mode)
-  local style = cm.style or {}
-  cm.style = style
-  style.viewerWidthMode = style.viewerWidthMode or {}
-
-  if mode == "fixed" then
-    style.viewerWidthMode[viewerKey] = "fixed"
-  else
-    style.viewerWidthMode[viewerKey] = "icon"
-  end
-end
-
-local function GetViewerFixedWidth(cm, viewerKey)
-  local style = cm.style or {}
-  cm.style = style
-  style.viewerFixedWidth = style.viewerFixedWidth or {}
-
-  local w = style.viewerFixedWidth[viewerKey]
-
-  -- Defaults:
-  -- Essential should start at 400.
-  -- Utility should start at 300.
-  if w == nil and viewerKey == "EssentialCooldownViewer" then
-    w = 400
-    style.viewerFixedWidth[viewerKey] = w
-  elseif w == nil and viewerKey == "UtilityCooldownViewer" then
-    w = 300
-    style.viewerFixedWidth[viewerKey] = w
-  elseif w == nil then
-    w = 400
-  end
-
-  w = tonumber(w) or 300
-  if w < 1 then w = 1 end
-  if w > 1000 then w = 1000 end
-  return w
+  cm.style.viewerSpacing[viewerKey] = Clamp(v, 0, 8)
 end
 
 local function SetViewerFixedWidth(cm, viewerKey, width)
-  local style = cm.style or {}
-  cm.style = style
-  style.viewerFixedWidth = style.viewerFixedWidth or {}
-
-  local w = tonumber(width) or 300
-  if w < 1 then w = 1 end
-  if w > 1000 then w = 1000 end
-  style.viewerFixedWidth[viewerKey] = w
+  cm.style.viewerFixedWidth[viewerKey] = Clamp(width, 1, 1000)
 end
 
 local function GetViewerIconsPerRow(cm, viewerKey)
-  local style = cm.style or {}
-  cm.style = style
-  style.viewerColumns = style.viewerColumns or {}
-
-  local v = style.viewerColumns[viewerKey]
-  v = tonumber(v) or 0
-  if v < 0 then v = 0 end
-  if v > 40 then v = 40 end
-  return v
+  return Clamp(cm.style.viewerColumns[viewerKey], 0, 40)
 end
 
 local function SetViewerIconsPerRow(cm, viewerKey, v)
-  local style = cm.style or {}
-  cm.style = style
-  style.viewerColumns = style.viewerColumns or {}
-
-  v = tonumber(v) or 0
-  if v < 0 then v = 0 end
-  if v > 40 then v = 40 end
-  style.viewerColumns[viewerKey] = v
-end
-
-local function GetViewerRowGrowth(cm, viewerKey)
-  local style = cm.style or {}
-  cm.style = style
-  style.viewerRowGrowth = style.viewerRowGrowth or {}
-
-  if style.viewerRowGrowth[viewerKey] == "UP" then
-    return "UP"
-  end
-
-  return "DOWN"
-end
-
-local function SetViewerRowGrowth(cm, viewerKey, growth)
-  local style = cm.style or {}
-  cm.style = style
-  style.viewerRowGrowth = style.viewerRowGrowth or {}
-  style.viewerRowGrowth[viewerKey] = growth == "UP" and "UP" or "DOWN"
-end
-
-
-local function GetViewerSwipeDB(cm, viewerKey)
-  if not cm then
-    return nil, nil
-  end
-
-  local entry = ns.PCM_DBExports.GetViewerSwipeDB(viewerKey)
-  return cm.viewerSwipes, entry
+  cm.style.viewerColumns[viewerKey] = Clamp(v, 0, 40)
 end
 
 local function GetViewerFontConfig(viewerKey)
-  local fonts = Cooldowns._GetFontDB()
-  fonts.viewers = fonts.viewers or {}
-  local v = fonts.viewers[viewerKey]
-  if not v then
-    v = {}
-    fonts.viewers[viewerKey] = v
-  end
+  local viewers = Cooldowns._GetFontDB().viewers
+  viewers[viewerKey] = viewers[viewerKey] or {}
 
-  v.cooldown = v.cooldown or {}
-  v.charge   = v.charge   or {}
-
-  return fonts, v
+  local fonts = viewers[viewerKey]
+  fonts.cooldown = fonts.cooldown or {}
+  fonts.charge = fonts.charge or {}
+  return fonts
 end
 
 local function _PCM_RefreshBuffIconViewer(viewerKey)
@@ -499,14 +264,10 @@ local function _PCM_BuildBuffIconFontArgs(cm, viewerKey, prefix, fontKey, orderB
 
     get = function()
       local f = GetFontTable()
-      local sz = tonumber(f.size) or 0
-      if sz < 0 then sz = 0 end
-      if sz > 48 then sz = 48 end
-      return sz
+      return Clamp(f.size, 0, 48)
     end,
     set = function(_, v)
       local f = GetFontTable()
-      v = tonumber(v) or 0
       if v <= 0 then
         f.size = nil
       else
@@ -583,14 +344,11 @@ local function _PCM_BuildBuffIconFontArgs(cm, viewerKey, prefix, fontKey, orderB
 
     get = function()
       local f = GetFontTable()
-      local off = tonumber(f.offsetX) or 0
-      if off < -64 then off = -64 end
-      if off > 64 then off = 64 end
-      return off
+      return Clamp(f.offsetX or 0, -64, 64)
     end,
     set = function(_, v)
       local f = GetFontTable()
-      f.offsetX = tonumber(v) or 0
+      f.offsetX = v
       _PCM_RefreshBuffIconViewer(viewerKey)
     end,
   }
@@ -605,14 +363,11 @@ local function _PCM_BuildBuffIconFontArgs(cm, viewerKey, prefix, fontKey, orderB
 
     get = function()
       local f = GetFontTable()
-      local off = tonumber(f.offsetY) or 0
-      if off < -64 then off = -64 end
-      if off > 64 then off = 64 end
-      return off
+      return Clamp(f.offsetY or 0, -64, 64)
     end,
     set = function(_, v)
       local f = GetFontTable()
-      f.offsetY = tonumber(v) or 0
+      f.offsetY = v
       _PCM_RefreshBuffIconViewer(viewerKey)
     end,
   }
@@ -624,7 +379,7 @@ local function _PCM_BuildBuffIconFontArgs(cm, viewerKey, prefix, fontKey, orderB
     hasAlpha = true,
 
     get = function()
-      return ns.Util.UnpackColor(GetFontTable().color)
+      return UnpackColor(GetFontTable().color)
     end,
     set = function(_, r, g, b, a)
       local f = GetFontTable()
@@ -668,7 +423,7 @@ local function _PCM_RefreshCustomBuffTracking(addedBuff)
 end
 
 local function _PCM_BuildBuffIconsTabArgs()
-  local cm = GetPCMBuffsRoot()
+  local cm = DB.GetProfileBuffsDB()
   local viewerCM = GetPCMRoot()
   local args = {}
   local viewerKey = "BuffIconCooldownViewer"
@@ -852,15 +607,12 @@ local function _PCM_BuildBuffIconsTabArgs()
     step = 1,
 
     get = function()
-      local _, vb = GetViewerBorderDB(viewerCM, viewerKey)
-      local size = tonumber(vb.thickness) or 2
-      if size < 0 then size = 0 end
-      if size > 6 then size = 6 end
-      return size
+      local vb = GetViewerBorderDB(viewerCM, viewerKey)
+      return Clamp(vb.thickness or 2, 0, 6)
     end,
     set = function(_, value)
-      local _, vb = GetViewerBorderDB(viewerCM, viewerKey)
-      vb.thickness = tonumber(value) or 0
+      local vb = GetViewerBorderDB(viewerCM, viewerKey)
+      vb.thickness = value
       vb.useModule = false
       Cooldowns.SetViewerBorderThickness(viewerKey, value)
       Cooldowns._RefreshViewerBordersOnly(viewerKey)
@@ -874,12 +626,11 @@ local function _PCM_BuildBuffIconsTabArgs()
     hasAlpha = true,
 
     get = function()
-      local _, vb = GetViewerBorderDB(viewerCM, viewerKey)
-      local c = vb.color or { 1, 1, 1, 1 }
-      return c.r or c[1] or 1, c.g or c[2] or 1, c.b or c[3] or 1, c.a or c[4] or 1
+      local vb = GetViewerBorderDB(viewerCM, viewerKey)
+      return UnpackColor(vb.color)
     end,
     set = function(_, r, g, b, a)
-      local _, vb = GetViewerBorderDB(viewerCM, viewerKey)
+      local vb = GetViewerBorderDB(viewerCM, viewerKey)
       vb.color = { r, g, b, a or 1 }
       vb.useModule = false
       Cooldowns.SetViewerBorderColor(viewerKey, r, g, b, a or 1)
@@ -999,21 +750,6 @@ local function _PCM_BuildBuffIconsTabArgs()
   }
 end
 
-local function _PCM_GetMainBuffBarsRoot()
-  local E = ns.PCM_DBExports
-  local cm = E.GetPCMRoot()
-  if not cm then
-    return nil, nil
-  end
-
-  local style = E.GetStyleDB()
-  cm.style = style
-  style.buffBar = style.buffBar or {}
-
-  return cm, style
-end
-
-
 local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
   local style = DB.GetStyleDB(cm)
   opts = opts or {}
@@ -1021,38 +757,36 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
 
 
   local function GetViewerBorder()
-    local _, viewerBorders = GetViewerBorderDB(cm, viewerKey)
-    return viewerBorders
+    return GetViewerBorderDB(cm, viewerKey)
   end
 
   local function GetViewerFonts()
-    local _, viewerFonts = GetViewerFontConfig(viewerKey)
-    return viewerFonts
+    return GetViewerFontConfig(viewerKey)
   end
 
   local function GetViewerBorderPad()
     local border = GetViewerBorder()
-    local thickness = border and border.enabled ~= false and tonumber(border.thickness) or 0
-    return ns.Pixel.Round(math.max(0, thickness) * 2)
+    local thickness = border.enabled ~= false and border.thickness or 0
+    return ns.Pixel.Round(thickness * 2)
   end
 
   local function GetViewerTotalWidth()
     if Cooldowns._GetWidthModeForViewer(viewerKey, style) == "fixed" then
-      return ns.Pixel.Round(GetViewerFixedWidth(cm, viewerKey) + GetViewerBorderPad())
+      return ns.Pixel.Round(Cooldowns._GetFixedWidthForViewer(viewerKey, style) + GetViewerBorderPad())
     end
 
     local anchor = Cooldowns:GetViewerAnchorFrame(viewerKey)
-    local width = anchor and anchor:GetWidth() or nil
+    local width = anchor and anchor:GetWidth()
     if width and width > 1 then
       return ns.Pixel.Round(width)
     end
 
-    return ns.Pixel.Round(GetViewerFixedWidth(cm, viewerKey) + GetViewerBorderPad())
+    return ns.Pixel.Round(Cooldowns._GetFixedWidthForViewer(viewerKey, style) + GetViewerBorderPad())
   end
 
   local function SetViewerTotalWidth(value)
-    local totalWidth = math.max(1, math.min(1000, tonumber(value) or 1))
-    SetViewerWidthMode(cm, viewerKey, "fixed")
+    local totalWidth = Clamp(value, 1, 1000)
+    style.viewerWidthMode[viewerKey] = "fixed"
     SetViewerFixedWidth(
       cm,
       viewerKey,
@@ -1075,7 +809,7 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
       return Cooldowns._GetWidthModeForViewer(viewerKey, style)
     end,
     set = function(_, key)
-      SetViewerWidthMode(cm, viewerKey, key)
+      style.viewerWidthMode[viewerKey] = key
       _PCM_ConfigRefreshViewers(viewerKey, opts, "layout")
       ns.FrameUtil.RefreshSmartSnapState("PCM_" .. viewerKey)
     end,
@@ -1161,10 +895,10 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
       desc = "Place overflow icons above the first row.",
       order = 15,
       get = function()
-        return GetViewerRowGrowth(cm, viewerKey) == "UP"
+        return style.viewerRowGrowth[viewerKey] == "UP"
       end,
       set = function(_, enabled)
-        SetViewerRowGrowth(cm, viewerKey, enabled and "UP" or "DOWN")
+        style.viewerRowGrowth[viewerKey] = enabled and "UP" or "DOWN"
         _PCM_ConfigRefreshViewers(viewerKey, opts, "layout")
       end,
     }
@@ -1195,11 +929,7 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     step = 1,
 
     get = function()
-      local t = GetViewerBorder().thickness or 2
-      t = tonumber(t) or 2
-      if t < 0 then t = 0 end
-      if t > 8 then t = 8 end
-      return t
+      return Clamp(GetViewerBorder().thickness, 0, 8)
     end,
     set = function(_, v)
       local vb = GetViewerBorder()
@@ -1218,8 +948,7 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     hasAlpha = true,
 
     get = function()
-      local c = GetViewerBorder().color or { 1, 1, 1, 1 }
-      return c.r or c[1] or 1, c.g or c[2] or 1, c.b or c[3] or 1, c.a or c[4] or 1
+      return UnpackColor(GetViewerBorder().color)
     end,
     set = function(_, r, g, b, a)
       local vb = GetViewerBorder()
@@ -1237,11 +966,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     order = 40,
 
     get = function()
-      local _, v = GetViewerSwipeDB(cm, viewerKey)
-      return v and v.gcd ~= false or false
+      local v = DB.GetViewerSwipeDB(viewerKey)
+      return v.gcd ~= false
     end,
     set = function(_, enabled)
-      local _, v = GetViewerSwipeDB(cm, viewerKey)
+      local v = DB.GetViewerSwipeDB(viewerKey)
       v.gcd = enabled == true
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1253,11 +982,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     desc = "Tracks how long until the spell is ready again. An enabled buff duration timer takes priority while a buff, totem or other effect is active.",
     order = 1,
     get = function()
-      local _, v = GetViewerSwipeDB(cm, viewerKey)
+      local v = DB.GetViewerSwipeDB(viewerKey)
       return v.cooldownTimerEnabled ~= false
     end,
     set = function(_, enabled)
-      local _, v = GetViewerSwipeDB(cm, viewerKey)
+      local v = DB.GetViewerSwipeDB(viewerKey)
       v.cooldownTimerEnabled = enabled == true
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1270,11 +999,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     order = 41,
 
     get = function()
-      local _, v = GetViewerSwipeDB(cm, viewerKey)
-      return v and v.cooldown ~= false or false
+      local v = DB.GetViewerSwipeDB(viewerKey)
+      return v.cooldown ~= false
     end,
     set = function(_, enabled)
-      local _, v = GetViewerSwipeDB(cm, viewerKey)
+      local v = DB.GetViewerSwipeDB(viewerKey)
       v.cooldown = enabled == true
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1288,11 +1017,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     order = 42,
 
     get = function()
-      local _, v = GetViewerSwipeDB(cm, viewerKey)
-      return v and v.duration ~= false or false
+      local v = DB.GetViewerSwipeDB(viewerKey)
+      return v.duration ~= false
     end,
     set = function(_, enabled)
-      local _, v = GetViewerSwipeDB(cm, viewerKey)
+      local v = DB.GetViewerSwipeDB(viewerKey)
       v.duration = enabled == true
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1304,11 +1033,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     desc = "Turns icons gray during a spell cooldown. The global cooldown keeps their colors. Individual saturation settings take priority.",
     order = 39,
     get = function()
-      local _, v = GetViewerSwipeDB(cm, viewerKey)
+      local v = DB.GetViewerSwipeDB(viewerKey)
       return v.desaturateCooldown ~= false
     end,
     set = function(_, enabled)
-      local _, v = GetViewerSwipeDB(cm, viewerKey)
+      local v = DB.GetViewerSwipeDB(viewerKey)
       v.desaturateCooldown = enabled == true
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1325,12 +1054,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
       order = 47 + index * 2,
       hasAlpha = true,
       get = function()
-        local _, v = GetViewerSwipeDB(cm, viewerKey)
-        local c = v[colorField] or v.swipeColor
-        return c.r or c[1] or 0, c.g or c[2] or 0, c.b or c[3] or 0, c.a or c[4] or 1
+        local v = DB.GetViewerSwipeDB(viewerKey)
+        return UnpackColor(v[colorField] or v.swipeColor)
       end,
       set = function(_, r, g, b, a)
-        local _, v = GetViewerSwipeDB(cm, viewerKey)
+        local v = DB.GetViewerSwipeDB(viewerKey)
         v[colorField] = { r, g, b, a }
         _PCM_ConfigRefreshViewers(viewerKey, opts)
       end,
@@ -1340,12 +1068,12 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
       name = label .. " swipe edge",
       order = 48 + index * 2,
       get = function()
-        local _, v = GetViewerSwipeDB(cm, viewerKey)
+        local v = DB.GetViewerSwipeDB(viewerKey)
         if v[edgeField] ~= nil then return v[edgeField] end
         return v.drawEdge ~= false
       end,
       set = function(_, enabled)
-        local _, v = GetViewerSwipeDB(cm, viewerKey)
+        local v = DB.GetViewerSwipeDB(viewerKey)
         v[edgeField] = enabled == true
         _PCM_ConfigRefreshViewers(viewerKey, opts)
       end,
@@ -1356,13 +1084,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
       order = 49 + index * 2,
       hasAlpha = true,
       get = function()
-        local _, v = GetViewerSwipeDB(cm, viewerKey)
-        local c = v[edgeColorField]
-        if not c then return 1, 1, 1, 1 end
-        return c[1], c[2], c[3], c[4]
+        local v = DB.GetViewerSwipeDB(viewerKey)
+        return UnpackColor(v[edgeColorField])
       end,
       set = function(_, r, g, b, a)
-        local _, v = GetViewerSwipeDB(cm, viewerKey)
+        local v = DB.GetViewerSwipeDB(viewerKey)
         v[edgeColorField] = { r, g, b, a }
         _PCM_ConfigRefreshViewers(viewerKey, opts)
       end,
@@ -1376,9 +1102,7 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     order = 44,
 
     get = function()
-      cm.count = cm.count or {}
-      cm.count[viewerKey] = cm.count[viewerKey] or {}
-      return cm.count[viewerKey].cooldown ~= false
+      return DB.GetViewerCountDB(viewerKey).cooldown ~= false
     end,
     set = function(_, enabled)
       Cooldowns:SetCooldownCountEnabled(viewerKey, enabled == true)
@@ -1418,11 +1142,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     desc = "Tracks how long the buff, totem or other effect remains active. Its duration takes priority while active. When it ends, shows the spell cooldown if that timer is enabled.",
     order = 1,
     get = function()
-      local _, v = GetViewerSwipeDB(cm, viewerKey)
+      local v = DB.GetViewerSwipeDB(viewerKey)
       return v.forceCooldownSwipe ~= true
     end,
     set = function(_, value)
-      local _, v = GetViewerSwipeDB(cm, viewerKey)
+      local v = DB.GetViewerSwipeDB(viewerKey)
       v.forceCooldownSwipe = value ~= true
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1465,19 +1189,15 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     step = 1,
 
     get = function()
-      local f = GetViewerFonts().cooldown or {}
-      local sz = tonumber(f.size) or 0
-      if sz < 0 then sz = 0 end
-      if sz > 48 then sz = 48 end
-      return sz
+      local f = GetViewerFonts().cooldown
+      return Clamp(f.size, 0, 48)
     end,
     set = function(_, v)
       local vf = GetViewerFonts()
-      vf.cooldown = vf.cooldown or {}
-      if tonumber(v) <= 0 then
+      if v <= 0 then
         vf.cooldown.size = nil
       else
-        vf.cooldown.size = tonumber(v)
+        vf.cooldown.size = v
       end
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1493,12 +1213,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
       return OptionsUtil.BuildFontValues(false, "Use theme default", "")
     end,
     get = function()
-      local f = GetViewerFonts().cooldown or {}
+      local f = GetViewerFonts().cooldown
       return OptionsUtil.ResolveFontKey(f.font)
     end,
     set = function(_, key)
       local vf = GetViewerFonts()
-      vf.cooldown = vf.cooldown or {}
       vf.cooldown.font = (key ~= "") and key or nil
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1513,12 +1232,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
       return OptionsUtil.BuildOutlineValues(true, "Use theme default", "")
     end,
     get = function()
-      local f = GetViewerFonts().cooldown or {}
+      local f = GetViewerFonts().cooldown
       return f.flags or ""
     end,
     set = function(_, key)
       local vf = GetViewerFonts()
-      vf.cooldown = vf.cooldown or {}
       vf.cooldown.flags = (key ~= "") and key or nil
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1532,12 +1250,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     sorting = IconSkin.TextAnchorOrder,
 
     get = function()
-      local f = GetViewerFonts().cooldown or {}
+      local f = GetViewerFonts().cooldown
       return IconSkin.GetTextAnchor("cooldown", f.point)
     end,
     set = function(_, value)
       local vf = GetViewerFonts()
-      vf.cooldown = vf.cooldown or {}
       vf.cooldown.point = value
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1552,16 +1269,12 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     step = 1,
 
     get = function()
-      local f = GetViewerFonts().cooldown or {}
-      local off = tonumber(f.offsetX) or 0
-      if off < -64 then off = -64 end
-      if off > 64 then off = 64 end
-      return off
+      local f = GetViewerFonts().cooldown
+      return Clamp(f.offsetX or 0, -64, 64)
     end,
     set = function(_, v)
       local vf = GetViewerFonts()
-      vf.cooldown = vf.cooldown or {}
-      vf.cooldown.offsetX = tonumber(v) or 0
+      vf.cooldown.offsetX = v
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
   }
@@ -1575,16 +1288,12 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     step = 1,
 
     get = function()
-      local f = GetViewerFonts().cooldown or {}
-      local off = tonumber(f.offsetY) or 0
-      if off < -64 then off = -64 end
-      if off > 64 then off = 64 end
-      return off
+      local f = GetViewerFonts().cooldown
+      return Clamp(f.offsetY or 0, -64, 64)
     end,
     set = function(_, v)
       local vf = GetViewerFonts()
-      vf.cooldown = vf.cooldown or {}
-      vf.cooldown.offsetY = tonumber(v) or 0
+      vf.cooldown.offsetY = v
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
   }
@@ -1596,13 +1305,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     hasAlpha = true,
 
     get = function()
-      local f = GetViewerFonts().cooldown or {}
-      local c = f.color or { 1, 1, 1, 1 }
-      return c[1] or c.r or 1, c[2] or c.g or 1, c[3] or c.b or 1, c[4] or c.a or 1
+      local f = GetViewerFonts().cooldown
+      return UnpackColor(f.color)
     end,
     set = function(_, r, g, b, a)
       local vf = GetViewerFonts()
-      vf.cooldown = vf.cooldown or {}
       vf.cooldown.color = { r, g, b, a or 1 }
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1619,18 +1326,15 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
 
     get = function()
       local f = GetViewerFonts().keybind or {}
-      local sz = tonumber(f.size) or 0
-      if sz < 0 then sz = 0 end
-      if sz > 32 then sz = 32 end
-      return sz
+      return Clamp(f.size, 0, 32)
     end,
     set = function(_, v)
       local vf = GetViewerFonts()
       vf.keybind = vf.keybind or {}
-      if tonumber(v) <= 0 then
+      if v <= 0 then
         vf.keybind.size = nil
       else
-        vf.keybind.size = tonumber(v)
+        vf.keybind.size = v
       end
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1706,15 +1410,12 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
 
     get = function()
       local f = GetViewerFonts().keybind or {}
-      local off = tonumber(f.offsetX) or 0
-      if off < -64 then off = -64 end
-      if off > 64 then off = 64 end
-      return off
+      return Clamp(f.offsetX or 0, -64, 64)
     end,
     set = function(_, v)
       local vf = GetViewerFonts()
       vf.keybind = vf.keybind or {}
-      vf.keybind.offsetX = tonumber(v) or 0
+      vf.keybind.offsetX = v
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
   }
@@ -1729,15 +1430,12 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
 
     get = function()
       local f = GetViewerFonts().keybind or {}
-      local off = tonumber(f.offsetY) or 0
-      if off < -64 then off = -64 end
-      if off > 64 then off = 64 end
-      return off
+      return Clamp(f.offsetY or 0, -64, 64)
     end,
     set = function(_, v)
       local vf = GetViewerFonts()
       vf.keybind = vf.keybind or {}
-      vf.keybind.offsetY = tonumber(v) or 0
+      vf.keybind.offsetY = v
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
   }
@@ -1750,8 +1448,7 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
 
     get = function()
       local f = GetViewerFonts().keybind or {}
-      local c = f.color or { 1, 1, 1, 1 }
-      return c[1] or c.r or 1, c[2] or c.g or 1, c[3] or c.b or 1, c[4] or c.a or 1
+      return UnpackColor(f.color)
     end,
     set = function(_, r, g, b, a)
       local vf = GetViewerFonts()
@@ -1771,19 +1468,15 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     step = 1,
 
     get = function()
-      local f = GetViewerFonts().charge or {}
-      local sz = tonumber(f.size) or 0
-      if sz < 0 then sz = 0 end
-      if sz > 48 then sz = 48 end
-      return sz
+      local f = GetViewerFonts().charge
+      return Clamp(f.size, 0, 48)
     end,
     set = function(_, v)
       local vf = GetViewerFonts()
-      vf.charge = vf.charge or {}
-      if tonumber(v) <= 0 then
+      if v <= 0 then
         vf.charge.size = nil
       else
-        vf.charge.size = tonumber(v)
+        vf.charge.size = v
       end
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1799,12 +1492,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
       return OptionsUtil.BuildFontValues(false, "Use theme default", "")
     end,
     get = function()
-      local f = GetViewerFonts().charge or {}
+      local f = GetViewerFonts().charge
       return OptionsUtil.ResolveFontKey(f.font)
     end,
     set = function(_, key)
       local vf = GetViewerFonts()
-      vf.charge = vf.charge or {}
       vf.charge.font = (key ~= "") and key or nil
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1819,12 +1511,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
       return OptionsUtil.BuildOutlineValues(true, "Use theme default", "")
     end,
     get = function()
-      local f = GetViewerFonts().charge or {}
+      local f = GetViewerFonts().charge
       return f.flags or ""
     end,
     set = function(_, key)
       local vf = GetViewerFonts()
-      vf.charge = vf.charge or {}
       vf.charge.flags = (key ~= "") and key or nil
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1838,12 +1529,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     sorting = IconSkin.TextAnchorOrder,
 
     get = function()
-      local f = GetViewerFonts().charge or {}
+      local f = GetViewerFonts().charge
       return IconSkin.GetTextAnchor("charge", f.point)
     end,
     set = function(_, value)
       local vf = GetViewerFonts()
-      vf.charge = vf.charge or {}
       vf.charge.point = value
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1858,16 +1548,12 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     step = 1,
 
     get = function()
-      local f = GetViewerFonts().charge or {}
-      local off = tonumber(f.offsetX) or 0
-      if off < -64 then off = -64 end
-      if off > 64 then off = 64 end
-      return off
+      local f = GetViewerFonts().charge
+      return Clamp(f.offsetX or 0, -64, 64)
     end,
     set = function(_, v)
       local vf = GetViewerFonts()
-      vf.charge = vf.charge or {}
-      vf.charge.offsetX = tonumber(v) or 0
+      vf.charge.offsetX = v
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
   }
@@ -1881,16 +1567,12 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     step = 1,
 
     get = function()
-      local f = GetViewerFonts().charge or {}
-      local off = tonumber(f.offsetY) or 0
-      if off < -64 then off = -64 end
-      if off > 64 then off = 64 end
-      return off
+      local f = GetViewerFonts().charge
+      return Clamp(f.offsetY or 0, -64, 64)
     end,
     set = function(_, v)
       local vf = GetViewerFonts()
-      vf.charge = vf.charge or {}
-      vf.charge.offsetY = tonumber(v) or 0
+      vf.charge.offsetY = v
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
   }
@@ -1902,13 +1584,11 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     hasAlpha = true,
 
     get = function()
-      local f = GetViewerFonts().charge or {}
-      local c = f.color or { 1, 1, 1, 1 }
-      return c[1] or c.r or 1, c[2] or c.g or 1, c[3] or c.b or 1, c[4] or c.a or 1
+      local f = GetViewerFonts().charge
+      return UnpackColor(f.color)
     end,
     set = function(_, r, g, b, a)
       local vf = GetViewerFonts()
-      vf.charge = vf.charge or {}
       vf.charge.color = { r, g, b, a or 1 }
       _PCM_ConfigRefreshViewers(viewerKey, opts)
     end,
@@ -1931,8 +1611,7 @@ end
 
 local function _PCM_BuildEssentialGlowArgs(cm)
   local args = {}
-  local glow = cm.glow or {}
-  cm.glow = glow
+  local glow = cm.glow
 
   args.enabled = {
     type = "toggle",
@@ -1971,8 +1650,7 @@ local function _PCM_BuildEssentialGlowArgs(cm)
       return Glow.UsesBlizzardColor(DB.GetProcGlowStyle(glow), glow)
     end,
     get = function()
-      local c = glow.color or { 0.95, 0.95, 0.32, 1 }
-      return c[1] or 1, c[2] or 1, c[3] or 0.32, c[4] or 1
+      return UnpackColor(glow.color)
     end,
     set = function(_, r, g, b, a)
       glow.color = { r, g, b, a or 1 }
@@ -1987,7 +1665,7 @@ local function _PCM_BuildEssentialGlowArgs(cm)
       DB.SetProcGlowDesign(glow, design)
       Cooldowns:RefreshViewerGlows()
     end,
-    GetColor = function() return glow.color or { 0.95, 0.95, 0.32, 1 } end,
+    GetColor = function() return glow.color end,
     SetColor = function(color)
       glow.color = color
       Cooldowns:RefreshViewerGlows()
@@ -2131,10 +1809,10 @@ local function _PCM_BuildIconTextSettingsArgs(args, viewerKey, entry, role, labe
   local function GetViewerFont()
     if viewerKey == "BuffIconCooldownViewer" then
       local viewerFonts = ns.PCM_DBExports.GetProfileBuffsViewerFontDB(viewerKey)
-      return viewerFonts[role] or {}
+      return viewerFonts[role]
     end
 
-    return Cooldowns._ResolveFontOpts(role, viewerKey) or {}
+    return Cooldowns._ResolveFontOpts(role, viewerKey)
   end
 
   local prefix = role
@@ -2239,7 +1917,7 @@ local function _PCM_BuildIconTextSettingsArgs(args, viewerKey, entry, role, labe
       return IconSettings:GetField(entry, role, "size") or GetViewerFont().size or 12
     end,
     set = function(_, value)
-      IconSettings:SetField(entry, role, "size", tonumber(value) or 12)
+      IconSettings:SetField(entry, role, "size", value)
       Refresh()
     end,
   }
@@ -2324,7 +2002,7 @@ local function _PCM_BuildIconTextSettingsArgs(args, viewerKey, entry, role, labe
       return IconSettings:GetField(entry, role, "offsetX") or GetViewerFont().offsetX or 0
     end,
     set = function(_, value)
-      IconSettings:SetField(entry, role, "offsetX", tonumber(value) or 0)
+      IconSettings:SetField(entry, role, "offsetX", value)
       Refresh()
     end,
   }
@@ -2343,7 +2021,7 @@ local function _PCM_BuildIconTextSettingsArgs(args, viewerKey, entry, role, labe
       return IconSettings:GetField(entry, role, "offsetY") or GetViewerFont().offsetY or 0
     end,
     set = function(_, value)
-      IconSettings:SetField(entry, role, "offsetY", tonumber(value) or 0)
+      IconSettings:SetField(entry, role, "offsetY", value)
       Refresh()
     end,
   }
@@ -2358,7 +2036,7 @@ local function _PCM_BuildIconTextSettingsArgs(args, viewerKey, entry, role, labe
     set = function(_, enabled)
       local color
       if enabled then
-        local r, g, b, a = ns.Util.UnpackColor(GetViewerFont().color)
+        local r, g, b, a = UnpackColor(GetViewerFont().color)
         color = { r, g, b, a }
       end
       IconSettings:SetField(entry, role, "color", color)
@@ -2375,7 +2053,7 @@ local function _PCM_BuildIconTextSettingsArgs(args, viewerKey, entry, role, labe
       return IconSettings:GetField(entry, role, "color") == nil
     end,
     get = function()
-      return ns.Util.UnpackColor(
+      return UnpackColor(
         IconSettings:GetField(entry, role, "color") or GetViewerFont().color
       )
     end,
@@ -2495,7 +2173,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
         return IconSettings:GetField(entry, "appearance", "auraAlpha") or 1
       end,
       set = function(_, value)
-        IconSettings:SetField(entry, "appearance", "auraAlpha", tonumber(value) or 1)
+        IconSettings:SetField(entry, "appearance", "auraAlpha", value)
         RefreshAuraPreview()
       end,
     }
@@ -2527,7 +2205,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
         return IconSettings:GetField(entry, "appearance", "auraSaturation") or 1
       end,
       set = function(_, value)
-        IconSettings:SetField(entry, "appearance", "auraSaturation", tonumber(value) or 1)
+        IconSettings:SetField(entry, "appearance", "auraSaturation", value)
         RefreshAuraPreview()
       end,
     }
@@ -2549,7 +2227,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       hasAlpha = true,
       disabled = function() return _PCM_IsIconGlowColorDisabled(entry, "auraGlow") end,
       get = function()
-        return ns.Util.UnpackColor(
+        return UnpackColor(
           IconSettings:GetField(entry, "appearance", "auraGlowColor") or { 1, 0.55, 0.1, 1 }
         )
       end,
@@ -2756,8 +2434,8 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
     set = function(_, enabled)
       local color
       if enabled then
-        local _, viewerSwipe = GetViewerSwipeDB(GetPCMRoot(), viewerKey)
-        local r, g, b, a = ns.Util.UnpackColor(viewerSwipe.cooldownColor or viewerSwipe.swipeColor)
+        local viewerSwipe = DB.GetViewerSwipeDB(viewerKey)
+        local r, g, b, a = UnpackColor(viewerSwipe.cooldownColor or viewerSwipe.swipeColor)
         color = { r, g, b, a }
       end
       IconSettings:SetField(entry, "swipe", "color", color)
@@ -2774,8 +2452,8 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       return IconSettings:GetField(entry, "swipe", "color") == nil
     end,
     get = function()
-      local _, viewerSwipe = GetViewerSwipeDB(GetPCMRoot(), viewerKey)
-      return ns.Util.UnpackColor(
+      local viewerSwipe = DB.GetViewerSwipeDB(viewerKey)
+      return UnpackColor(
         IconSettings:GetField(entry, "swipe", "color") or viewerSwipe.swipeColor
       )
     end,
@@ -2819,7 +2497,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       return IconSettings:GetField(entry, "appearance", "readyAlpha") or 1
     end,
     set = function(_, value)
-      IconSettings:SetField(entry, "appearance", "readyAlpha", tonumber(value) or 1)
+      IconSettings:SetField(entry, "appearance", "readyAlpha", value)
       Refresh()
     end,
   }
@@ -2853,7 +2531,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       return IconSettings:GetField(entry, "appearance", "cooldownAlpha") or 1
     end,
     set = function(_, value)
-      IconSettings:SetField(entry, "appearance", "cooldownAlpha", tonumber(value) or 1)
+      IconSettings:SetField(entry, "appearance", "cooldownAlpha", value)
       Refresh()
     end,
   }
@@ -2965,7 +2643,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       return IconSettings:GetField(entry, "appearance", "readySaturation") or 1
     end,
     set = function(_, value)
-      IconSettings:SetField(entry, "appearance", "readySaturation", tonumber(value) or 1)
+      IconSettings:SetField(entry, "appearance", "readySaturation", value)
       Refresh()
     end,
   }
@@ -2999,7 +2677,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       return IconSettings:GetField(entry, "appearance", "cooldownSaturation") or 1
     end,
     set = function(_, value)
-      IconSettings:SetField(entry, "appearance", "cooldownSaturation", tonumber(value) or 1)
+      IconSettings:SetField(entry, "appearance", "cooldownSaturation", value)
       Refresh()
     end,
   }
@@ -3027,7 +2705,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       return _PCM_IsIconGlowColorDisabled(entry, "readyGlow")
     end,
     get = function()
-      return ns.Util.UnpackColor(
+      return UnpackColor(
         IconSettings:GetField(entry, "appearance", "readyGlowColor") or { 1, 1, 1, 1 }
       )
     end,
@@ -3061,7 +2739,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       return _PCM_IsIconGlowColorDisabled(entry, "cooldownGlow")
     end,
     get = function()
-      return ns.Util.UnpackColor(
+      return UnpackColor(
         IconSettings:GetField(entry, "appearance", "cooldownGlowColor") or { 1, 1, 1, 1 }
       )
     end,
@@ -3102,7 +2780,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
     hidden = entry.hasAura ~= true or entry.hideAura == true,
     disabled = function() return _PCM_IsIconGlowColorDisabled(entry, "auraGlow") end,
     get = function()
-      return ns.Util.UnpackColor(
+      return UnpackColor(
         IconSettings:GetField(entry, "appearance", "auraGlowColor") or { 1, 1, 1, 1 }
       )
     end,
@@ -3276,17 +2954,15 @@ local function _PCM_BuildCooldownViewerTreeArgs(cm, viewerKey, viewerLabel, opts
   }
   order = order + 10
 
-  if type(extraGroups) == "table" then
+  if extraGroups then
     for _, extra in ipairs(extraGroups) do
-      if type(extra) == "table" and extra.key and extra.name and type(extra.args) == "table" and next(extra.args) ~= nil then
-        args[extra.key] = {
-          type = "group",
-          name = extra.name,
-          order = order,
-          args = extra.args,
-        }
-        order = order + 10
-      end
+      args[extra.key] = {
+        type = "group",
+        name = extra.name,
+        order = order,
+        args = extra.args,
+      }
+      order = order + 10
     end
   end
 
@@ -3295,16 +2971,6 @@ end
 
 local function _PCM_BuildEssentialTabArgs()
   local cm = GetPCMRoot()
-
-  if not cm then
-    return {
-      __missing = {
-        type = "description",
-        name = "Cooldown Manager settings are unavailable.",
-        order = 1,
-      },
-    }
-  end
 
   local viewerKey = "EssentialCooldownViewer"
   local args = _PCM_BuildCooldownViewerTreeArgs(cm, viewerKey, "Essential", {
@@ -3384,13 +3050,11 @@ local function _PCM_BuildBuffBarsTabArgs()
     },
     sorting = { "HORIZONTAL", "VERTICAL" },
     get = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      return bb and bb.orientation == "VERTICAL" and "VERTICAL" or "HORIZONTAL"
+      local bb = DB.GetStyleDB().buffBar
+      return bb.orientation
     end,
     set = function(_, value)
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      if not style then return end
+      local style = DB.GetStyleDB()
       style.buffBar.orientation = value == "VERTICAL" and "VERTICAL" or "HORIZONTAL"
       ns.PCM_DBExports.GetStyleDB()
       ns.Modules.PCM_BuffBars:RefreshSettings()
@@ -3402,9 +3066,8 @@ local function _PCM_BuildBuffBarsTabArgs()
     name = "Icon",
     order = 10,
     values = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      if bb and bb.orientation == "VERTICAL" then
+      local bb = DB.GetStyleDB().buffBar
+      if bb.orientation == "VERTICAL" then
         return {
           TOP = "Show on top",
           BOTTOM = "Show on bottom",
@@ -3418,25 +3081,18 @@ local function _PCM_BuildBuffBarsTabArgs()
       }
     end,
     sorting = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      if bb and bb.orientation == "VERTICAL" then
+      local bb = DB.GetStyleDB().buffBar
+      if bb.orientation == "VERTICAL" then
         return { "TOP", "BOTTOM", "HIDE" }
       end
       return { "LEFT", "RIGHT", "HIDE" }
     end,
     get = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      if not bb then
-        return "LEFT"
-      end
+      local bb = DB.GetStyleDB().buffBar
       return bb.iconPlacement
     end,
     set = function(_, value)
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      if not style then return end
-      local bb = style.buffBar
+      local bb = DB.GetStyleDB().buffBar
       if bb.orientation == "VERTICAL" then
         bb.iconPlacement = value == "BOTTOM" and "BOTTOM" or value == "HIDE" and "HIDE" or "TOP"
       else
@@ -3451,9 +3107,8 @@ local function _PCM_BuildBuffBarsTabArgs()
     name = "Drain direction",
     order = 10,
     values = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      if bb and bb.orientation == "VERTICAL" then
+      local bb = DB.GetStyleDB().buffBar
+      if bb.orientation == "VERTICAL" then
         return {
           BOTTOM_TO_TOP = "Bottom to top",
           TOP_TO_BOTTOM = "Top to bottom",
@@ -3465,25 +3120,18 @@ local function _PCM_BuildBuffBarsTabArgs()
       }
     end,
     sorting = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      if bb and bb.orientation == "VERTICAL" then
+      local bb = DB.GetStyleDB().buffBar
+      if bb.orientation == "VERTICAL" then
         return { "BOTTOM_TO_TOP", "TOP_TO_BOTTOM" }
       end
       return { "RIGHT_TO_LEFT", "LEFT_TO_RIGHT" }
     end,
     get = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      if not bb then
-        return "RIGHT_TO_LEFT"
-      end
+      local bb = DB.GetStyleDB().buffBar
       return bb.drainDirection
     end,
     set = function(_, value)
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      if not style then return end
-      local bb = style.buffBar
+      local bb = DB.GetStyleDB().buffBar
       if bb.orientation == "VERTICAL" then
         bb.drainDirection = value == "TOP_TO_BOTTOM" and "TOP_TO_BOTTOM" or "BOTTOM_TO_TOP"
       else
@@ -3518,9 +3166,8 @@ local function _PCM_BuildBuffBarsTabArgs()
     end,
     order = 11,
     values = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      if bb and bb.orientation == "VERTICAL" then
+      local bb = DB.GetStyleDB().buffBar
+      if bb.orientation == "VERTICAL" then
         return {
           RIGHT = "Left",
           LEFT = "Right",
@@ -3532,25 +3179,18 @@ local function _PCM_BuildBuffBarsTabArgs()
       }
     end,
     sorting = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      if bb and bb.orientation == "VERTICAL" then
+      local bb = DB.GetStyleDB().buffBar
+      if bb.orientation == "VERTICAL" then
         return { "RIGHT", "LEFT" }
       end
       return { "DOWN", "UP" }
     end,
     get = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      if not bb then
-        return "DOWN"
-      end
+      local bb = DB.GetStyleDB().buffBar
       return bb.growthDirection
     end,
     set = function(_, value)
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      if not style then return end
-      local bb = style.buffBar
+      local bb = DB.GetStyleDB().buffBar
       if bb.orientation == "VERTICAL" then
         bb.growthDirection = value == "LEFT" and "LEFT" or "RIGHT"
       else
@@ -3569,19 +3209,12 @@ local function _PCM_BuildBuffBarsTabArgs()
     step = 1,
 
     get = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      local h = bb and bb.height or 12
-      h = tonumber(h) or 12
-      if h < 8 then h = 8 end
-      if h > 40 then h = 40 end
-      return h
+      local bb = DB.GetStyleDB().buffBar
+      return Clamp(bb.height, 8, 40)
     end,
     set = function(_, v)
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      if not style then return end
-      local bb = style.buffBar
-      bb.height = tonumber(v) or 12
+      local bb = DB.GetStyleDB().buffBar
+      bb.height = v
       ns.Modules.PCM_BuffBars:RefreshSettings()
     end,
   }
@@ -3595,19 +3228,12 @@ local function _PCM_BuildBuffBarsTabArgs()
     step = 4,
 
     get = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      local w = bb and bb.width or 200
-      w = tonumber(w) or 200
-      if w < 120 then w = 120 end
-      if w > 400 then w = 400 end
-      return w
+      local bb = DB.GetStyleDB().buffBar
+      return Clamp(bb.width, 120, 400)
     end,
     set = function(_, v)
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      if not style then return end
-      local bb = style.buffBar
-      bb.width = tonumber(v) or 200
+      local bb = DB.GetStyleDB().buffBar
+      bb.width = v
       ns.Modules.PCM_BuffBars:RefreshSettings()
     end,
   }
@@ -3621,20 +3247,11 @@ local function _PCM_BuildBuffBarsTabArgs()
     step = 1,
 
     get = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      local t = bb and bb.borderThickness
-      if t == nil then t = 2 end
-      t = tonumber(t) or 2
-      if t < 0 then t = 0 end
-      if t > 6 then t = 6 end
-      return t
+      local bb = DB.GetStyleDB().buffBar
+      return Clamp(bb.borderThickness, 0, 6)
     end,
     set = function(_, v)
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      if not style then return end
-      local bb = style.buffBar
-      v = tonumber(v) or 2
+      local bb = DB.GetStyleDB().buffBar
       if v < 0 then v = 0 end
       if v > 6 then v = 6 end
       bb.borderThickness = v
@@ -3649,19 +3266,11 @@ local function _PCM_BuildBuffBarsTabArgs()
     hasAlpha = true,
 
     get = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      local c = (bb and bb.borderColor) or { 1, 1, 1, 1 }
-      local r = c.r or c[1] or 1
-      local g = c.g or c[2] or 1
-      local b = c.b or c[3] or 1
-      local a = c.a or c[4] or 1
-      return r, g, b, a
+      local bb = DB.GetStyleDB().buffBar
+      return UnpackColor(bb.borderColor, { 1, 1, 1, 1 })
     end,
     set = function(_, r, g, b, a)
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      if not style then return end
-      local bb = style.buffBar
+      local bb = DB.GetStyleDB().buffBar
       bb.borderColor = { r = r, g = g, b = b, a = a }
       ns.Modules.PCM_BuffBars:RefreshSettings()
     end,
@@ -3676,20 +3285,11 @@ local function _PCM_BuildBuffBarsTabArgs()
     step = 1,
 
     get = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      local s = bb and bb.rowSpacing
-      if s == nil then s = 4 end
-      s = tonumber(s) or 4
-      if s < 0 then s = 0 end
-      if s > 40 then s = 40 end
-      return s
+      local bb = DB.GetStyleDB().buffBar
+      return Clamp(bb.rowSpacing, 0, 40)
     end,
     set = function(_, v)
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      if not style then return end
-      local bb = style.buffBar
-      v = tonumber(v) or 4
+      local bb = DB.GetStyleDB().buffBar
       if v < 0 then v = 0 end
       if v > 40 then v = 40 end
       bb.rowSpacing = v
@@ -3706,14 +3306,11 @@ local function _PCM_BuildBuffBarsTabArgs()
       return OptionsUtil.BuildStatusbarValues(false)
     end,
     get = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local bb = style and style.buffBar or nil
-      return (bb and bb.texture) or "Pleebar"
+      local bb = DB.GetStyleDB().buffBar
+      return bb.texture
     end,
     set = function(_, key)
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      if not style then return end
-      local bb = style.buffBar
+      local bb = DB.GetStyleDB().buffBar
       if key and OptionsUtil.BuildStatusbarValues(false)[key] then
         bb.texture = key
         ns.Modules.PCM_BuffBars:RefreshSettings()
@@ -3727,12 +3324,11 @@ local function _PCM_BuildBuffBarsTabArgs()
     order = 17,
 
     get = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
+      local style = DB.GetStyleDB()
       return style and style.buffBarUseClassColor ~= false or false
     end,
     set = function(_, v)
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      if not style then return end
+      local style = DB.GetStyleDB()
       style.buffBarUseClassColor = v and true or false
       ns.Modules.PCM_BuffBars:RefreshSettings()
     end,
@@ -3745,17 +3341,11 @@ local function _PCM_BuildBuffBarsTabArgs()
     hasAlpha = true,
 
     get = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local c = (style and style.buffBarColor) or { 1, 0.6, 0, 1 }
-      local r = c.r or c[1] or 1
-      local g = c.g or c[2] or 0.6
-      local b = c.b or c[3] or 0
-      local a = c.a or c[4] or 1
-      return r, g, b, a
+      local style = DB.GetStyleDB()
+      return UnpackColor(style.buffBarColor, { 1, 0.6, 0, 1 })
     end,
     set = function(_, r, g, b, a)
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      if not style then return end
+      local style = DB.GetStyleDB()
       style.buffBarColor = { r = r, g = g, b = b, a = a }
       ns.Modules.PCM_BuffBars:RefreshSettings()
     end,
@@ -3768,17 +3358,11 @@ local function _PCM_BuildBuffBarsTabArgs()
     hasAlpha = true,
 
     get = function()
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      local c = (style and style.buffBarBgColor) or { 0, 0, 0, 0.5 }
-      local r = c.r or c[1] or 0
-      local g = c.g or c[2] or 0
-      local b = c.b or c[3] or 0
-      local a = c.a or c[4] or 0.5
-      return r, g, b, a
+      local style = DB.GetStyleDB()
+      return UnpackColor(style.buffBarBgColor, { 0, 0, 0, 0.5 })
     end,
     set = function(_, r, g, b, a)
-      local cm, style = _PCM_GetMainBuffBarsRoot()
-      if not style then return end
+      local style = DB.GetStyleDB()
       style.buffBarBgColor = { r = r, g = g, b = b, a = a }
       ns.Modules.PCM_BuffBars:RefreshSettings()
     end,
@@ -3832,7 +3416,7 @@ end
 local function _PCM_GetNextCustomBarID(root)
   local nextId = 1
   for id in pairs(root) do
-    if type(id) == "number" and id >= nextId then
+    if id >= nextId then
       nextId = id + 1
     end
   end
@@ -3841,12 +3425,9 @@ end
 
 local function _PCM_MakeUniqueCustomBarLabel(root, base)
   local used = {}
-  for id, entry in pairs(root) do
-    if type(id) == "number" and type(entry) == "table" then
-      local label = entry.label
-      if type(label) == "string" and label ~= "" then
-        used[label] = true
-      end
+  for _, entry in pairs(root) do
+    if entry.label then
+      used[entry.label] = true
     end
   end
 
@@ -3862,15 +3443,8 @@ local function _PCM_MakeUniqueCustomBarLabel(root, base)
 end
 
 local function _PCM_GetPlayerClassColor()
-  local cr, cg, cb = 1, 1, 1
-  local class = select(2, UnitClass("player"))
-  local color = C_ClassColor.GetClassColor(class)
-  if color then
-    cr = tonumber(color.r) or cr
-    cg = tonumber(color.g) or cg
-    cb = tonumber(color.b) or cb
-  end
-  return cr, cg, cb
+  local color = RAID_CLASS_COLORS[select(2, UnitClass("player"))]
+  return color.r, color.g, color.b
 end
 
 local function _PCM_CreateNewSpellBar(draft)
@@ -3878,7 +3452,6 @@ local function _PCM_CreateNewSpellBar(draft)
   local root = CM:GetSpellBarsDB()
   local nextId = _PCM_GetNextCustomBarID(root)
   local cr, cg, cb = _PCM_GetPlayerClassColor()
-  draft = draft or {}
 
   local cfg = CM.NormalizeSpellBarEntry({
     id = nextId,
@@ -3894,8 +3467,8 @@ local function _PCM_CreateNewSpellBar(draft)
     },
     mode = "cooldown",
     direction = "fill",
-    width = tonumber(draft.width) or 250,
-    height = tonumber(draft.height) or 25,
+    width = draft.width,
+    height = draft.height,
     texture = "Pleebar",
     showIcon = draft.showBarIcon ~= false,
     useClassColor = true,
@@ -3916,7 +3489,6 @@ local function _PCM_CreateNewChargeCooldownBar(draft)
   local root = CM:GetCooldownStackBarsDB()
   local nextId = _PCM_GetNextCustomBarID(root)
   local cr, cg, cb = _PCM_GetPlayerClassColor()
-  draft = draft or {}
 
   local cfg = CM.NormalizeCooldownStackBarEntry({
     id = nextId,
@@ -3930,8 +3502,8 @@ local function _PCM_CreateNewChargeCooldownBar(draft)
     specAssignments = {
       [CM:GetCurrentSpecializationID()] = { enabled = true },
     },
-    width = tonumber(draft.width) or 250,
-    height = tonumber(draft.height) or 25,
+    width = draft.width,
+    height = draft.height,
     texture = "Pleebar",
     showIcon = draft.showBarIcon ~= false,
     useClassColor = true,
@@ -3956,7 +3528,7 @@ local function _PCM_GetCustomBarsRootLists()
 end
 
 local function _PCM_GetCustomBarNodeLabel(kind, id, cfg)
-  local label = Cooldowns:GetCustomBarDisplayName(cfg)
+  local label = Cooldowns.GetCustomBarDisplayName(cfg)
   local previewKind
   if cfg and cfg.presentation == "BUTTON" then
     previewKind = "ICON"
@@ -3968,9 +3540,9 @@ local function _PCM_GetCustomBarNodeLabel(kind, id, cfg)
     previewKind = "DURATION"
   end
 
-  Cooldowns:NormalizeSpecAssignments(cfg)
+  Cooldowns.NormalizeSpecAssignments(cfg)
 
-  local assignment = Cooldowns:GetCurrentSpecAssignment(cfg)
+  local assignment = Cooldowns.GetCurrentSpecAssignment(cfg)
   if not (assignment and assignment.spellID) then
     local assignments = cfg.specAssignments
 
@@ -3984,7 +3556,7 @@ local function _PCM_GetCustomBarNodeLabel(kind, id, cfg)
     end
   end
 
-  local spellID = assignment and tonumber(assignment.spellID) or nil
+  local spellID = assignment and assignment.spellID
   local icon = spellID and (C_Spell.GetSpellTexture(spellID) or assignment.spellIcon) or nil
   icon = icon or 134400
   if assignment and spellID then
@@ -4003,18 +3575,15 @@ local _PCM_RefreshCustomBarsOptionsTree
 local _PCM_BuildCustomBarsTreeNodes
 
 local function _PCM_GetCustomBarsTargetPath(targetKey)
-  if type(targetKey) == "string" and targetKey ~= "" then
+  if targetKey then
     local nodes = _PCM_BuildCustomBarsTreeNodes(false)
-    if type(nodes) == "table" then
-      if type(nodes[targetKey]) == "table" then
-        return { "CooldownManager", "customTrackers", targetKey }
-      end
+    if nodes[targetKey] then
+      return { "CooldownManager", "customTrackers", targetKey }
+    end
 
-      local unavailable = nodes.__disabledNotLoaded
-      local unavailableArgs = unavailable and unavailable.args
-      if type(unavailableArgs) == "table" and type(unavailableArgs[targetKey]) == "table" then
-        return { "CooldownManager", "customTrackers", "__disabledNotLoaded", targetKey }
-      end
+    local unavailable = nodes.__disabledNotLoaded
+    if unavailable and unavailable.args[targetKey] then
+      return { "CooldownManager", "customTrackers", "__disabledNotLoaded", targetKey }
     end
   end
 
@@ -4046,14 +3615,8 @@ local function _PCM_GetSpellBarById(id)
   local root = CM:GetSpellBarsDB()
 
   local cfg = root[id]
-  if cfg == nil and tonumber(id) ~= nil then
-    id = tonumber(id)
-    cfg = root[id]
-  end
-
   if cfg then
-    cfg = CM.NormalizeSpellBarEntry(cfg, id)
-    root[id] = cfg
+    CM.NormalizeSpellBarEntry(cfg, id)
   end
 
   return CM, root, cfg
@@ -4076,12 +3639,11 @@ local function _PCM_GetSpecializations()
 end
 
 local function _PCM_GetSpecAssignment(cfg, specID)
-  local assignments = cfg and cfg.specAssignments
-  return type(assignments) == "table" and assignments[specID] or nil
+  return cfg and cfg.specAssignments[specID] or nil
 end
 
 local function _PCM_SaveTrackedSpellIdentity(cfg, specID, spellID)
-  Cooldowns:NormalizeSpecAssignments(cfg)
+  Cooldowns.NormalizeSpecAssignments(cfg)
 
   local assignments = cfg.specAssignments
   local assignment = assignments[specID]
@@ -4102,7 +3664,7 @@ local function _PCM_SaveTrackedSpellIdentity(cfg, specID, spellID)
     assignment.spellIcon = C_Spell.GetSpellTexture(spellID)
   end
 
-  Cooldowns:NormalizeSpecAssignments(cfg)
+  Cooldowns.NormalizeSpecAssignments(cfg)
 end
 
 function ns.PCM_ApplyInstallerDraft(cfg, draft)
@@ -4146,7 +3708,7 @@ function ns.PCM_ApplyInstallerDraft(cfg, draft)
   cfg.buffGlowEnabled = draft.customGlowEnabled == true
     and draft.showActive == true
     and draft.activeGlowStyle ~= nil and draft.activeGlowStyle ~= "NONE"
-  cfg.buffGlowThickness = tonumber(draft.customGlowThickness) or cfg.buffGlowThickness
+  cfg.buffGlowThickness = draft.customGlowThickness
   cfg.buffGlowHideViewerIcon = draft.activeAuraHideViewerIcon == true
 
   if draft.kind == "cooldown" or draft.kind == "charge" then
@@ -4158,12 +3720,12 @@ function ns.PCM_ApplyInstallerDraft(cfg, draft)
   end
 
   if draft.kind == "duration" or draft.kind == "stack" then
-    cfg.auraTrackMode = draft.auraTrackMode or "automatic"
+    cfg.auraTrackMode = draft.auraTrackMode
     if draft.kind == "duration" then
-      cfg.durationSource = draft.durationSource or "automatic"
+      cfg.durationSource = draft.durationSource
     end
     cfg.hideViewerIcon = draft.kind == "stack" and draft.hideViewerIcon == true
-    cfg.maxStacks = draft.kind == "stack" and (tonumber(draft.maximum) or 3) or 1
+    cfg.maxStacks = draft.kind == "stack" and draft.maximum or 1
     if draft.kind == "stack" and draft.addColorShift == true then
       AuraWidget.AddStackColorThreshold(cfg, cfg.maxStacks)
     end
@@ -4173,8 +3735,8 @@ function ns.PCM_ApplyInstallerDraft(cfg, draft)
     cfg.icon = draft.icon
   else
     cfg.icon = nil
-    cfg.width = tonumber(draft.width) or cfg.width
-    cfg.height = tonumber(draft.height) or cfg.height
+    cfg.width = draft.width
+    cfg.height = draft.height
     cfg.orientation = draft.orientation == "vertical" and "vertical" or "horizontal"
     cfg.fillDirection = draft.fillDirection
     cfg.showText = draft.showText ~= false
@@ -4205,7 +3767,7 @@ function ns.PCM_ApplyInstallerDraft(cfg, draft)
 end
 
 function ns.PCM_CreateCustomTrackerFromDraft(draft)
-  local kind = draft and draft.kind
+  local kind = draft.kind
   if kind == "cooldown" then
     local id, cfg = _PCM_CreateNewSpellBar(draft)
     ns.PCM_ApplyInstallerDraft(cfg, draft)
@@ -4230,11 +3792,8 @@ function ns.PCM_CreateCustomTrackerFromDraft(draft)
   local id, cfg
   if kind == "duration" then
     id, cfg = API.CreateNewDurationBar()
-  elseif kind == "stack" then
+  else
     id, cfg = API.CreateNewStackBar()
-  end
-  if not id or not cfg then
-    return nil
   end
 
   ns.PCM_ApplyInstallerDraft(cfg, draft)
@@ -4258,13 +3817,13 @@ local function _PCM_BuildTrackedSpellDropdown(list, sorting, assignment, editabl
   local outSorting = { "none" }
 
   if editable then
-    for key, value in pairs(list or {}) do
+    for key, value in pairs(list) do
       if key ~= "none" then
         out[key] = value
       end
     end
 
-    for index = 1, #(sorting or {}) do
+    for index = 1, #sorting do
       local key = sorting[index]
       if key ~= "none" and out[key] then
         outSorting[#outSorting + 1] = key
@@ -4272,8 +3831,8 @@ local function _PCM_BuildTrackedSpellDropdown(list, sorting, assignment, editabl
     end
   end
 
-  local spellID = assignment and tonumber(assignment.spellID) or nil
-  if not spellID or spellID <= 0 then
+  local spellID = assignment and assignment.spellID
+  if not spellID then
     return out, outSorting
   end
 
@@ -4310,7 +3869,7 @@ local function _PCM_IsSpecializationEnabled(cfg, specID)
 end
 
 local function _PCM_SetSpecializationEnabled(cfg, specID, enabled)
-  Cooldowns:NormalizeSpecAssignments(cfg)
+  Cooldowns.NormalizeSpecAssignments(cfg)
 
   local assignments = cfg.specAssignments
   local assignment = assignments[specID]
@@ -4336,7 +3895,7 @@ local function _PCM_SetSpecializationEnabled(cfg, specID, enabled)
   end
 
   assignment.enabled = enabled == true
-  Cooldowns:NormalizeSpecAssignments(cfg)
+  Cooldowns.NormalizeSpecAssignments(cfg)
   return true
 end
 
@@ -4817,7 +4376,7 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
       end,
       get = function()
         local cfg = select(1, GetIcon())
-        local spellID = cfg and tonumber(cfg.buffGlowSpellID) or nil
+        local spellID = cfg and cfg.buffGlowSpellID
         return spellID and tostring(spellID) or "none"
       end,
       set = function(_, value)
@@ -4951,8 +4510,7 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
       end,
       get = function()
         local _, icon = GetIcon()
-        local color = icon and icon.activeAuraGlowColor or { 1, 0.55, 0.1, 1 }
-        return color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a
+        return UnpackColor(icon and icon.activeAuraGlowColor, { 1, 0.55, 0.1, 1 })
       end,
       set = function(_, r, g, b, a) SetIconValue("activeAuraGlowColor", { r, g, b, a }) end,
     },
@@ -4977,8 +4535,7 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
       end,
       get = function()
         local _, icon = GetIcon()
-        local color = icon and icon.cooldownGlowColor or { 1, 0.55, 0.1, 1 }
-        return color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a
+        return UnpackColor(icon and icon.cooldownGlowColor, { 1, 0.55, 0.1, 1 })
       end,
       set = function(_, r, g, b, a) SetIconValue("cooldownGlowColor", { r, g, b, a }) end,
     },
@@ -5003,8 +4560,7 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
       end,
       get = function()
         local _, icon = GetIcon()
-        local color = icon and icon.readyGlowColor or { 0.25, 0.75, 1, 1 }
-        return color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a
+        return UnpackColor(icon and icon.readyGlowColor, { 0.25, 0.75, 1, 1 })
       end,
       set = function(_, r, g, b, a) SetIconValue("readyGlowColor", { r, g, b, a }) end,
     },
@@ -5046,8 +4602,7 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
       hidden = HiddenWhenIconOff,
       get = function()
         local _, icon = GetIcon()
-        local color = icon and icon.borderColor or { 0.1, 0.1, 0.12, 1 }
-        return color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a
+        return UnpackColor(icon and icon.borderColor, { 0.1, 0.1, 0.12, 1 })
       end,
       set = function(_, r, g, b, a) SetIconValue("borderColor", { r, g, b, a }) end,
     },
@@ -5059,8 +4614,7 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
       hidden = HiddenWhenIconOff,
       get = function()
         local _, icon = GetIcon()
-        local color = icon and icon.backgroundColor or { 0.03, 0.03, 0.04, 1 }
-        return color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a
+        return UnpackColor(icon and icon.backgroundColor, { 0.03, 0.03, 0.04, 1 })
       end,
       set = function(_, r, g, b, a) SetIconValue("backgroundColor", { r, g, b, a }) end,
     },
@@ -5140,8 +4694,7 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
       hidden = HiddenWhenIconOff,
       get = function()
         local _, icon = GetIcon()
-        local color = icon and icon.durationTextColor or { 1, 1, 1, 1 }
-        return color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a
+        return UnpackColor(icon and icon.durationTextColor)
       end,
       set = function(_, r, g, b, a) SetIconValue("durationTextColor", { r, g, b, a }) end,
     },
@@ -5221,8 +4774,7 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
       hidden = function() return HiddenWhenIconOff() or not (chargeKind or stackKind) end,
       get = function()
         local _, icon = GetIcon()
-        local color = icon and icon.countTextColor or { 1, 1, 1, 1 }
-        return color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a
+        return UnpackColor(icon and icon.countTextColor)
       end,
       set = function(_, r, g, b, a) SetIconValue("countTextColor", { r, g, b, a }) end,
     },
@@ -5276,7 +4828,7 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
     SetColor = function(color) SetIconValue("activeAuraGlowColor", color) end,
     GetThickness = function()
       local cfg = GetIcon()
-      return cfg and tonumber(cfg.buffGlowThickness) or 2
+      return cfg and cfg.buffGlowThickness or 2
     end,
     SetThickness = function(value)
       local cfg = GetIcon()
@@ -5705,12 +5257,11 @@ local function _PCM_BuildSpellBarLeafArgs(id)
     end,
     get = function()
       local CM, root, cfg = GetCfg()
-      return cfg and (tonumber(cfg.outOfCombatAlpha) or 0) or 0
+      return cfg and cfg.outOfCombatAlpha or 0
     end,
     set = function(_, v)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      v = tonumber(v) or 0
       if v < 0 then v = 0 end
       if v > 100 then v = 100 end
       cfg.outOfCombatAlpha = v
@@ -5728,12 +5279,12 @@ local function _PCM_BuildSpellBarLeafArgs(id)
 
     get = function()
       local CM, root, cfg = GetCfg()
-      return (cfg and cfg.width) or 250
+      return cfg and cfg.width or 250
     end,
     set = function(_, v)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.width = tonumber(v) or 250
+      cfg.width = v
       RefreshRuntime({ presentation = true, layout = true })
     end,
   }
@@ -5748,12 +5299,12 @@ local function _PCM_BuildSpellBarLeafArgs(id)
 
     get = function()
       local CM, root, cfg = GetCfg()
-      return (cfg and cfg.height) or 25
+      return cfg and cfg.height or 25
     end,
     set = function(_, v)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.height = tonumber(v) or 25
+      cfg.height = v
       RefreshRuntime({ presentation = true, layout = true })
     end,
   }
@@ -5841,16 +5392,12 @@ local function _PCM_BuildSpellBarLeafArgs(id)
     end,
     get = function()
       local CM, root, cfg = GetCfg()
-      return (cfg and cfg.texture) or "Pleebar"
+      return cfg and cfg.texture or "Pleebar"
     end,
     set = function(_, key)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      if type(key) == "string" and key ~= "" then
-        cfg.texture = key
-      else
-        cfg.texture = nil
-      end
+      cfg.texture = key
       RefreshRuntime({ presentation = true })
     end,
   }
@@ -5869,14 +5416,7 @@ local function _PCM_BuildSpellBarLeafArgs(id)
       if not cfg then return end
       cfg.useClassColor = not not v
       if cfg.useClassColor then
-        local r, g, b = 1, 1, 1
-        local class = select(2, UnitClass("player"))
-        local c = C_ClassColor.GetClassColor(class)
-        if c then
-          r = tonumber(c.r) or r
-          g = tonumber(c.g) or g
-          b = tonumber(c.b) or b
-        end
+        local r, g, b = _PCM_GetPlayerClassColor()
         cfg.barColor = { r, g, b, 1 }
       end
       RefreshRuntime({ presentation = true })
@@ -5895,15 +5435,7 @@ local function _PCM_BuildSpellBarLeafArgs(id)
     end,
     get = function()
       local CM, root, cfg = GetCfg()
-      local c = cfg and cfg.barColor or nil
-      local r, g, b, a = 1, 1, 1, 1
-      if type(c) == "table" then
-        r = tonumber(c[1]) or tonumber(c.r) or r
-        g = tonumber(c[2]) or tonumber(c.g) or g
-        b = tonumber(c[3]) or tonumber(c.b) or b
-        a = tonumber(c[4]) or tonumber(c.a) or a
-      end
-      return r, g, b, a
+      return UnpackColor(cfg and cfg.barColor, { 1, 1, 1, 1 })
     end,
     set = function(_, r, g, b, a)
       local CM, root, cfg = GetCfg()
@@ -5922,15 +5454,7 @@ local function _PCM_BuildSpellBarLeafArgs(id)
 
     get = function()
       local CM, root, cfg = GetCfg()
-      local c = cfg and cfg.borderColor or nil
-      local r, g, b, a = 0.12, 0.12, 0.12, 0.955
-      if type(c) == "table" then
-        r = tonumber(c[1]) or tonumber(c.r) or r
-        g = tonumber(c[2]) or tonumber(c.g) or g
-        b = tonumber(c[3]) or tonumber(c.b) or b
-        a = tonumber(c[4]) or tonumber(c.a) or a
-      end
-      return r, g, b, a
+      return UnpackColor(cfg and cfg.borderColor, { 0.12, 0.12, 0.12, 0.955 })
     end,
     set = function(_, r, g, b, a)
       local CM, root, cfg = GetCfg()
@@ -5950,12 +5474,12 @@ local function _PCM_BuildSpellBarLeafArgs(id)
 
     get = function()
       local CM, root, cfg = GetCfg()
-      return cfg and (tonumber(cfg.borderSize) or 2) or 2
+      return cfg and cfg.borderSize or 2
     end,
     set = function(_, value)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.borderSize = tonumber(value) or 2
+      cfg.borderSize = value
       RefreshRuntime({ presentation = true })
     end,
   }
@@ -5968,15 +5492,7 @@ local function _PCM_BuildSpellBarLeafArgs(id)
 
     get = function()
       local CM, root, cfg = GetCfg()
-      local c = cfg and cfg.backgroundColor or nil
-      local r, g, b, a = 0.12, 0.12, 0.12, 0.955
-      if type(c) == "table" then
-        r = tonumber(c[1]) or tonumber(c.r) or r
-        g = tonumber(c[2]) or tonumber(c.g) or g
-        b = tonumber(c[3]) or tonumber(c.b) or b
-        a = tonumber(c[4]) or tonumber(c.a) or a
-      end
-      return r, g, b, a
+      return UnpackColor(cfg and cfg.backgroundColor, { 0.12, 0.12, 0.12, 0.955 })
     end,
     set = function(_, r, g, b, a)
       local CM, root, cfg = GetCfg()
@@ -6013,12 +5529,12 @@ local function _PCM_BuildSpellBarLeafArgs(id)
 
     get = function()
       local CM, root, cfg = GetCfg()
-      return (cfg and cfg.fontSize) or 14
+      return cfg and cfg.fontSize or 14
     end,
     set = function(_, v)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.fontSize = tonumber(v) or 14
+      cfg.fontSize = v
       RefreshRuntime({ presentation = true })
     end,
   }
@@ -6038,7 +5554,7 @@ local function _PCM_BuildSpellBarLeafArgs(id)
     set = function(_, key)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.font = type(key) == "string" and key ~= "" and key or nil
+      cfg.font = key ~= "" and key or nil
       RefreshRuntime({ presentation = true })
     end,
   }
@@ -6057,7 +5573,7 @@ local function _PCM_BuildSpellBarLeafArgs(id)
     set = function(_, key)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.fontOutline = type(key) == "string" and key ~= "" and key or nil
+      cfg.fontOutline = key ~= "" and key or nil
       RefreshRuntime({ presentation = true })
     end,
   }
@@ -6069,7 +5585,7 @@ local function _PCM_BuildSpellBarLeafArgs(id)
     hasAlpha = true,
     get = function()
       local CM, root, cfg = GetCfg()
-      return ns.Util.UnpackColor(cfg and cfg.fontColor, { 1, 1, 1, 1 })
+      return UnpackColor(cfg and cfg.fontColor, { 1, 1, 1, 1 })
     end,
     set = function(_, r, g, b, a)
       local CM, root, cfg = GetCfg()
@@ -6193,14 +5709,8 @@ local function _PCM_GetChargeCooldownBarById(id)
   local root = CM:GetCooldownStackBarsDB()
 
   local cfg = root[id]
-  if cfg == nil and tonumber(id) ~= nil then
-    id = tonumber(id)
-    cfg = root[id]
-  end
-
   if cfg then
-    cfg = CM.NormalizeCooldownStackBarEntry(cfg, id)
-    root[id] = cfg
+    CM.NormalizeCooldownStackBarEntry(cfg, id)
   end
 
   return CM, root, cfg
@@ -6235,16 +5745,13 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
 
   local function GetLiveMaxCharges()
     local CM, root, cfg = GetCfg()
-    local spellID = cfg and CM:GetTrackedSpellIDForCurrentSpec(cfg) or nil
+    local spellID = cfg and CM.GetTrackedSpellIDForCurrentSpec(cfg) or nil
     local chargeInfo = spellID and C_Spell.GetSpellCharges(spellID) or nil
-    if _G.issecretvalue(chargeInfo) or type(chargeInfo) ~= "table" then
+    if _G.issecretvalue(chargeInfo) or not chargeInfo then
       return 2
     end
 
-    local maxCharges = math.floor(chargeInfo.maxCharges + 0.5)
-    if maxCharges < 1 then maxCharges = 1 end
-    if maxCharges > 60 then maxCharges = 60 end
-    return maxCharges
+    return Clamp(chargeInfo.maxCharges, 1, 60)
   end
 
   flat.enabled = {
@@ -6343,12 +5850,11 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     end,
     get = function()
       local CM, root, cfg = GetCfg()
-      return cfg and (tonumber(cfg.outOfCombatAlpha) or 0) or 0
+      return cfg and cfg.outOfCombatAlpha or 0
     end,
     set = function(_, v)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      v = tonumber(v) or 0
       if v < 0 then v = 0 end
       if v > 100 then v = 100 end
       cfg.outOfCombatAlpha = v
@@ -6366,12 +5872,12 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
 
     get = function()
       local CM, root, cfg = GetCfg()
-      return (cfg and cfg.width) or 250
+      return cfg and cfg.width or 250
     end,
     set = function(_, v)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.width = tonumber(v) or 250
+      cfg.width = v
       RefreshRuntime({ presentation = true, layout = true })
     end,
   }
@@ -6386,12 +5892,12 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
 
     get = function()
       local CM, root, cfg = GetCfg()
-      return (cfg and cfg.height) or 25
+      return cfg and cfg.height or 25
     end,
     set = function(_, v)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.height = tonumber(v) or 25
+      cfg.height = v
       RefreshRuntime({ presentation = true, layout = true })
     end,
   }
@@ -6478,16 +5984,12 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     end,
     get = function()
       local CM, root, cfg = GetCfg()
-      return (cfg and cfg.texture) or "Pleebar"
+      return cfg and cfg.texture or "Pleebar"
     end,
     set = function(_, key)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      if type(key) == "string" and key ~= "" then
-        cfg.texture = key
-      else
-        cfg.texture = nil
-      end
+      cfg.texture = key
       RefreshRuntime({ presentation = true })
     end,
   }
@@ -6529,11 +6031,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     set = function(_, key)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      if type(key) == "string" and key ~= "" then
-        cfg.font = key
-      else
-        cfg.font = nil
-      end
+      cfg.font = key
       RefreshRuntime({ presentation = true })
     end,
   }
@@ -6547,12 +6045,12 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     step = 1,
     get = function()
       local CM, root, cfg = GetCfg()
-      return cfg and (tonumber(cfg.fontSize) or 14) or 14
+      return cfg and cfg.fontSize or 14
     end,
     set = function(_, value)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.fontSize = tonumber(value) or 14
+      cfg.fontSize = value
       RefreshRuntime({ presentation = true })
     end,
   }
@@ -6571,7 +6069,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     set = function(_, key)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.fontOutline = type(key) == "string" and key ~= "" and key or nil
+      cfg.fontOutline = key ~= "" and key or nil
       RefreshRuntime({ presentation = true })
     end,
   }
@@ -6583,7 +6081,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     hasAlpha = true,
     get = function()
       local CM, root, cfg = GetCfg()
-      return ns.Util.UnpackColor(cfg and cfg.fontColor, { 1, 1, 1, 1 })
+      return UnpackColor(cfg and cfg.fontColor, { 1, 1, 1, 1 })
     end,
     set = function(_, r, g, b, a)
       local CM, root, cfg = GetCfg()
@@ -6607,14 +6105,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
       if not cfg then return end
       cfg.useClassColor = not not v
       if cfg.useClassColor then
-        local r, g, b = 1, 1, 1
-        local class = select(2, UnitClass("player"))
-        local c = C_ClassColor.GetClassColor(class)
-        if c then
-          r = tonumber(c.r) or r
-          g = tonumber(c.g) or g
-          b = tonumber(c.b) or b
-        end
+        local r, g, b = _PCM_GetPlayerClassColor()
         cfg.barColor = { r, g, b, 1 }
       end
       RefreshRuntime({ presentation = true })
@@ -6633,15 +6124,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     end,
     get = function()
       local CM, root, cfg = GetCfg()
-      local c = cfg and cfg.barColor or nil
-      local r, g, b, a = 1, 1, 1, 1
-      if type(c) == "table" then
-        r = tonumber(c[1]) or tonumber(c.r) or r
-        g = tonumber(c[2]) or tonumber(c.g) or g
-        b = tonumber(c[3]) or tonumber(c.b) or b
-        a = tonumber(c[4]) or tonumber(c.a) or a
-      end
-      return r, g, b, a
+      return UnpackColor(cfg and cfg.barColor, { 1, 1, 1, 1 })
     end,
     set = function(_, r, g, b, a)
       local CM, root, cfg = GetCfg()
@@ -6683,15 +6166,11 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     end,
     get = function()
       local CM, root, cfg = GetCfg()
-      local v = cfg and tonumber(cfg.slotBorderThickness) or 1
-      if v < 0 then v = 0 end
-      if v > 5 then v = 5 end
-      return v
+      return cfg and cfg.slotBorderThickness or 1
     end,
     set = function(_, v)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      v = tonumber(v) or 1
       if v < 0 then v = 0 end
       if v > 5 then v = 5 end
       cfg.slotBorderThickness = v
@@ -6711,15 +6190,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     end,
     get = function()
       local CM, root, cfg = GetCfg()
-      local c = cfg and cfg.slotBorderColor or nil
-      local r, g, b, a = 0, 0, 0, 1
-      if type(c) == "table" then
-        r = tonumber(c[1]) or tonumber(c.r) or r
-        g = tonumber(c[2]) or tonumber(c.g) or g
-        b = tonumber(c[3]) or tonumber(c.b) or b
-        a = tonumber(c[4]) or tonumber(c.a) or a
-      end
-      return r, g, b, a
+      return UnpackColor(cfg and cfg.slotBorderColor, { 0, 0, 0, 1 })
     end,
     set = function(_, r, g, b, a)
       local CM, root, cfg = GetCfg()
@@ -6738,12 +6209,12 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     step = 1,
     get = function()
       local CM, root, cfg = GetCfg()
-      return cfg and (tonumber(cfg.slotSpacing) or 0) or 0
+      return cfg and cfg.slotSpacing or 0
     end,
     set = function(_, value)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.slotSpacing = tonumber(value) or 0
+      cfg.slotSpacing = value
       RefreshRuntime({ presentation = true })
     end,
   }
@@ -6755,7 +6226,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     hasAlpha = true,
     get = function()
       local CM, root, cfg = GetCfg()
-      return ns.Util.UnpackColor(cfg and cfg.slotBackgroundColor, { 0.12, 0.12, 0.12, 0.95 })
+      return UnpackColor(cfg and cfg.slotBackgroundColor, { 0.12, 0.12, 0.12, 0.95 })
     end,
     set = function(_, r, g, b, a)
       local CM, root, cfg = GetCfg()
@@ -6774,12 +6245,12 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     step = 1,
     get = function()
       local CM, root, cfg = GetCfg()
-      return math.floor(((cfg and tonumber(cfg.opacity)) or 1) * 100 + 0.5)
+      return math.floor((cfg and cfg.opacity or 1) * 100 + 0.5)
     end,
     set = function(_, value)
       local CM, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.opacity = (tonumber(value) or 100) / 100
+      cfg.opacity = value / 100
       RefreshRuntime({ presentation = true })
     end,
   }
@@ -6811,7 +6282,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     end,
     get = function()
       local CM, root, cfg = GetCfg()
-      return ns.Util.UnpackColor(cfg and cfg.fullChargeColor, cfg and cfg.barColor or { 1, 1, 1, 1 })
+      return UnpackColor(cfg and cfg.fullChargeColor, cfg and cfg.barColor or { 1, 1, 1, 1 })
     end,
     set = function(_, r, g, b, a)
       local CM, root, cfg = GetCfg()
@@ -6896,7 +6367,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
       hasAlpha = true,
       get = function()
         local CM, root, cfg = GetCfg()
-        return ns.Util.UnpackColor(
+        return UnpackColor(
           cfg and cfg[field],
           defaultSlotColors[slotIndex] or cfg and cfg.barColor or { 1, 1, 1, 1 }
         )
@@ -7014,20 +6485,12 @@ local function _PCM_GetBuffBarById(id)
   local API = ns.Modules.PCM_BB
   local root = API.GetStackBarsDB()
 
-  local actualId = id
-  local cfg = root[actualId]
-
-  if cfg == nil and tonumber(actualId) ~= nil then
-    actualId = tonumber(actualId)
-    cfg = root[actualId]
-  end
-
+  local cfg = root[id]
   if cfg then
-    cfg = API.EnsureStackBarDefaults(cfg, actualId)
-    root[actualId] = cfg
+    API.EnsureStackBarDefaults(cfg, id)
   end
 
-  return API, root, cfg, actualId
+  return API, root, cfg
 end
 
 local function _PCM_RebuildBuffBarsRuntime()
@@ -7206,7 +6669,7 @@ _PCM_BuildCustomBarBuffGlowGroup = function(GetCfg, RebuildRuntime, trackKey, or
         end,
         get = function()
           local cfg = GetGlowConfig()
-          local spellID = cfg and tonumber(cfg.buffGlowSpellID) or nil
+          local spellID = cfg and cfg.buffGlowSpellID
           return spellID and tostring(spellID) or "none"
         end,
         set = function(_, value)
@@ -7281,15 +6744,7 @@ _PCM_BuildCustomBarBuffGlowGroup = function(GetCfg, RebuildRuntime, trackKey, or
         end,
         get = function()
           local cfg = GetGlowConfig()
-          local color = cfg and (cfg.activeGlowColor or cfg.buffGlowColor) or nil
-          local r, g, b, a = 0.25, 0.75, 1, 1
-          if type(color) == "table" then
-            r = tonumber(color[1] or color.r) or r
-            g = tonumber(color[2] or color.g) or g
-            b = tonumber(color[3] or color.b) or b
-            a = tonumber(color[4] or color.a) or a
-          end
-          return r, g, b, a
+          return UnpackColor(cfg and cfg.activeGlowColor, { 0.25, 0.75, 1, 1 })
         end,
         set = function(_, r, g, b, a)
           local cfg = GetGlowConfig()
@@ -7317,7 +6772,7 @@ _PCM_BuildCustomBarBuffGlowGroup = function(GetCfg, RebuildRuntime, trackKey, or
     end,
     GetColor = function()
       local cfg = GetGlowConfig()
-      return cfg and (cfg.activeGlowColor or cfg.buffGlowColor) or { 0.25, 0.75, 1, 1 }
+      return cfg and cfg.activeGlowColor or { 0.25, 0.75, 1, 1 }
     end,
     SetColor = function(color)
       local cfg = GetGlowConfig()
@@ -7328,7 +6783,7 @@ _PCM_BuildCustomBarBuffGlowGroup = function(GetCfg, RebuildRuntime, trackKey, or
     end,
     GetThickness = function()
       local cfg = GetGlowConfig()
-      return cfg and tonumber(cfg.buffGlowThickness) or 2
+      return cfg and cfg.buffGlowThickness or 2
     end,
     SetThickness = function(value)
       local cfg = GetGlowConfig()
@@ -7370,8 +6825,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
   local args = {}
 
   local function GetCfg()
-    local API, root, cfg, actualId = _PCM_GetBuffBarById(id)
-    return API, root, cfg, actualId
+    return _PCM_GetBuffBarById(id)
   end
 
   local function NotifyAndRebuildName()
@@ -7490,8 +6944,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
               or threshold.colorMode ~= "CUSTOM"
           end,
           get = function()
-            local color = threshold and threshold.color or { 1, 1, 1, 1 }
-            return color[1] or 1, color[2] or 1, color[3] or 1, color[4] or 1
+            return UnpackColor(threshold and threshold.color)
           end,
           set = function(_, r, g, b, a)
             if not threshold then return end
@@ -7647,12 +7100,12 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     end,
     get = function()
       local API, root, cfg = GetCfg()
-      return cfg and math.max(1, math.min(30, tonumber(cfg.maxStacks) or 3)) or 3
+      return cfg and cfg.maxStacks or 3
     end,
     set = function(_, v)
       local API, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.maxStacks = math.max(1, math.min(30, tonumber(v) or 3))
+      cfg.maxStacks = math.max(1, math.min(30, v))
       _PCM_RebuildBuffBarsRuntime()
     end,
   }
@@ -7766,12 +7219,11 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     end,
     get = function()
       local API, root, cfg = GetCfg()
-      return cfg and (tonumber(cfg.outOfCombatAlpha) or 0) or 0
+      return cfg and cfg.outOfCombatAlpha or 0
     end,
     set = function(_, v)
       local API, root, cfg = GetCfg()
       if not cfg then return end
-      v = tonumber(v) or 0
       if v < 0 then v = 0 end
       if v > 100 then v = 100 end
       cfg.outOfCombatAlpha = v
@@ -7790,12 +7242,12 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     get = function()
       local API, root, cfg = GetCfg()
       local fallback = IsDuration() and 200 or 180
-      return cfg and (tonumber(cfg.width) or fallback) or fallback
+      return cfg and cfg.width or fallback
     end,
     set = function(_, v)
       local API, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.width = tonumber(v) or cfg.width
+      cfg.width = v
       _PCM_RebuildBuffBarsRuntime()
     end,
   }
@@ -7811,12 +7263,12 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     get = function()
       local API, root, cfg = GetCfg()
       local fallback = IsDuration() and 20 or 10
-      return cfg and (tonumber(cfg.height) or fallback) or fallback
+      return cfg and cfg.height or fallback
     end,
     set = function(_, v)
       local API, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.height = tonumber(v) or cfg.height
+      cfg.height = v
       _PCM_RebuildBuffBarsRuntime()
     end,
   }
@@ -7953,15 +7405,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     end,
     get = function()
       local API, root, cfg = GetCfg()
-      local c = cfg and cfg.barColor or nil
-      local r, g, b, a = 1, 1, 1, 1
-      if type(c) == "table" then
-        r = tonumber(c[1]) or tonumber(c.r) or r
-        g = tonumber(c[2]) or tonumber(c.g) or g
-        b = tonumber(c[3]) or tonumber(c.b) or b
-        a = tonumber(c[4]) or tonumber(c.a) or a
-      end
-      return r, g, b, a
+      return UnpackColor(cfg and cfg.barColor, { 1, 1, 1, 1 })
     end,
     set = function(_, r, g, b, a)
       local API, root, cfg = GetCfg()
@@ -7983,12 +7427,12 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     get = function()
       local API, root, cfg = GetCfg()
       local fallback = IsDuration() and 2 or 2
-      return cfg and (tonumber(cfg.borderSize) or fallback) or fallback
+      return cfg and cfg.borderSize or fallback
     end,
     set = function(_, v)
       local API, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.borderSize = tonumber(v) or cfg.borderSize
+      cfg.borderSize = v
       _PCM_RebuildBuffBarsRuntime()
     end,
   }
@@ -8001,15 +7445,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
 
     get = function()
       local API, root, cfg = GetCfg()
-      local c = cfg and cfg.borderColor or nil
-      local r, g, b, a = 0.20, 0.20, 0.20, 1.00
-      if type(c) == "table" then
-        r = tonumber(c[1]) or tonumber(c.r) or r
-        g = tonumber(c[2]) or tonumber(c.g) or g
-        b = tonumber(c[3]) or tonumber(c.b) or b
-        a = tonumber(c[4]) or tonumber(c.a) or a
-      end
-      return r, g, b, a
+      return UnpackColor(cfg and cfg.borderColor, { 0.20, 0.20, 0.20, 1.00 })
     end,
     set = function(_, r, g, b, a)
       local API, root, cfg = GetCfg()
@@ -8030,15 +7466,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     end,
     get = function()
       local API, root, cfg = GetCfg()
-      local c = cfg and cfg.backgroundColor or nil
-      local r, g, b, a = 0.12, 0.12, 0.12, 0.95
-      if type(c) == "table" then
-        r = tonumber(c[1]) or tonumber(c.r) or r
-        g = tonumber(c[2]) or tonumber(c.g) or g
-        b = tonumber(c[3]) or tonumber(c.b) or b
-        a = tonumber(c[4]) or tonumber(c.a) or a
-      end
-      return r, g, b, a
+      return UnpackColor(cfg and cfg.backgroundColor, { 0.12, 0.12, 0.12, 0.95 })
     end,
     set = function(_, r, g, b, a)
       local API, root, cfg = GetCfg()
@@ -8078,12 +7506,12 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     end,
     get = function()
       local API, root, cfg = GetCfg()
-      return tonumber((cfg and cfg.fontSize) or 14) or 14
+      return cfg and cfg.fontSize or 14
     end,
     set = function(_, v)
       local API, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.fontSize = tonumber(v) or 14
+      cfg.fontSize = v
       _PCM_RebuildBuffBarsRuntime()
     end,
   }
@@ -8101,12 +7529,12 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     end,
     get = function()
       local API, root, cfg = GetCfg()
-      return tonumber((cfg and cfg.fontOffsetX) or 0) or 0
+      return cfg and cfg.fontOffsetX or 0
     end,
     set = function(_, v)
       local API, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.fontOffsetX = tonumber(v) or 0
+      cfg.fontOffsetX = v
       _PCM_RebuildBuffBarsRuntime()
     end,
   }
@@ -8124,12 +7552,12 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     end,
     get = function()
       local API, root, cfg = GetCfg()
-      return tonumber((cfg and cfg.fontOffsetY) or 0) or 0
+      return cfg and cfg.fontOffsetY or 0
     end,
     set = function(_, v)
       local API, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.fontOffsetY = tonumber(v) or 0
+      cfg.fontOffsetY = v
       _PCM_RebuildBuffBarsRuntime()
     end,
   }
@@ -8224,7 +7652,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     },
     get = function()
       local API, root, cfg = GetCfg()
-      return tostring((cfg and cfg.durationAnchor) or "BOTTOM"):upper()
+      return cfg and cfg.durationAnchor or "BOTTOM"
     end,
     set = function(_, key)
       local API, root, cfg = GetCfg()
@@ -8251,35 +7679,12 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     end,
     get = function()
       local API, root, cfg = GetCfg()
-      return tonumber((cfg and cfg.durationGap) or 2) or 2
+      return cfg and cfg.durationGap or 2
     end,
     set = function(_, v)
       local API, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.durationGap = tonumber(v) or 2
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.hideDurationWhenMissing = {
-    type = "toggle",
-    name = "Hide when inactive",
-    order = 73,
-    hidden = function()
-      if IsDuration() then
-        return false
-      end
-      local API, root, cfg = GetCfg()
-      return not (cfg and cfg.showDuration == true)
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.hideDurationWhenMissing ~= false or false
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.hideDurationWhenMissing = not not v
+      cfg.durationGap = v
       _PCM_RebuildBuffBarsRuntime()
     end,
   }
@@ -8297,7 +7702,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
       if not cfg then return true end
 
       if cfg.kind == "duration" then
-        local anchor = tostring(cfg.durationAnchor or "BOTTOM"):upper()
+        local anchor = cfg.durationAnchor
         return (anchor == "LEFT" or anchor == "RIGHT")
       end
 
@@ -8305,17 +7710,17 @@ local function _PCM_BuildBuffBarLeafArgs(id)
         return true
       end
 
-      local anchor = tostring(cfg.durationAnchor or "BOTTOM"):upper()
+      local anchor = cfg.durationAnchor
       return (anchor == "LEFT" or anchor == "RIGHT")
     end,
     get = function()
       local API, root, cfg = GetCfg()
-      return tonumber((cfg and cfg.durationHeight) or 10) or 10
+      return cfg and cfg.durationHeight or 10
     end,
     set = function(_, v)
       local API, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.durationHeight = tonumber(v) or 10
+      cfg.durationHeight = v
       _PCM_RebuildBuffBarsRuntime()
     end,
   }
@@ -8331,7 +7736,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
       if not cfg then return true end
 
       if cfg.kind == "duration" then
-        local anchor = tostring(cfg.durationAnchor or "BOTTOM"):upper()
+        local anchor = cfg.durationAnchor
         return (anchor == "LEFT" or anchor == "RIGHT")
       end
 
@@ -8339,20 +7744,12 @@ local function _PCM_BuildBuffBarLeafArgs(id)
         return true
       end
 
-      local anchor = tostring(cfg.durationAnchor or "BOTTOM"):upper()
+      local anchor = cfg.durationAnchor
       return (anchor == "LEFT" or anchor == "RIGHT")
     end,
     get = function()
       local API, root, cfg = GetCfg()
-      local c = cfg and cfg.durationBarColor or nil
-      local r, g, b, a = 1, 1, 1, 1
-      if type(c) == "table" then
-        r = tonumber(c[1]) or tonumber(c.r) or r
-        g = tonumber(c[2]) or tonumber(c.g) or g
-        b = tonumber(c[3]) or tonumber(c.b) or b
-        a = tonumber(c[4]) or tonumber(c.a) or a
-      end
-      return r, g, b, a
+      return UnpackColor(cfg and cfg.durationBarColor, { 1, 1, 1, 1 })
     end,
     set = function(_, r, g, b, a)
       local API, root, cfg = GetCfg()
@@ -8375,7 +7772,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
       if not cfg then return true end
 
       if cfg.kind == "duration" then
-        local anchor = tostring(cfg.durationAnchor or "BOTTOM"):upper()
+        local anchor = cfg.durationAnchor
         return not (anchor == "LEFT" or anchor == "RIGHT")
       end
 
@@ -8383,18 +7780,17 @@ local function _PCM_BuildBuffBarLeafArgs(id)
         return true
       end
 
-      local anchor = tostring(cfg.durationAnchor or "BOTTOM"):upper()
+      local anchor = cfg.durationAnchor
       return not (anchor == "LEFT" or anchor == "RIGHT")
     end,
     get = function()
       local API, root, cfg = GetCfg()
-      local fallback = cfg and (tonumber(cfg.height) or 10) or 10
-      return tonumber((cfg and cfg.durationIconSize) or fallback) or fallback
+      return cfg and (cfg.durationIconSize or cfg.height) or 10
     end,
     set = function(_, v)
       local API, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.durationIconSize = tonumber(v) or cfg.durationIconSize
+      cfg.durationIconSize = v
       _PCM_RebuildBuffBarsRuntime()
     end,
   }
@@ -8412,7 +7808,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
       if not cfg then return true end
 
       if cfg.kind == "duration" then
-        local anchor = tostring(cfg.durationAnchor or "BOTTOM"):upper()
+        local anchor = cfg.durationAnchor
         return not (anchor == "LEFT" or anchor == "RIGHT")
       end
 
@@ -8420,17 +7816,17 @@ local function _PCM_BuildBuffBarLeafArgs(id)
         return true
       end
 
-      local anchor = tostring(cfg.durationAnchor or "BOTTOM"):upper()
+      local anchor = cfg.durationAnchor
       return not (anchor == "LEFT" or anchor == "RIGHT")
     end,
     get = function()
       local API, root, cfg = GetCfg()
-      return tonumber((cfg and cfg.durationIconBorderSize) or 0) or 0
+      return cfg and cfg.durationIconBorderSize or 0
     end,
     set = function(_, v)
       local API, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.durationIconBorderSize = tonumber(v) or 0
+      cfg.durationIconBorderSize = v
       _PCM_RebuildBuffBarsRuntime()
     end,
   }
@@ -8446,7 +7842,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
       if not cfg then return true end
 
       if cfg.kind == "duration" then
-        local anchor = tostring(cfg.durationAnchor or "BOTTOM"):upper()
+        local anchor = cfg.durationAnchor
         return not (anchor == "LEFT" or anchor == "RIGHT")
       end
 
@@ -8454,20 +7850,12 @@ local function _PCM_BuildBuffBarLeafArgs(id)
         return true
       end
 
-      local anchor = tostring(cfg.durationAnchor or "BOTTOM"):upper()
+      local anchor = cfg.durationAnchor
       return not (anchor == "LEFT" or anchor == "RIGHT")
     end,
     get = function()
       local API, root, cfg = GetCfg()
-      local c = cfg and cfg.durationIconBorderColor or nil
-      local r, g, b, a = 0.20, 0.20, 0.20, 1.00
-      if type(c) == "table" then
-        r = tonumber(c[1]) or tonumber(c.r) or r
-        g = tonumber(c[2]) or tonumber(c.g) or g
-        b = tonumber(c[3]) or tonumber(c.b) or b
-        a = tonumber(c[4]) or tonumber(c.a) or a
-      end
-      return r, g, b, a
+      return UnpackColor(cfg and cfg.durationIconBorderColor, { 0.20, 0.20, 0.20, 1.00 })
     end,
     set = function(_, r, g, b, a)
       local API, root, cfg = GetCfg()
@@ -8487,7 +7875,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
       if not cfg then return true end
 
       if cfg.kind == "duration" then
-        local anchor = tostring(cfg.durationAnchor or "BOTTOM"):upper()
+        local anchor = cfg.durationAnchor
         return not (anchor == "LEFT" or anchor == "RIGHT")
       end
 
@@ -8495,7 +7883,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
         return true
       end
 
-      local anchor = tostring(cfg.durationAnchor or "BOTTOM"):upper()
+      local anchor = cfg.durationAnchor
       return not (anchor == "LEFT" or anchor == "RIGHT")
     end,
     get = function()
@@ -8523,12 +7911,12 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     end,
     get = function()
       local API, root, cfg = GetCfg()
-      return tonumber((cfg and cfg.durationCountFontSize) or 0) or 0
+      return cfg and cfg.durationCountFontSize or 0
     end,
     set = function(_, v)
       local API, root, cfg = GetCfg()
       if not cfg then return end
-      cfg.durationCountFontSize = tonumber(v) or 0
+      cfg.durationCountFontSize = v
       _PCM_RebuildBuffBarsRuntime()
     end,
   }
@@ -8632,7 +8020,6 @@ local function _PCM_BuildBuffBarLeafArgs(id)
         durationHideIconFrame = args.durationHideIconFrame,
         durationAnchor = args.durationAnchor,
         durationGap = args.durationGap,
-        hideDurationWhenMissing = args.hideDurationWhenMissing,
         durationHeight = args.durationHeight,
         durationBarColor = args.durationBarColor,
         durationIconSize = args.durationIconSize,
@@ -8647,13 +8034,13 @@ end
 
 
 local function _PCM_IsSpellBarLoaded(cfg)
-  if type(cfg) ~= "table" or cfg.enabled == false then
+  if cfg.enabled == false then
     return false
   end
 
-  Cooldowns:NormalizeSpecAssignments(cfg)
+  Cooldowns.NormalizeSpecAssignments(cfg)
 
-  local spellID = Cooldowns:GetTrackedSpellIDForCurrentSpec(cfg)
+  local spellID = Cooldowns.GetTrackedSpellIDForCurrentSpec(cfg)
   if not spellID then
     return false
   end
@@ -8662,46 +8049,44 @@ local function _PCM_IsSpellBarLoaded(cfg)
     return true
   end
 
-  return Cooldowns:DoesPlayerKnowSavedSpell(spellID) == true
+  return Cooldowns.DoesPlayerKnowSavedSpell(spellID) == true
 end
 
 local function _PCM_IsChargeCooldownBarLoaded(cfg)
-  if type(cfg) ~= "table" or cfg.enabled == false then
+  if cfg.enabled == false then
     return false
   end
 
-  Cooldowns:NormalizeSpecAssignments(cfg)
+  Cooldowns.NormalizeSpecAssignments(cfg)
 
-  local spellID = Cooldowns:GetTrackedSpellIDForCurrentSpec(cfg)
+  local spellID = Cooldowns.GetTrackedSpellIDForCurrentSpec(cfg)
   if not spellID then
     return false
   end
 
-  return Cooldowns:DoesPlayerKnowSavedSpell(spellID, true) == true
+  return Cooldowns.DoesPlayerKnowSavedSpell(spellID) == true
 end
 
 local function _PCM_IsBuffBarLoaded(cfg)
-  if type(cfg) ~= "table" or cfg.enabled == false then
+  if cfg.enabled == false then
     return false
   end
 
-  Cooldowns:NormalizeSpecAssignments(cfg)
+  Cooldowns.NormalizeSpecAssignments(cfg)
   return ns.Modules.PCM_BB.IsTrackedSpellAvailable(cfg) == true
 end
 
 local function _PCM_SortedCustomBarIds(root)
   local ids = {}
-  for id in pairs(root or {}) do
-    if type(id) == "number" or type(id) == "string" then
-      ids[#ids + 1] = id
-    end
+  for id in pairs(root) do
+    ids[#ids + 1] = id
   end
 
   table.sort(ids, function(a, b)
     local ea = root[a]
     local eb = root[b]
-    local la = Cooldowns:GetCustomBarDisplayName(ea)
-    local lb = Cooldowns:GetCustomBarDisplayName(eb)
+    local la = Cooldowns.GetCustomBarDisplayName(ea)
+    local lb = Cooldowns.GetCustomBarDisplayName(eb)
     if la == lb then
       return tostring(a) < tostring(b)
     end
@@ -8808,7 +8193,7 @@ end
 
 function ns.PCM_RefreshCustomBarsOptionsAfterSpecializationChange()
   local activePath = ns._PUIActiveOptionsPath
-  if type(activePath) ~= "table"
+  if not activePath
     or activePath[1] ~= "CooldownManager"
     or activePath[2] ~= "customTrackers"
   then
@@ -9136,7 +8521,7 @@ local function _PCM_BuildGroupEntryArgs(groupID, record, order)
   elseif kind == "ICON" then
     local appearanceArgs = _PCM_BuildIconOverrideArgs(record.viewerKey, entry)
     for key, option in pairs(appearanceArgs) do
-      option.order = (tonumber(option.order) or 0) + 10
+      option.order = option.order + 10
       args[key] = option
     end
   else
@@ -9152,19 +8537,19 @@ local function _PCM_BuildGroupEntryArgs(groupID, record, order)
   if kind == "ICON" and record.viewerKey ~= "ConsumableTracker" then
     local inheritedValues = {
       swipeSource = function()
-        local _, swipe = GetViewerSwipeDB(GetPCMRoot(), record.viewerKey)
+        local swipe = DB.GetViewerSwipeDB(record.viewerKey)
         return swipe.forceCooldownSwipe == true and "Disabled" or "Enabled"
       end,
       swipeShow = function()
-        local _, swipe = GetViewerSwipeDB(GetPCMRoot(), record.viewerKey)
+        local swipe = DB.GetViewerSwipeDB(record.viewerKey)
         return swipe[entry.settingsFamily == "buff" and "duration" or "cooldown"] ~= false
       end,
       durationSwipe = function()
-        local _, swipe = GetViewerSwipeDB(GetPCMRoot(), record.viewerKey)
+        local swipe = DB.GetViewerSwipeDB(record.viewerKey)
         return swipe.duration ~= false
       end,
       swipeGCD = function()
-        local _, swipe = GetViewerSwipeDB(GetPCMRoot(), record.viewerKey)
+        local swipe = DB.GetViewerSwipeDB(record.viewerKey)
         return swipe.gcd ~= false
       end,
       cooldownShow = function()
@@ -9203,7 +8588,7 @@ local function _PCM_BuildGroupEntryArgs(groupID, record, order)
       order = 4,
       name = function()
         local source = IconSettings:GetField(entry, "swipe", "source")
-        local _, swipe = GetViewerSwipeDB(GetPCMRoot(), record.viewerKey)
+        local swipe = DB.GetViewerSwipeDB(record.viewerKey)
         local effective = source or (swipe.forceCooldownSwipe == true and "COOLDOWN" or "AUTOMATIC")
         local owner = source and "This icon" or ICON_SETTING_SOURCES[record.viewerKey] .. " settings"
         local countSource = ns.ResourceSettings:GetCooldownCountResourceKey(entry)
@@ -9245,7 +8630,6 @@ local function _PCM_BuildGroupEntryArgs(groupID, record, order)
 end
 
 local function _PCM_BuildCustomGroupSettings(groupID, group)
-  group.layout = type(group.layout) == "table" and group.layout or {}
   local layout = group.layout
   local args = {
     name = {
@@ -9267,7 +8651,7 @@ local function _PCM_BuildCustomGroupSettings(groupID, group)
       max = 96,
       step = 1,
       disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.iconSize or 36 end,
+      get = function() return layout.iconSize end,
       set = function(_, value) layout.iconSize = Round(value) ns.PCMGroupManager:RequestLayout() end,
     }
     args.spacing = {
@@ -9278,7 +8662,7 @@ local function _PCM_BuildCustomGroupSettings(groupID, group)
       max = 40,
       step = 1,
       disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.spacing or 2 end,
+      get = function() return layout.spacing end,
       set = function(_, value) layout.spacing = Round(value) ns.PCMGroupManager:RequestLayout() end,
     }
     args.columns = {
@@ -9289,7 +8673,7 @@ local function _PCM_BuildCustomGroupSettings(groupID, group)
       max = 40,
       step = 1,
       disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.columns or 0 end,
+      get = function() return layout.columns end,
       set = function(_, value) layout.columns = Round(value) ns.PCMGroupManager:RequestLayout() end,
     }
     args.growth = {
@@ -9299,7 +8683,7 @@ local function _PCM_BuildCustomGroupSettings(groupID, group)
       values = { LEFT = "Left", CENTER = "Centered", RIGHT = "Right" },
       sorting = { "LEFT", "CENTER", "RIGHT" },
       disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.growth or "CENTER" end,
+      get = function() return layout.growth end,
       set = function(_, value) layout.growth = value ns.PCMGroupManager:RequestLayout() end,
     }
     args.rowGrowth = {
@@ -9309,7 +8693,7 @@ local function _PCM_BuildCustomGroupSettings(groupID, group)
       values = { UP = "Up", DOWN = "Down" },
       sorting = { "UP", "DOWN" },
       disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.rowGrowth or "DOWN" end,
+      get = function() return layout.rowGrowth end,
       set = function(_, value) layout.rowGrowth = value ns.PCMGroupManager:RequestLayout() end,
     }
   else
@@ -9321,7 +8705,7 @@ local function _PCM_BuildCustomGroupSettings(groupID, group)
       max = 500,
       step = 1,
       disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.width or 250 end,
+      get = function() return layout.width end,
       set = function(_, value) layout.width = Round(value) ns.PCMGroupManager:RequestLayout() end,
     }
     args.height = {
@@ -9332,7 +8716,7 @@ local function _PCM_BuildCustomGroupSettings(groupID, group)
       max = 40,
       step = 1,
       disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.height or 20 end,
+      get = function() return layout.height end,
       set = function(_, value) layout.height = Round(value) ns.PCMGroupManager:RequestLayout() end,
     }
     args.spacing = {
@@ -9343,7 +8727,7 @@ local function _PCM_BuildCustomGroupSettings(groupID, group)
       max = 40,
       step = 1,
       disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.rowSpacing or 1 end,
+      get = function() return layout.rowSpacing end,
       set = function(_, value) layout.rowSpacing = Round(value) ns.PCMGroupManager:RequestLayout() end,
     }
     args.layoutMode = {
@@ -9554,10 +8938,8 @@ local function _PCM_BuildUnifiedManagerArgs(activeKey, activePath)
         local trackers, enabledTrackers = 0, 0
         for _, root in ipairs({ spellRoot, chargeRoot, auraRoot }) do
           for _, config in pairs(root) do
-            if type(config) == "table" then
-              trackers = trackers + 1
-              if config.enabled ~= false then enabledTrackers = enabledTrackers + 1 end
-            end
+            trackers = trackers + 1
+            if config.enabled ~= false then enabledTrackers = enabledTrackers + 1 end
           end
         end
         return tostring(#groups.order) .. " groups | " .. tostring(trackers) .. " custom trackers ("
@@ -9665,7 +9047,7 @@ _PCM_BuildConsumablesTabArgs = function()
   local function SetSlotOrder(slotKey, value)
     local cfg = GetCfg()
     local slot = cfg.slots[slotKey]
-    local newOrder = math.floor(tonumber(value) or slot.order or 1)
+    local newOrder = math.floor(value)
     local oldOrder = slot.order
 
     for otherKey, otherSlot in pairs(cfg.slots) do
@@ -10121,11 +9503,7 @@ _PCM_BuildDeveloperTabArgs = function()
 end
 
 local function _PCM_WrapPreviewRefresh(option)
-  if type(option) ~= "table" then
-    return
-  end
-
-  if type(option.set) == "function" then
+  if option.set then
     local set = option.set
     option.set = function(...)
       set(...)
@@ -10133,7 +9511,7 @@ local function _PCM_WrapPreviewRefresh(option)
     end
   end
 
-  if type(option.func) == "function" then
+  if option.func then
     local func = option.func
     option.func = function(...)
       func(...)
@@ -10141,7 +9519,7 @@ local function _PCM_WrapPreviewRefresh(option)
     end
   end
 
-  if type(option.args) == "table" then
+  if option.args then
     for _, child in pairs(option.args) do
       _PCM_WrapPreviewRefresh(child)
     end
@@ -10174,7 +9552,7 @@ local function PCMOptionsProvider(Addon)
     ns.Flags.__puiPCM_OptionsOpen = true
 
     local activePath = ns._PUIActiveOptionsPath
-    local activeKey = type(activePath) == "table"
+    local activeKey = activePath
       and activePath[1] == "CooldownManager"
       and activePath[2]
       or "overview"
@@ -10218,28 +9596,20 @@ ns.Registry.Options.CooldownManager.getSearchEntries = Options.GetSearchEntries
 
   _PCM_RefreshPreview = P:Def('_PCM_RefreshPreview', _PCM_RefreshPreview)
   _PCM_ConfigRefreshViewers = P:Def('_PCM_ConfigRefreshViewers', _PCM_ConfigRefreshViewers)
-  _PCM_ValidateRoot = P:Def('_PCM_ValidateRoot', _PCM_ValidateRoot)
   _PCM_EnsureRootDefaults = P:Def('_PCM_EnsureRootDefaults', _PCM_EnsureRootDefaults)
   GetPCMRoot = P:Def('GetPCMRoot', GetPCMRoot)
-  _PCM_EnsureBuffRootDefaults = P:Def('_PCM_EnsureBuffRootDefaults', _PCM_EnsureBuffRootDefaults)
   GetViewerBorderDB = P:Def('GetViewerBorderDB', GetViewerBorderDB)
-  _PCM_GetStyleMapNumber = P:Def('_PCM_GetStyleMapNumber', _PCM_GetStyleMapNumber)
-  _PCM_SetStyleMapNumber = P:Def('_PCM_SetStyleMapNumber', _PCM_SetStyleMapNumber)
   GetViewerIconSize = P:Def('GetViewerIconSize', GetViewerIconSize)
   SetViewerIconSize = P:Def('SetViewerIconSize', SetViewerIconSize)
   GetViewerIconSpacing = P:Def('GetViewerIconSpacing', GetViewerIconSpacing)
   SetViewerIconSpacing = P:Def('SetViewerIconSpacing', SetViewerIconSpacing)
-  SetViewerWidthMode = P:Def('SetViewerWidthMode', SetViewerWidthMode)
-  GetViewerFixedWidth = P:Def('GetViewerFixedWidth', GetViewerFixedWidth)
   SetViewerFixedWidth = P:Def('SetViewerFixedWidth', SetViewerFixedWidth)
   GetViewerIconsPerRow = P:Def('GetViewerIconsPerRow', GetViewerIconsPerRow)
   SetViewerIconsPerRow = P:Def('SetViewerIconsPerRow', SetViewerIconsPerRow)
-  GetViewerSwipeDB = P:Def('GetViewerSwipeDB', GetViewerSwipeDB)
   GetViewerFontConfig = P:Def('GetViewerFontConfig', GetViewerFontConfig)
   _PCM_RefreshBuffIconViewer = P:Def('_PCM_RefreshBuffIconViewer', _PCM_RefreshBuffIconViewer)
   _PCM_BuildBuffIconFontArgs = P:Def('_PCM_BuildBuffIconFontArgs', _PCM_BuildBuffIconFontArgs)
   _PCM_BuildBuffIconsTabArgs = P:Def('_PCM_BuildBuffIconsTabArgs', _PCM_BuildBuffIconsTabArgs)
-  _PCM_GetMainBuffBarsRoot = P:Def('_PCM_GetMainBuffBarsRoot', _PCM_GetMainBuffBarsRoot)
   _PCM_BuildCooldownViewerArgs = P:Def('_PCM_BuildCooldownViewerArgs', _PCM_BuildCooldownViewerArgs)
   _PCM_BuildEssentialGlowArgs = P:Def('_PCM_BuildEssentialGlowArgs', _PCM_BuildEssentialGlowArgs)
   _PCM_GetIconOutlineValues = P:Def('_PCM_GetIconOutlineValues', _PCM_GetIconOutlineValues)

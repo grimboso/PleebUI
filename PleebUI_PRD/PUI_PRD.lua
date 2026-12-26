@@ -11,7 +11,6 @@ local FrameUtil = ns.FrameUtil
 local Pixel = ns.Pixel
 local Round = Pixel.Round
 
-local Theme     = ns.Theme
 local Glow      = ns.Glow
 local ProcGlow  = ns.ProcGlow
 local EditModeOverride = LibStub("LibEditModeOverride-1.0")
@@ -32,11 +31,7 @@ local P = ns.Pleebug:DropIn({}, {
 local CopyValue = ns.Util.CopyValue
 
 local function PRD_GetSmartSnapDesign(appearance)
-  if not appearance then
-    return nil
-  end
-
-  local style = appearance.style or {}
+  local style = appearance.style
   return {
     texture = appearance.texture,
     borderSize = style.borderSize,
@@ -46,11 +41,6 @@ local function PRD_GetSmartSnapDesign(appearance)
 end
 
 local function PRD_ApplySmartSnapDesign(appearance, design)
-  if not appearance or type(design) ~= "table" then
-    return
-  end
-
-  appearance.style = appearance.style or {}
   local style = appearance.style
 
   if design.texture ~= nil then
@@ -81,11 +71,11 @@ local function PRD_BuildCombatBarSmartSnap(owner, getState)
     syncWidthMax = 600,
     getSyncWidth = function()
       local state = getState()
-      return state and state.widthOwner and state.widthOwner.width or nil
+      return state and state.widthOwner.width
     end,
     applySyncWidth = function(width)
       local state = getState()
-      if not state or not state.widthOwner then
+      if not state then
         return
       end
 
@@ -111,10 +101,6 @@ local function PRD_BuildCombatBarSmartSnap(owner, getState)
 end
 
 function M:NormalizeDruidFormPrimary(config)
-  if type(config) ~= "table" then
-    return nil
-  end
-
   if config.colorMode == nil then
     if config.useCustomColor == true then
       config.colorMode = "CUSTOM"
@@ -144,23 +130,10 @@ function M:NormalizeDruidFormPrimary(config)
 end
 
 function M:NormalizeDruidFormSettings()
-  local profile = self.db and self.db.profile
-  local forms = profile
-    and profile.class
-    and profile.class.DRUID
-    and profile.class.DRUID.forms
-
-  if not forms then
-    return
-  end
-
-  for _, form in pairs(forms) do
-    if type(form) == "table" then
-      form.secondary = nil
-      if type(form.primary) == "table" then
-        self:NormalizeDruidFormPrimary(form.primary)
-      end
-    end
+  local profile = self.db.profile
+  for _, form in pairs(profile.class.DRUID.forms) do
+    form.secondary = nil
+    self:NormalizeDruidFormPrimary(form.primary)
   end
 end
 
@@ -174,26 +147,18 @@ end
 
 function M:SeedHidePrimaryBySpec()
   if ns.Client.IsForever then return end
-  local db = self and self.db and self.db.profile
-  if not db then
-    return
-  end
+  local db = self.db.profile
 
   if db.__puiHidePrimaryUserSet == true then
     return
   end
 
-  local cdb = self and self.db and self.db.char
-  if cdb and cdb.__puiSeededHidePrimaryBySpec == true then
+  local cdb = self.db.char
+  if cdb.__puiSeededHidePrimaryBySpec == true then
     return
   end
 
   local _, classToken = UnitClass("player")
-  if not classToken then
-    db.__puiSeedHidePrimaryPending = true
-    return
-  end
-
   local shouldHide = false
 
   -- Warlock (all 3 specs) - hide mana by default
@@ -284,10 +249,6 @@ function M:SyncBlizzardBarText()
   end
 
   local frame = _G.PersonalResourceDisplayFrame
-  if not frame then
-    return
-  end
-
   EditModeOverride:LoadLayouts()
   if not EditModeOverride:HasEditModeSettings(frame) then
     return
@@ -412,10 +373,6 @@ function M:GetPrimaryResourceMaximum()
 end
 
 function M:GetPrimaryTickMaximum(tickConfig)
-  if not tickConfig then
-    return nil
-  end
-
   if tickConfig.automaticMax ~= false then
     return self:GetPrimaryResourceMaximum()
   end
@@ -429,9 +386,7 @@ function M:GetPrimaryTickMaximum(tickConfig)
 end
 
 function M:IsModuleEnabled()
-  return self.db
-     and self.db.profile
-     and self.db.profile.enabled == true
+  return self.db.profile.enabled == true
 end
 
 function M:SetModuleEnabled(enabled)
@@ -458,7 +413,7 @@ end
 local function _PUI_PRD_CopyFlags(dst, src)
   dst = dst or {}
 
-  if type(src) ~= "table" then
+  if not src then
     dst.all = true
     return dst
   end
@@ -494,8 +449,6 @@ function M:RunInitialSettleRefresh()
   self._puiPRDSettleTimer = nil
 
   if self._puiRuntimeStarted ~= true
-    or not self.db
-    or not self.db.profile
     or self.db.profile.enabled ~= true
   then
     return
@@ -541,9 +494,7 @@ function M:RunDeferredShutdownCleanup()
 
   if secondaryStopped and displayRestored and nativeRestored then
     self._puiShutdownCleanupPending = nil
-    if self._puiShutdownFrame then
-      self._puiShutdownFrame:UnregisterAllEvents()
-    end
+    self._puiShutdownFrame:UnregisterAllEvents()
   end
 end
 
@@ -587,9 +538,8 @@ function M:UnregisterAllMovers()
 end
 
 function M:IsPlayerHealthReplacementActive()
-  local profile = self.db and self.db.profile
-  if not profile
-    or profile.enabled ~= true
+  local profile = self.db.profile
+  if profile.enabled ~= true
     or profile.hideHealth == true
     or profile.usePlayerHealth ~= true
     or self._puiRuntimeStarted ~= true
@@ -614,19 +564,12 @@ function M:IsPlayerHealthReplacementActive()
 end
 
 function M:GetResourceDisplayWidth()
-  local profile = self.db and self.db.profile
-  local size = profile and profile.size
-  return Pixel.Round(size and size.width or 250)
+  return Pixel.Round(self.db.profile.size.width)
 end
 
 function M:SetResourceDisplayWidth(width)
-  local profile = self.db and self.db.profile
-  local size = profile and profile.size
-  if not size then
-    return false
-  end
-
-  local resolvedWidth = Round(tonumber(width) or size.width or 250)
+  local size = self.db.profile.size
+  local resolvedWidth = Round(width)
   if resolvedWidth < 120 then
     resolvedWidth = 120
   elseif resolvedWidth > 600 then
@@ -641,7 +584,7 @@ function M:SetResourceDisplayWidth(width)
 end
 
 function M:SetUsePlayerHealth(enabled)
-  if InCombatLockdown() or not self.db or not self.db.profile then
+  if InCombatLockdown() then
     return false
   end
 
@@ -848,13 +791,9 @@ function M:RunPendingRefresh()
 end
 
 function M:RequestRefresh(flags, delay)
-  if not self.db or not self.db.profile then
-    return
-  end
-
   self._puiPendingRefreshFlags = _PUI_PRD_CopyFlags(self._puiPendingRefreshFlags, flags)
 
-  local wait = tonumber(delay) or 0
+  local wait = delay or 0
   if wait <= 0 then
     if self._puiPRDRefreshTimer then
       self._puiPRDRefreshTimer:Cancel()
@@ -958,7 +897,7 @@ function M:OnPrimaryRestrictionsCleared()
 end
 
 function M:OnEnable()
-  if not self.db or not self.db.profile or self.db.profile.enabled ~= true then
+  if self.db.profile.enabled ~= true then
     return
   end
 
@@ -970,7 +909,7 @@ function M:OnEnable()
 end
 
 function M:StartRuntime()
-  if not self.db or not self.db.profile or self.db.profile.enabled ~= true then
+  if self.db.profile.enabled ~= true then
     return
   end
 
@@ -983,9 +922,7 @@ function M:StartRuntime()
   if unitFrames and unitFrames.db then
     unitFrames:RefreshPlayerPRDReplacement()
   end
-  if self._puiShutdownFrame then
-    self._puiShutdownFrame:UnregisterAllEvents()
-  end
+  self._puiShutdownFrame:UnregisterAllEvents()
   self._puiShutdownCleanupPending = nil
   self._puiNativeRestorePending = nil
   self:RegisterEvent("CVAR_UPDATE", "OnNativePRDCVarChanged")
@@ -1001,10 +938,8 @@ function M:StartRuntime()
   self:RequestBlizzardBarTextSync()
 
 
-  if _G.PersonalResourceDisplayFrame then
-    self:RequestRefresh({ all = true })
-    self:RequestInitialSettleRefresh()
-  end
+  self:RequestRefresh({ all = true })
+  self:RequestInitialSettleRefresh()
 
   if ns.Modules.CooldownManager then
     ns.PCM_ReconcileNativeCDM()
@@ -1038,9 +973,7 @@ function M:StopRuntime()
     self._puiBarTextSyncTimer = nil
   end
 
-  if self._puiPEWFrame then
-    self._puiPEWFrame:UnregisterEvent("PLAYER_ENTERING_WORLD")
-  end
+  self._puiPEWFrame:UnregisterEvent("PLAYER_ENTERING_WORLD")
 
   if self._puiPRDRefreshTimer then
     self._puiPRDRefreshTimer:Cancel()
@@ -1053,9 +986,7 @@ function M:StopRuntime()
   end
   self._puiPRDSettleTimer = nil
 
-  if self._puiMoverRefreshFrame then
-    self._puiMoverRefreshFrame:UnregisterAllEvents()
-  end
+  self._puiMoverRefreshFrame:UnregisterAllEvents()
 
   if self.frame then
     self.frame:Hide()
@@ -1075,22 +1006,13 @@ end
 
 
 function M:GetBarBorderThickness(style, owner)
-  local raw = tonumber(style and style.borderSize) or 0
-  if raw < 0 then
-    raw = 0
-  elseif raw > 12 then
-    raw = 12
-  end
-
-  local thickness = Round(raw)
+  local thickness = Round(ns.Util.Clamp(style.borderSize, 0, 12))
   if thickness <= 0 then
     return 0
   end
 
   if owner then
-    local width = tonumber(owner:GetWidth()) or 0
-    local height = tonumber(owner:GetHeight()) or 0
-    local minimum = math.min(width, height)
+    local minimum = math.min(owner:GetWidth(), owner:GetHeight())
 
     if minimum > 0 then
       local onePixel = ns.Pixel.GetOnePixel()
@@ -1110,12 +1032,7 @@ function M:GetBarBorderThickness(style, owner)
 end
 
 function M:GetBarBorderColor(style)
-  local color = style and style.borderColor
-  if type(color) == "table" then
-    return color
-  end
-
-  return Theme.GetColors().border
+  return style.borderColor
 end
 
 function M:GetBarAppearance(role)
@@ -1138,7 +1055,7 @@ function M:ApplyOuterBorder()
   end
 
   border:SetFrameStrata(self.frame:GetFrameStrata())
-  border:SetFrameLevel((self.frame:GetFrameLevel() or 0) + 100)
+  border:SetFrameLevel(self.frame:GetFrameLevel() + 100)
   border:SetAlpha(1)
 
   if config.enabled ~= true or (self._puiAttachedCount or 0) == 0 then
@@ -1161,12 +1078,6 @@ function M:ApplyOuterBorder()
 end
 
 function M:ApplyBarBorder(frame, thickness, color)
-  if not frame then
-    return
-  end
-
-  thickness = tonumber(thickness) or 0
-
   local border = frame.__puiPRDBorder
   if not border then
     local function CreateEdge()
@@ -1190,10 +1101,7 @@ function M:ApplyBarBorder(frame, thickness, color)
     return
   end
 
-  local r = tonumber(color and (color[1] or color.r)) or 0.20
-  local g = tonumber(color and (color[2] or color.g)) or 0.20
-  local b = tonumber(color and (color[3] or color.b)) or 0.24
-  local a = tonumber(color and (color[4] or color.a)) or 1.00
+  local r, g, b, a = ns.Util.UnpackColor(color)
 
   border.top:ClearAllPoints()
   border.top:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
@@ -1257,10 +1165,8 @@ end
 
 function M:AssignSecondaryResourceFrames()
   local resources = self.secondaryResources or {}
-  local extraFrames = self._puiSecondaryExtraFrames or {}
+  local extraFrames = self._puiSecondaryExtraFrames
   local activeExtraFrames = {}
-
-  self._puiSecondaryExtraFrames = extraFrames
 
   for index = 1, #resources do
     local resource = resources[index]
@@ -1291,7 +1197,7 @@ end
 
 
 local function _PRD_AppendStackKey(order, seen, key)
-  if type(key) ~= "string" or key == "" or seen[key] then
+  if seen[key] then
     return
   end
 
@@ -1300,10 +1206,7 @@ local function _PRD_AppendStackKey(order, seen, key)
 end
 
 function M:SetSecondaryResourceEnabled(resourceKey, enabled, specID)
-  local db = self.db and self.db.profile
-  if not db or not db.secondary or type(resourceKey) ~= "string" then
-    return false
-  end
+  local db = self.db.profile
 
   ns.PRDSecondary:GetResourceSettings(db, resourceKey, PLAYER_CLASS, specID).enabled = enabled and true or false
   self:InvalidateRuntimeConfig()
@@ -1313,10 +1216,7 @@ function M:SetSecondaryResourceEnabled(resourceKey, enabled, specID)
 end
 
 function M:NormalizeStackOrder()
-  local db = self.db and self.db.profile
-  if not db then
-    return nil
-  end
+  local db = self.db.profile
 
   local normalized = {}
   local seen = {}
@@ -1325,10 +1225,8 @@ function M:NormalizeStackOrder()
   local resources = self.secondaryResources or {}
   local existing = db.stackOrder
 
-  if type(existing) == "table" and #existing > 0 then
-    for i = 1, #existing do
-      _PRD_AppendStackKey(normalized, seen, existing[i])
-    end
+  for i = 1, #existing do
+    _PRD_AppendStackKey(normalized, seen, existing[i])
   end
 
   _PRD_AppendStackKey(normalized, seen, "health")
@@ -1351,14 +1249,7 @@ function M:NormalizeStackOrder()
 end
 
 function M:GetStackOrder()
-  local db = self.db and self.db.profile
-  if not db then
-    return nil
-  end
-
-  if type(db.stackOrder) ~= "table" or #db.stackOrder == 0 then
-    return self:NormalizeStackOrder()
-  end
+  local db = self.db.profile
 
   return db.stackOrder
 end
@@ -1369,10 +1260,6 @@ function M:SwapStackItems(firstKey, secondKey)
   end
 
   local order = self:GetStackOrder()
-  if not order then
-    return false
-  end
-
   local firstIndex
   local secondIndex
 
@@ -1414,7 +1301,7 @@ function M:GetStackGap(firstKey, secondKey)
   if gap == nil then
     local bothResources = firstKey ~= "health" and firstKey ~= "primary"
       and secondKey ~= "health" and secondKey ~= "primary"
-    gap = bothResources and (profile.secondary.gap or 2) or (profile.size.gap or 0)
+    gap = bothResources and profile.secondary.gap or profile.size.gap
   end
   return Round(gap)
 end
@@ -1501,9 +1388,9 @@ function M:ApplyLayout()
   local usePlayerHealth = self:IsPlayerHealthReplacementActive()
   local healthDetached = db.detachHealth == true and not usePlayerHealth
   local primaryDetached = primaryCfg.detached == true
-  local savedStackWidth = Pixel.Round(size.width or 240)
-  local healthHeightPx = Pixel.Round(healthAppearance.height or 15)
-  local primaryHeightPx = Pixel.Round(primaryAppearance.height or 15)
+  local savedStackWidth = Pixel.Round(size.width)
+  local healthHeightPx = Pixel.Round(healthAppearance.height)
+  local primaryHeightPx = Pixel.Round(primaryAppearance.height)
   local hideHealth = db.hideHealth == true
   local hidePrimary = db.hidePrimary == true
   local secondaryOn = self.secondaryUsesCustom == true
@@ -1538,7 +1425,7 @@ function M:ApplyLayout()
     record.frame = resource.frame
     record.height = Pixel.Round(config.height) + config.timerHeight
     record.hidden = not secondaryOn or resource.visible ~= true
-    record.detached = config and config.detached == true or false
+    record.detached = config.detached
   end
 
   local activeStack = _PRD_LAYOUT_ACTIVE
@@ -1546,17 +1433,17 @@ function M:ApplyLayout()
 
   for _, key in ipairs(ordered) do
     if key == "health" then
-      if hb.frame and not hb.hidden and not hb.detached then
+      if not hb.hidden and not hb.detached then
         n = _AddPRDLayoutSlot(activeStack, n, key, hb)
       end
     elseif key == "primary" then
-      if pb.frame and not pb.hidden and not pb.detached then
+      if not pb.hidden and not pb.detached then
         n = _AddPRDLayoutSlot(activeStack, n, key, pb)
       end
     else
       local resource = resourceByKey[key]
       local record = resource and resourceRecords[key]
-      if record and record.frame and not record.hidden and not record.detached then
+      if record and not record.hidden and not record.detached then
         n = _AddPRDLayoutSlot(activeStack, n, key, record)
       end
     end
@@ -1583,60 +1470,41 @@ function M:ApplyLayout()
 
   local stackWidth = savedStackWidth
   local anchor = db.anchor
-  local point = anchor.point or "CENTER"
-  local ax = anchor.x or 0
-  local ay = anchor.y or -250
-
-  if #activeStack > 0 then
-    local totalHeight = 0
-    for _, rec in ipairs(activeStack) do
-      totalHeight = totalHeight + (rec.height or 0) + (rec.gapBefore or 0)
-    end
-
-    self.frame:ClearAllPoints()
-    local relPoint = anchor.relPoint or point
-    self.frame:SetPoint(point, UIParent, relPoint, ax, ay)
-    self.frame:SetSize(stackWidth, totalHeight + accessoryHeight)
-    self.frame:Show()
-  else
-    self.frame:ClearAllPoints()
-    local relPoint = anchor.relPoint or point
-    self.frame:SetPoint(point, UIParent, relPoint, ax, ay)
-    self.frame:SetSize(stackWidth, math.max(1, accessoryHeight))
-    self.frame:Show()
+  local totalHeight = accessoryHeight
+  for _, rec in ipairs(activeStack) do
+    totalHeight = totalHeight + rec.height + rec.gapBefore
   end
+
+  self.frame:ClearAllPoints()
+  self.frame:SetPoint(anchor.point, UIParent, anchor.relPoint, anchor.x, anchor.y)
+  self.frame:SetSize(stackWidth, math.max(1, totalHeight))
+  self.frame:Show()
   self:LayoutAttachedBars()
 
-  if healthDetached and self.health then
+  if healthDetached then
     if hideHealth then
       self.health:Hide()
     else
       local hcfg = db.health
       local healthAnchor = hcfg.anchor
-      local healthPoint = healthAnchor.point or point or "CENTER"
-      local healthX = healthAnchor.x or ax or 0
-      local healthY = healthAnchor.y or (ay + 20)
       local healthWidth = Pixel.Round(hcfg.width or savedStackWidth)
 
       self.health:ClearAllPoints()
-      self.health:SetPoint(healthPoint, UIParent, healthPoint, healthX, healthY)
+      self.health:SetPoint(healthAnchor.point, UIParent, healthAnchor.point, healthAnchor.x, healthAnchor.y)
       self.health:SetSize(healthWidth, healthHeightPx)
       self.health:Show()
     end
   end
 
-  if primaryDetached and self.primary then
+  if primaryDetached then
     if hidePrimary then
       self.primary:Hide()
     else
       local primaryAnchor = primaryCfg.anchor
-      local primaryPoint = primaryAnchor.point or point or "CENTER"
-      local primaryX = primaryAnchor.x or ax or 0
-      local primaryY = primaryAnchor.y or ay or -250
       local primaryWidth = Pixel.Round(primaryCfg.width or savedStackWidth)
 
       self.primary:ClearAllPoints()
-      self.primary:SetPoint(primaryPoint, UIParent, primaryPoint, primaryX, primaryY)
+      self.primary:SetPoint(primaryAnchor.point, UIParent, primaryAnchor.point, primaryAnchor.x, primaryAnchor.y)
       self.primary:SetSize(primaryWidth, primaryHeightPx)
       self.primary:Show()
     end
@@ -1648,43 +1516,26 @@ function M:ApplyLayout()
     local config = resource.config
     local record = resourceRecords[resource.definition.resourceKey]
 
-    if frame and config and config.detached == true then
+    if config.detached then
       if record.hidden then
         frame:Hide()
       else
         local resourceAnchor = config.anchor
-        local resourcePoint = resourceAnchor.point or "CENTER"
-        local resourceX = resourceAnchor.x or 0
-        local resourceY = resourceAnchor.y or -230
-        local resourceWidth = Pixel.Round(config.width or savedStackWidth)
 
         frame:ClearAllPoints()
-        frame:SetPoint(
-          resourcePoint,
-          UIParent,
-          resourcePoint,
-          resourceX,
-          resourceY
-        )
-        frame:SetSize(resourceWidth, record.height)
+        frame:SetPoint(resourceAnchor.point, UIParent, resourceAnchor.point, resourceAnchor.x, resourceAnchor.y)
+        frame:SetSize(Pixel.Round(config.width), record.height)
         frame:Show()
       end
     end
   end
 
-  if self.health then
-    self.health:SetShown(not (usePlayerHealth or bars.health.hidden))
-  end
-
-  if self.primary then
-    self.primary:SetShown(not bars.primary.hidden)
-  end
+  self.health:SetShown(not hb.hidden)
+  self.primary:SetShown(not pb.hidden)
 
   for index = 1, #resources do
     local resource = resources[index]
-    if resource.frame then
-      resource.frame:SetShown(secondaryOn and resource.visible == true and resource.active)
-    end
+    resource.frame:SetShown(secondaryOn and resource.visible == true and resource.active)
   end
 
   if self.secondaryUsesCustom == true then
@@ -1699,7 +1550,7 @@ function M:ApplyLayout()
 end
 
 local function ConfigureBuffGlow(frame, config)
-  local spellID = config.buffGlowEnabled == true and tonumber(config.buffGlowSpellID) or 0
+  local spellID = config.buffGlowEnabled == true and config.buffGlowSpellID or 0
   if spellID <= 0 then
     ProcGlow.Configure(frame)
     return
@@ -1729,21 +1580,8 @@ function M:RefreshVisibility()
   local hidePrimary = db.hidePrimary == true
 
   -- Our containers
-  if self.health then
-    if usePlayerHealth or hideHealth then
-      self.health:Hide()
-    else
-      self.health:Show()
-    end
-  end
-
-  if self.primary then
-    if hidePrimary then
-      self.primary:Hide()
-    else
-      self.primary:Show()
-    end
-  end
+  self.health:SetShown(not (usePlayerHealth or hideHealth))
+  self.primary:SetShown(not hidePrimary)
 
   if self.blizz and self.blizz.primary then
     if hidePrimary then
@@ -1781,37 +1619,22 @@ function M:AttachMover()
     return
   end
 
-  if self._puiMoverRefreshFrame then
-    self._puiMoverRefreshFrame:UnregisterAllEvents()
-  end
-
-  if not (self.db and self.db.profile) then
-    return
-  end
-
-  local db = self.db.profile
-
+  self._puiMoverRefreshFrame:UnregisterAllEvents()
 
   -- Always create frames before wiring movers
   self:CreateFrames()
 
   -- Helper to always fetch the *current* profile table
   local function GetProfile()
-    return self.db and self.db.profile or nil
+    return self.db.profile
   end
 
   local function SaveAnchor(frame, anchor, centered)
-    if not anchor then
-      return
-    end
-
     local x, y = FrameUtil.GetMoverOffsets(frame)
     if centered then
       anchor.point = "CENTER"
       anchor.rel = "UIParent"
       anchor.relPoint = "CENTER"
-    else
-      anchor.point = anchor.point or "CENTER"
     end
     anchor.x = x
     anchor.y = y
@@ -1819,28 +1642,18 @@ function M:AttachMover()
 
   local function SaveRootPosition(frame)
     local profile = GetProfile()
-    if not profile then
-      return
-    end
 
-    profile.anchor = profile.anchor or {}
     SaveAnchor(frame, profile.anchor, true)
   end
 
   local function SaveHealthPosition(frame)
     local profile = GetProfile()
-    if not profile then
-      return
-    end
 
     SaveAnchor(frame, profile.health.anchor, false)
   end
 
   local function SavePrimaryPosition(frame)
     local profile = GetProfile()
-    if not profile then
-      return
-    end
 
     SaveAnchor(frame, profile.primary.anchor, false)
   end
@@ -1950,7 +1763,7 @@ function M:AttachMover()
         label = "Primary resource"
       else
         local resource = resources[key]
-        label = resource and resource.config and resource.config.resourceName or key
+        label = resource and resource.config.resourceName or key
       end
 
       attachedKeys[index] = key
@@ -2020,11 +1833,7 @@ function M:AttachMover()
 
       resetPosition = function(frame)
         local profile = GetProfile()
-        if not profile then
-          return
-        end
 
-        profile.anchor = profile.anchor or {}
         local a = profile.anchor
         a.point    = "CENTER"
         a.rel      = "UIParent"
@@ -2040,7 +1849,6 @@ function M:AttachMover()
       quickSettings = BuildQuickSettings,
       smartSnap = PRD_BuildCombatBarSmartSnap(self, function()
         local p = GetProfile()
-        if not p then return nil end
         return {
           widthOwner = p.size,
           appearance = p.appearance,
@@ -2057,9 +1865,6 @@ function M:AttachMover()
 
   -- Per-bar movers (only when detached)
   local profile = GetProfile()
-  if not profile then
-    return
-  end
 
   local healthDetached = profile.detachHealth == true
     and not self:IsPlayerHealthReplacementActive()
@@ -2089,7 +1894,7 @@ function M:AttachMover()
 
 
   -- Health mover: only when detached
-  if self.health and healthDetached then
+  if healthDetached then
     FrameUtil:RegisterMover("PRD_HEALTH", self.health, {
       label = "Resource Display: Health bar",
       moduleKey = "prd",
@@ -2099,9 +1904,6 @@ function M:AttachMover()
 
       resetPosition = function(frame)
         local p = GetProfile()
-        if not p then
-          return
-        end
 
         local cfg = p.health
         local a = cfg.anchor
@@ -2116,7 +1918,6 @@ function M:AttachMover()
       quickSettings = BuildQuickSettings,
       smartSnap = PRD_BuildCombatBarSmartSnap(self, function()
         local p = GetProfile()
-        if not p then return nil end
         return {
           widthOwner = p.health,
           appearance = self:GetBarAppearance("health"),
@@ -2126,14 +1927,12 @@ function M:AttachMover()
       end),
     })
   else
-    if not healthDetached then
-      FrameUtil.ClearSmartSnapForKey("PRD_HEALTH")
-    end
+    FrameUtil.ClearSmartSnapForKey("PRD_HEALTH")
     FrameUtil:UnregisterMover("PRD_HEALTH")
   end
 
   -- Primary mover: only when detached
-  if self.primary and primaryDetached then
+  if primaryDetached then
     FrameUtil:RegisterMover("PRD_PRIMARY", self.primary, {
       label = "Resource Display: Primary bar",
       moduleKey = "prd",
@@ -2143,9 +1942,6 @@ function M:AttachMover()
 
       resetPosition = function(frame)
         local p = GetProfile()
-        if not p then
-          return
-        end
 
         local cfg = p.primary
         local a = cfg.anchor
@@ -2160,7 +1956,6 @@ function M:AttachMover()
       quickSettings = BuildQuickSettings,
       smartSnap = PRD_BuildCombatBarSmartSnap(self, function()
         local p = GetProfile()
-        if not p then return nil end
         return {
           widthOwner = p.primary,
           appearance = self:GetBarAppearance("primary"),
@@ -2170,9 +1965,7 @@ function M:AttachMover()
       end),
     })
   else
-    if not primaryDetached then
-      FrameUtil.ClearSmartSnapForKey("PRD_PRIMARY")
-    end
+    FrameUtil.ClearSmartSnapForKey("PRD_PRIMARY")
     FrameUtil:UnregisterMover("PRD_PRIMARY")
   end
 
@@ -2183,10 +1976,6 @@ function M:AttachMover()
   local activeMoverKeys = {}
 
   local function RegisterSecondaryResourceMover(frame, config, resourceIndex)
-    if not frame or not config then
-      return
-    end
-
     local resourceKey = config.resourceKey
     local moverKey = "PRD_SECONDARY_" .. config.specID .. "_" .. resourceKey
     if config.detached ~= true then
@@ -2198,9 +1987,6 @@ function M:AttachMover()
 
     local function SavePosition(movedFrame)
       local p = GetProfile()
-      if not p then
-        return
-      end
 
       local settings = p.secondary.resourceSettings[PLAYER_CLASS][config.specID][resourceKey]
       SaveAnchor(movedFrame, settings.anchor, false)
@@ -2216,16 +2002,13 @@ function M:AttachMover()
 
       resetPosition = function(movedFrame)
         local p = GetProfile()
-        if not p then
-          return
-        end
 
         local settings = p.secondary.resourceSettings[PLAYER_CLASS][config.specID][resourceKey]
         local anchor = settings.anchor
 
         anchor.point = "CENTER"
         anchor.x = 0
-        anchor.y = -230 - ((resourceIndex - 1) * ((settings.height or 15) + (p.secondary.gap or 2)))
+        anchor.y = -230 - ((resourceIndex - 1) * (settings.height + p.secondary.gap))
         self:InvalidateRuntimeConfig()
 
         movedFrame:ClearAllPoints()
@@ -2236,7 +2019,6 @@ function M:AttachMover()
       quickSettings = BuildQuickSettings,
       smartSnap = PRD_BuildCombatBarSmartSnap(self, function()
         local p = GetProfile()
-        if not p then return nil end
         local settings = p.secondary.resourceSettings[PLAYER_CLASS][config.specID][resourceKey]
         return {
           widthOwner = settings,
@@ -2268,10 +2050,6 @@ end
 
 function M:AcquireBlizzardFrames()
   local prd = _G.PersonalResourceDisplayFrame
-  if not prd then
-    return nil
-  end
-
   self.blizz = self.blizz or {}
   self.blizz.root = prd
 
@@ -2308,42 +2086,25 @@ local function _ResolvePrimaryCfgEffective(self)
   local profile = self.db.profile
   local base = profile.primary
 
-  local colorMode = base.colorMode or "DEFAULT"
+  local colorMode = base.colorMode
   local customColor = base.customColor
 
   local formKey = self:GetDruidFormKey()
-  local classDB = profile.class
-  if formKey
-     and classDB
-     and classDB.DRUID
-     and classDB.DRUID.forms
-     and classDB.DRUID.forms[formKey] then
-    local f = classDB.DRUID.forms[formKey]
-    local fp = f and f.primary
-
-    if fp then
-      if fp.colorMode ~= nil then
-        colorMode = fp.colorMode
-        if type(fp.customColor) == "table" then
-          customColor = fp.customColor
-        end
-      end
+  if formKey then
+    local formPrimary = profile.class.DRUID.forms[formKey].primary
+    if formPrimary.colorMode ~= nil then
+      colorMode = formPrimary.colorMode
+      customColor = formPrimary.customColor or customColor
     end
   end
 
-  local cfg = {
+  return {
     colorMode = colorMode,
     customColor = customColor,
   }
-
-  return cfg
 end
 
 function M:RefreshHealthTexture()
-  if not (self.db and self.db.profile) then
-    return
-  end
-
   local bar = self.healthBar
   if not bar and self.blizz and self.blizz.health then
     bar = self.blizz.health
@@ -2359,17 +2120,8 @@ end
 
 
 function M:RefreshPrimaryTexture()
-  if not (self.db and self.db.profile) then
-    return
-  end
-
   ns.PRDForeverExtras.RefreshManaStyle(self.db.profile)
   if self.db.profile.hidePrimary == true then
-    return
-  end
-
-  local cfg = _ResolvePrimaryCfgEffective(self)
-  if not cfg then
     return
   end
 
@@ -2383,12 +2135,12 @@ function M:RefreshPrimaryTexture()
     return
   end
 
-  self.__puiEffectivePrimarySkin = cfg
+  self.__puiEffectivePrimarySkin = _ResolvePrimaryCfgEffective(self)
   self:ApplyNativeBarSkin(bar, "primary")
 end
 
 function M:RefreshActive()
-  if not (self.db and self.db.profile and self.db.profile.enabled) then
+  if not (self.db.profile and self.db.profile.enabled) then
     return
   end
   if not self:IsEnabled() then
@@ -2462,9 +2214,7 @@ end
 
 function M:OnProfileReset()
   ns.PRDPreview.MarkDirty()
-  if self.db and self.db.char then
-    self.db.char.__puiSeededHidePrimaryBySpec = false
-  end
+  self.db.char.__puiSeededHidePrimaryBySpec = false
   self:NormalizeProfile()
   self:SeedHidePrimaryBySpec()
 end

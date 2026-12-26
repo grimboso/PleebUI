@@ -1,7 +1,6 @@
 local _, ns = ...
 if not ns.Client.IsForever then return end
-if ns.BossTypes then return end
-local P = ns.Pleebug and ns.Pleebug:DropIn({})
+local P = ns.Pleebug:DropIn({})
 
 local BossTypes = {}
 ns.BossTypes = BossTypes
@@ -169,4 +168,4 @@ function BossTypes.SetCreatureText(label, unit, empty)
     label:SetText(kind)
   end
 end
-if P then BossTypes.SetCreatureText = P:Def("BossTypes.SetCreatureText", BossTypes.SetCreatureText) end
+BossTypes.SetCreatureText = P:Def("BossTypes.SetCreatureText", BossTypes.SetCreatureText)

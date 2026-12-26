@@ -158,7 +158,7 @@ function CastBar:CreatePlayerCastbarExtras(frame, holder, element, unit)
   frame.safeZone = holder.safeZone
 
   holder.safeZoneBorder = CreateFrame("Frame", nil, element, "BackdropTemplate")
-  holder.safeZoneBorder:SetFrameLevel((element:GetFrameLevel() or 0) + 5)
+  holder.safeZoneBorder:SetFrameLevel(element:GetFrameLevel() + 5)
   holder.__puiSafeZoneBorderBackdrop = {
     edgeFile = "Interface\\Buttons\\WHITE8X8",
     edgeSize = ns.Pixel.GetOnePixel(),
@@ -223,7 +223,7 @@ function CastBar:LayoutPlayerCastbar(bar, unit, cfg, statusHost)
     bar.safeZoneBorder:SetBackdrop(backdrop)
   end
 
-  CastBar.GetBorder(bar.instantStatus, cfg)
+  CastBar.ApplyBorder(bar.instantStatus, cfg)
   ns.PUICastBarPlayerChannelTicks:OnLayout(bar, statusHost, cfg)
   if bar.__puiCraftBatch then
     LayoutCraftTicks(bar)
@@ -330,7 +330,7 @@ local function PlayerSpellcastEvent(_, event, unitOrIsScrapping, arg2, arg3, arg
   local spellID = arg3
 
   if event == "UNIT_SPELLCAST_SUCCEEDED" then
-    local batch = bar and bar.__puiCraftBatch
+    local batch = bar.__puiCraftBatch
     if batch and not batch.succeeded and not issecretvalue(castGUID) and castGUID == batch.castGUID then
       batch.succeeded = true
       batch.completed = batch.completed + 1

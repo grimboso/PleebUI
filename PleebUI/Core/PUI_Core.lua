@@ -178,14 +178,6 @@ local DB_DEFAULTS = {
       },
 
 
-      -- Blizzard status tracking bars (XP / Rep / etc) mover anchor
-      trackingBars = {
-        point    = "BOTTOM",
-        relPoint = "BOTTOM",
-        x        = 0,
-        y        = 160,
-        scale    = 1.0,
-      },
     },
   },
 
@@ -229,8 +221,8 @@ local DB_DEFAULTS = {
 -- Character profile helpers
 
 local function PUI_GetCharKey()
-  local name = UnitName("player") or "Unknown"
-  local realm = GetNormalizedRealmName() or GetRealmName() or "Unknown"
+  local name = UnitName("player")
+  local realm = GetNormalizedRealmName() or GetRealmName()
   return name .. "-" .. realm
 end
 
@@ -321,37 +313,29 @@ end
 
 function Addon:OnProfileChanged(event, db, newProfile)
   self.__puiCombatReadabilityUndo = nil
-  local root = db or self.db
 
-  if newProfile == "Default" and not root:IsDualSpecEnabled() and not root.__puiRedirectingDefaultProfile then
+  if newProfile == "Default" and not db:IsDualSpecEnabled() and not db.__puiRedirectingDefaultProfile then
     local profileName = PUI_GetCharKey()
 
-    root.__puiRedirectingDefaultProfile = true
-    root.char = root.char or {}
-    root.char.useCharacterProfiles = true
-    root.char.characterProfileName = profileName
-    PUI_EnsureProfileExists(root, profileName)
-    root:SetProfile(profileName)
-    root.__puiRedirectingDefaultProfile = nil
+    db.__puiRedirectingDefaultProfile = true
+    db.char.useCharacterProfiles = true
+    db.char.characterProfileName = profileName
+    PUI_EnsureProfileExists(db, profileName)
+    db:SetProfile(profileName)
+    db.__puiRedirectingDefaultProfile = nil
     return
   end
 
-  if not root:IsDualSpecEnabled() then
-    root.char = root.char or {}
-    root.char.useCharacterProfiles = true
-
-    if type(newProfile) == "string" and newProfile ~= "" then
-      root.char.characterProfileName = newProfile
-    else
-      root.char.characterProfileName = root:GetCurrentProfile()
-    end
+  if not db:IsDualSpecEnabled() then
+    db.char.useCharacterProfiles = true
+    db.char.characterProfileName = newProfile
   end
 
   ns.FrameUtil.BeginProfileTransition()
   self:EnsureSchema()
   local onboarding = self.db.profile.pui.onboarding
   ns.Flags.FirstRunPending = onboarding.installComplete ~= true
-    or (tonumber(onboarding.installVersion) or 0) < ns.InstallFlowVersion
+    or onboarding.installVersion < ns.InstallFlowVersion
   self:StaggeredUpdateAll({ profile = true, profileChanged = true, movers = true, layout = true, options = true, theme = true, fonts = true })
 end
 
@@ -389,20 +373,11 @@ function Addon:OnNewProfile(event, db)
 end
 
 local function _PUI_InstallCopyProfileConfirm(db)
-  if db.__puiCopyProfileConfirmInstalled then
-    return
-  end
-
-  db.__puiCopyProfileConfirmInstalled = true
-  db.__puiOriginalCopyProfile = db.__puiOriginalCopyProfile or db.CopyProfile
+  local copyProfile = db.CopyProfile
 
   db.CopyProfile = function(dbObj, profileName, skipConfirm, ...)
     if skipConfirm then
-      return dbObj.__puiOriginalCopyProfile(dbObj, profileName, ...)
-    end
-
-    if type(profileName) ~= "string" or profileName == "" then
-      return dbObj.__puiOriginalCopyProfile(dbObj, profileName, ...)
+      return copyProfile(dbObj, profileName, ...)
     end
 
     if dbObj:GetCurrentProfile() == profileName then
@@ -425,7 +400,6 @@ end
 local PUI_SCHEMA_VERSION = 6
 
 local function _PUI_EnsureTable(parent, key)
-  if not parent then return nil end
   local v = parent[key]
   if type(v) ~= "table" then
     v = {}
@@ -435,72 +409,41 @@ local function _PUI_EnsureTable(parent, key)
 end
 
 function Addon:EnsureSchema()
-  local g = self.db.global or {}
-  self.db.global = g
-
+  local g = self.db.global
   local p = self.db.profile
 
   self:ApplyImportedProfileSettings()
 
-  _PUI_EnsureTable(p, "blizzardFonts")
+  local pui = p.pui
+  local profileOnboarding = pui.onboarding
+  local puiMedia = pui.media
+  local puiOptions = pui.options
+  local globalOptions = g.pui.options
 
-  local pui = _PUI_EnsureTable(p, "pui")
-  local profileOnboarding = _PUI_EnsureTable(pui, "onboarding")
-  local puiMedia = _PUI_EnsureTable(pui, "media")
-  local puiOptions = _PUI_EnsureTable(pui, "options")
-  _PUI_EnsureTable(puiOptions, "skin")
-  local globalPUI = _PUI_EnsureTable(g, "pui")
-  local globalOptions = _PUI_EnsureTable(globalPUI, "options")
-
-  if (tonumber(profileOnboarding.schemaVersion) or 0) < 1 then
-    local legacyOnboarding = self.db.char and self.db.char.onboarding
+  if profileOnboarding.schemaVersion < 1 then
     local legacyComplete = self.__puiCreatedCharacterProfile ~= true
-      and (type(legacyOnboarding) == "table"
-        and legacyOnboarding.installComplete == true
-        or self.db.global.installed == true)
+      and (self.db.char.onboarding.installComplete == true or g.installed == true)
 
     profileOnboarding.installComplete = legacyComplete
     profileOnboarding.installVersion = legacyComplete and ns.InstallFlowVersion or 0
     profileOnboarding.schemaVersion = 1
   end
 
-  if puiMedia.iconTextGlobalFont == nil or puiMedia.iconTextGlobalFont == "" then
+  if puiMedia.iconTextGlobalFont == "" then
     puiMedia.iconTextGlobalFont = "FiraSans Heavy"
   end
-  if puiMedia.iconTextGlobalFlags == nil or puiMedia.iconTextGlobalFlags == "" then
+  if puiMedia.iconTextGlobalFlags == "" then
     puiMedia.iconTextGlobalFlags = "OUTLINE"
   end
 
-  puiMedia.fontSizeOffset = tonumber(puiMedia.fontSizeOffset) or 0
-  if puiMedia.fontSizeOffset < -5 then puiMedia.fontSizeOffset = -5 end
-  if puiMedia.fontSizeOffset > 10 then puiMedia.fontSizeOffset = 10 end
-
-  local fontSizeScopes = _PUI_EnsureTable(puiMedia, "fontSizeScopes")
-  if fontSizeScopes.general == nil then fontSizeScopes.general = true end
-  if fontSizeScopes.options == nil then fontSizeScopes.options = true end
-  if fontSizeScopes.unitFrames == nil then fontSizeScopes.unitFrames = true end
-  if fontSizeScopes.actionBars == nil then fontSizeScopes.actionBars = true end
-  if fontSizeScopes.cooldownManager == nil then fontSizeScopes.cooldownManager = true end
-  if fontSizeScopes.resourceDisplay == nil then fontSizeScopes.resourceDisplay = true end
-  if fontSizeScopes.playerBuffs == nil then fontSizeScopes.playerBuffs = true end
-  if fontSizeScopes.minimap == nil then fontSizeScopes.minimap = true end
-  if fontSizeScopes.qualityOfLife == nil then fontSizeScopes.qualityOfLife = true end
-
-  puiOptions.uiTheme = "modern"
-
-  if puiOptions.puiOptionsFontSize == nil then
-    puiOptions.puiOptionsFontSize = 14
-  end
-  if puiOptions.optionsScale == nil or tonumber(puiOptions.optionsScale) == nil or tonumber(puiOptions.optionsScale) <= 0 then
+  -- Imported profiles can hold values of the wrong type or out of range.
+  puiMedia.fontSizeOffset = math.max(-5, math.min(10, tonumber(puiMedia.fontSizeOffset) or 0))
+  puiOptions.puiOptionsFontSize = tonumber(puiOptions.puiOptionsFontSize) or 14
+  puiOptions.optionsScale = tonumber(puiOptions.optionsScale) or 1.0
+  if puiOptions.optionsScale <= 0 then
     puiOptions.optionsScale = 1.0
   end
-  local storedGlobalUseCustomUIScale = rawget(globalOptions, "useCustomUIScale")
-  local storedGlobalUIScale = rawget(globalOptions, "UIScale")
-
-  if type(storedGlobalUseCustomUIScale) ~= "boolean" then
-    globalOptions.useCustomUIScale = true
-  end
-  if type(storedGlobalUIScale) ~= "number" or storedGlobalUIScale <= 0 then
+  if globalOptions.UIScale <= 0 then
     globalOptions.UIScale = 0.533333333333333
   end
 
@@ -719,44 +662,20 @@ local function _PUI_GetSafeProfileName(db, requestedName, fallbackName)
   return candidate
 end
 
-local function _PUI_GetCurrentProfileName(db)
-  local name = db:GetCurrentProfile()
-  if type(name) == "string" and name ~= "" then
-    return name
-  end
-
-  return "Profile"
-end
-
-local function _PUI_GetRootProfileExportData(db)
-  local data = _PUI_CloneProfileData(db.profile)
-  if type(data) ~= "table" then
-    data = {}
-  end
-
-  return data
-end
-
 local function _PUI_GetNamespaceProfileExportData(db, profileName)
   local out = {}
 
-  local rawNamespaces = db.sv.namespaces
-  if type(rawNamespaces) == "table" then
-    for namespaceName, namespaceStore in pairs(rawNamespaces) do
-      local namespaceProfiles = type(namespaceStore) == "table" and namespaceStore.profiles or nil
-      local namespaceProfile = type(namespaceProfiles) == "table" and namespaceProfiles[profileName] or nil
-      if type(namespaceProfile) == "table" then
-        out[namespaceName] = _PUI_CloneProfileData(namespaceProfile)
-      end
+  for namespaceName, namespaceStore in pairs(db.sv.namespaces) do
+    local namespaceProfiles = namespaceStore.profiles
+    local namespaceProfile = namespaceProfiles and namespaceProfiles[profileName]
+    if namespaceProfile then
+      out[namespaceName] = _PUI_CloneProfileData(namespaceProfile)
     end
   end
 
-  local liveNamespaces = db.children
-  if type(liveNamespaces) == "table" then
-    for namespaceName, namespaceDB in pairs(liveNamespaces) do
-      if out[namespaceName] == nil and type(namespaceDB) == "table" and type(namespaceDB.profile) == "table" then
-        out[namespaceName] = _PUI_CloneProfileData(namespaceDB.profile)
-      end
+  for namespaceName, namespaceDB in pairs(db.children) do
+    if out[namespaceName] == nil then
+      out[namespaceName] = _PUI_CloneProfileData(namespaceDB.profile)
     end
   end
 
@@ -767,9 +686,6 @@ local function _PUI_SetNamespaceProfileImportData(db, profileName, namespaceData
   if type(namespaceData) ~= "table" then
     return
   end
-
-  db.sv = db.sv or {}
-  db.sv.namespaces = db.sv.namespaces or {}
 
   for namespaceName, data in pairs(namespaceData) do
     if type(namespaceName) == "string" and type(data) == "table" then
@@ -783,7 +699,7 @@ end
 function Addon:ExportCurrentProfile()
   local db = self.db
 
-  local profileName = _PUI_GetCurrentProfileName(db)
+  local profileName = db:GetCurrentProfile()
   local sharedSettings = {}
   _PUI_CopySharedProfileSettings(db, sharedSettings, PUI_PROFILE_SHARED_FIELDS)
   local options = sharedSettings.global.pui.options
@@ -803,7 +719,7 @@ function Addon:ExportCurrentProfile()
     profileName = profileName,
     exportedAt = date("!%Y-%m-%dT%H:%M:%SZ"),
     data = {
-      profile = _PUI_GetRootProfileExportData(db),
+      profile = _PUI_CloneProfileData(db.profile),
       namespaces = _PUI_GetNamespaceProfileExportData(db, profileName),
       sharedSettings = sharedSettings,
     },
@@ -919,24 +835,13 @@ function Addon:OnInitialize()
   self.ChatLinksDB = self.db:RegisterNamespace("ChatLinks", ns.ChatDefaults)
 
   ns.Flags.OptionsDebug = self.db.profile.debug == true
-  ns.Flags.__puiBlizzardEditModeActive = ns.Flags.__puiBlizzardEditModeActive or false
+  ns.Flags.__puiBlizzardEditModeActive = false
 
   function Addon:IsBlizzardEditModeActive()
-    if ns.Flags.__puiBlizzardEditModeActive then
-      return true
-    end
-
-    local em = _G.EditModeManagerFrame
-    if em then
-      return em:IsEditModeActive() and true or false
-    end
-
-    return false
+    return ns.Flags.__puiBlizzardEditModeActive or EditModeManagerFrame:IsEditModeActive()
   end
 
-  if not ns.Flags.__puiBlizzardEditModeCallbacksInstalled then
-    ns.Flags.__puiBlizzardEditModeCallbacksInstalled = true
-
+  do
     local blizzardEditModeNoticeScale
 
     StaticPopupDialogs["PUI_BLIZZARD_EDIT_MODE_NOTICE"] = {
@@ -1001,20 +906,14 @@ function Addon:OnInitialize()
   ns.AceHooks.Install()
   ns.BlizzardSkins.InstallStaticPopupHook()
 
-  local odb = self.db.profile.pui.options
-  local os = tonumber(odb.optionsScale)
-  if not os or os <= 0 then
-    odb.optionsScale = 1.0
-  end
-
-  local previousReloadCount = tonumber(self.db.global.reloadCount) or 0
+  local previousReloadCount = self.db.global.reloadCount
   local onboarding = self.db.global.onboarding
 
   if previousReloadCount == 0 and self.db.global.installed ~= true then
     onboarding.movementReminderPromptPending = true
   end
 
-  if (tonumber(onboarding.schemaVersion) or 0) < 1 then
+  if onboarding.schemaVersion < 1 then
     onboarding.installComplete = self.db.global.installed == true or previousReloadCount > 0
     onboarding.installVersion = onboarding.installComplete and 1 or 0
     onboarding.schemaVersion = 1
@@ -1022,7 +921,7 @@ function Addon:OnInitialize()
   end
 
   local characterOnboarding = self.db.char.onboarding
-  if (tonumber(characterOnboarding.schemaVersion) or 0) < 1 then
+  if characterOnboarding.schemaVersion < 1 then
     if self.__puiCreatedCharacterProfile then
       characterOnboarding.installComplete = false
       characterOnboarding.installVersion = 0
@@ -1036,7 +935,7 @@ function Addon:OnInitialize()
 
   local profileOnboarding = self.db.profile.pui.onboarding
   ns.Flags.FirstRunPending = profileOnboarding.installComplete ~= true
-    or (tonumber(profileOnboarding.installVersion) or 0) < ns.InstallFlowVersion
+    or profileOnboarding.installVersion < ns.InstallFlowVersion
 
   self.db.global.reloadCount = previousReloadCount + 1
   self:Print("PleebUI loaded. Reload count: " .. self.db.global.reloadCount)
@@ -1046,8 +945,6 @@ function Addon:OnInitialize()
   self._profile_ref = self.db.profile
 
   ns.Modules.Quality:ApplyAll()
-
-  ns.MinimapData.Initialize()
 end
 
 local runtimeFontSlugNotice
@@ -1266,16 +1163,8 @@ function Addon:ApplyFontSettings()
 
   ns.Theme.RefreshFontSizeOffsetCache()
 
-  local fontKey = media.iconTextGlobalFont
-  if fontKey and fontKey ~= "" then
-    ns.Theme.SetIconTextGlobalFont(fontKey)
-  end
-
-  local flags = media.iconTextGlobalFlags
-  if flags and flags ~= "" then
-    ns.Theme.SetIconTextGlobalFlags(flags)
-  end
-
+  ns.Theme.SetIconTextGlobalFont(media.iconTextGlobalFont)
+  ns.Theme.SetIconTextGlobalFlags(media.iconTextGlobalFlags)
   ns.Theme.RefreshAppliedFonts()
 end
 
@@ -1335,7 +1224,7 @@ end)
 
 
 
-Addon._puiUpdateBus = Addon._puiUpdateBus or {
+Addon._puiUpdateBus = {
   targets = {},
   scheduled = false,
   deferredSoft = {},
@@ -1384,20 +1273,8 @@ local PUI_THEME_UPDATE_TARGETS = {
 }
 
 local function _PUI_UB_MergeFlags(dst, flags)
-  if type(flags) == "string" then
-    dst[flags] = true
-    return
-  end
-  if type(flags) ~= "table" then return end
-
-  for k, v in pairs(flags) do
-    if type(k) == "number" then
-      if type(v) == "string" then
-        dst[v] = true
-      end
-    else
-      if v then dst[k] = true end
-    end
+  for key, value in pairs(flags) do
+    if value then dst[key] = true end
   end
 end
 
@@ -1434,8 +1311,6 @@ function Addon:RequestThemeUpdates()
 end
 
 function Addon:_RunStaggeredUpdateStep(step, flags)
-  flags = flags or {}
-
   if step == "ApplyScale" then
     self.FrameScale:ApplyUIScaleFromProfile()
     local window = self._puiImportedOptionsWindow
@@ -1486,7 +1361,7 @@ function Addon:_RunNextStaggeredUpdate()
     return
   end
 
-  self:_RunStaggeredUpdateStep(step, st.flags or {})
+  self:_RunStaggeredUpdateStep(step, st.flags)
   PUIProfileUpdateFrame:Show()
 end
 
@@ -1567,7 +1442,6 @@ end
 
 function Addon:_FlushUpdateBus(targets)
   local ub = self._puiUpdateBus
-  if not ub then return end
 
   if not targets then
     targets = ub.targets
@@ -1724,8 +1598,8 @@ Addon:RegisterEvent("PLAYER_REGEN_ENABLED", function()
   end
 
   local ub = Addon._puiUpdateBus
-  local deferredSoft = ub and ub.deferredSoft
-  if not deferredSoft or not next(deferredSoft) then
+  local deferredSoft = ub.deferredSoft
+  if not next(deferredSoft) then
     return
   end
 

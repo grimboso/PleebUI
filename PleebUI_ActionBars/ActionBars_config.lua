@@ -25,10 +25,6 @@ local TOOLTIP_MODE_VALUES = {
 }
 
 local function _GetBarConfig(db, key)
-  db.bars      = db.bars or {}
-  db.overrides = db.overrides or {}
-
-  db.bars[key]      = db.bars[key]      or {}
   db.overrides[key] = db.overrides[key] or {}
   db.overrides[key].skin = db.overrides[key].skin or {}
 
@@ -37,15 +33,6 @@ end
 
 local function ActionBarsOptionsProvider(Addon)
   local provider = {}
-
-  local function _AB_GetProfile()
-    local db = Core:GetDB()
-    db.skin = db.skin or {}
-    db.bars = db.bars or {}
-    db.overrides = db.overrides or {}
-    db.ui = db.ui or {}
-    return db
-  end
 
   local function _AB_MakeOutlineValues()
     local STANDARD_OUTLINE_KEY = ns.Theme.STANDARD_OUTLINE_KEY
@@ -65,8 +52,6 @@ local function ActionBarsOptionsProvider(Addon)
     local sizeKey      = prefix .. "FontSize"
     local outlineKey   = prefix .. "FontOutline"
     local colorKey     = prefix .. "FontColor"
-
-    baseSkin = baseSkin or skinTable or {}
 
     local visibilityKeys = {
       hotkey = "showHotkeyText",
@@ -147,7 +132,7 @@ local function ActionBarsOptionsProvider(Addon)
             return not (type(v) == "string" and v ~= "")
           end,
           set = function(_, v)
-            skinTable[useGlobalKey] = v and true or false
+            skinTable[useGlobalKey] = v
             MarkTextDirty("font")
           end,
         },
@@ -187,7 +172,7 @@ local function ActionBarsOptionsProvider(Addon)
           order = 20,
           disabled = TextStyleDisabled,
           get = function()
-            return GetDisplayField(sizeKey) or baseSkin.fontSize or 12
+            return GetDisplayField(sizeKey)
           end,
           set = function(_, v)
             skinTable[sizeKey] = v
@@ -223,11 +208,10 @@ local function ActionBarsOptionsProvider(Addon)
           order = 40,
           disabled = TextStyleDisabled,
           get = function()
-            local c = GetDisplayField(colorKey) or baseSkin.fontColor or { 1, 1, 1, 1 }
-            return c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1
+            return unpack(GetDisplayField(colorKey) or baseSkin.fontColor)
           end,
           set = function(_, r, g, b, a)
-            skinTable[colorKey] = { r, g, b, a or 1 }
+            skinTable[colorKey] = { r, g, b, a }
             MarkTextDirty("font")
           end,
         },
@@ -236,7 +220,6 @@ local function ActionBarsOptionsProvider(Addon)
   end
 
   MarkDirtyFromOptions = function(flags)
-    flags = type(flags) == "table" and flags or { full = true }
     Core:InvalidateCaches(flags)
     if flags.bars then
       for barKey, barFlags in pairs(flags.bars) do
@@ -254,14 +237,13 @@ local function ActionBarsOptionsProvider(Addon)
     })
   end
 
-  _AB_GetProfile = P:Def("_AB_GetProfile", _AB_GetProfile)
   _AB_MakeOutlineValues = P:Def("_AB_MakeOutlineValues", _AB_MakeOutlineValues)
   _AB_MakeFontGroup = P:Def("_AB_MakeFontGroup", _AB_MakeFontGroup)
   MarkDirtyFromOptions = P:Def("MarkDirtyFromOptions", MarkDirtyFromOptions)
   MarkBarDirtyFromOptions = P:Def("MarkBarDirtyFromOptions", MarkBarDirtyFromOptions)
 
   function provider:GetOptions()
-    local db = _AB_GetProfile()
+    local db = Core:GetDB()
     local skin = db.skin
 
 
@@ -288,14 +270,14 @@ local function ActionBarsOptionsProvider(Addon)
                     name = "Lock action bars",
                     order = 10,
                     get = function() return db.lockActionBars ~= false end,
-                    set = function(_, v) db.lockActionBars = v and true or false; MarkDirtyFromOptions({ buttonLock = true }) end,
+                    set = function(_, v) db.lockActionBars = v; MarkDirtyFromOptions({ buttonLock = true }) end,
                   },
                   castOnKeyDown = {
                     type = "toggle",
                     name = "Cast on key down",
                     order = 20,
                     get = function() return db.castOnKeyDown ~= false end,
-                    set = function(_, v) db.castOnKeyDown = v and true or false; MarkDirtyFromOptions({ keyDown = true }) end,
+                    set = function(_, v) db.castOnKeyDown = v; MarkDirtyFromOptions({ keyDown = true }) end,
                   },
                   hideUnusedButtons = {
                     type = "toggle",
@@ -310,7 +292,7 @@ local function ActionBarsOptionsProvider(Addon)
                     name = "Action button tooltips",
                     values = TOOLTIP_MODE_VALUES,
                     order = 50,
-                    get = function() return db.tooltipMode or "enabled" end,
+                    get = function() return db.tooltipMode end,
                     set = function(_, value)
                       db.tooltipMode = value
                       MarkDirtyFromOptions({ tooltips = true })
@@ -331,7 +313,7 @@ local function ActionBarsOptionsProvider(Addon)
                       if InCombatLockdown() or UnitHasVehicleUI("player") then
                         return
                       end
-                      db.useBlizzardVehicleUI = value and true or false
+                      db.useBlizzardVehicleUI = value
                       MarkDirtyFromOptions({ full = true })
                     end,
                   },
@@ -355,7 +337,7 @@ local function ActionBarsOptionsProvider(Addon)
                     name = "Button size",
                     min = 16, max = 96, step = 1,
                     order = 10,
-                    get = function() return skin.iconSize or 30 end,
+                    get = function() return skin.iconSize end,
                     set = function(_, v) skin.iconSize = v; MarkDirtyFromOptions({ layout = true }) end,
                   },
                   iconSpacing = {
@@ -364,7 +346,7 @@ local function ActionBarsOptionsProvider(Addon)
                     desc = "Space between buttons and rows.",
                     min = 0, max = 16, step = 1,
                     order = 20,
-                    get = function() return skin.iconSpacing or 4 end,
+                    get = function() return skin.iconSpacing end,
                     set = function(_, v) skin.iconSpacing = v; MarkDirtyFromOptions({ layout = true }) end,
                   },
                   iconsPerRow = {
@@ -372,7 +354,7 @@ local function ActionBarsOptionsProvider(Addon)
                     name = "Buttons per row",
                     min = 1, max = 12, step = 1,
                     order = 30,
-                    get = function() return skin.iconsPerRow or 12 end,
+                    get = function() return skin.iconsPerRow end,
                     set = function(_, v) skin.iconsPerRow = v; MarkDirtyFromOptions({ layout = true }) end,
                   },
                   iconsPerBar = {
@@ -381,16 +363,10 @@ local function ActionBarsOptionsProvider(Addon)
                     min = 1, max = 12, step = 1,
                     order = 40,
                     get = function()
-                      local v = tonumber(skin.iconsPerBar) or 12
-                      if v < 1 then v = 1 end
-                      if v > 12 then v = 12 end
-                      return v
+                      return skin.iconsPerBar
                     end,
                     set = function(_, v)
-                      local val = tonumber(v) or 12
-                      if val < 1 then val = 1 end
-                      if val > 12 then val = 12 end
-                      skin.iconsPerBar = val
+                      skin.iconsPerBar = v
                       MarkDirtyFromOptions({ layout = true })
                     end,
                   },
@@ -414,7 +390,7 @@ local function ActionBarsOptionsProvider(Addon)
                     name = "Icon border size",
                     min = 0, max = 10, step = 1,
                     order = 50,
-                    get = function() return skin.borderSize or 1 end,
+                    get = function() return skin.borderSize end,
                     set = function(_, v) skin.borderSize = v; MarkDirtyFromOptions({ skin = true }) end,
                   },
                   borderColor = {
@@ -423,11 +399,10 @@ local function ActionBarsOptionsProvider(Addon)
                     hasAlpha = true,
                     order = 60,
                     get = function()
-                      local c = skin.borderColor or { 0, 0, 0, 1 }
-                      return c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 1
+                      return unpack(skin.borderColor)
                     end,
                     set = function(_, r, g, b, a)
-                      skin.borderColor = { r, g, b, a or 1 }
+                      skin.borderColor = { r, g, b, a }
                       MarkDirtyFromOptions({ skin = true })
                     end,
                   },
@@ -445,11 +420,10 @@ local function ActionBarsOptionsProvider(Addon)
                     hasAlpha = true,
                     order = 70,
                     get = function()
-                      local c = skin.frameBgColor or { 0, 0, 0, 0.7 }
-                      return c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 0.7
+                      return unpack(skin.frameBgColor)
                     end,
                     set = function(_, r, g, b, a)
-                      skin.frameBgColor = { r, g, b, a or 1 }
+                      skin.frameBgColor = { r, g, b, a }
                       MarkDirtyFromOptions({ skin = true })
                     end,
                   },
@@ -459,14 +433,14 @@ local function ActionBarsOptionsProvider(Addon)
                     desc = "Adds padding around the buttons. Turn off to snap bars directly together.",
                     order = 80,
                     get = function() return skin.showBarBackground ~= false end,
-                    set = function(_, v) skin.showBarBackground = v and true or false; MarkDirtyFromOptions({ backdrop = true }) end,
+                    set = function(_, v) skin.showBarBackground = v; MarkDirtyFromOptions({ backdrop = true }) end,
                   },
                   frameBorderSize = {
                     type = "range",
                     name = "Backdrop border size",
                     min = 0, max = 10, step = 1,
                     order = 90,
-                    get = function() return skin.frameBorderSize or 2 end,
+                    get = function() return skin.frameBorderSize end,
                     set = function(_, v) skin.frameBorderSize = v; MarkDirtyFromOptions({ skin = true }) end,
                   },
                   frameBorderColor = {
@@ -475,11 +449,10 @@ local function ActionBarsOptionsProvider(Addon)
                     hasAlpha = true,
                     order = 100,
                     get = function()
-                      local c = skin.frameBorderColor or { 0, 0, 0, 0.7 }
-                      return c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 0.7
+                      return unpack(skin.frameBorderColor)
                     end,
                     set = function(_, r, g, b, a)
-                      skin.frameBorderColor = { r, g, b, a or 1 }
+                      skin.frameBorderColor = { r, g, b, a }
                       MarkDirtyFromOptions({ skin = true })
                     end,
                   },
@@ -505,16 +478,10 @@ local function ActionBarsOptionsProvider(Addon)
                     min = 0, max = 1, step = 0.05, isPercent = true,
                     order = 10,
                     get = function()
-                      local a = tonumber(skin.alpha) or 1.0
-                      if a < 0 then a = 0 end
-                      if a > 1 then a = 1 end
-                      return a
+                      return skin.alpha
                     end,
                     set = function(_, v)
-                      local a = tonumber(v) or 1
-                      if a < 0 then a = 0 end
-                      if a > 1 then a = 1 end
-                      skin.alpha = a
+                      skin.alpha = v
                       MarkDirtyFromOptions({ alpha = true })
                     end,
                   },
@@ -523,8 +490,8 @@ local function ActionBarsOptionsProvider(Addon)
                     name = "Show on mouseover",
                     desc = "Fade the bars until you move the mouse over them.",
                     order = 20,
-                    get = function() return skin.fadeOutEnabled and true or false end,
-                    set = function(_, v) skin.fadeOutEnabled = v and true or false; MarkDirtyFromOptions({ alpha = true }) end,
+                    get = function() return skin.fadeOutEnabled end,
+                    set = function(_, v) skin.fadeOutEnabled = v; MarkDirtyFromOptions({ alpha = true }) end,
                   },
                   fadeOutAlpha = {
                     type = "range",
@@ -534,16 +501,10 @@ local function ActionBarsOptionsProvider(Addon)
                     order = 30,
                     disabled = function() return skin.fadeOutEnabled ~= true end,
                     get = function()
-                      local a = tonumber(skin.fadeOutAlpha) or 0
-                      if a < 0 then a = 0 end
-                      if a > 1 then a = 1 end
-                      return a
+                      return skin.fadeOutAlpha
                     end,
                     set = function(_, v)
-                      local a = tonumber(v) or 1
-                      if a < 0 then a = 0 end
-                      if a > 1 then a = 1 end
-                      skin.fadeOutAlpha = a
+                      skin.fadeOutAlpha = v
                       MarkDirtyFromOptions({ alpha = true })
                     end,
                   },
@@ -554,16 +515,16 @@ local function ActionBarsOptionsProvider(Addon)
                     min = 0, max = 10, step = 0.5,
                     order = 40,
                     disabled = function() return skin.fadeOutEnabled ~= true end,
-                    get = function() return tonumber(skin.fadeOutDuration) or 0 end,
-                    set = function(_, v) skin.fadeOutDuration = tonumber(v) or 0; MarkDirtyFromOptions({ alpha = true }) end,
+                    get = function() return skin.fadeOutDuration end,
+                    set = function(_, v) skin.fadeOutDuration = v; MarkDirtyFromOptions({ alpha = true }) end,
                   },
                   spellUIForceAlpha = {
                     type = "toggle",
                     name = "Keep visible in Spellbook and talents",
                     desc = "Show the bars at full alpha while the Spellbook or talents are open.",
                     order = 50,
-                    get = function() return db.spellUIForceAlpha and true or false end,
-                    set = function(_, v) db.spellUIForceAlpha = v and true or false; MarkDirtyFromOptions({ spellUI = true }) end,
+                    get = function() return db.spellUIForceAlpha end,
+                    set = function(_, v) db.spellUIForceAlpha = v; MarkDirtyFromOptions({ spellUI = true }) end,
                   },
                 },
               },
@@ -587,11 +548,9 @@ local function ActionBarsOptionsProvider(Addon)
     for i = 1, 12 do
       local barKey = tostring(i)
       local barDB, override = _GetBarConfig(db, barKey)
-      barDB.visibility = barDB.visibility or {}
-      override.skin = override.skin or {}
       local visibility = barDB.visibility
       local s = override.skin
-      local base = db.skin or {}
+      local base = db.skin
 
       local function MarkBarDirty(flags)
         MarkBarDirtyFromOptions(barKey, flags)
@@ -621,14 +580,14 @@ local function ActionBarsOptionsProvider(Addon)
                     name = "Use custom settings",
                     order = 10,
                     get = function() return override.useCustom == true end,
-                    set = function(_, v) override.useCustom = v and true or false; MarkBarDirty({ skin = true, layout = true, alpha = true }) end,
+                    set = function(_, v) override.useCustom = v; MarkBarDirty({ skin = true, layout = true, alpha = true }) end,
                   },
                   flyoutDirection = {
                     type = "select",
                     name = "Flyout direction",
                     values = FLYOUT_DIRECTION_VALUES,
                     order = 50,
-                    get = function() return barDB.flyoutDirection or "UP" end,
+                    get = function() return barDB.flyoutDirection end,
                     set = function(_, value)
                       barDB.flyoutDirection = value
                       MarkBarDirty({ flyouts = true })
@@ -640,9 +599,9 @@ local function ActionBarsOptionsProvider(Addon)
                     desc = "Shift the action slots shown by this bar. An offset of 0 starts with slot 1; an offset of 6 starts with slot 7.",
                     min = 0, max = 11, step = 1,
                     order = 60,
-                    get = function() return tonumber(barDB.buttonOffset) or 0 end,
+                    get = function() return barDB.buttonOffset end,
                     set = function(_, value)
-                      barDB.buttonOffset = tonumber(value) or 0
+                      barDB.buttonOffset = value
                       MarkBarDirty({ actions = true })
                     end,
                   },
@@ -690,10 +649,7 @@ local function ActionBarsOptionsProvider(Addon)
                     min = 1, max = 12, step = 1,
                     order = 40,
                     set = function(_, v)
-                      local val = tonumber(v) or 12
-                      if val < 1 then val = 1 end
-                      if val > 12 then val = 12 end
-                      s.iconsPerBar = val
+                      s.iconsPerBar = v
                       MarkBarDirty({ layout = true })
                     end,
                   },
@@ -718,7 +674,7 @@ local function ActionBarsOptionsProvider(Addon)
                     name = "Border color",
                     hasAlpha = true,
                     order = 60,
-                    set = function(_, r, g, b, a) s.borderColor = { r, g, b, a or 1 }; MarkBarDirty({ skin = true }) end,
+                    set = function(_, r, g, b, a) s.borderColor = { r, g, b, a }; MarkBarDirty({ skin = true }) end,
                   },
                 },
               },
@@ -734,7 +690,7 @@ local function ActionBarsOptionsProvider(Addon)
                     name = "Backdrop color",
                     hasAlpha = true,
                     order = 70,
-                    set = function(_, r, g, b, a) s.frameBgColor = { r, g, b, a or 1 }; MarkBarDirty({ skin = true }) end,
+                    set = function(_, r, g, b, a) s.frameBgColor = { r, g, b, a }; MarkBarDirty({ skin = true }) end,
                   },
                   frameBorderSize = {
                     type = "range",
@@ -748,7 +704,7 @@ local function ActionBarsOptionsProvider(Addon)
                     name = "Backdrop border color",
                     hasAlpha = true,
                     order = 90,
-                    set = function(_, r, g, b, a) s.frameBorderColor = { r, g, b, a or 1 }; MarkBarDirty({ skin = true }) end,
+                    set = function(_, r, g, b, a) s.frameBorderColor = { r, g, b, a }; MarkBarDirty({ skin = true }) end,
                   },
                 },
               },
@@ -808,7 +764,7 @@ local function ActionBarsOptionsProvider(Addon)
                     disabled = function() return visibility.alwaysHidden == true end,
                     get = function() return visibility.hideWithPet == true end,
                     set = function(_, value)
-                      visibility.hideWithPet = value and true or false
+                      visibility.hideWithPet = value
                       MarkBarDirty({ visibilityDriver = true })
                     end,
                   },
@@ -819,7 +775,7 @@ local function ActionBarsOptionsProvider(Addon)
                     disabled = function() return visibility.alwaysHidden == true end,
                     get = function() return visibility.hideWithoutPet == true end,
                     set = function(_, value)
-                      visibility.hideWithoutPet = value and true or false
+                      visibility.hideWithoutPet = value
                       MarkBarDirty({ visibilityDriver = true })
                     end,
                   },
@@ -831,7 +787,7 @@ local function ActionBarsOptionsProvider(Addon)
                     disabled = function() return visibility.alwaysHidden == true end,
                     get = function() return visibility.hideWithVehicle == true end,
                     set = function(_, value)
-                      visibility.hideWithVehicle = value and true or false
+                      visibility.hideWithVehicle = value
                       MarkBarDirty({ visibilityDriver = true })
                     end,
                   },
@@ -843,7 +799,7 @@ local function ActionBarsOptionsProvider(Addon)
                     disabled = function() return visibility.alwaysHidden == true end,
                     get = function() return visibility.hideWithVehicleUI == true end,
                     set = function(_, value)
-                      visibility.hideWithVehicleUI = value and true or false
+                      visibility.hideWithVehicleUI = value
                       MarkBarDirty({ visibilityDriver = true })
                     end,
                   },
@@ -855,7 +811,7 @@ local function ActionBarsOptionsProvider(Addon)
                     disabled = function() return visibility.alwaysHidden == true end,
                     get = function() return visibility.hideWithOverride == true end,
                     set = function(_, value)
-                      visibility.hideWithOverride = value and true or false
+                      visibility.hideWithOverride = value
                       MarkBarDirty({ visibilityDriver = true })
                     end,
                   },
@@ -873,7 +829,7 @@ local function ActionBarsOptionsProvider(Addon)
                       return barKey ~= "1" and visibility.hideWithPossess == true
                     end,
                     set = function(_, value)
-                      visibility.hideWithPossess = value and true or false
+                      visibility.hideWithPossess = value
                       MarkBarDirty({ visibilityDriver = true })
                     end,
                   },
@@ -893,10 +849,7 @@ local function ActionBarsOptionsProvider(Addon)
                     min = 0, max = 1, step = 0.05, isPercent = true,
                     order = 10,
                     set = function(_, v)
-                      local a = tonumber(v) or 1
-                      if a < 0 then a = 0 end
-                      if a > 1 then a = 1 end
-                      s.alpha = a
+                      s.alpha = v
                       MarkBarDirty({ alpha = true })
                     end,
                   },
@@ -905,7 +858,7 @@ local function ActionBarsOptionsProvider(Addon)
                     name = "Show on mouseover",
                     desc = "Fade this bar until you move the mouse over it.",
                     order = 20,
-                    set = function(_, v) s.fadeOutEnabled = v and true or false; MarkBarDirty({ alpha = true }) end,
+                    set = function(_, v) s.fadeOutEnabled = v; MarkBarDirty({ alpha = true }) end,
                   },
                   fadeOutAlpha = {
                     type = "range",
@@ -920,10 +873,7 @@ local function ActionBarsOptionsProvider(Addon)
                       return enabled ~= true
                     end,
                     set = function(_, v)
-                      local a = tonumber(v) or 1
-                      if a < 0 then a = 0 end
-                      if a > 1 then a = 1 end
-                      s.fadeOutAlpha = a
+                      s.fadeOutAlpha = v
                       MarkBarDirty({ alpha = true })
                     end,
                   },
@@ -939,7 +889,7 @@ local function ActionBarsOptionsProvider(Addon)
                       if enabled == nil then enabled = base.fadeOutEnabled == true end
                       return enabled ~= true
                     end,
-                    set = function(_, v) s.fadeOutDuration = tonumber(v) or 0; MarkBarDirty({ alpha = true }) end,
+                    set = function(_, v) s.fadeOutDuration = v; MarkBarDirty({ alpha = true }) end,
                   },
                 },
               },
@@ -983,9 +933,8 @@ local function ActionBarsOptionsProvider(Addon)
 
     local function AddSpecialArgs(node, specialKey)
       local barConfig, override = _GetBarConfig(db, specialKey)
-      override.skin = override.skin or {}
       local s = override.skin
-      local base = db.skin or {}
+      local base = db.skin
 
       local function MarkSpecialDirty(flags)
         MarkBarDirtyFromOptions(specialKey, flags)
@@ -1004,7 +953,7 @@ local function ActionBarsOptionsProvider(Addon)
             name = "Use custom settings",
             order = 10,
             get = function() return override.useCustom == true end,
-            set = function(_, v) override.useCustom = v and true or false; MarkSpecialDirty({ skin = true, layout = true, alpha = true }) end,
+            set = function(_, v) override.useCustom = v; MarkSpecialDirty({ skin = true, layout = true, alpha = true }) end,
           },
           buttonCount = {
             type = "range",
@@ -1016,13 +965,10 @@ local function ActionBarsOptionsProvider(Addon)
             order = 20,
             hidden = specialKey ~= "pet",
             get = function()
-              return tonumber(barConfig.buttonCount) or 10
+              return barConfig.buttonCount
             end,
             set = function(_, value)
-              local count = math.floor(tonumber(value) or 10)
-              if count < 1 then count = 1 end
-              if count > 10 then count = 10 end
-              barConfig.buttonCount = count
+              barConfig.buttonCount = value
               MarkSpecialDirty({ full = true })
             end,
           },
@@ -1035,7 +981,7 @@ local function ActionBarsOptionsProvider(Addon)
               return barConfig.showCooldowns ~= false
             end,
             set = function(_, value)
-              barConfig.showCooldowns = value and true or false
+              barConfig.showCooldowns = value
               MarkSpecialDirty({ petCooldowns = true })
             end,
           },
@@ -1095,7 +1041,7 @@ local function ActionBarsOptionsProvider(Addon)
             hasAlpha = true,
             order = 20,
             set = function(_, r, g, b, a)
-              s.borderColor = { r, g, b, a or 1 }
+              s.borderColor = { r, g, b, a }
               MarkSpecialDirty({ skin = true })
             end,
           },
@@ -1115,7 +1061,7 @@ local function ActionBarsOptionsProvider(Addon)
             desc = "Adds padding around the buttons. Turn off to snap bars directly together.",
             order = 10,
             set = function(_, value)
-              s.showBarBackground = value and true or false
+              s.showBarBackground = value
               MarkSpecialDirty({ backdrop = true })
             end,
           },
@@ -1125,7 +1071,7 @@ local function ActionBarsOptionsProvider(Addon)
             hasAlpha = true,
             order = 20,
             set = function(_, r, g, b, a)
-              s.frameBgColor = { r, g, b, a or 1 }
+              s.frameBgColor = { r, g, b, a }
               MarkSpecialDirty({ skin = true })
             end,
           },
@@ -1142,7 +1088,7 @@ local function ActionBarsOptionsProvider(Addon)
             hasAlpha = true,
             order = 40,
             set = function(_, r, g, b, a)
-              s.frameBorderColor = { r, g, b, a or 1 }
+              s.frameBorderColor = { r, g, b, a }
               MarkSpecialDirty({ skin = true })
             end,
           },
@@ -1163,10 +1109,7 @@ local function ActionBarsOptionsProvider(Addon)
             min = 0, max = 1, step = 0.05, isPercent = true,
             order = 10,
             set = function(_, value)
-              local alpha = tonumber(value) or 1
-              if alpha < 0 then alpha = 0 end
-              if alpha > 1 then alpha = 1 end
-              s.alpha = alpha
+              s.alpha = value
               MarkSpecialDirty({ alpha = true })
             end,
           },
@@ -1176,7 +1119,7 @@ local function ActionBarsOptionsProvider(Addon)
             desc = "Fade this bar until you move the mouse over it.",
             order = 20,
             set = function(_, value)
-              s.fadeOutEnabled = value and true or false
+              s.fadeOutEnabled = value
               MarkSpecialDirty({ alpha = true })
             end,
           },
@@ -1193,10 +1136,7 @@ local function ActionBarsOptionsProvider(Addon)
               return enabled ~= true
             end,
             set = function(_, value)
-              local alpha = tonumber(value) or 0
-              if alpha < 0 then alpha = 0 end
-              if alpha > 1 then alpha = 1 end
-              s.fadeOutAlpha = alpha
+              s.fadeOutAlpha = value
               MarkSpecialDirty({ alpha = true })
             end,
           },
@@ -1213,7 +1153,7 @@ local function ActionBarsOptionsProvider(Addon)
               return enabled ~= true
             end,
             set = function(_, value)
-              s.fadeOutDuration = tonumber(value) or 0
+              s.fadeOutDuration = value
               MarkSpecialDirty({ alpha = true })
             end,
           },
@@ -1382,7 +1322,7 @@ local function ActionBarsOptionsProvider(Addon)
           slotOrder = {
             type = "description",
             name = function()
-              local offsetValue = tonumber(barDB.buttonOffset) or 0
+              local offsetValue = barDB.buttonOffset
               local slots = {}
 
               for buttonIndex = 1, 12 do
@@ -1488,35 +1428,33 @@ local function ActionBarsOptionsProvider(Addon)
       fadeOutDuration = true,
     }
 
-    local function BindEffectiveGetters(args, barKey, defaultSize)
+    local function BindEffectiveGetters(args, barKey, specialSize)
       local function Visit(children)
         for key, option in pairs(children) do
-          if type(option) == "table" then
-            if option.type == "group" then
-              Visit(option.args)
-            elseif effectiveFields[key] then
-              local field = key
-              local controlType = option.type
-              option.get = function()
-                local effective
-                if barKey == "pet" or barKey == "stance" then
-                  effective = Core:GetSpecialSkin(barKey, defaultSize)
-                else
-                  effective = Core:GetEffectiveSkin(barKey, defaultSize)
-                end
-
-                local value = effective[field]
-
-                if controlType == "color" then
-                  return value[1], value[2], value[3], value[4]
-                end
-
-                if field == "iconsPerRow" and barKey == "pet" then
-                  return math.min(10, value)
-                end
-
-                return value
+          if option.type == "group" then
+            Visit(option.args)
+          elseif effectiveFields[key] then
+            local field = key
+            local controlType = option.type
+            option.get = function()
+              local effective
+              if barKey == "pet" or barKey == "stance" then
+                effective = Core:GetSpecialSkin(barKey, specialSize)
+              else
+                effective = Core:GetEffectiveSkin(barKey)
               end
+
+              local value = effective[field]
+
+              if controlType == "color" then
+                return value[1], value[2], value[3], value[4]
+              end
+
+              if field == "iconsPerRow" and barKey == "pet" then
+                return math.min(10, value)
+              end
+
+              return value
             end
           end
         end
@@ -1527,7 +1465,7 @@ local function ActionBarsOptionsProvider(Addon)
 
     for index = 1, 12 do
       local barKey = tostring(index)
-      BindEffectiveGetters(tabs[barKey].args, barKey, 35)
+      BindEffectiveGetters(tabs[barKey].args, barKey)
     end
 
     BindEffectiveGetters(tabs.special.args.pet.args, "pet", 17)
@@ -1535,10 +1473,7 @@ local function ActionBarsOptionsProvider(Addon)
 
     local function AddPendingCombatStatus(sections)
       for _, section in pairs(sections) do
-        if type(section) == "table"
-          and section.type == "group"
-          and type(section.args) == "table"
-        then
+        if section.type == "group" then
           section.args.pendingCombatStatus = {
             type = "description",
             name = "Applies after combat — action-bar changes are waiting for combat to end.",

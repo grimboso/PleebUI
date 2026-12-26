@@ -18,8 +18,8 @@
 
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
-ns.Range = ns.Range or {}
-local Range = ns.Range
+local Range = {}
+ns.Range = Range
 
 local _G = _G
 local C_Spell = _G.C_Spell
@@ -36,11 +36,8 @@ local issecretvalue = _G.issecretvalue
 local next = _G.next
 local pairs = _G.pairs
 local setmetatable = _G.setmetatable
-local tonumber = _G.tonumber
-local type = _G.type
 local wipe = _G.wipe
 
-local DEFAULT_OUT_OF_RANGE_ALPHA = 0.45
 local DEFAULT_UPDATE_INTERVAL = 0.25
 
 local P = select(1, ns.Pleebug:DropIn(Range, { name = "UnitFrames.Range" }))
@@ -199,8 +196,7 @@ local function GetIndividualRangeTickerInterval()
   local interval
 
   for frame in pairs(individualRangeFrames) do
-    local cfg = frame.__puiRangeConfig
-    local candidate = cfg and tonumber(cfg.updateInterval) or DEFAULT_UPDATE_INTERVAL
+    local candidate = frame.__puiRangeConfig.updateInterval
     if candidate < 0.25 then
       candidate = 0.25
     end
@@ -219,7 +215,7 @@ local function RefreshIndividualRangeTicker()
     return
   end
 
-  local updateInterval = GetIndividualRangeTickerInterval() or DEFAULT_UPDATE_INTERVAL
+  local updateInterval = GetIndividualRangeTickerInterval()
   if (individualRangeTicker or individualRangeTickerStart:IsShown()) and individualRangeTickerInterval == updateInterval then
     return
   end
@@ -332,30 +328,13 @@ individualRangeDriver:SetScript("OnEvent", P:Def("Range.OnIndividualEvent", func
   end
 end))
 
-local function GetNormalizedRangeConfig(db)
-  if type(db) ~= "table" then
-    return {
-      enabled = true,
-      outOfRangeAlpha = DEFAULT_OUT_OF_RANGE_ALPHA,
-      updateInterval = DEFAULT_UPDATE_INTERVAL,
-    }
-  end
-
+-- Single unit frames have no saved update interval.
+local function BuildRangeConfig(db)
   return {
     enabled = db.enabled ~= false,
-    outOfRangeAlpha = ns.Util.Clamp(tonumber(db.outOfRangeAlpha) or DEFAULT_OUT_OF_RANGE_ALPHA, 0, 1),
-    updateInterval = tonumber(db.updateInterval) or DEFAULT_UPDATE_INTERVAL,
+    outOfRangeAlpha = ns.Util.Clamp(db.outOfRangeAlpha, 0, 1),
+    updateInterval = db.updateInterval or DEFAULT_UPDATE_INTERVAL,
   }
-end
-
-local function NormalizeConfigObject(config)
-  if type(config) == "table" and config.__puiRangeConfigNormalized == true then
-    return config
-  end
-
-  config = GetNormalizedRangeConfig(config)
-  config.__puiRangeConfigNormalized = true
-  return config
 end
 
 local function DisableRangeElement(frame)
@@ -367,10 +346,6 @@ local function DisableRangeElement(frame)
 end
 
 local function EnableOUFRangeElement(frame)
-  if not frame.Range then
-    frame.Range = {}
-  end
-
   if not frame:IsElementEnabled("Range") then
     frame:EnableElement("Range")
   end
@@ -403,7 +378,6 @@ local function ApplyRangeElementConfig(frame, cfg)
   frame.Range = frame.Range or {}
   frame.Range.insideAlpha = 1
   frame.Range.outsideAlpha = cfg.outOfRangeAlpha
-  frame.Range.Override = nil
 
   if frame.__puiUseIndividualRange == true then
     DisableRangeElement(frame)
@@ -423,7 +397,7 @@ end
 
 function Range.Detach(frame)
   local owner = frame.__puiRangeOwner
-  if owner and owner._rangeFrames then
+  if owner then
     owner._rangeFrames[frame] = nil
   end
 
@@ -436,9 +410,9 @@ function Range.Detach(frame)
   frame.Range = nil
 end
 
-function Range.RegisterFrame(owner, frame, configOrProvider)
+function Range.RegisterFrame(owner, frame, db)
   local oldOwner = frame.__puiRangeOwner
-  if oldOwner and oldOwner ~= owner and oldOwner._rangeFrames then
+  if oldOwner and oldOwner ~= owner then
     oldOwner._rangeFrames[frame] = nil
   end
 
@@ -454,15 +428,15 @@ function Range.RegisterFrame(owner, frame, configOrProvider)
     frame:HookScript("OnHide", RangeFrame_OnHide)
   end
 
-  ApplyRangeElementConfig(frame, NormalizeConfigObject(configOrProvider or frame.__puiRangeConfig))
+  ApplyRangeElementConfig(frame, BuildRangeConfig(db))
 end
 
-function Range.RefreshRangeOwnerConfig(owner, configOrProvider)
+function Range.RefreshRangeOwnerConfig(owner, db)
   if not owner._rangeFrames then
     return
   end
 
-  local cfg = NormalizeConfigObject(configOrProvider)
+  local cfg = BuildRangeConfig(db)
 
   for frame in pairs(owner._rangeFrames) do
     ApplyRangeElementConfig(frame, cfg)
@@ -478,8 +452,7 @@ UpdateIndividualRangeDriverRegistration = P:Def("UpdateIndividualRangeDriverRegi
 RegisterIndividualRangeFrame = P:Def("RegisterIndividualRangeFrame", RegisterIndividualRangeFrame)
 UnregisterIndividualRangeFrame = P:Def("UnregisterIndividualRangeFrame", UnregisterIndividualRangeFrame)
 IsIndividualFrameAffected = P:Def("IsIndividualFrameAffected", IsIndividualFrameAffected)
-GetNormalizedRangeConfig = P:Def("GetNormalizedRangeConfig", GetNormalizedRangeConfig)
-NormalizeConfigObject = P:Def("NormalizeConfigObject", NormalizeConfigObject)
+BuildRangeConfig = P:Def("BuildRangeConfig", BuildRangeConfig)
 DisableRangeElement = P:Def("DisableRangeElement", DisableRangeElement)
 EnableOUFRangeElement = P:Def("EnableOUFRangeElement", EnableOUFRangeElement)
 ApplyRangeElementConfig = P:Def("ApplyRangeElementConfig", ApplyRangeElementConfig)

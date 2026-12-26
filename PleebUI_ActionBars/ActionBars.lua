@@ -15,7 +15,6 @@ local C_ActionBar = C_ActionBar
 local ipairs = ipairs
 local pairs = pairs
 local select = select
-local type = type
 local tostring = tostring
 local tonumber = tonumber
 
@@ -254,23 +253,11 @@ local MAIN_SPECIAL_BINDING_SNIPPET = [[
 ]]
 
 local function LoadEnabledState(def)
-  if def.uiKey == "1" then
-    StandardBars.enabledBars[def.uiKey] = true
-    return true
-  end
-
-  local barDB = Core:GetDB().bars[def.uiKey]
-  local enabled = barDB and barDB.enabled ~= false or false
-  StandardBars.enabledBars[def.uiKey] = enabled
-  return enabled
+  StandardBars.enabledBars[def.uiKey] = def.uiKey == "1" or Core:GetDB().bars[def.uiKey].enabled
 end
 
 local function IsEnabled(def)
-  local enabled = StandardBars.enabledBars[def.uiKey]
-  if enabled == nil then
-    return def.uiKey == "1" or def.uiKey == "2" or def.uiKey == "3"
-  end
-  return enabled
+  return StandardBars.enabledBars[def.uiKey]
 end
 
 local function GetCurrentMainPage(bar)
@@ -333,10 +320,6 @@ local function CreateButtons(bar, def, barIndex)
 end
 
 local function DeactivateBarButtons(bar)
-  if not bar then
-    return
-  end
-
   for _, button in ipairs(bar.buttons) do
     Engine:DeactivateButton(button)
   end
@@ -567,7 +550,7 @@ function StandardBars:RefreshButtonConfiguration(flags, barKey)
   for _, def in ipairs(BAR_DEFS) do
     local bar = MatchesBar(def, barKey) and Core.bars[def.key]
     if bar then
-      local skin = Core:GetEffectiveSkin(def.uiKey, 35)
+      local skin = Core:GetEffectiveSkin(def.uiKey)
       for buttonIndex, button in ipairs(bar.buttons) do
         if flags.cvars then
           Engine:ConfigureButton(button, def.binding:format(buttonIndex), def.label, buttonIndex)
@@ -585,7 +568,7 @@ function StandardBars:RefreshSkin(barKey)
   for _, def in ipairs(BAR_DEFS) do
     local bar = MatchesBar(def, barKey) and Core.bars[def.key]
     if bar then
-      local skin = Core:GetEffectiveSkin(def.uiKey, 35)
+      local skin = Core:GetEffectiveSkin(def.uiKey)
       for _, button in ipairs(bar.buttons) do
         Core:ApplyButtonAppearance(button, skin)
       end
@@ -601,7 +584,7 @@ function StandardBars:RefreshLayout(barKey)
     local bar = MatchesBar(def, barKey) and Core.bars[def.key]
     if bar then
       local previousButtonCount = bar.visibleButtonCount
-      local skin = Core:GetEffectiveSkin(def.uiKey, 35)
+      local skin = Core:GetEffectiveSkin(def.uiKey)
       Core:LayoutButtons(
         bar,
         skin,
@@ -624,7 +607,7 @@ function StandardBars:RefreshActions(barKey)
   for _, def in ipairs(BAR_DEFS) do
     local bar = MatchesBar(def, barKey) and Core.bars[def.key]
     if bar then
-      UpdateBarActionStates(bar, def, bar.visibleButtonCount or #bar.buttons)
+      UpdateBarActionStates(bar, def, bar.visibleButtonCount)
     end
   end
   if ns.Modules.CooldownManager then
@@ -681,7 +664,7 @@ function StandardBars:RefreshFull(barKey)
       local bar = Core.bars[def.key]
       if bar or IsEnabled(def) then
         bar = CreateBar(def, barIndex)
-        local skin = Core:GetEffectiveSkin(def.uiKey, 35)
+        local skin = Core:GetEffectiveSkin(def.uiKey)
 
         for buttonIndex, button in ipairs(bar.buttons) do
           Engine:ConfigureButton(button, def.binding:format(buttonIndex), def.label, buttonIndex)
@@ -726,7 +709,6 @@ function StandardBars:RefreshFull(barKey)
 end
 
 function StandardBars:RefreshBar(barKey, flags)
-  flags = type(flags) == "table" and flags or { full = true }
   if InCombatLockdown() then
     Core:QueueRefresh({ bars = { [barKey] = flags } })
     return
@@ -739,7 +721,6 @@ function StandardBars:RefreshBar(barKey, flags)
       break
     end
   end
-  if not def then return end
 
   LoadEnabledState(def)
   local bar = Core.bars[def.key]
@@ -762,7 +743,6 @@ function StandardBars:RefreshBar(barKey, flags)
 end
 
 function StandardBars:Refresh(flags)
-  flags = type(flags) == "table" and flags or { full = true }
   if InCombatLockdown() then
     Core:QueueRefresh(flags)
     return
@@ -806,17 +786,14 @@ end
 
 function StandardBars:InstallFlyoutHook()
   if self.flyoutHookInstalled then return end
-  local flyout = _G.SpellFlyout
-  if not flyout or not flyout.Toggle then return end
-
-  hooksecurefunc(flyout, "Toggle", function()
+  hooksecurefunc(_G.SpellFlyout, "Toggle", function()
     if StandardBars.enabled then StandardBars:SkinFlyoutButtons() end
   end)
   self.flyoutHookInstalled = true
 end
 
 function StandardBars:SkinFlyoutButtons()
-  local skin = Core:GetEffectiveSkin("1", 35)
+  local skin = Core:GetEffectiveSkin("1")
   -- The flyout draws unnamed buttons from a pool, so remember each one for later settings changes.
   for _, button in ipairs(_G.SpellFlyout.buttons) do
     self.skinnedFlyoutButtons[button] = true

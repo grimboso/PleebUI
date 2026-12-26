@@ -19,8 +19,7 @@ local GROUPS = {
 local originalAlpha = setmetatable({}, { __mode = "k" })
 
 local function GetDevNativeViewerAlpha()
-  local alpha = tonumber(ns.Addon.db.char.pcmDevNativeViewerAlpha) or 0
-  return math.min(1, math.max(0, alpha))
+  return ns.Addon.db.char.pcmDevNativeViewerAlpha or 0
 end
 
 local function HideViewer(viewer)
@@ -104,8 +103,7 @@ function NativeBridge:GetDevNativeViewerAlpha()
 end
 
 function NativeBridge:SetDevNativeViewerAlpha(alpha)
-  local value = math.min(1, math.max(0, tonumber(alpha) or 0))
-  ns.Addon.db.char.pcmDevNativeViewerAlpha = value > 0 and value or nil
+  ns.Addon.db.char.pcmDevNativeViewerAlpha = alpha > 0 and alpha or nil
   self:Refresh()
 end
 

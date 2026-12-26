@@ -9,7 +9,6 @@ local GetShapeshiftFormInfo = GetShapeshiftFormInfo
 local GetShapeshiftFormCooldown = GetShapeshiftFormCooldown
 local CooldownFrame_Set = CooldownFrame_Set
 local ipairs = ipairs
-local type = type
 local format = string.format
 local math_max = math.max
 
@@ -24,11 +23,7 @@ local STANCE_RUNTIME_EVENTS = {
 }
 
 local function GetDefaultPoint()
-  local mainBar = _G.PUI_MainBar
-  if mainBar then
-    return { "RIGHT", mainBar, "LEFT", -10, 0 }
-  end
-  return { "BOTTOM", UIParent, "BOTTOM", -300, 80 }
+  return { "RIGHT", _G.PUI_MainBar, "LEFT", -10, 0 }
 end
 
 local function UpdateStanceState(button)
@@ -78,7 +73,6 @@ local function CreateButton(bar, index)
   button:UnregisterAllEvents()
   button:SetScript("OnEvent", nil)
 
-  Core:NormalizeButtonRegions(button)
   Core:AttachAuxiliaryBindings(button, "SHAPESHIFTBUTTON" .. index)
 
   button.Update = UpdateStanceState
@@ -188,17 +182,14 @@ function StanceBar:EnsureCreated()
     CreateButton(bar, index)
   end
 
-  if not bar.stanceRuntimeHookAttached then
-    bar.stanceRuntimeHookAttached = true
-    bar.frame:HookScript("OnShow", function()
-      StanceBar:SetRuntimeEventsEnabled(GetNumShapeshiftForms() > 0)
-      StanceBar:UpdateStates()
-      StanceBar:UpdateCooldowns()
-    end)
-    bar.frame:HookScript("OnHide", function()
-      StanceBar:SetRuntimeEventsEnabled(false)
-    end)
-  end
+  bar.frame:HookScript("OnShow", function()
+    StanceBar:SetRuntimeEventsEnabled(GetNumShapeshiftForms() > 0)
+    StanceBar:UpdateStates()
+    StanceBar:UpdateCooldowns()
+  end)
+  bar.frame:HookScript("OnHide", function()
+    StanceBar:SetRuntimeEventsEnabled(false)
+  end)
 
   Core:AttachAlphaHandlers(bar)
   self.bar = bar
@@ -370,7 +361,6 @@ function StanceBar:ReconcileWorldState()
 end
 
 function StanceBar:Refresh(flags)
-  flags = type(flags) == "table" and flags or { full = true }
   if InCombatLockdown() then
     Core:QueueRefresh(flags)
     return

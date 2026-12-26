@@ -238,17 +238,16 @@ local function ApplyValueFont(widget, widgetType, text)
   if widgetType == "LSM30_Font" then
     SanitizeLSMFontList(widget)
 
-    local _, currentSize, currentFlags = text:GetFont()
     local role = Theme.GetFontRoleInfo("body")
-    local fontSize = tonumber(role.size) or tonumber(currentSize) or 12
-    local fontFlags = currentFlags or ""
+    local fontSize = role.size
+    local fontFlags = select(3, text:GetFont())
     local fontKey = widget.value
 
     if fontKey == nil or fontKey == "" then
       Theme.ApplyFont(text, "body", fontSize, fontFlags)
     else
       local fontFile = LSM:Fetch("font", fontKey, true)
-      if type(fontFile) == "string" and fontFile ~= "" then
+      if fontFile then
         text:SetFont(fontFile, fontSize, fontFlags)
       else
         Theme.ApplyFont(text, "body", fontSize, fontFlags)
@@ -431,7 +430,7 @@ local function GetDropdownPulloutMetrics(pullout)
   local rowHeight = GetDropdownPulloutItemHeight()
   local rowGap = PUI_DROPDOWN_PULL_OUT_ROW_GAP
   local itemStep = rowHeight + rowGap
-  local searchHeaderHeight = tonumber(pullout and pullout.__puiDropdownSearchHeaderHeight) or 0
+  local searchHeaderHeight = pullout.__puiDropdownSearchHeaderHeight or 0
   local maxHeight = itemStep * PUI_DROPDOWN_PULL_OUT_VISIBLE_ROWS + 34 + searchHeaderHeight
   return rowHeight, rowGap, itemStep, maxHeight, searchHeaderHeight
 end
@@ -444,7 +443,7 @@ local function ApplyDropdownPulloutLayering(pullout)
   local itemFrame = pullout.itemFrame
   local slider = pullout.slider
   local searchBox = pullout.__puiDropdownSearchBox
-  local items = pullout.items or {}
+  local items = pullout.items
   local strata = frame:GetFrameStrata()
   local baseLevel = frame:GetFrameLevel()
   local itemCount = #items
@@ -511,55 +510,41 @@ ApplyDropdownPulloutLayering = PUI_OptionsProfiler:Def("ApplyDropdownPulloutLaye
 
 
 local function RefreshDropdownPulloutLayout(pullout)
-  if not pullout or not pullout.items or not pullout.itemFrame or not pullout.frame then
-    return
-  end
   if pullout.__puiDropdownBuildingList then return end
 
   local rowHeight, _, itemStep, maxHeight, searchHeaderHeight = GetDropdownPulloutMetrics(pullout)
 
-  if pullout.SetMaxHeight then
-    pullout:SetMaxHeight(maxHeight)
-  else
-    pullout.maxHeight = maxHeight
-  end
-
-  if pullout.scrollFrame then
-    pullout.scrollFrame:ClearAllPoints()
-    pullout.scrollFrame:SetPoint("TOPLEFT", pullout.frame, "TOPLEFT", 6, -12 - searchHeaderHeight)
-    pullout.scrollFrame:SetPoint("BOTTOMRIGHT", pullout.frame, "BOTTOMRIGHT", -6, 12)
-  end
+  pullout:SetMaxHeight(maxHeight)
+  pullout.scrollFrame:ClearAllPoints()
+  pullout.scrollFrame:SetPoint("TOPLEFT", pullout.frame, "TOPLEFT", 6, -12 - searchHeaderHeight)
+  pullout.scrollFrame:SetPoint("BOTTOMRIGHT", pullout.frame, "BOTTOMRIGHT", -6, 12)
 
   local items = pullout.items
   local visibleIndex = 0
 
   for index = 1, #items do
     local item = items[index]
-    if item and item.frame then
-      if item.userdata and item.userdata.__puiDropdownFilteredOut == true then
-        item:Hide()
-      else
-        visibleIndex = visibleIndex + 1
-        item.frame:SetHeight(rowHeight)
-        item.frame:ClearAllPoints()
+    if item.userdata.__puiDropdownFilteredOut == true then
+      item:Hide()
+    else
+      visibleIndex = visibleIndex + 1
+      item.frame:SetHeight(rowHeight)
+      item.frame:ClearAllPoints()
 
-        local yOffset = -2 - (visibleIndex - 1) * itemStep
-        item:SetPoint("TOPLEFT", pullout.itemFrame, "TOPLEFT", 0, yOffset)
-        item:SetPoint("TOPRIGHT", pullout.itemFrame, "TOPRIGHT", 0, yOffset)
-        item:Show()
-      end
+      local yOffset = -2 - (visibleIndex - 1) * itemStep
+      item:SetPoint("TOPLEFT", pullout.itemFrame, "TOPLEFT", 0, yOffset)
+      item:SetPoint("TOPRIGHT", pullout.itemFrame, "TOPRIGHT", 0, yOffset)
+      item:Show()
     end
   end
 
   local contentHeight = visibleIndex * itemStep
   pullout.itemFrame:SetHeight(8 + contentHeight)
-  pullout.frame:SetHeight(math.min(contentHeight + 34 + searchHeaderHeight, pullout.maxHeight or maxHeight))
+  pullout.frame:SetHeight(math.min(contentHeight + 34 + searchHeaderHeight, maxHeight))
 
   ApplyDropdownPulloutLayering(pullout)
 
-  if pullout.FixScroll then
-    pullout:FixScroll()
-  end
+  pullout:FixScroll()
 end
 RefreshDropdownPulloutLayout = PUI_OptionsProfiler:Def("RefreshDropdownPulloutLayout", RefreshDropdownPulloutLayout)
 
@@ -755,9 +740,7 @@ local function LSMFontDropdownSearchTextChanged(searchBox)
     return
   end
 
-  if searchBox.Instructions then
-    searchBox.Instructions:SetShown(searchBox:GetText() == "" and not searchBox:HasFocus())
-  end
+  searchBox.Instructions:SetShown(searchBox:GetText() == "" and not searchBox:HasFocus())
 
   RefreshLSMDropdownLayout(widget.dropdown)
 end
@@ -770,17 +753,13 @@ local function LSMFontDropdownSearchFocusGained(searchBox)
     AceGUI:SetFocus(widget)
   end
 
-  if searchBox.Instructions then
-    searchBox.Instructions:Hide()
-  end
+  searchBox.Instructions:Hide()
 end
 LSMFontDropdownSearchFocusGained = PUI_OptionsProfiler:Def("LSMFontDropdownSearchFocusGained", LSMFontDropdownSearchFocusGained)
 
 
 local function LSMFontDropdownSearchFocusLost(searchBox)
-  if searchBox.Instructions then
-    searchBox.Instructions:SetShown(searchBox:GetText() == "")
-  end
+  searchBox.Instructions:SetShown(searchBox:GetText() == "")
 end
 LSMFontDropdownSearchFocusLost = PUI_OptionsProfiler:Def("LSMFontDropdownSearchFocusLost", LSMFontDropdownSearchFocusLost)
 
@@ -1077,7 +1056,7 @@ function WidgetSkins.DropdownItem(widget)
   sub:SetVertexColor(colors.text[1], colors.text[2], colors.text[3], colors.text[4])
 
   Theme.ApplyFont(text, "body")
-  local owner = widget.userdata and widget.userdata.obj
+  local owner = widget.userdata.obj
   if owner and owner.type == "PUI_FontDropdown" then
     ApplyFontDropdownPreview(text, widget.userdata.value)
   end
@@ -1088,7 +1067,7 @@ function WidgetSkins.DropdownItem(widget)
   text:SetJustifyH("LEFT")
   text:SetJustifyV("MIDDLE")
 
-  local value = widget.userdata and widget.userdata.value
+  local value = widget.userdata.value
   local separatorBefore = type(value) == "string"
     and value:sub(1, #SEPARATOR_VALUE_PREFIX) == SEPARATOR_VALUE_PREFIX
 
@@ -1197,10 +1176,10 @@ PUI_Dropdown_SetChromeColors = PUI_OptionsProfiler:Def("PUI_Dropdown_SetChromeCo
 
 local function PUI_Dropdown_Layout(widget, width)
   local geom = Theme.GetWidgetRowGeometry(widget)
-  local frameWidth = tonumber(width) or widget.frame:GetWidth() or 200
+  local frameWidth = width
   local controlTop = widget.label:IsShown()
     and geom.controlTop
-    or math_max(0, ((widget.frame:GetHeight() or geom.rowHeight) - geom.controlHeight) * 0.5)
+    or math_max(0, (widget.frame:GetHeight() - geom.controlHeight) * 0.5)
 
   widget.label:ClearAllPoints()
   widget.label:SetPoint("TOPLEFT", widget.frame, "TOPLEFT", geom.labelLeft, -geom.labelTop)
@@ -1269,7 +1248,7 @@ local function PUI_Dropdown_ItemMatchesSearch(item, query)
     return true
   end
 
-  local searchText = item.userdata and item.userdata.__puiDropdownSearchText or ""
+  local searchText = item.userdata.__puiDropdownSearchText or ""
   return string_find(searchText, query, 1, true) ~= nil
 end
 PUI_Dropdown_ItemMatchesSearch = PUI_OptionsProfiler:Def("PUI_Dropdown_ItemMatchesSearch", PUI_Dropdown_ItemMatchesSearch)
@@ -1285,11 +1264,9 @@ local function PUI_Dropdown_ApplySearch(widget)
   local query = searchBox and string_lower(searchBox:GetText() or "") or ""
 
   for _, item in pullout:IterateItems() do
-    if item.userdata then
-      local keepVisible = item.userdata.__puiDropdownClose == true
-        or PUI_Dropdown_ItemMatchesSearch(item, query)
-      item.userdata.__puiDropdownFilteredOut = not keepVisible
-    end
+    local keepVisible = item.userdata.__puiDropdownClose == true
+      or PUI_Dropdown_ItemMatchesSearch(item, query)
+    item.userdata.__puiDropdownFilteredOut = not keepVisible
   end
 
   RefreshDropdownPulloutLayout(pullout)
@@ -1303,12 +1280,10 @@ local function PUI_Dropdown_OnSearchTextChanged(editbox)
     return
   end
 
-  if editbox.Instructions then
-    if editbox:GetText() == "" and not editbox:HasFocus() then
-      editbox.Instructions:Show()
-    else
-      editbox.Instructions:Hide()
-    end
+  if editbox:GetText() == "" and not editbox:HasFocus() then
+    editbox.Instructions:Show()
+  else
+    editbox.Instructions:Hide()
   end
 
   PUI_Dropdown_ApplySearch(widget)
@@ -1322,20 +1297,16 @@ local function PUI_Dropdown_OnSearchFocusGained(editbox)
     AceGUI:SetFocus(widget)
   end
 
-  if editbox.Instructions then
-    editbox.Instructions:Hide()
-  end
+  editbox.Instructions:Hide()
 end
 PUI_Dropdown_OnSearchFocusGained = PUI_OptionsProfiler:Def("PUI_Dropdown_OnSearchFocusGained", PUI_Dropdown_OnSearchFocusGained)
 
 
 local function PUI_Dropdown_OnSearchFocusLost(editbox)
-  if editbox.Instructions then
-    if editbox:GetText() == "" then
-      editbox.Instructions:Show()
-    else
-      editbox.Instructions:Hide()
-    end
+  if editbox:GetText() == "" then
+    editbox.Instructions:Show()
+  else
+    editbox.Instructions:Hide()
   end
 end
 PUI_Dropdown_OnSearchFocusLost = PUI_OptionsProfiler:Def("PUI_Dropdown_OnSearchFocusLost", PUI_Dropdown_OnSearchFocusLost)

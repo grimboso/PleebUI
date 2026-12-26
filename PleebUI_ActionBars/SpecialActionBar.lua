@@ -5,7 +5,6 @@ local Core = ns.ActionBarsCore
 local InCombatLockdown = InCombatLockdown
 local hooksecurefunc = hooksecurefunc
 local math_max = math.max
-local tonumber = tonumber
 
 local SpecialBar = {
   enabled = false,
@@ -13,11 +12,7 @@ local SpecialBar = {
 local P = select(1, ns.Pleebug:DropIn(SpecialBar))
 
 local function GetVehicleDefaultPoint()
-  local mainBar = _G.PUI_MainBar
-  if mainBar then
-    return { "RIGHT", mainBar, "LEFT", -10, 0 }
-  end
-  return { "CENTER", UIParent, "CENTER", 120, 27 }
+  return { "RIGHT", _G.PUI_MainBar, "LEFT", -10, 0 }
 end
 
 local EXTRA_DEFAULT_POINT = { "CENTER", UIParent, "CENTER", -350, -300 }
@@ -42,21 +37,6 @@ function SpecialBar:EnsureEventFrame()
   frame:RegisterEvent("PLAYER_CONTROL_GAINED")
   frame:RegisterEvent("PLAYER_CONTROL_LOST")
   self.eventsRegistered = true
-end
-
-local function GetFrameSize(frame, fallback)
-  if not frame then
-    return fallback, fallback
-  end
-
-  local width, height = frame:GetSize()
-  width = tonumber(width) or fallback
-  height = tonumber(height) or fallback
-  return math_max(1, width), math_max(1, height)
-end
-
-local function GetExtraActionButton(frame)
-  return frame and frame.button
 end
 
 function SpecialBar:QueueExtraActionRefresh()
@@ -92,20 +72,18 @@ function SpecialBar:StyleExtraActionFrame(frame, force)
     return
   end
 
-  local button = GetExtraActionButton(frame)
+  -- Blizzard's container also adds the zone ability frame, which has no single button.
+  local button = frame.button
   if not button then
     return
   end
 
-  local width, height = GetFrameSize(button, 52)
+  local width, height = button:GetSize()
   local skin = Core:GetSpecialSkin("extraAbility", math_max(width, height))
   if force or button.__puiActionBarExtraSkinVersion ~= skin.version then
     button.__puiActionBarExtraSkinVersion = skin.version
     Core:ApplyButtonAppearance(button, skin)
-
-    if button.style then
-      button.style:SetAlpha(0)
-    end
+    button.style:SetAlpha(0)
   end
 end
 
@@ -116,23 +94,18 @@ function SpecialBar:StyleZoneAbilityButtons(force)
   end
 
   local frame = _G.ZoneAbilityFrame
-  local container = frame and frame.SpellButtonContainer
-  if not container then
-    return
-  end
-
-  for button in container:EnumerateActive() do
-    if button then
-      local width, height = GetFrameSize(button, 52)
-      local skin = Core:GetSpecialSkin("zoneAbility", math_max(width, height))
-      if force or button.__puiActionBarZoneSkinVersion ~= skin.version then
-        button.__puiActionBarZoneSkinVersion = skin.version
-        Core:ApplyButtonAppearance(button, skin)
-      end
+  for button in frame.SpellButtonContainer:EnumerateActive() do
+    local width, height = button:GetSize()
+    local skin = Core:GetSpecialSkin("zoneAbility", math_max(width, height))
+    if force or button.__puiActionBarZoneSkinVersion ~= skin.version then
+      button.__puiActionBarZoneSkinVersion = skin.version
+      button.icon = button.Icon
+      button.cooldown = button.Cooldown
+      Core:ApplyButtonAppearance(button, skin)
     end
   end
 
-  if frame.Style and not frame.__puiActionBarStyleHidden then
+  if not frame.__puiActionBarStyleHidden then
     frame.__puiActionBarStyleHidden = true
     frame.Style:SetAlpha(0)
   end
@@ -140,7 +113,7 @@ end
 
 function SpecialBar:InstallExtraAbilityContainerHook()
   local container = _G.ExtraAbilityContainer
-  if not container or container.__puiActionBarsHookInstalled then
+  if container.__puiActionBarsHookInstalled then
     return
   end
 
@@ -155,19 +128,14 @@ end
 
 function SpecialBar:AnchorExtraActionFrame()
   local bar = self.extraBar
-  local frame = bar and bar.content
-  if not bar or not frame then
-    return
-  end
+  local frame = bar.content
 
   if InCombatLockdown() then
     self:QueueExtraActionRefresh()
     return
   end
 
-  local button = GetExtraActionButton(frame)
-  local width, height = GetFrameSize(button or frame, 52)
-  bar.frame:SetSize(width, height)
+  bar.frame:SetSize(frame.button:GetSize())
 
   self.anchoringExtraAction = true
   frame:SetParent(bar.frame)
@@ -177,17 +145,15 @@ function SpecialBar:AnchorExtraActionFrame()
 end
 
 function SpecialBar:InstallExtraActionHooks(frame)
-  if not frame or frame.__puiActionBarsHolderHooksInstalled then
+  if frame.__puiActionBarsHolderHooksInstalled then
     return
   end
 
   frame.__puiActionBarsHolderHooksInstalled = true
   hooksecurefunc(frame, "SetParent", function(_, parent)
-    local bar = SpecialBar.extraBar
     if SpecialBar.enabled
       and not SpecialBar.anchoringExtraAction
-      and bar
-      and parent ~= bar.frame
+      and parent ~= SpecialBar.extraBar.frame
     then
       SpecialBar:AnchorExtraActionFrame()
     end
@@ -201,10 +167,6 @@ function SpecialBar:EnsureExtraBar()
   end
 
   local frame = _G.ExtraActionBarFrame
-  if not frame then
-    return nil
-  end
-
   local bar = self.extraBar
   if not bar then
     bar = Core:CreateBar(
@@ -239,15 +201,8 @@ function SpecialBar:UpdateZoneBarSize()
   end
 
   local bar = self.zoneBar
-  local frame = bar and bar.content
-  local container = frame and frame.SpellButtonContainer
-  if not bar or not container then
-    return
-  end
-
-  local width, height = GetFrameSize(container, 52)
-  local skin = Core:GetSpecialSkin("zoneAbility", 52)
-  local minimumSize = math_max(1, tonumber(skin.iconSize) or 52)
+  local width, height = bar.content.SpellButtonContainer:GetSize()
+  local minimumSize = Core:GetSpecialSkin("zoneAbility", 52).iconSize
   width = math_max(width, minimumSize)
   height = math_max(height, minimumSize)
 
@@ -262,10 +217,7 @@ end
 
 function SpecialBar:AnchorZoneAbilityFrame()
   local bar = self.zoneBar
-  local frame = bar and bar.content
-  if not bar or not frame then
-    return
-  end
+  local frame = bar.content
 
   if InCombatLockdown() then
     self:QueueZoneAbilityRefresh()
@@ -282,37 +234,33 @@ function SpecialBar:AnchorZoneAbilityFrame()
 end
 
 function SpecialBar:InstallZoneAbilityHooks(frame)
-  if not frame or frame.__puiActionBarsHolderHooksInstalled then
+  if frame.__puiActionBarsHolderHooksInstalled then
     return
   end
 
   frame.__puiActionBarsHolderHooksInstalled = true
 
   hooksecurefunc(frame, "SetParent", function(_, parent)
-    local bar = SpecialBar.zoneBar
     if SpecialBar.enabled
       and not SpecialBar.anchoringZoneAbility
-      and bar
-      and parent ~= bar.frame
+      and parent ~= SpecialBar.zoneBar.frame
     then
       SpecialBar:AnchorZoneAbilityFrame()
     end
   end)
 
   local container = frame.SpellButtonContainer
-  if container then
-    hooksecurefunc(container, "SetSize", function()
-      if SpecialBar.enabled then
-        SpecialBar:UpdateZoneBarSize()
-      end
-    end)
-    hooksecurefunc(container, "SetContents", function()
-      if SpecialBar.enabled then
-        SpecialBar:StyleZoneAbilityButtons(false)
-        SpecialBar:UpdateZoneBarSize()
-      end
-    end)
-  end
+  hooksecurefunc(container, "SetSize", function()
+    if SpecialBar.enabled then
+      SpecialBar:UpdateZoneBarSize()
+    end
+  end)
+  hooksecurefunc(container, "SetContents", function()
+    if SpecialBar.enabled then
+      SpecialBar:StyleZoneAbilityButtons(false)
+      SpecialBar:UpdateZoneBarSize()
+    end
+  end)
 end
 
 function SpecialBar:EnsureZoneBar()
@@ -322,10 +270,6 @@ function SpecialBar:EnsureZoneBar()
   end
 
   local frame = _G.ZoneAbilityFrame
-  if not frame then
-    return nil
-  end
-
   local bar = self.zoneBar
   if not bar then
     bar = Core:CreateBar(
@@ -354,11 +298,7 @@ end
 
 function SpecialBar:AnchorVehicleButton()
   local bar = self.vehicleBar
-  local button = bar and bar.content
-  if not bar or not button then
-    return
-  end
-
+  local button = bar.content
   button:ClearAllPoints()
   button:SetPoint("TOPLEFT", bar.frame, "TOPLEFT", 0, 0)
 end
@@ -375,54 +315,43 @@ function SpecialBar:InstallVehicleHooks(button)
     end
   end)
 
-  if button.ApplySystemAnchor then
-    hooksecurefunc(button, "ApplySystemAnchor", function()
-      if SpecialBar.enabled and not Core.useBlizzardVehicleUI then
-        SpecialBar:AnchorVehicleButton()
-      end
-    end)
-  end
+  hooksecurefunc(button, "ApplySystemAnchor", function()
+    if SpecialBar.enabled and not Core.useBlizzardVehicleUI then
+      SpecialBar:AnchorVehicleButton()
+    end
+  end)
 
-  if button.HighlightSystem then
-    hooksecurefunc(button, "HighlightSystem", function()
-      if SpecialBar.enabled and not Core.useBlizzardVehicleUI then
-        button.Selection:Hide()
-        EditModeMagnetismManager:UnregisterFrame(button)
-        SpecialBar:AnchorVehicleButton()
-      end
-    end)
-  end
+  hooksecurefunc(button, "HighlightSystem", function()
+    if SpecialBar.enabled and not Core.useBlizzardVehicleUI then
+      button.Selection:Hide()
+      EditModeMagnetismManager:UnregisterFrame(button)
+      SpecialBar:AnchorVehicleButton()
+    end
+  end)
 
-  local editModeManager = _G.EditModeManagerFrame
-  if editModeManager and editModeManager.UpdateBottomActionBarPositions then
-    hooksecurefunc(editModeManager, "UpdateBottomActionBarPositions", function()
-      if SpecialBar.enabled and not Core.useBlizzardVehicleUI then
-        SpecialBar:AnchorVehicleButton()
-      end
-    end)
-  end
+  hooksecurefunc(_G.EditModeManagerFrame, "UpdateBottomActionBarPositions", function()
+    if SpecialBar.enabled and not Core.useBlizzardVehicleUI then
+      SpecialBar:AnchorVehicleButton()
+    end
+  end)
 end
 
 function SpecialBar:StyleVehicleButton(button, skin)
   local normal = button:GetNormalTexture()
-  if normal then
-    button.icon = normal
-  end
+  button.icon = normal
 
   Core:ApplyButtonAppearance(button, skin)
 
-  if normal then
-    normal:SetAlpha(1)
-    normal:Show()
-    normal:SetTexCoord(0.20, 0.80, 0.20, 0.80)
-  end
+  normal:SetAlpha(1)
+  normal:Show()
+  normal:SetTexCoord(0.20, 0.80, 0.20, 0.80)
 end
 
 function SpecialBar:UpdateVehicleButton()
   local bar = self.vehicleBar
-  local button = bar and bar.content
-  if not button then return end
+  if not bar then return end
 
+  local button = bar.content
   if Core.useBlizzardVehicleUI then
     button:Hide()
     return
@@ -455,10 +384,6 @@ function SpecialBar:EnsureVehicleBar()
   end
 
   local button = _G.MainMenuBarVehicleLeaveButton
-  if not button then
-    return nil
-  end
-
   local bar = self.vehicleBar
   if not bar then
     bar = Core:CreateBar(
@@ -474,7 +399,7 @@ function SpecialBar:EnsureVehicleBar()
   end
 
   local skin = Core:GetSpecialSkin("vehicleExit", 36)
-  local size = math_max(1, tonumber(skin.iconSize) or 36)
+  local size = skin.iconSize
 
   bar.content = button
   bar.frame:SetSize(size, size)
@@ -488,11 +413,6 @@ function SpecialBar:EnsureVehicleBar()
     button:SetParent(bar.frame)
     button:SetScript("OnShow", nil)
     button:SetScript("OnHide", nil)
-
-    local managedFrames = _G.UIParentBottomManagedFrameContainer
-    if managedFrames then
-      managedFrames.showingFrames[button] = nil
-    end
   end
 
   button:SetSize(size, size)
@@ -516,7 +436,7 @@ function SpecialBar:RefreshSkin()
   if self.zoneBar then
     self:StyleZoneAbilityButtons(true)
   end
-  if self.vehicleBar and self.vehicleBar.content then
+  if self.vehicleBar then
     self:StyleVehicleButton(self.vehicleBar.content, Core:GetSpecialSkin("vehicleExit", 36))
   end
 end
@@ -625,7 +545,7 @@ function SpecialBar:Disable()
   end
   if self.vehicleBar then
     self.vehicleBar.frame:Hide()
-    if self.vehicleBar.content and not InCombatLockdown() then
+    if not InCombatLockdown() then
       self.vehicleBar.content:Hide()
     end
   end
@@ -659,7 +579,5 @@ SpecialBar.RefreshDeferred = P:Def("SpecialBar:RefreshDeferred", SpecialBar.Refr
 SpecialBar.OnEvent = P:Def("SpecialBar:OnEvent", SpecialBar.OnEvent)
 SpecialBar.Disable = P:Def("SpecialBar:Disable", SpecialBar.Disable)
 GetVehicleDefaultPoint = P:Def("GetVehicleDefaultPoint", GetVehicleDefaultPoint)
-GetFrameSize = P:Def("GetFrameSize", GetFrameSize)
-GetExtraActionButton = P:Def("GetExtraActionButton", GetExtraActionButton)
 
 Core:RegisterSubsystem("special", SpecialBar)

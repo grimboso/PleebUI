@@ -47,7 +47,7 @@ function CastHistory:Refresh()
     return
   end
   local anchor
-  for _, window in ipairs(DamageMeters.windows or {}) do
+  for _, window in ipairs(DamageMeters.windows) do
     if window.frame:IsShown() then
       anchor = window.frame
       break

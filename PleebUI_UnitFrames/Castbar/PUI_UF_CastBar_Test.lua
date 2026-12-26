@@ -14,7 +14,6 @@ local CreateFrame = _G.CreateFrame
 local InCombatLockdown = _G.InCombatLockdown
 local RAID_CLASS_COLORS = _G.RAID_CLASS_COLORS
 local UIParent = _G.UIParent
-local tonumber = _G.tonumber
 
 local TEST_CLASS_TOKENS = {
   "WARRIOR",
@@ -55,28 +54,14 @@ local TEST_TARGET_NAMES = {
   boss5 = "Tank",
 }
 
-local TEST_DEFAULT_COLORS = {
-  player = { 1.0, 0.7, 0.0, 1.0 },
-  pet = { 0.7, 0.9, 1.0, 1.0 },
-  target = { 0.2, 0.8, 1.0, 1.0 },
-  focus = { 0.6, 1.0, 0.4, 1.0 },
-  boss1 = { 1.0, 0.6, 0.2, 1.0 },
-  boss2 = { 1.0, 0.6, 0.2, 1.0 },
-  boss3 = { 1.0, 0.6, 0.2, 1.0 },
-  boss4 = { 1.0, 0.6, 0.2, 1.0 },
-  boss5 = { 1.0, 0.6, 0.2, 1.0 },
-}
-
-local function CB_Test_ResolveColor(unit, cfg, sampleIndex)
+local function CB_Test_ResolveColor(cfg, sampleIndex)
   if cfg.useClassColor == true then
     return TEST_CLASS_COLORS[((sampleIndex - 1) % #TEST_CLASS_COLORS) + 1]
   elseif cfg.useCustomColor == true and cfg.customColor then
     return cfg.customColor
-  elseif cfg.color then
-    return cfg.color
   end
 
-  return TEST_DEFAULT_COLORS[unit] or TEST_DEFAULT_COLORS.target
+  return cfg.color
 end
 
 local TEST_UNITS = {
@@ -123,41 +108,20 @@ local function CB_Test_StopUnit(bar)
   bar.__puiTestState = nil
 
   local element = bar.status
-  if element then
-    element.__puiTestCasting = nil
-    element.__puiTestChanneling = nil
-    element.casting = nil
-    element.channeling = nil
-  end
+  element.__puiTestCasting = nil
+  element.__puiTestChanneling = nil
+  element.casting = nil
+  element.channeling = nil
 
   CastBar.SetIdleVisuals(bar, true)
 
-  if bar.empowerPips then
-    for i = 1, #bar.empowerPips do
-      local p = bar.empowerPips[i]
-      if p then
-        p:Hide()
-      end
-    end
-  end
-
-  if bar.empowerCharges then
-    for i = 1, #bar.empowerCharges do
-      local s = bar.empowerCharges[i]
-      if s then
-        s:Hide()
-      end
-    end
-  end
-
-  if bar.empowerHold then
-    bar.empowerHold:Hide()
-  end
+  CastBar.HideIndexedWidgets(bar.empowerPips)
+  bar.empowerHold:Hide()
 end
 
 local function CB_Test_BeginPhase(bar, state, isChannel)
-  local cfg = bar.__puiState and bar.__puiState.cfg or nil
-  if not cfg or cfg.enabled == false then
+  local cfg = bar.__puiState.cfg
+  if cfg.enabled == false then
     CB_Test_StopUnit(bar)
     return false
   end
@@ -194,26 +158,22 @@ local function CB_Test_BeginPhase(bar, state, isChannel)
 end
 
 local function CB_Test_StartUnit(bar, unit, mode, sampleIndex)
-  if not bar or not bar.status then
-    return false
-  end
-
-  local cfg = bar.__puiState and bar.__puiState.cfg or nil
-  if not cfg or cfg.enabled == false then
+  local cfg = bar.__puiState.cfg
+  if cfg.enabled == false then
     CB_Test_StopUnit(bar)
     return false
   end
 
   local state = bar.__puiTestState
   if state and state.mode == mode and state.unit == unit then
-    state.sampleIndex = sampleIndex or state.sampleIndex or 1
+    state.sampleIndex = sampleIndex
     return true
   end
 
   state = {
     mode = mode,
     unit = unit,
-    sampleIndex = sampleIndex or 1,
+    sampleIndex = sampleIndex,
     phase = 1,
     phaseStarted = false,
     t = 0,
@@ -228,8 +188,8 @@ local function CB_Test_StartUnit(bar, unit, mode, sampleIndex)
 end
 
 local function CB_Test_UpdateProgress(bar, state, isChannel, duration)
-  local cfg = bar.__puiState and bar.__puiState.cfg or nil
-  if not cfg or cfg.enabled == false then
+  local cfg = bar.__puiState.cfg
+  if cfg.enabled == false then
     CB_Test_StopUnit(bar)
     return false
   end
@@ -255,7 +215,7 @@ local function CB_Test_UpdateProgress(bar, state, isChannel, duration)
 end
 
 local function CB_Test_UpdateUnit(bar, elapsed)
-  local state = bar and bar.__puiTestState
+  local state = bar.__puiTestState
   if not state then
     return
   end
@@ -313,8 +273,6 @@ testDriver:SetScript("OnUpdate", function(_, elapsed)
     return
   end
 
-  elapsed = tonumber(elapsed) or 0
-
   for index = 1, #TEST_UNITS do
     CB_Test_UpdateUnit(TestBars[index], elapsed)
   end
@@ -351,11 +309,10 @@ function CastBar:SetTestMode(enabled, visibleUnits)
       local unitShown = visibleUnits == nil or visibleUnits[unit] == true
 
       bar.__puiTestTargetName = TEST_TARGET_NAMES[unit]
-      bar.__puiTestColor = cfg and CB_Test_ResolveColor(unit, cfg, index) or nil
+      bar.__puiTestColor = CB_Test_ResolveColor(cfg, index)
 
       if unitShown
         and self.db.profile.enabled ~= false
-        and cfg
         and cfg.enabled ~= false
         and UF:LayoutTestFrame(owner, unit) ~= false
       then

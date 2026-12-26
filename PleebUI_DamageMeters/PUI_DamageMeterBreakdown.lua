@@ -106,7 +106,7 @@ end
 function Breakdown.CancelTransientClose()
   local breakdown = DamageMeters.breakdown
   if breakdown then
-    breakdown.hoverSerial = (breakdown.hoverSerial or 0) + 1
+    breakdown.hoverSerial = breakdown.hoverSerial + 1
   end
 end
 
@@ -116,20 +116,17 @@ function Breakdown.ScheduleTransientClose(row)
     return
   end
 
-  breakdown.hoverSerial = (breakdown.hoverSerial or 0) + 1
+  breakdown.hoverSerial = breakdown.hoverSerial + 1
   local serial = breakdown.hoverSerial
 
   C_Timer.After(0.10, function()
-    if not DamageMeters.breakdown or DamageMeters.breakdown ~= breakdown then
-      return
-    end
     if breakdown.hoverSerial ~= serial or breakdown.pinned then
       return
     end
     if breakdown.frame:IsMouseOver() then
       return
     end
-    if breakdown.targetFrame and breakdown.targetFrame:IsMouseOver() then
+    if breakdown.targetFrame:IsMouseOver() then
       return
     end
     if row and row:IsMouseOver() then
@@ -386,7 +383,7 @@ function Breakdown.Ensure()
   viewport:SetScript("OnMouseWheel", function(_, delta)
     local visibleCount = breakdown.visibleRowCount or 1
     local maximumFirstSpell = math_max(1, breakdown.sourceCount - visibleCount + 1)
-    breakdown.firstSpell = Clamp((breakdown.firstSpell or 1) - delta, 1, maximumFirstSpell)
+    breakdown.firstSpell = Clamp(breakdown.firstSpell - delta, 1, maximumFirstSpell)
     Breakdown.Refresh()
   end)
 
@@ -458,7 +455,7 @@ function Breakdown.Ensure()
   targetViewport:SetScript("OnMouseWheel", function(_, delta)
     local visibleCount = breakdown.targetVisibleRowCount or 1
     local maximumFirstTarget = math_max(1, breakdown.targetCount - visibleCount + 1)
-    breakdown.firstTarget = Clamp((breakdown.firstTarget or 1) - delta, 1, maximumFirstTarget)
+    breakdown.firstTarget = Clamp(breakdown.firstTarget - delta, 1, maximumFirstTarget)
     Breakdown.Refresh()
   end)
 
@@ -473,7 +470,7 @@ function Breakdown.ApplyPosition(breakdown)
 
   frame:ClearAllPoints()
 
-  if db.position == "FLOATING" or not selection or not selection.ownerWindow then
+  if db.position == "FLOATING" or not selection then
     frame:SetPoint("CENTER", UIParent, "CENTER", db.x, db.y)
   else
     local ownerFrame = selection.ownerWindow.frame
@@ -1039,12 +1036,8 @@ end
 function Breakdown.ShowDeathRecapTooltip(row)
   local event = row.deathEvent
   local data = row.deathData
-  if not event or not data then
-    return
-  end
-
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-  GameTooltip:SetText(row.deathSpellName or "Death event")
+  GameTooltip:SetText(row.deathSpellName)
 
   if type(event.sourceName) == "string" and event.sourceName ~= "" and event.hideCaster ~= true then
     GameTooltip:AddLine(event.sourceName, 0.78, 0.78, 0.78)
@@ -1284,21 +1277,18 @@ function Breakdown.SetTargetRow(row, target, index, maxAmount, sourceTotalAmount
 end
 
 function Breakdown.HideTargetRowsFrom(breakdown, firstIndex)
-  local usedRows = breakdown.usedTargetRows or 0
-  for index = firstIndex, usedRows do
+  for index = firstIndex, breakdown.usedTargetRows do
     local row = breakdown.targetRows[index]
-    if row then
-      row.spellID = nil
-      row.enemyPlayerRow = nil
-      row.targetRow = nil
-      row.deathEvent = nil
-      row.deathData = nil
-      row.deathIndex = nil
-      row.deathSpellID = nil
-      row.deathSpellName = nil
-      row:Hide()
-      row.icon:Hide()
-    end
+    row.spellID = nil
+    row.enemyPlayerRow = nil
+    row.targetRow = nil
+    row.deathEvent = nil
+    row.deathData = nil
+    row.deathIndex = nil
+    row.deathSpellID = nil
+    row.deathSpellName = nil
+    row:Hide()
+    row.icon:Hide()
   end
   breakdown.usedTargetRows = firstIndex - 1
 end
@@ -1328,7 +1318,7 @@ function Breakdown.RefreshTarget(breakdown, targetPlayer, selection)
   local visibleCount = Breakdown.GetTargetVisibleRowCount(breakdown)
   breakdown.targetVisibleRowCount = visibleCount
   local maximumFirstTarget = math_max(1, targetCount - visibleCount + 1)
-  breakdown.firstTarget = Clamp(breakdown.firstTarget or 1, 1, maximumFirstTarget)
+  breakdown.firstTarget = Clamp(breakdown.firstTarget, 1, maximumFirstTarget)
 
   local lastTarget = math_min(targetCount, breakdown.firstTarget + visibleCount - 1)
   local rowIndex = 0
@@ -1547,21 +1537,18 @@ function Breakdown.SetRow(breakdown, row, spell, index, maxAmount, sourceTotalAm
 end
 
 function Breakdown.HideRowsFrom(breakdown, firstIndex)
-  local usedRows = breakdown.usedRows or 0
-  for index = firstIndex, usedRows do
+  for index = firstIndex, breakdown.usedRows do
     local row = breakdown.rows[index]
-    if row then
-      row.spellID = nil
-      row.enemyPlayerRow = nil
-      row.targetRow = nil
-      row.deathEvent = nil
-      row.deathData = nil
-      row.deathIndex = nil
-      row.deathSpellID = nil
-      row.deathSpellName = nil
-      row:Hide()
-      row.icon:Hide()
-    end
+    row.spellID = nil
+    row.enemyPlayerRow = nil
+    row.targetRow = nil
+    row.deathEvent = nil
+    row.deathData = nil
+    row.deathIndex = nil
+    row.deathSpellID = nil
+    row.deathSpellName = nil
+    row:Hide()
+    row.icon:Hide()
   end
   breakdown.usedRows = firstIndex - 1
 end
@@ -1573,7 +1560,7 @@ function Breakdown.Refresh()
     return
   end
 
-  if not selection.ownerWindow or not selection.ownerWindow.frame:IsShown() then
+  if not selection.ownerWindow.frame:IsShown() then
     Breakdown.Close()
     return
   end
@@ -1680,7 +1667,7 @@ function Breakdown.Refresh()
   local visibleCount = Breakdown.GetVisibleRowCount(breakdown)
   breakdown.visibleRowCount = visibleCount
   local maximumFirstSpell = math_max(1, sourceCount - visibleCount + 1)
-  breakdown.firstSpell = Clamp(breakdown.firstSpell or 1, 1, maximumFirstSpell)
+  breakdown.firstSpell = Clamp(breakdown.firstSpell, 1, maximumFirstSpell)
 
   local lastSpell = math_min(sourceCount, breakdown.firstSpell + visibleCount - 1)
   local rowIndex = 0
@@ -1728,7 +1715,7 @@ function Breakdown.Close()
     return
   end
 
-  breakdown.hoverSerial = (breakdown.hoverSerial or 0) + 1
+  breakdown.hoverSerial = breakdown.hoverSerial + 1
   breakdown.pinned = false
   breakdown.firstSpell = 1
   breakdown.firstTarget = 1

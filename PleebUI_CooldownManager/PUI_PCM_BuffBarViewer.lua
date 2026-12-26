@@ -5,15 +5,14 @@ local BuffBars = Addon:NewModule("PCM_BuffBars")
 ns.Modules.PCM_BuffBars = BuffBars
 
 local VIEWER_KEY = "BuffBarCooldownViewer"
+local Clamp = ns.Util.Clamp
 local Round = ns.Pixel.Round
 
 function BuffBars.GetLayoutGeometry(bb)
-  local vertical = bb and bb.orientation == "VERTICAL"
-  local length = tonumber(bb and bb.width) or 250
-  local thickness = tonumber(bb and bb.height) or 20
-  length = Round(math.max(120, math.min(500, length)))
-  thickness = Round(math.max(8, math.min(40, thickness)))
-  local iconPlacement = bb and bb.iconPlacement or (vertical and "TOP" or "LEFT")
+  local vertical = bb.orientation == "VERTICAL"
+  local length = Round(Clamp(bb.width, 120, 500))
+  local thickness = Round(Clamp(bb.height, 8, 40))
+  local iconPlacement = bb.iconPlacement
   local showIcon = iconPlacement ~= "HIDE"
   local iconSize = showIcon and thickness or 0
   local barLength = showIcon and math.max(1, length - iconSize) or length
@@ -50,7 +49,7 @@ local function GetStyle()
     iconPlacement = bb.iconPlacement,
     borderThickness = bb.borderThickness,
     borderColor = bb.borderColor,
-    backgroundColor = root.buffBarBgColor or { 0.12, 0.12, 0.12, 0.95 },
+    backgroundColor = root.buffBarBgColor,
     color = color,
     showName = bb.showName == true,
     nameFont = owner._ResolveFontOpts("cooldown", VIEWER_KEY),
@@ -73,7 +72,7 @@ end
 local function ApplyAnchor(frame)
   local bb = ns.PCM_DBExports.GetStyleDB().buffBar
   local pos = bb.pos
-  if type(pos) ~= "table" or not pos.point then
+  if not pos then
     pos = {
       point = "CENTER",
       rel = "UIParent",
@@ -83,15 +82,8 @@ local function ApplyAnchor(frame)
     }
     bb.pos = pos
   end
-  local relative = _G[pos.rel or "UIParent"] or UIParent
   frame:ClearAllPoints()
-  frame:SetPoint(
-    pos.point,
-    relative,
-    pos.relPoint or pos.point,
-    Round(tonumber(pos.x) or 0),
-    Round(tonumber(pos.y) or 0)
-  )
+  frame:SetPoint(pos.point, _G[pos.rel] or UIParent, pos.relPoint, Round(pos.x), Round(pos.y))
 
   if bb.layoutMode ~= "GROW" then
     return
@@ -104,8 +96,8 @@ local function ApplyAnchor(frame)
       point = point,
       rel = "UIParent",
       relPoint = point,
-      x = Round(x or 0),
-      y = Round(y or 0),
+      x = Round(x),
+      y = Round(y),
     }
     bb.pos = pos
     frame:ClearAllPoints()
@@ -116,14 +108,14 @@ end
 local function SavePosition(frame)
   local bb = ns.PCM_DBExports.GetStyleDB().buffBar
   local point = bb.layoutMode == "GROW"
-    and GrowthAnchor(bb) or (bb.pos and bb.pos.point or "CENTER")
+    and GrowthAnchor(bb) or bb.pos.point
   local x, y = ns.FrameUtil.GetPointOffsetsForFrame(frame, point)
   bb.pos = {
     point = point,
     rel = "UIParent",
     relPoint = point,
-    x = Round(x or 0),
-    y = Round(y or 0),
+    x = Round(x),
+    y = Round(y),
   }
   ApplyAnchor(frame)
 end

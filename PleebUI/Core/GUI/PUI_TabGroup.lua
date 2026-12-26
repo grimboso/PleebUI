@@ -233,9 +233,9 @@ end)
 
 _PUI_UpdateTabGroupSelection = PUI_OptionsProfiler:Def("_PUI_UpdateTabGroupSelection", function(widget)
   local host = widget.__puiCustomTabHost
-  local tablist = widget.tablist or widget.tabs
+  local tablist = widget.tablist
 
-  if not host or type(tablist) ~= "table" then
+  if not host or not tablist then
     return
   end
 

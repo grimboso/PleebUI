@@ -270,13 +270,11 @@ end
 function M:BuildRuneBars()
   Secondary.EnsureSecondaryContainerBox(self)
 
-  local content = Secondary.GetSecondaryContentFrame(self) or self.secondary
+  local content = Secondary.GetSecondaryContentFrame(self)
   local runeContainer = Secondary.EnsureSecondaryBuildBar(self, content)
   Secondary.SetSecondaryCenterText(runeContainer._puiText, nil, false)
   local config = self.secondaryResourceConfig
-  local texturePath = ns.BarWidget.ResolveStatusBarTexture(
-    config.texture or self.secondaryTexture
-  )
+  local texturePath = ns.BarWidget.ResolveStatusBarTexture(config.texture)
   local inactiveAlpha = Secondary.GetInactiveAlpha(self)
 
   self.runeBars = self.runeBars or {}

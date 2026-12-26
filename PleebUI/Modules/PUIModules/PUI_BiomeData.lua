@@ -1,10 +1,9 @@
 local _, ns = ...
 if not ns.Client.IsForever then return end
-if ns.Biomes then return end
 
 local Biomes = {}
 ns.Biomes = Biomes
-local P = ns.Pleebug and ns.Pleebug:DropIn({})
+local P = ns.Pleebug:DropIn({})
 local colors = {
   Forest = "83D565", Marsh = "55CBB7", Wasteland = "D1A574",
   Desert = "FFD56E", Snow = "B9E6FF", Mountain = "B7C4D5",
@@ -249,13 +248,13 @@ local function LocationLine()
   if not canaccessvalue(zone) then return end
   return places[zone] or zones[zone] or places[mapName] or zones[mapName]
 end
-if P then LocationLine = P:Def("LocationLine", LocationLine) end
+LocationLine = P:Def("LocationLine", LocationLine)
 
 function Biomes.BannerAnchor()
   local pvp = PVPArenaTextString:GetText()
   return canaccessvalue(pvp) and pvp and pvp ~= "" and PVPArenaTextString or SubZoneTextString
 end
-if P then Biomes.BannerAnchor = P:Def("Biomes.BannerAnchor", Biomes.BannerAnchor) end
+Biomes.BannerAnchor = P:Def("Biomes.BannerAnchor", Biomes.BannerAnchor)
 
 local zoneEvents = CreateFrame("Frame")
 local listeners = {}
@@ -293,14 +292,14 @@ local function UpdateLocation()
   end
   entering = nil
 end
-if P then UpdateLocation = P:Def("UpdateLocation", UpdateLocation) end
+UpdateLocation = P:Def("UpdateLocation", UpdateLocation)
 
 local function QueueLocation(_, event)
   if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then entering = true end
   -- Subzone text can settle after the map event.
   if not pending then pending = C_Timer.NewTimer(0.2, UpdateLocation) end
 end
-if P then QueueLocation = P:Def("QueueLocation", QueueLocation) end
+QueueLocation = P:Def("QueueLocation", QueueLocation)
 zoneEvents:SetScript("OnEvent", QueueLocation)
 
 function Biomes.Subscribe(listener, useVerified)
@@ -315,7 +314,7 @@ function Biomes.Subscribe(listener, useVerified)
   if useVerified and verified then return verified end
   return current
 end
-if P then Biomes.Subscribe = P:Def("Biomes.Subscribe", Biomes.Subscribe) end
+Biomes.Subscribe = P:Def("Biomes.Subscribe", Biomes.Subscribe)
 
 function Biomes.Unsubscribe(listener)
   listeners[listener] = nil
@@ -324,4 +323,4 @@ function Biomes.Unsubscribe(listener)
   if pending then pending:Cancel() end
   current, pending, entering, verified = nil, nil, nil, nil
 end
-if P then Biomes.Unsubscribe = P:Def("Biomes.Unsubscribe", Biomes.Unsubscribe) end
+Biomes.Unsubscribe = P:Def("Biomes.Unsubscribe", Biomes.Unsubscribe)

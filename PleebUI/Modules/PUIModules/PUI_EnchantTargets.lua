@@ -14,8 +14,7 @@ local ipairs = _G.ipairs
 local pairs = _G.pairs
 
 local dimmedButtons = {}
-local hookedPaperDoll = false
-local hookedBags = false
+local hooksInstalled = false
 
 local function ClearEnchantTargetDimming()
   for button in pairs(dimmedButtons) do
@@ -49,14 +48,14 @@ end
 
 local function DimIncompatibleEquipment()
   local frame = _G.PaperDollItemsFrame
-  if not (frame and frame:IsShown()) then
+  if not frame:IsShown() then
     return
   end
 
   for _, button in ipairs({ frame:GetChildren() }) do
-    if button.GetID and button:IsShown() then
+    if button:IsShown() then
       local slot = button:GetID()
-      if not issecretvalue(slot) and slot and slot >= INVSLOT_FIRST_EQUIPPED and slot <= INVSLOT_LAST_EQUIPPED then
+      if not issecretvalue(slot) and slot >= INVSLOT_FIRST_EQUIPPED and slot <= INVSLOT_LAST_EQUIPPED then
         DimIncompatibleItem(button, ItemLocation:CreateFromEquipmentSlot(slot))
       end
     end
@@ -64,7 +63,7 @@ local function DimIncompatibleEquipment()
 end
 
 local function DimIncompatibleBagFrame(frame)
-  if not (frame and frame:IsShown() and frame.Items) then
+  if not frame:IsShown() then
     return
   end
 
@@ -81,15 +80,8 @@ end
 
 local function DimIncompatibleBags()
   DimIncompatibleBagFrame(_G.ContainerFrameCombinedBags)
-  DimIncompatibleBagFrame(_G.ContainerFrame6)
-
-  local container = _G.ContainerFrameContainer
-  if container and container.ContainerFrames then
-    for _, frame in ipairs(container.ContainerFrames) do
-      if frame ~= _G.ContainerFrameCombinedBags and frame ~= _G.ContainerFrame6 then
-        DimIncompatibleBagFrame(frame)
-      end
-    end
+  for _, frame in ipairs(_G.ContainerFrameContainer.ContainerFrames) do
+    DimIncompatibleBagFrame(frame)
   end
 end
 
@@ -131,31 +123,18 @@ function EnchantTargets:SuspendEnchantTargets()
 end
 
 function EnchantTargets:InstallEnchantTargetHooks()
-  if InCombatLockdown() then
+  if hooksInstalled then
     return
   end
+  hooksInstalled = true
 
-  if not hookedPaperDoll and _G.PaperDollItemsFrame then
-    hookedPaperDoll = true
-    _G.PaperDollItemsFrame:HookScript("OnShow", function()
-      if EnchantTargets:IsEnabled() and EnchantTargets.enchantTargeting and not InCombatLockdown() then
-        EnchantTargets:RefreshEnchantTargets()
-      end
-    end)
+  local function RefreshOpenedItems()
+    if EnchantTargets:IsEnabled() and EnchantTargets.enchantTargeting and not InCombatLockdown() then
+      EnchantTargets:RefreshEnchantTargets()
+    end
   end
-
-  if not hookedBags and _G.ContainerFrame_OnShow then
-    hookedBags = true
-    hooksecurefunc("ContainerFrame_OnShow", function()
-      if EnchantTargets:IsEnabled() and EnchantTargets.enchantTargeting and not InCombatLockdown() then
-        EnchantTargets:RefreshEnchantTargets()
-      end
-    end)
-  end
-
-  if hookedPaperDoll and hookedBags then
-    self:UnregisterEvent("ADDON_LOADED")
-  end
+  _G.PaperDollItemsFrame:HookScript("OnShow", RefreshOpenedItems)
+  hooksecurefunc("ContainerFrame_OnShow", RefreshOpenedItems)
 end
 
 function EnchantTargets:OnCombatStarted()
@@ -174,7 +153,6 @@ end
 function EnchantTargets:OnEnable()
   self:RegisterEvent("PLAYER_REGEN_DISABLED", "OnCombatStarted")
   self:RegisterEvent("PLAYER_REGEN_ENABLED", "OnCombatEnded")
-  self:RegisterEvent("ADDON_LOADED", "InstallEnchantTargetHooks")
   if not InCombatLockdown() then
     self:OnCombatEnded()
   end

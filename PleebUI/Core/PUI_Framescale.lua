@@ -18,7 +18,7 @@ local resolutionScalePresets = {
 }
 
 local function ClampUIScale(scale)
-  return math.max(0.1, math.min(1.25, tonumber(scale) or UIParent:GetScale()))
+  return math.max(0.1, math.min(1.25, scale))
 end
 
 local function RecomputePixelContext()
@@ -154,7 +154,7 @@ function Pixel.DisableSnap(object)
 
   if object.GetStatusBarTexture then
     local texture = object:GetStatusBarTexture()
-    if texture and texture.SetSnapToPixelGrid then
+    if texture then
       texture:SetSnapToPixelGrid(false)
       texture:SetTexelSnappingBias(0)
     end

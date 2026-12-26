@@ -21,7 +21,7 @@ local tonumber = _G.tonumber
 local type = _G.type
 
 local FrameUtil = ns.FrameUtil
-local GetPetHappiness = ns.Client.IsForever and _G.C_PetInfo and _G.C_PetInfo.GetPetHappiness
+local GetPetHappiness = ns.Client.IsForever and _G.C_PetInfo.GetPetHappiness
 
 local EMERGENCY_SALVE_SPELL_ID = 459517
 local FEIGN_DEATH_SPELL_ID = 5384
@@ -195,8 +195,8 @@ local function EnsurePetHappinessFrame()
     savePosition = function()
       local x, y = FrameUtil.GetMoverOffsets(frame)
       local anchor = Addon.db.profile.hunterTools.petHappinessAnchor
-      anchor.x = math_floor((x or 0) + 0.5)
-      anchor.y = math_floor((y or 0) + 0.5)
+      anchor.x = math_floor(x + 0.5)
+      anchor.y = math_floor(y + 0.5)
     end,
     resetPosition = function()
       local anchor = Addon.db.profile.hunterTools.petHappinessAnchor
@@ -241,8 +241,8 @@ local function SaveSalvePosition(frame)
   local db = NormalizeDB()
   local x, y = FrameUtil.GetMoverOffsets(frame)
 
-  db.emergencySalveAnchor.x = math_floor((x or 0) + 0.5)
-  db.emergencySalveAnchor.y = math_floor((y or 0) + 0.5)
+  db.emergencySalveAnchor.x = math_floor(x + 0.5)
+  db.emergencySalveAnchor.y = math_floor(y + 0.5)
 end
 
 local function EnsureSalveAnchor()

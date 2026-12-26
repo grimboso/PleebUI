@@ -7,7 +7,6 @@ local CreateFrame = CreateFrame
 local math_ceil = math.ceil
 local math_max = math.max
 local math_min = math.min
-local tonumber = tonumber
 
 local Round = ns.Pixel.Round
 
@@ -22,9 +21,9 @@ flushFrame:Hide()
 local Clamp = ns.Util.Clamp
 
 local function ResolveIconStyle(style)
-  local size = Clamp(Round(tonumber(style.iconSize) or 36), 12, 86)
-  local spacing = Clamp(Round(tonumber(style.spacing) or 1), 0, 128)
-  local columns = Clamp(math.floor(tonumber(style.columns) or 0), 0, 40)
+  local size = Clamp(Round(style.iconSize), 12, 86)
+  local spacing = Clamp(Round(style.spacing), 0, 128)
+  local columns = Clamp(math.floor(style.columns), 0, 40)
   local growth = style.growth
   if growth ~= "LEFT" and growth ~= "RIGHT" then
     growth = "CENTER"
@@ -75,9 +74,9 @@ end
 
 local function ResolveBarGeometry(style)
   local vertical = style.orientation == "VERTICAL"
-  local length = Clamp(Round(tonumber(style.width) or 250), 120, 500)
-  local thickness = Clamp(Round(tonumber(style.height) or 20), 8, 40)
-  local spacing = Clamp(Round(tonumber(style.rowSpacing) or 1), -20, 40)
+  local length = Clamp(Round(style.width), 120, 500)
+  local thickness = Clamp(Round(style.height), 8, 40)
+  local spacing = Clamp(Round(style.rowSpacing), -20, 40)
   local width = vertical and thickness or length
   local height = vertical and length or thickness
   local growth = style.growthDirection

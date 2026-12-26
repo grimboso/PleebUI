@@ -64,7 +64,6 @@ function MinimapModule:OnInitialize()
       y                     = -20,
 
       -- Minimap-attached element toggles
-      hideBorderTop         = false,
       hideInstanceDifficulty= false,
       instanceDifficultyOffsetY = 0,
       hideTracking          = false,
@@ -115,46 +114,14 @@ end
 
 
 -- Helpers
--- Track the last computed top box height so we can reserve space in MinimapCluster
--- (keeps Blizzard Edit Mode happy and makes the mover cover the box).
-local function _SetLastBoxHeight(boxHeight)
-  local cluster = _G.MinimapCluster
-  if not cluster or cluster:IsForbidden() then
-    return
-  end
-
-  local bh = tonumber(boxHeight) or 0
-  if bh < 0 then bh = 0 end
-  cluster.__pui_lastBoxHeight = bh
-end
-
 local function _SyncMinimapCompositeBounds(db)
   local cluster = _G.MinimapCluster
   local map = _G.Minimap
-  if not cluster or cluster:IsForbidden() or not map or map:IsForbidden() then
-    return
-  end
+  local base = cluster.__pui_baseSize
 
-  local base = tonumber(cluster.__pui_baseSize)
-  if not base or base <= 0 then
-    return
-  end
+  -- Reserve space for the top box in the cluster, so Blizzard Edit Mode and the mover cover it.
+  local extraH = db.clockBoxEnabled and cluster.__pui_lastBoxHeight or 0
 
-  local boxOn = db and db.clockBoxEnabled == true
-
-  local boxH = 0
-  if boxOn then
-    boxH = tonumber(cluster.__pui_lastBoxHeight) or 0
-    if boxH < 0 then boxH = 0 end
-  end
-
-  local btH = 0
-  if not boxOn and not db.hideBorderTop and cluster.BorderTop and cluster.BorderTop.GetHeight then
-    btH = tonumber(cluster.BorderTop:GetHeight()) or 0
-    if btH < 0 then btH = 0 end
-  end
-
-  local extraH = boxOn and boxH or btH
   cluster:SetSize(base, base + extraH)
   if foreverLayout then
     foreverHolder:SetSize(base, base + extraH)
@@ -163,64 +130,31 @@ local function _SyncMinimapCompositeBounds(db)
   end
 
   local container = cluster.MinimapContainer
-  if container then
-    container:SetSize(base, base)
-    container:ClearAllPoints()
+  container:SetSize(base, base)
+  container:ClearAllPoints()
 
-    if extraH > 0 then
-      container:SetPoint("BOTTOM", cluster, "BOTTOM", 0, 0)
-    else
-      container:SetPoint("CENTER", cluster, "CENTER", 0, 0)
-    end
+  if extraH > 0 then
+    container:SetPoint("BOTTOM", cluster, "BOTTOM", 0, 0)
+  else
+    container:SetPoint("CENTER", cluster, "CENTER", 0, 0)
   end
 
   map:SetSize(base, base)
   map:ClearAllPoints()
-
-  if container then
-    map:SetPoint("CENTER", container, "CENTER", 0, 0)
-  elseif extraH > 0 then
-    map:SetPoint("BOTTOM", cluster, "BOTTOM", 0, 0)
-  else
-    map:SetPoint("CENTER", cluster, "CENTER", 0, 0)
-  end
+  map:SetPoint("CENTER", container, "CENTER", 0, 0)
 end
 
 local function ApplyMinimapInstanceDifficultyPosition(db)
-  local cluster = _G.MinimapCluster
   local map = _G.Minimap
-  if not cluster or cluster:IsForbidden() or not map or map:IsForbidden() then
-    return
-  end
-
-  local diff = cluster.InstanceDifficulty
-  if not diff or (diff.IsForbidden and diff:IsForbidden()) then
-    return
-  end
-
-  local y = math.floor(tonumber(db and db.instanceDifficultyOffsetY) or 0)
+  local diff = _G.MinimapCluster.InstanceDifficulty
 
   diff:ClearAllPoints()
-  diff:SetPoint("TOPRIGHT", map, "TOPRIGHT", 0, y)
-
-  local strata = (map.GetFrameStrata and map:GetFrameStrata()) or "MEDIUM"
-  if diff.SetFrameStrata then
-    diff:SetFrameStrata(strata)
-  end
-  if diff.SetFrameLevel and map.GetFrameLevel then
-    diff:SetFrameLevel((map:GetFrameLevel() or 0) + 60)
-  end
+  diff:SetPoint("TOPRIGHT", map, "TOPRIGHT", 0, math.floor(db.instanceDifficultyOffsetY))
+  diff:SetFrameStrata(map:GetFrameStrata())
+  diff:SetFrameLevel(map:GetFrameLevel() + 60)
 end
 
 local ApplyExpansionLandingButton
-
-local function GetExpansionLandingButton()
-  local btn = _G.ExpansionLandingPageMinimapButton
-  if btn and btn.IsForbidden and btn:IsForbidden() then
-    return nil
-  end
-  return btn
-end
 
 local function ReapplyExpansionLandingButton()
   local db = MinimapModule.db.profile
@@ -233,39 +167,26 @@ local function ReapplyExpansionLandingButton()
   end)
 end
 
-local function HookExpansionLandingButton()
-  local btn = GetExpansionLandingButton()
-  if btn and btn.UpdateIcon and not btn.__pui_expansionLandingHooked then
+local function HookExpansionLandingButton(btn)
+  if not btn.__pui_expansionLandingHooked then
     btn.__pui_expansionLandingHooked = true
     hooksecurefunc(btn, "UpdateIcon", ReapplyExpansionLandingButton)
   end
 end
 
 local function StyleExpansionLandingButton(btn)
-  if not btn then
-    return
-  end
-
   btn:SetScale(1)
   btn:SetSize(31, 31)
   btn:EnableMouse(true)
-
-  if btn.RegisterForClicks then
-    btn:RegisterForClicks("AnyUp")
-  end
-
-  if btn.SetHitRectInsets then
-    btn:SetHitRectInsets(0, 0, 0, 0)
-  end
+  btn:RegisterForClicks("AnyUp")
+  btn:SetHitRectInsets(0, 0, 0, 0)
 
   local icon = btn:GetNormalTexture()
   if icon then
     icon:ClearAllPoints()
     icon:SetSize(18, 18)
     icon:SetPoint("TOPLEFT", btn, "TOPLEFT", 7, -6)
-    if icon.SetTexCoord then
-      icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    end
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   end
 
   if not btn.__puiExpansionLandingBorder then
@@ -286,24 +207,9 @@ ApplyExpansionLandingButton = function(db)
   end
 
   local map = _G.Minimap
-  local btn = GetExpansionLandingButton()
-  if not map or map:IsForbidden() or not btn then
-    return
-  end
+  local btn = _G.ExpansionLandingPageMinimapButton
 
-  HookExpansionLandingButton()
-
-  if not btn.__pui_expLandingOrig then
-    local p1, relTo, p2, x, y = btn:GetPoint(1)
-    btn.__pui_expLandingOrig = {
-      parent = btn:GetParent(),
-      p1 = p1,
-      relTo = relTo,
-      p2 = p2,
-      x = x,
-      y = y,
-    }
-  end
+  HookExpansionLandingButton(btn)
 
   local x = db.pleebUIButtonOnMinimap == true and 34 or 2
 
@@ -312,19 +218,12 @@ ApplyExpansionLandingButton = function(db)
   btn:SetPoint("BOTTOMLEFT", map, "BOTTOMLEFT", x, 2)
   StyleExpansionLandingButton(btn)
 
-  if btn.SetFrameStrata and map.GetFrameStrata then
-    btn:SetFrameStrata(map:GetFrameStrata() or "MEDIUM")
-  end
-  if btn.SetFrameLevel and map.GetFrameLevel then
-    btn:SetFrameLevel((map:GetFrameLevel() or 0) + 70)
-  end
+  btn:SetFrameStrata(map:GetFrameStrata())
+  btn:SetFrameLevel(map:GetFrameLevel() + 70)
 end
 
 local function ApplyMinimapAnchor(db)
   local cluster = _G.MinimapCluster
-  if cluster:IsForbidden() then
-    return
-  end
 
   if ns.Client.IsForever then
     if not foreverLayout then return end
@@ -334,8 +233,8 @@ local function ApplyMinimapAnchor(db)
     end
   end
 
-  local x = db.x or 0
-  local y = db.y or 0
+  local x = db.x
+  local y = db.y
   if foreverLayout then
     foreverHolder:ClearAllPoints()
     foreverHolder:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", x, y)
@@ -348,11 +247,12 @@ end
 
 local function ApplyMinimapClockFont(db)
   local btn = _G.TimeManagerClockButton
-  local fs = _G.TimeManagerClockTicker
-  if not btn or btn:IsForbidden() or not fs then
+  -- Blizzard loads the clock on demand during login.
+  if not btn then
     return
   end
 
+  local fs = _G.TimeManagerClockTicker
   btn.__pui_clockFS = fs
 
   if not btn.__pui_clockFont then
@@ -364,18 +264,8 @@ local function ApplyMinimapClockFont(db)
     }
   end
 
-  local configuredSize = tonumber(db and db.clockFontSize) or 0
-  if configuredSize > 0 then
-    configuredSize = math.floor(configuredSize + 0.5)
-  else
-    configuredSize = 0
-  end
-
+  local configuredSize = math.floor(db.clockFontSize + 0.5)
   local original = btn.__pui_clockFont
-  if not original or not original.font or not original.size then
-    return
-  end
-
   local baseSize = configuredSize > 0 and configuredSize or original.size
   local appliedSize = Theme.ResolveFontSize(baseSize, "minimap")
   if btn.__pui_clockFontAppliedSize == appliedSize then
@@ -386,34 +276,10 @@ local function ApplyMinimapClockFont(db)
   btn.__pui_clockFontAppliedSize = appliedSize
 end
 
-local function _GetMinimapAnchorFrame()
-  local cluster = _G.MinimapCluster
-  if cluster and not cluster:IsForbidden() then
-    -- IMPORTANT:
-    -- Parent the top box to MinimapCluster (same scale space as the minimap).
-    -- Parenting to __pui_moverRoot can desync scale vs MinimapCluster:SetScale(),
-    -- causing the top box to appear wider than the minimap.
-    return cluster
-  end
-  return UIParent
-end
-
-local function _ResolveClockButton()
-  local btn = _G.TimeManagerClockButton
-  if not btn or btn:IsForbidden() then
-    return nil
-  end
-  return btn
-end
-
 local function _EnsureClockBox()
-  local parent = _GetMinimapAnchorFrame()
-  local map = _G.Minimap
-  if not parent or not map or map:IsForbidden() then
-    return nil
-  end
-
-  if parent.__pui_clockBox and not parent.__pui_clockBox:IsForbidden() then
+  -- Parent to the cluster, which shares the minimap's scale. Any other parent makes the box wider than the map.
+  local parent = _G.MinimapCluster
+  if parent.__pui_clockBox then
     return parent.__pui_clockBox
   end
 
@@ -432,10 +298,6 @@ local function _EnsureClockBox()
 end
 
 local function _ClockBox_UpdateCoords(box)
-  if not box or not box.CoordsText then
-    return
-  end
-
   local worldMap = _G.WorldMapFrame
   local mapID = worldMap and worldMap:IsVisible() and worldMap:GetMapID()
     or MapUtil.GetDisplayableMapForPlayer()
@@ -486,7 +348,7 @@ end
 local function ApplyHybridMinimapMask()
   -- Hybrid minimap (world map overlay) also needs a square mask
   local HybridMinimap = _G.HybridMinimap
-  if HybridMinimap and HybridMinimap.MapCanvas and HybridMinimap.CircleMask then
+  if HybridMinimap then
     HybridMinimap.CircleMask:SetTexture("Interface\\Buttons\\WHITE8X8")
     HybridMinimap.MapCanvas:SetUseMaskTexture(true)
   end
@@ -500,8 +362,7 @@ function MinimapModule:OnMinimapPlayerEvent(event)
 end
 
 function MinimapModule:RefreshCoordinateUpdates()
-  local cluster = _G.MinimapCluster
-  local box = cluster and cluster.__pui_clockBox
+  local box = _G.MinimapCluster.__pui_clockBox
   if not box then
     return
   end
@@ -526,10 +387,7 @@ function MinimapModule:RefreshCoordinateUpdates()
 end
 
 local function RestoreMinimapMailLayout()
-  local cluster = _G.MinimapCluster
-  local indicator = cluster and cluster.IndicatorFrame
-  local mail = indicator and indicator.MailFrame
-  if not mail or mail:IsForbidden() then return end
+  local mail = _G.MinimapCluster.IndicatorFrame.MailFrame
   local original = mail.__pui_mailOrig
   if not original then return end
 
@@ -559,7 +417,6 @@ end
 
 local function LayoutDayNight(cluster, box)
   local indicator = cluster.DielFrame
-  if not indicator or indicator:IsForbidden() then return 0 end
 
   if not box then
     if dayNightLayout then
@@ -602,27 +459,22 @@ end
 
 local function ApplyClockCoordsBox(db, restore)
   local map = _G.Minimap
-  if not map or map:IsForbidden() then
-    return
-  end
-
-  local btn = _ResolveClockButton()
-  local box
-  if restore then
-    box = _G.MinimapCluster.__pui_clockBox
-  else
-    box = _EnsureClockBox()
-  end
+  local cluster = _G.MinimapCluster
+  local tracking = cluster.Tracking
+  local calendar = _G.GameTimeFrame
+  local btn = _G.TimeManagerClockButton
+  local box = cluster.__pui_clockBox
   if not box then
-    return
+    if restore then return end
+    box = _EnsureClockBox()
   end
 
   local enableBox = not restore and db.clockBoxEnabled
-  local showCoords = db.clockBoxShowCoords and true or false
-  local showClock = db.hideClock ~= true
+  local showCoords = db.clockBoxShowCoords
+  local showClock = not db.hideClock
 
   if not enableBox then
-    if ns.Client.IsForever then LayoutDayNight(_G.MinimapCluster, nil) end
+    if ns.Client.IsForever then LayoutDayNight(cluster, nil) end
     RestoreMinimapMailLayout()
     _CancelClockCoordinateTicker(box)
     if restore and not box:IsShown() then return end
@@ -637,10 +489,9 @@ local function ApplyClockCoordsBox(db, restore)
       if o.p1 then
         btn:SetPoint(o.p1, o.relTo, o.p2, o.x, o.y)
       end
-      btn.__pui_clockBoxed = nil
     end
 
-    local zoneBtn = _G.MinimapCluster.ZoneTextButton
+    local zoneBtn = cluster.ZoneTextButton
     if zoneBtn.__pui_zoneOrig then
       local o = zoneBtn.__pui_zoneOrig
       zoneBtn:SetParent(o.parent)
@@ -653,7 +504,6 @@ local function ApplyClockCoordsBox(db, restore)
         zoneBtn:EnableDrawLayer("BACKGROUND")
         zoneBtn.__pui_zoneOrig = nil
       end
-      zoneBtn.__pui_zoneBoxed = nil
     end
 
     local zoneText = _G.MinimapZoneText
@@ -669,11 +519,7 @@ local function ApplyClockCoordsBox(db, restore)
     end
 
     -- Restore Tracking + Calendar if we previously boxed them.
-    local cluster = _G.MinimapCluster
-    local tracking = (cluster and cluster.Tracking) or nil
-    local calendar = _G.GameTimeFrame
-
-    if tracking and not (tracking.IsForbidden and tracking:IsForbidden()) and tracking.__pui_trackOrig then
+    if tracking.__pui_trackOrig then
       local o = tracking.__pui_trackOrig
       tracking:SetParent(o.parent)
       tracking:ClearAllPoints()
@@ -686,10 +532,9 @@ local function ApplyClockCoordsBox(db, restore)
         tracking:EnableDrawLayer("BACKGROUND")
         tracking.__pui_trackOrig = nil
       end
-      tracking.__pui_trackBoxed = nil
     end
 
-    if calendar and not (calendar.IsForbidden and calendar:IsForbidden()) and calendar.__pui_calOrig then
+    if calendar.__pui_calOrig then
       local o = calendar.__pui_calOrig
       calendar:SetParent(o.parent)
       calendar:ClearAllPoints()
@@ -700,7 +545,6 @@ local function ApplyClockCoordsBox(db, restore)
         calendar:SetScale(o.scale)
         calendar.__pui_calOrig = nil
       end
-      calendar.__pui_calBoxed = nil
     end
 
     if box.__pui_trackWrap then box.__pui_trackWrap:Hide() end
@@ -708,20 +552,12 @@ local function ApplyClockCoordsBox(db, restore)
 
     -- When top box is NOT enabled, do not touch clock/tracking/calendar/zone at all.
     -- But we must ensure Zone Text is visible again if we previously hid it while boxed.
-    local cluster = _G.MinimapCluster
-    local zbtn = (cluster and cluster.ZoneTextButton) or nil
-    local zt = _G.MinimapZoneText
+    zoneBtn:Show()
+    zoneBtn:SetAlpha(1)
+    zoneText:Show()
+    zoneText:SetAlpha(1)
 
-    if zbtn and not (zbtn.IsForbidden and zbtn:IsForbidden()) then
-      zbtn:Show()
-      if zbtn.SetAlpha then zbtn:SetAlpha(1) end
-    end
-    if zt and zt.Show then
-      zt:Show()
-      if zt.SetAlpha then zt:SetAlpha(1) end
-    end
-
-    _SetLastBoxHeight(0)
+    cluster.__pui_lastBoxHeight = 0
     return
   end
 
@@ -731,104 +567,43 @@ local function ApplyClockCoordsBox(db, restore)
   box:SetPoint("BOTTOMRIGHT", map, "TOPRIGHT", 0, 0)
 
   -- Ensure the box renders above the minimap.
-  local strata = (map.GetFrameStrata and map:GetFrameStrata()) or "MEDIUM"
-  if box.SetFrameStrata then
-    box:SetFrameStrata(strata)
-  end
-  if box.SetFrameLevel and map.GetFrameLevel then
-    box:SetFrameLevel((map:GetFrameLevel() or 0) + 50)
-  end
+  box:SetFrameStrata(map:GetFrameStrata())
+  box:SetFrameLevel(map:GetFrameLevel() + 50)
 
   -- Apply backdrop via Theme (border size from DB, bg color/alpha from DB).
-  local edge = tonumber(db.clockBoxBorderSize) or 1
-  if edge < 0 then edge = 0 end
-  if edge > 16 then edge = 16 end
-
-  Theme.SetSquareBackdrop(box, nil, edge)
-
-  local bgFrame = box._puiBg or box
-  local c = db.clockBoxBG or { 0, 0, 0, 0.55 }
-  if bgFrame and bgFrame.SetBackdropColor then
-    bgFrame:SetBackdropColor(c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 0.55)
-  end
+  Theme.SetSquareBackdrop(box, nil, math.max(0, math.min(16, db.clockBoxBorderSize)))
+  box._puiBg:SetBackdropColor(unpack(db.clockBoxBG))
 
   local pad = panelPadding
-
-  -- Resolve optional buttons we want inside the box.
-  local cluster = _G.MinimapCluster
-  local tracking = (cluster and cluster.Tracking) or nil
-  local calendar = _G.GameTimeFrame
-  local mail = cluster and cluster.IndicatorFrame.MailFrame
-
-  if tracking and tracking.IsForbidden and tracking:IsForbidden() then
-    tracking = nil
-  end
-  if calendar and calendar.IsForbidden and calendar:IsForbidden() then
-    calendar = nil
-  end
-  if mail and mail.IsForbidden and mail:IsForbidden() then
-    mail = nil
-  end
-
-  local showTracking = tracking and db.hideTracking ~= true
-  local showCalendar = calendar and db.hideCalendar ~= true
+  local mail = cluster.IndicatorFrame.MailFrame
+  local showTracking = not db.hideTracking
+  local showCalendar = not db.hideCalendar
+  local clockFS = btn and btn.__pui_clockFS
 
   -- Coords FS (top-right).
   local coordsFS = box.CoordsText
-  if coordsFS then
-    coordsFS:ClearAllPoints()
-    coordsFS:SetPoint("TOPRIGHT", box, "TOPRIGHT", -pad, -pad)
-    if coordsFS.SetJustifyH then
-      coordsFS:SetJustifyH("RIGHT")
-    end
-  end
+  coordsFS:ClearAllPoints()
+  coordsFS:SetPoint("TOPRIGHT", box, "TOPRIGHT", -pad, -pad)
+  coordsFS:SetJustifyH("RIGHT")
 
-  if coordsFS and coordsFS.SetFont then
-    local f, s, fl = nil, nil, nil
-
-    if btn and btn.__pui_clockFS and btn.__pui_clockFS.GetFont then
-      f, s, fl = ns.Theme.GetRuntimeFont(btn.__pui_clockFS)
-    end
-
-    if (not f or not s) and _G.GameFontNormalSmall and _G.GameFontNormalSmall.GetFont then
-      f, s, fl = _G.GameFontNormalSmall:GetFont()
-    end
-
-    if f and s then
-      local want = tonumber(db.clockBoxCoordFontSize) or 12
-      if want < 8 then want = 8 end
-      if want > 20 then want = 20 end
-      local appliedSize = Theme.ResolveFontSize(want, "minimap")
-      ns.Theme.SetRuntimeFont(coordsFS, f, math.floor(appliedSize + 0.5), fl)
-    end
-  end
-
-  if coordsFS then
-    if showCoords then
-      coordsFS:Show()
-    else
-      coordsFS:Hide()
-    end
-  end
+  local coordsFont, _, coordsFlags = ns.Theme.GetRuntimeFont(clockFS or _G.GameFontNormalSmall)
+  local coordsSize = math.max(8, math.min(20, db.clockBoxCoordFontSize))
+  ns.Theme.SetRuntimeFont(coordsFS, coordsFont, math.floor(Theme.ResolveFontSize(coordsSize, "minimap") + 0.5), coordsFlags)
+  coordsFS:SetShown(showCoords)
 
   -- Normalize small button sizing for Tracking/Calendar.
-  local _btnFontSize = nil
-  if btn and btn.__pui_clockFS and btn.__pui_clockFS.GetFont then
-    local _, s = btn.__pui_clockFS:GetFont()
-    _btnFontSize = tonumber(s)
+  local clockTextSize = 12
+  if clockFS then
+    clockTextSize = select(2, clockFS:GetFont())
   end
-  local iconSizeBase = math.max(12, ((_btnFontSize or 12) + 4))
-  if iconSizeBase > 18 then
-    iconSizeBase = 18
-  end
-  local iconSize = Pixel.Round(iconSizeBase)
+  local iconSize = Pixel.Round(math.max(12, math.min(18, clockTextSize + 4)))
 
   -- Wrappers to give BOTH Tracking and Calendar consistent Theme borders.
-  if not box.__pui_trackWrap or box.__pui_trackWrap:IsForbidden() then
+  if not box.__pui_trackWrap then
     box.__pui_trackWrap = CreateFrame("Frame", nil, box)
     box.__pui_trackWrap:EnableMouse(false)
   end
-  if not box.__pui_calWrap or box.__pui_calWrap:IsForbidden() then
+  if not box.__pui_calWrap then
     box.__pui_calWrap = CreateFrame("Frame", nil, box)
     box.__pui_calWrap:EnableMouse(false)
   end
@@ -837,7 +612,7 @@ local function ApplyClockCoordsBox(db, restore)
   Theme.SetSquareBackdrop(box.__pui_calWrap, nil, 1)
 
   -- Tracking: top-left (inside a themed wrapper so it matches Calendar).
-  if tracking then
+  do
     local wrap = box.__pui_trackWrap
     wrap:ClearAllPoints()
     wrap:SetPoint("TOPLEFT", box, "TOPLEFT", pad, -pad)
@@ -859,15 +634,10 @@ local function ApplyClockCoordsBox(db, restore)
     tracking:SetParent(wrap)
     tracking:ClearAllPoints()
     tracking:SetPoint("CENTER", wrap, "CENTER", 0, 0)
-    tracking.__pui_trackBoxed = true
-    if tracking.SetSize then
-      tracking:SetSize(iconSize, iconSize)
-    end
+    tracking:SetSize(iconSize, iconSize)
     if ns.Client.IsForever then
       tracking:DisableDrawLayer("BACKGROUND")
       tracking.Button:SetScale(iconSize / tracking.Button:GetWidth())
-    elseif tracking.Icon and tracking.Icon.SetAllPoints then
-      tracking.Icon:SetAllPoints(tracking)
     end
 
     if showTracking then
@@ -877,16 +647,14 @@ local function ApplyClockCoordsBox(db, restore)
       tracking:Hide()
       wrap:Hide()
     end
-  elseif box.__pui_trackWrap then
-    box.__pui_trackWrap:Hide()
   end
 
   -- Calendar: next to tracking (inside a themed wrapper so it matches Tracking).
-  if calendar then
+  do
     local wrap = box.__pui_calWrap
     wrap:ClearAllPoints()
 
-    if tracking and showTracking and box.__pui_trackWrap and box.__pui_trackWrap:IsShown() then
+    if showTracking then
       wrap:SetPoint("LEFT", box.__pui_trackWrap, "RIGHT", pad, 0)
     else
       wrap:SetPoint("TOPLEFT", box, "TOPLEFT", pad, -pad)
@@ -906,27 +674,11 @@ local function ApplyClockCoordsBox(db, restore)
     calendar:SetParent(wrap)
     calendar:ClearAllPoints()
     calendar:SetPoint("CENTER", wrap, "CENTER", 0, 0)
-    calendar.__pui_calBoxed = true
 
     if ns.Client.IsForever then
       calendar:SetScale(iconSize / calendar:GetWidth())
     else
-      if calendar.SetSize then
-        calendar:SetSize(iconSize, iconSize)
-      end
-
-      local nt = calendar.GetNormalTexture and calendar:GetNormalTexture()
-      if nt and nt.SetAllPoints then
-        nt:SetAllPoints(calendar)
-      end
-      local pt = calendar.GetPushedTexture and calendar:GetPushedTexture()
-      if pt and pt.SetAllPoints then
-        pt:SetAllPoints(calendar)
-      end
-      local ht = calendar.GetHighlightTexture and calendar:GetHighlightTexture()
-      if ht and ht.SetAllPoints then
-        ht:SetAllPoints(calendar)
-      end
+      calendar:SetSize(iconSize, iconSize)
     end
 
     if showCalendar then
@@ -936,11 +688,9 @@ local function ApplyClockCoordsBox(db, restore)
       calendar:Hide()
       wrap:Hide()
     end
-  elseif box.__pui_calWrap then
-    box.__pui_calWrap:Hide()
   end
 
-  if mail then
+  do
     if not mail.__pui_mailOrig then
       local original = {
         strata = mail:GetFrameStrata(),
@@ -978,7 +728,7 @@ local function ApplyClockCoordsBox(db, restore)
     textWidth = math.max(1, box:GetWidth() - pad * 2)
   end
   do
-    local zoneBtn = _G.MinimapCluster.ZoneTextButton
+    local zoneBtn = cluster.ZoneTextButton
     local zoneFS = _G.MinimapZoneText
 
     if not zoneBtn.__pui_zoneOrig then
@@ -1002,7 +752,7 @@ local function ApplyClockCoordsBox(db, restore)
     zoneBtn:SetParent(box)
     zoneBtn:ClearAllPoints()
     zoneBtn:SetPoint("BOTTOM", box, "BOTTOM", 0, pad + biomeHeight)
-    zoneBtn:SetWidth(box:GetWidth() or 1)
+    zoneBtn:SetWidth(box:GetWidth())
     if ns.Client.IsForever then
       zoneBtn:DisableDrawLayer("BACKGROUND")
     end
@@ -1016,18 +766,11 @@ local function ApplyClockCoordsBox(db, restore)
     zoneFS:SetMaxLines(1)
     box.__pui_zoneFS = zoneFS
 
-    if btn and btn.__pui_clockFS then
-      local f, s, fl = ns.Theme.GetRuntimeFont(btn.__pui_clockFS)
-      if f and s then
-        local want = tonumber(db.zoneTextFontSize) or 14
-        if want < 8 then want = 8 end
-        if want > 32 then want = 32 end
-        local appliedSize = Theme.ResolveFontSize(want, "minimap")
-        ns.Theme.SetRuntimeFont(zoneFS, f, math.floor(appliedSize + 0.5), fl)
-      end
-
-      local r, g, b, a = btn.__pui_clockFS:GetTextColor()
-      zoneFS:SetTextColor(r or 1, g or 1, b or 1, a or 1)
+    if clockFS then
+      local font, _, flags = ns.Theme.GetRuntimeFont(clockFS)
+      local size = math.max(8, math.min(32, db.zoneTextFontSize))
+      ns.Theme.SetRuntimeFont(zoneFS, font, math.floor(Theme.ResolveFontSize(size, "minimap") + 0.5), flags)
+      zoneFS:SetTextColor(clockFS:GetTextColor())
     end
 
     if db.hideZoneText == true then
@@ -1060,19 +803,12 @@ local function ApplyClockCoordsBox(db, restore)
 
 
     -- Anchor clock text to TOP with 2px padding (prevents "centered text" height assumptions).
-    if btn.__pui_clockFS and btn.__pui_clockFS.ClearAllPoints and btn.__pui_clockFS.SetPoint then
-      btn.__pui_clockFS:ClearAllPoints()
-      btn.__pui_clockFS:SetPoint("TOP", btn, "TOP", 0, 0)
-      if btn.__pui_clockFS.SetJustifyH then
-        btn.__pui_clockFS:SetJustifyH("CENTER")
-      end
-    end
+    clockFS:ClearAllPoints()
+    clockFS:SetPoint("TOP", btn, "TOP", 0, 0)
+    clockFS:SetJustifyH("CENTER")
 
     -- Ensure the clock button itself is tall enough for the chosen font size.
-    if btn.__pui_clockFS and btn.__pui_clockFS.GetStringHeight and btn.SetHeight then
-      local th = btn.__pui_clockFS:GetStringHeight() or 0
-      btn:SetHeight(math.ceil(th + 0.5))
-    end
+    btn:SetHeight(math.ceil(clockFS:GetStringHeight() + 0.5))
 
     if showClock then
       btn:Show()
@@ -1082,27 +818,16 @@ local function ApplyClockCoordsBox(db, restore)
   end
 
 
-  local h = tonumber(db.clockBoxHeight) or 0
+  local h = db.clockBoxHeight
   if h <= 0 then
-    local thClock = 0
-    local thZone = 0
-
-    if btn and btn.__pui_clockFS and btn.__pui_clockFS.GetStringHeight then
-      thClock = btn.__pui_clockFS:GetStringHeight() or 0
-    end
-
-    if not db.zoneTextAtBottom then
-      local zfs = box.__pui_zoneFS
-      if zfs and zfs.GetStringHeight then
-        thZone = zfs:GetStringHeight() or 0
-      end
-    end
+    local thClock = clockFS and clockFS:GetStringHeight() or 0
+    local thZone = db.zoneTextAtBottom and 0 or box.__pui_zoneFS:GetStringHeight()
 
     h = math.ceil((thClock + thZone) + 6)
   end
   h = h + biomeHeight
   box:SetHeight(h)
-  _SetLastBoxHeight(h)
+  cluster.__pui_lastBoxHeight = h
   _SyncMinimapCompositeBounds(db)
 
   box:SetScript("OnUpdate", nil)
@@ -1114,10 +839,6 @@ end
 
 local function ApplyAddonCompartmentVisibility(enabled)
   local compartment = _G.AddonCompartmentFrame
-  if not compartment or compartment:IsForbidden() then
-    return
-  end
-
   if enabled then
     if not compartment.__pui_hideHooked then
       compartment.__pui_hideHooked = true
@@ -1199,103 +920,34 @@ local function ApplyMinimapElementHides(db)
   ApplyAddonCompartmentVisibility(true)
 
   local cluster = _G.MinimapCluster
-  local boxOn = (db and db.clockBoxEnabled) and true or false
-
-  -- BorderTop is mutually exclusive with our top box:
-  -- - box enabled: hide BorderTop
-  -- - box disabled: show BorderTop (default behavior)
-  if cluster and not cluster:IsForbidden() and cluster.BorderTop then
-    local bt = cluster.BorderTop
-    local map = _G.Minimap
-
-    if boxOn then
-      bt:Hide()
-    else
-      bt:SetShown(db.hideBorderTop ~= true)
-
-      -- Force it to be above the minimap visually.
-      if map and not map:IsForbidden() then
-        bt:SetParent(map)
-        bt:ClearAllPoints()
-        bt:SetPoint("BOTTOMLEFT", map, "TOPLEFT", 0, 0)
-        bt:SetPoint("BOTTOMRIGHT", map, "TOPRIGHT", 0, 0)
-
-        local strata = (map.GetFrameStrata and map:GetFrameStrata()) or "MEDIUM"
-        if bt.SetFrameStrata then
-          bt:SetFrameStrata(strata)
-        end
-        if bt.SetFrameLevel and map.GetFrameLevel then
-          bt:SetFrameLevel((map:GetFrameLevel() or 0) + 60)
-        end
-      end
-    end
-  end
-
-  if cluster and not cluster:IsForbidden() and cluster.InstanceDifficulty then
-    if db.hideInstanceDifficulty then
-      cluster.InstanceDifficulty:Hide()
-    else
-      cluster.InstanceDifficulty:Show()
+  if not ns.Client.IsForever then
+    cluster.InstanceDifficulty:SetShown(not db.hideInstanceDifficulty)
+    if not db.hideInstanceDifficulty then
       ApplyMinimapInstanceDifficultyPosition(db)
     end
   end
 
-  if not boxOn then
-    ApplyClockCoordsBox(db)
-    if cluster and not cluster:IsForbidden() and cluster.Tracking then
-      cluster.Tracking:SetShown(db.hideTracking ~= true)
-    end
-    if _G.GameTimeFrame then _G.GameTimeFrame:SetShown(db.hideCalendar ~= true) end
-    local clock = _ResolveClockButton()
-    if clock then clock:SetShown(db.hideClock ~= true) end
-    ApplyExpansionLandingButton(db)
+  if db.clockBoxEnabled then
+    ApplyMinimapClockFont(db)
+  end
+  ApplyClockCoordsBox(db)
+
+  cluster.Tracking:SetShown(not db.hideTracking)
+  _G.GameTimeFrame:SetShown(not db.hideCalendar)
+  ApplyExpansionLandingButton(db)
+
+  if not db.clockBoxEnabled then
+    local clock = _G.TimeManagerClockButton
+    if clock then clock:SetShown(not db.hideClock) end
     return
   end
 
-  -- Top box enabled: apply our custom box behavior.
-  if cluster and not cluster:IsForbidden() then
-    if cluster.Tracking then
-      cluster.Tracking:SetShown(db.hideTracking ~= true)
-    end
+  if not db.hideZoneText then
+    local map = _G.Minimap
+    local zoneButton = cluster.ZoneTextButton
+    zoneButton:SetFrameLevel(map:GetFrameLevel() + 50)
+    zoneButton:SetFrameStrata(map:GetFrameStrata())
   end
-
-  ApplyMinimapClockFont(db)
-  ApplyClockCoordsBox(db)
-
-  if _G.GameTimeFrame then
-    _G.GameTimeFrame:SetShown(db.hideCalendar ~= true)
-  end
-
-  ApplyExpansionLandingButton(db)
-
-  do
-    local zt = _G.MinimapZoneText
-    local zbtn = (cluster and cluster.ZoneTextButton) or nil
-
-    if db.hideZoneText then
-      if zt then zt:Hide() end
-      if zbtn then zbtn:Hide() end
-    else
-      if zbtn then
-        zbtn:Show()
-        if zbtn.SetAlpha then zbtn:SetAlpha(1) end
-
-        local map = _G.Minimap
-        if map and map.GetFrameLevel and zbtn.SetFrameLevel then
-          zbtn:SetFrameLevel((map:GetFrameLevel() or 0) + 50)
-        end
-        if map and map.GetFrameStrata and zbtn.SetFrameStrata then
-          zbtn:SetFrameStrata(map:GetFrameStrata() or "LOW")
-        end
-      end
-
-      if zt then
-        zt:Show()
-        if zt.SetAlpha then zt:SetAlpha(1) end
-      end
-    end
-  end
-
 end
 
 
@@ -1307,7 +959,7 @@ local function SetMinimapClusterMousePassthrough(cluster, passthrough)
     clusterMouseAfterCombat:Unregister()
     clusterMouseAfterCombat = nil
   end
-  if passthrough == (clusterMouseState ~= nil) or not cluster or cluster:IsForbidden() then
+  if passthrough == (clusterMouseState ~= nil) then
     return
   end
 
@@ -1341,8 +993,7 @@ local function ApplyMinimapSkin(map, cluster, db)
   ApplyMinimapMask(map)
   MinimapCompassTexture:Hide()
 
-  if not cluster or cluster:IsForbidden() then return end
-  local edge = math.max(0, math.min(16, tonumber(db.clockBoxBorderSize) or 1))
+  local edge = math.max(0, math.min(16, db.clockBoxBorderSize))
   local b = cluster.__pui_mmBorder
   if not b then
     -- The Forever border follows the rendered map's visibility.
@@ -1350,10 +1001,8 @@ local function ApplyMinimapSkin(map, cluster, db)
     b.__puiUseTextureBackdrop = ns.Client.IsForever
     cluster.__pui_mmBorder = b
   end
-  b:SetFrameStrata((map.GetFrameStrata and map:GetFrameStrata()) or "MEDIUM")
-  if b.SetFrameLevel and map.GetFrameLevel then
-    b:SetFrameLevel((map:GetFrameLevel() or 0) + 40)
-  end
+  b:SetFrameStrata(map:GetFrameStrata())
+  b:SetFrameLevel(map:GetFrameLevel() + 40)
 
   b:ClearAllPoints()
   b:SetPoint("TOPLEFT", map, "TOPLEFT", 0, 0)
@@ -1368,10 +1017,6 @@ end
 
 local function ApplySquareMask(db)
   local map = _G.Minimap
-  if not map or map:IsForbidden() then
-    return
-  end
-
   local cluster = _G.MinimapCluster
 
   if ns.Client.IsForever then
@@ -1384,58 +1029,25 @@ local function ApplySquareMask(db)
 
   map:SetHitRectInsets(0, 0, 0, 0)
 
-
-  -- Optional size tweak
-  local size = db.size or 200
-
-  -- Resize the visible container (Cluster) AND the real Minimap.
-  if cluster and not cluster:IsForbidden() then
-    if MinimapModule:IsEnabled() then
-      SetMinimapClusterMousePassthrough(cluster, true)
-    end
-    -- Cluster is layout-driven. The most stable way to make *all attached widgets*
-    -- move with the minimap is to keep a base size and scale the whole cluster.
-    local base = cluster.__pui_baseSize
-    if not base then
-      local natural = 0
-
-      -- Try to match the natural Blizzard top row width so Tracking + BorderTop + Calendar line up with the map.
-      if cluster.BorderTop and cluster.BorderTop.GetWidth then
-        natural = tonumber(cluster.BorderTop:GetWidth()) or 0
-      end
-
-      local tw = 0
-      if cluster.Tracking and cluster.Tracking.GetWidth then
-        tw = tonumber(cluster.Tracking:GetWidth()) or 0
-      end
-
-      local cw = 0
-      local cal = _G.GameTimeFrame
-      if cal and not (cal.IsForbidden and cal:IsForbidden()) and cal.GetWidth then
-        cw = tonumber(cal:GetWidth()) or 0
-      end
-
-      if (tw > 0) and (cw > 0) then
-        -- Add a small cushion so the two buttons don't feel squeezed.
-        natural = math.max(natural, tw + cw + 8)
-      end
-
-      base = math.floor(math.max((map:GetWidth() or 200), natural, 200) + 0.5)
-      if base <= 0 then base = 200 end
-      cluster.__pui_baseSize = base
-    end
-
-    local scale = (tonumber(size) or base) / base
-    if scale <= 0 then scale = 1 end
-
-    cluster:SetScale(scale)
-    if foreverLayout then foreverHolder:SetScale(scale) end
-    cluster.__pui_effectiveSize = tonumber(size) or base
-
-    _SyncMinimapCompositeBounds(db)
-  else
-    map:SetSize(size, size)
+  if MinimapModule:IsEnabled() then
+    SetMinimapClusterMousePassthrough(cluster, true)
   end
+
+  -- Cluster is layout-driven. The most stable way to make *all attached widgets*
+  -- move with the minimap is to keep a base size and scale the whole cluster.
+  local base = cluster.__pui_baseSize
+  if not base then
+    -- Fit the tracking and calendar buttons side by side, with a small gap.
+    local buttons = cluster.Tracking:GetWidth() + _G.GameTimeFrame:GetWidth() + 8
+    base = math.floor(math.max(map:GetWidth(), buttons, 200) + 0.5)
+    cluster.__pui_baseSize = base
+  end
+
+  local scale = db.size / base
+  cluster:SetScale(scale)
+  if foreverLayout then foreverHolder:SetScale(scale) end
+
+  _SyncMinimapCompositeBounds(db)
 
   MinimapBackdrop:Hide()
   ApplyMinimapSkin(map, cluster, db)
@@ -1476,10 +1088,6 @@ end
 RegisterMinimapMover = function()
   if ns.Client.IsForever and not foreverLayout then return end
   local mm = foreverLayout and foreverHolder or _G.MinimapCluster
-  if mm:IsForbidden() then
-    return
-  end
-
   local function GetDB()
     return MinimapModule.db.profile
   end
@@ -1597,7 +1205,6 @@ do
   ApplyMinimapLayout = function()
     layoutQueued = false
     local map, cluster = _G.Minimap, _G.MinimapCluster
-    if not map or not cluster or map:IsForbidden() or cluster:IsForbidden() then return end
 
     if ns.Client.IsForever and layoutWanted and compassShown == nil then
       compassShown = MinimapCompassTexture:IsShown()
@@ -1642,18 +1249,9 @@ do
         zoom.button:SetMouseClickEnabled(zoom.mouseClicks)
         zoom.button:SetMouseMotionEnabled(zoom.mouseMotion)
       end
-      if previous.header then
-        local header = cluster.BorderTop
-        header:SetParent(previous.header.parent)
-        RestoreGeometry(header, previous.header.geometry)
-        header:SetFrameStrata(previous.header.strata)
-        header:SetFrameLevel(previous.header.level)
-        header:SetShown(previous.header.shown)
-      end
       map:SetHitRectInsets(unpack(previous.hitInsets))
       foreverHolder:Hide()
       cluster.__pui_baseSize = nil
-      cluster.__pui_effectiveSize = nil
       MinimapBackdrop:SetShown(previous.backdropShown)
       cluster:UpdateMinimapConfig()
       SetMinimapClusterMousePassthrough(cluster, false)
@@ -1684,16 +1282,6 @@ do
         zoomHitAreaPoints = CapturePoints(map.ZoomHitArea),
         zoomButtons = { CaptureZoomButton(map.ZoomIn), CaptureZoomButton(map.ZoomOut) },
       }
-      local header = cluster.BorderTop
-      if header then
-        foreverLayout.header = {
-          parent = header:GetParent(),
-          geometry = CaptureGeometry(header),
-          strata = header:GetFrameStrata(),
-          level = header:GetFrameLevel(),
-          shown = header:IsShown(),
-        }
-      end
       map:SetParent(foreverHolder)
       map:SetScale(1)
       map:ClearAllPoints()
@@ -1783,7 +1371,7 @@ end
 
 local function StopMinimapLayout()
   local cluster = _G.MinimapCluster
-  _CancelClockCoordinateTicker(cluster and cluster.__pui_clockBox)
+  _CancelClockCoordinateTicker(cluster.__pui_clockBox)
   if ns.Client.IsForever then
     MinimapModule:StopBiomes()
     QueueMinimapLayout(false)
@@ -1828,48 +1416,30 @@ function MinimapModule:RefreshFonts()
     ApplyBottomZoneFont(_G.MinimapZoneText, db)
   end
 
-  local cluster = _G.MinimapCluster
-  local box = cluster and cluster.__pui_clockBox
+  local box = _G.MinimapCluster.__pui_clockBox
   if not box then
     return
   end
 
-  local btn = _ResolveClockButton()
-  local sourceFontString = btn and btn.__pui_clockFS or _G.GameFontNormalSmall
-  if not sourceFontString or not sourceFontString.GetFont then
-    return
-  end
+  local btn = _G.TimeManagerClockButton
+  local fontPath, _, flags = ns.Theme.GetRuntimeFont(btn and btn.__pui_clockFS or _G.GameFontNormalSmall)
 
-  local fontPath, _, flags = ns.Theme.GetRuntimeFont(sourceFontString)
-  if not fontPath then
-    return
-  end
-
-  local coordsFS = box.CoordsText
-  if coordsFS and coordsFS.SetFont then
-    local baseSize = tonumber(db.clockBoxCoordFontSize) or 12
-    if baseSize < 8 then baseSize = 8 end
-    if baseSize > 20 then baseSize = 20 end
-
-    ns.Theme.SetRuntimeFont(
-      coordsFS,
-      fontPath,
-      math.floor(Theme.ResolveFontSize(baseSize, "minimap") + 0.5),
-      flags or ""
-    )
-  end
+  local coordsSize = math.max(8, math.min(20, db.clockBoxCoordFontSize))
+  ns.Theme.SetRuntimeFont(
+    box.CoordsText,
+    fontPath,
+    math.floor(Theme.ResolveFontSize(coordsSize, "minimap") + 0.5),
+    flags
+  )
 
   local zoneFS = box.__pui_zoneFS
-  if not bottomZoneLayout and zoneFS and zoneFS.SetFont then
-    local baseSize = tonumber(db.zoneTextFontSize) or 14
-    if baseSize < 8 then baseSize = 8 end
-    if baseSize > 32 then baseSize = 32 end
-
+  if not bottomZoneLayout and zoneFS then
+    local zoneSize = math.max(8, math.min(32, db.zoneTextFontSize))
     ns.Theme.SetRuntimeFont(
       zoneFS,
       fontPath,
-      math.floor(Theme.ResolveFontSize(baseSize, "minimap") + 0.5),
-      flags or ""
+      math.floor(Theme.ResolveFontSize(zoneSize, "minimap") + 0.5),
+      flags
     )
   end
 end
@@ -1907,7 +1477,7 @@ function MinimapModule:OnDisable()
   self:UnregisterEvent("CHALLENGE_MODE_COMPLETED")
   self:UnregisterEvent("CHALLENGE_MODE_RESET")
 
-  if not ns.Client.IsForever and _G.GetMinimapShape == PleebUI_GetMinimapShape and OriginalGetMinimapShape then
+  if not ns.Client.IsForever and _G.GetMinimapShape == PleebUI_GetMinimapShape then
     _G.GetMinimapShape = OriginalGetMinimapShape
   end
 end
@@ -1951,7 +1521,7 @@ local function MinimapProvider(AddonObj)
               name = "Collect addon buttons",
               order = 20,
               get = function()
-                return db.bucketEnabled ~= false
+                return db.bucketEnabled
               end,
               set = function(_, v)
                 db.bucketEnabled = not not v
@@ -2260,8 +1830,6 @@ local function MinimapProvider(AddonObj)
     panel.clockBoxHeight.name = "Height"
     panel.clockBoxHeight.disabled = function() return db.clockBoxEnabled ~= true end
     panel.clockBoxBG.disabled = panel.clockBoxHeight.disabled
-    map.hideBorderTop = HideToggle("Hide Blizzard top border", "hideBorderTop", 60)
-    map.hideBorderTop.disabled = function() return db.clockBoxEnabled == true end
     map.hideTracking = HideToggle("Hide tracking button", "hideTracking", 70)
     map.hideCalendar = HideToggle("Hide calendar button", "hideCalendar", 80)
     for key, option in pairs(source.difficulty.args) do
@@ -2332,18 +1900,14 @@ local function MinimapProvider(AddonObj)
 end
 
   MinimapModule.OnInitialize = P:Def("MinimapModule.OnInitialize", MinimapModule.OnInitialize)
-  _SetLastBoxHeight = P:Def("_SetLastBoxHeight", _SetLastBoxHeight)
   _SyncMinimapCompositeBounds = P:Def("_SyncMinimapCompositeBounds", _SyncMinimapCompositeBounds)
   ApplyMinimapInstanceDifficultyPosition = P:Def("ApplyMinimapInstanceDifficultyPosition", ApplyMinimapInstanceDifficultyPosition)
-  GetExpansionLandingButton = P:Def("GetExpansionLandingButton", GetExpansionLandingButton)
   ReapplyExpansionLandingButton = P:Def("ReapplyExpansionLandingButton", ReapplyExpansionLandingButton)
   HookExpansionLandingButton = P:Def("HookExpansionLandingButton", HookExpansionLandingButton)
   StyleExpansionLandingButton = P:Def("StyleExpansionLandingButton", StyleExpansionLandingButton)
   ApplyExpansionLandingButton = P:Def("ApplyExpansionLandingButton", ApplyExpansionLandingButton)
   ApplyMinimapAnchor = P:Def("ApplyMinimapAnchor", ApplyMinimapAnchor)
   ApplyMinimapClockFont = P:Def("ApplyMinimapClockFont", ApplyMinimapClockFont)
-  _GetMinimapAnchorFrame = P:Def("_GetMinimapAnchorFrame", _GetMinimapAnchorFrame)
-  _ResolveClockButton = P:Def("_ResolveClockButton", _ResolveClockButton)
   _EnsureClockBox = P:Def("_EnsureClockBox", _EnsureClockBox)
   _ClockBox_UpdateCoords = P:Def("_ClockBox_UpdateCoords", _ClockBox_UpdateCoords)
   _CancelClockCoordinateTicker = P:Def("_CancelClockCoordinateTicker", _CancelClockCoordinateTicker)

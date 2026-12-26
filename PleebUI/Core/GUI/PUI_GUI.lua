@@ -19,8 +19,7 @@ local function _PUI_ApplyAuraSpellIDTooltipCVarForOptions(optionsOpen)
   local enabled = optionsOpen == true
 
   if not enabled then
-    local profile = Addon.db and Addon.db.profile
-    local quality = profile and profile.quality
+    local quality = Addon.db.profile.quality
     enabled = quality and quality.showAuraSpellIDs == true or false
   end
 
@@ -1317,13 +1316,13 @@ local function _PUI_RecordOptionsHistory(path)
   end
 
   local history = State.optionsHistory
-  if type(history) ~= "table" then
+  if not history then
     history = {}
     State.optionsHistory = history
     State.optionsHistoryIndex = 0
   end
 
-  local index = tonumber(State.optionsHistoryIndex) or 0
+  local index = State.optionsHistoryIndex
   local current = history[index]
 
   if current and _PUI_OptionsPathsEqual(current, path) then
@@ -1342,11 +1341,11 @@ _PUI_RecordOptionsHistory = PUI_OptionsProfiler:Def("_PUI_RecordOptionsHistory",
 
 local function _PUI_NavigateOptionsHistory(direction)
   local history = State.optionsHistory
-  local index = tonumber(State.optionsHistoryIndex) or 0
-
-  if type(history) ~= "table" or index < 1 then
+  if not history then
     return false
   end
+
+  local index = State.optionsHistoryIndex
 
   local targetIndex = index + direction
 
@@ -2060,18 +2059,14 @@ local function _PUI_EnsureRootNavButton(btn)
   btn.__puiRootNavLabel:SetJustifyH("LEFT")
   btn.__puiRootNavLabel:SetJustifyV("MIDDLE")
   btn.__puiRootNavLabel:SetWordWrap(false)
-  if btn.__puiRootNavLabel.SetMaxLines then
-    btn.__puiRootNavLabel:SetMaxLines(1)
-  end
+  btn.__puiRootNavLabel:SetMaxLines(1)
 
   btn.__puiRootNavDescription = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   btn.__puiRootNavDescription.__puiOptionsFontOwned = true
   btn.__puiRootNavDescription:SetJustifyH("LEFT")
   btn.__puiRootNavDescription:SetJustifyV("TOP")
   btn.__puiRootNavDescription:SetWordWrap(false)
-  if btn.__puiRootNavDescription.SetMaxLines then
-    btn.__puiRootNavDescription:SetMaxLines(1)
-  end
+  btn.__puiRootNavDescription:SetMaxLines(1)
 
   btn.__puiRootNavBadge = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   btn.__puiRootNavBadge.__puiOptionsFontOwned = true
@@ -2559,7 +2554,7 @@ local function _PUI_RefreshRootRegistryNav(frame)
     tostring(scrollRightInset),
     tostring(navShellWidth),
     tostring(navShellHeight),
-    tostring(frame:GetFrameStrata() or ""),
+    frame:GetFrameStrata(),
     tostring(scrollFrameLevel),
   }, "\030")
 
@@ -2609,7 +2604,7 @@ local function _PUI_RefreshRootRegistryNav(frame)
   local hostFrameLevel = scroll:GetFrameLevel() + 1
   local hostChromeKey = table.concat({
     scrollChromeKey,
-    tostring(scroll:GetFrameStrata() or ""),
+    scroll:GetFrameStrata(),
     tostring(hostFrameLevel),
   }, "\030")
 
@@ -2688,7 +2683,7 @@ local function _PUI_RefreshRootRegistryNav(frame)
 
     btn:SetParent(host)
     btn:SetFrameStrata(host:GetFrameStrata())
-    btn:SetFrameLevel((host:GetFrameLevel() or 1) + 1)
+    btn:SetFrameLevel(host:GetFrameLevel() + 1)
     btn:SetHeight(navHeight)
     btn:SetAlpha(1)
     btn:EnableMouse(true)
@@ -3734,28 +3729,24 @@ local function _PUI_FindRetainedOptionsGroup(root, path)
       return
     end
 
-    if widget.GetUserDataTable then
-      local user = widget:GetUserDataTable()
-      local widgetPath = user and user.path
-      local depth = type(widgetPath) == "table" and #widgetPath or 0
+    local user = widget:GetUserDataTable()
+    local widgetPath = user.path
+    local depth = type(widgetPath) == "table" and #widgetPath or 0
 
-      if user
-        and user.appName == PUI_OPTIONS_APP
-        and depth < #path
-        and depth > bestDepth
-        and _PUI_OptionsPathStartsWith(path, widgetPath)
-      then
-        if widget.type == "TreeGroup" and widget.SelectByValue then
-          local remainder = {}
-          for index = depth + 1, #path do
-            remainder[#remainder + 1] = path[index]
-          end
-
-          bestWidget = widget
-          bestValue = table.concat(remainder, "\001")
-          bestDepth = depth
-        end
+    if user.appName == PUI_OPTIONS_APP
+      and depth < #path
+      and depth > bestDepth
+      and _PUI_OptionsPathStartsWith(path, widgetPath)
+      and widget.type == "TreeGroup"
+    then
+      local remainder = {}
+      for index = depth + 1, #path do
+        remainder[#remainder + 1] = path[index]
       end
+
+      bestWidget = widget
+      bestValue = table.concat(remainder, "\001")
+      bestDepth = depth
     end
 
     for _, child in ipairs(widget.children or {}) do

@@ -5,13 +5,11 @@
 
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
-ns.UFTankFrames = ns.UFTankFrames or {}
-
-local TankFrames = ns.UFTankFrames
+local TankFrames = {}
+ns.UFTankFrames = TankFrames
 
 local _G = _G
 local UIParent = _G.UIParent
-local type = _G.type
 
 local FrameUtil = ns.FrameUtil
 local UFLayout = ns.UFLayout
@@ -57,21 +55,19 @@ function TankFrames.ReanchorMover(owner)
 
   owner.mainTankMover:ClearAllPoints()
   owner.mainTankMover:SetPoint(
-    moverDB.point or "CENTER",
-    _G[moverDB.relativeTo or "UIParent"] or UIParent,
-    moverDB.relativePoint or moverDB.point or "CENTER",
-    Round(moverDB.x or 0),
-    Round(moverDB.y or 0)
+    moverDB.point,
+    _G[moverDB.relativeTo] or UIParent,
+    moverDB.relativePoint,
+    Round(moverDB.x),
+    Round(moverDB.y)
   )
 end
 
 function TankFrames.EnsureMover(owner)
-  local db = owner.db.profile
   local moverDB = TankFrames.EnsureMoverDB(owner)
 
   owner._mainTankMoverOwner = owner._mainTankMoverOwner or {}
 
-  local point = FrameUtil.GetGroupedMoverAnchorPoint(db)
   local mover = FrameUtil.EnsureHeaderMover(
     owner._mainTankMoverOwner,
     "RaidMainTankFrames",
@@ -79,10 +75,10 @@ function TankFrames.EnsureMover(owner)
     owner.mainTankHeader,
     moverDB,
     {
-      defaultPoint = moverDB.point or point,
-      defaultRelativePoint = moverDB.relativePoint or moverDB.point or point,
-      anchorPoint = moverDB.point or point,
-      anchorRelativePoint = moverDB.relativePoint or moverDB.point or point,
+      defaultPoint = moverDB.point,
+      defaultRelativePoint = moverDB.relativePoint,
+      anchorPoint = moverDB.point,
+      anchorRelativePoint = moverDB.relativePoint,
       label = "Main Tanks",
       moduleKey = "unitFrames",
       moduleLabel = "Unit Frames",
@@ -129,14 +125,14 @@ function TankFrames.ApplyHeaderAnchor(owner)
   local db = owner.db.profile
   local moverDB = db.mainTankMover
 
-  if owner.mainTankMover and type(moverDB) == "table" and moverDB.point and moverDB.relativePoint then
+  if owner.mainTankMover and moverDB and moverDB.point and moverDB.relativePoint then
     owner.mainTankHeader:ClearAllPoints()
     owner.mainTankHeader:SetPoint(moverDB.point, owner.mainTankMover, moverDB.relativePoint, 0, 0)
     return
   end
 
   local xDir, yDir = FrameUtil.GetGroupedLayoutDirectionParts(db)
-  local width = Round(db.width or 80)
+  local width = Round(db.width)
   local point = (yDir == "UP") and "BOTTOM" or "TOP"
   local relativePoint
   local xOffset = Round((width / 2) + MAIN_TANK_HEADER_SPACING)
@@ -159,7 +155,7 @@ function TankFrames.EnsureHeader(owner)
 
   local db = owner.db.profile
   local yDir = select(2, FrameUtil.GetGroupedLayoutDirectionParts(db))
-  local rowSpacing = Round(db.rowSpacing or 3)
+  local rowSpacing = Round(db.rowSpacing)
   local pointAttr = (yDir == "UP") and "BOTTOM" or "TOP"
   local yOffsetAttr = (yDir == "UP") and rowSpacing or -rowSpacing
 
@@ -175,7 +171,7 @@ function TankFrames.EnsureHeader(owner)
     showPlayer = false,
     groupFilter = "MAINTANK",
     sortMethod = (db.sortOrder == "NAME") and "NAME" or "INDEX",
-    sortDir = db.sortDir or "ASC",
+    sortDir = db.sortDir,
     point = pointAttr,
     xOffset = 0,
     yOffset = yOffsetAttr,
@@ -229,7 +225,7 @@ function TankFrames.RefreshLayout(owner)
 
   local header = TankFrames.EnsureHeader(owner)
   local _, yDir = FrameUtil.GetGroupedLayoutDirectionParts(db)
-  local rowSpacing = Round(db.rowSpacing or 3)
+  local rowSpacing = Round(db.rowSpacing)
   local width, height = UFLayout.GetRaidMainFrameSize(db)
 
   SetHeaderAttribute(header, "showParty", false)
@@ -238,7 +234,7 @@ function TankFrames.RefreshLayout(owner)
   SetHeaderAttribute(header, "showPlayer", false)
   SetHeaderAttribute(header, "groupFilter", "MAINTANK")
   SetHeaderAttribute(header, "sortMethod", (db.sortOrder == "NAME") and "NAME" or "INDEX")
-  SetHeaderAttribute(header, "sortDir", db.sortDir or "ASC")
+  SetHeaderAttribute(header, "sortDir", db.sortDir)
   SetHeaderAttribute(header, "point", (yDir == "UP") and "BOTTOM" or "TOP")
   SetHeaderAttribute(header, "xOffset", 0)
   SetHeaderAttribute(header, "yOffset", (yDir == "UP") and rowSpacing or -rowSpacing)
@@ -308,7 +304,6 @@ function TankFrames.IterateFrames(owner, callback)
 end
 
 
-Round = P:Def("Round", Round)
 SetHeaderAttribute = P:Def("SetHeaderAttribute", SetHeaderAttribute)
 ConfigureTankChildren = P:Def("ConfigureTankChildren", ConfigureTankChildren)
 TankFrames.EnsureMoverDB = P:Def("TankFrames.EnsureMoverDB", TankFrames.EnsureMoverDB)

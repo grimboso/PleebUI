@@ -41,14 +41,6 @@ local _pcmHooksRuntimeActive = true
 local _methodHooks = setmetatable({}, { __mode = "k" })
 
 function Hooks.HookMethod(obj, method, key, fn)
-  if not (obj and method and key and fn) then
-    return false
-  end
-  if type(fn) ~= "function" then
-    return false
-  end
-
-
   local mt = _methodHooks[obj]
   if not mt then
     mt = {}
@@ -66,12 +58,8 @@ function Hooks.HookMethod(obj, method, key, fn)
   end
   mm[key] = true
 
-  if obj[method] then
-    hooksecurefunc(obj, method, fn)
-    return true
-  end
-
-  return false
+  hooksecurefunc(obj, method, fn)
+  return true
 end
 
 local function _InBlizzardEditMode()
@@ -119,10 +107,6 @@ _PCM_HooksEnabled = function()
 end
 
 function Hooks.HookEditMode(module)
-  if not module then
-    return
-  end
-
   local initialActive = ns.Addon:IsBlizzardEditModeActive()
 
   if module.__puiPCM_EditHooked then
@@ -148,23 +132,13 @@ function Hooks.HookEditMode(module)
     module:_OnBlizzardEditModeChanged(enable)
   end
 
-  local function HookBlizzardEditModeExit()
-    local manager = _G.EditModeManagerFrame
-    if not manager then
-      return
-    end
-
-    Hooks.HookMethod(manager, "ExitEditMode", "PCM_EditModeExit", function()
-      FireBlizzardEditModeState(false)
-    end)
-  end
-
   EventRegistry:RegisterCallback("EditMode.Enter", function()
-    HookBlizzardEditModeExit()
     FireBlizzardEditModeState(true)
   end, module)
 
-  HookBlizzardEditModeExit()
+  Hooks.HookMethod(EditModeManagerFrame, "ExitEditMode", "PCM_EditModeExit", function()
+    FireBlizzardEditModeState(false)
+  end)
   Hooks.SetBlizzardEditModeActive(initialActive)
   module.__puiPCM_LastBlizzardEditModeState = initialActive
 end

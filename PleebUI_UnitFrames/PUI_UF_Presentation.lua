@@ -12,8 +12,7 @@ ns.UFPresentation = UnitFramePresentation
 
 local CreateFrame = CreateFrame
 local InCombatLockdown = InCombatLockdown
-local tonumber = tonumber
-local type = type
+local UnpackColor = ns.Util.UnpackColor
 
 local PreviewFrameIndex = 0
 
@@ -42,15 +41,11 @@ end
 
 local function ApplyProvider(frame, state)
   local provider = frame.__puiPresentationProvider
-  if not provider then
-    return
-  end
-
-  local healthMax = tonumber(Presentation.Read(provider, "healthMax", 100, frame, state)) or 100
-  local health = tonumber(Presentation.Read(provider, "health", healthMax, frame, state)) or healthMax
-  local powerMin = tonumber(Presentation.Read(provider, "powerMin", 0, frame, state)) or 0
-  local powerMax = tonumber(Presentation.Read(provider, "powerMax", 100, frame, state)) or 100
-  local power = tonumber(Presentation.Read(provider, "power", powerMax, frame, state)) or powerMax
+  local healthMax = Presentation.Read(provider, "healthMax", 100, frame, state)
+  local health = Presentation.Read(provider, "health", healthMax, frame, state)
+  local powerMin = Presentation.Read(provider, "powerMin", 0, frame, state)
+  local powerMax = Presentation.Read(provider, "powerMax", 100, frame, state)
+  local power = Presentation.Read(provider, "power", powerMax, frame, state)
 
   frame.Health:SetMinMaxValues(0, healthMax)
   frame.Health:SetValue(health)
@@ -59,64 +54,27 @@ local function ApplyProvider(frame, state)
   frame.Power:SetValue(power)
 
   local name = Presentation.Read(provider, "name", nil, frame, state)
-  if issecretvalue(name) or name ~= nil then
-    if ns.Client.IsForever then
-      local text = state.config and state.config.text
-      local format = text and text.nameFormat or "full"
-      if frame.unit == "player" then
-        local playerName = ns.UFTags.GetDisplayName("player", format)
-        if issecretvalue(playerName) or playerName then name = playerName end
-      else
-        name = ns.UFTags.FormatCharacterName(name, Presentation.Read(provider, "surname", nil, frame, state), format)
-      end
-    end
-    if frame.__puiTextApplyShowLevel then
-      local level = frame.unit:match("^boss%d+$") and "??" or UnitEffectiveLevel("player")
-      frame.NameText:SetFormattedText("%s %s", level, name)
+  if ns.Client.IsForever then
+    local format = state.config.text.nameFormat or "full"
+    if frame.unit == "player" then
+      local playerName = ns.UFTags.GetDisplayName("player", format)
+      if issecretvalue(playerName) or playerName then name = playerName end
     else
-      frame.NameText:SetText(name)
+      name = ns.UFTags.FormatCharacterName(name, Presentation.Read(provider, "surname", nil, frame, state), format)
     end
   end
-
-  local healthText = Presentation.Read(provider, "healthText", nil, frame, state)
-  if healthText ~= nil then
-    frame.HealthText:SetText(healthText)
+  if frame.__puiTextApplyShowLevel then
+    local level = frame.unit:match("^boss%d+$") and "??" or UnitEffectiveLevel("player")
+    frame.NameText:SetFormattedText("%s %s", level, name)
+  else
+    frame.NameText:SetText(name)
   end
 
-  local powerText = Presentation.Read(provider, "powerText", nil, frame, state)
-  if powerText ~= nil then
-    frame.PowerText:SetText(powerText)
-  end
-
-  local healthColor = Presentation.Read(provider, "healthColor", nil, frame, state)
-  if type(healthColor) == "table" then
-    frame.Health:SetStatusBarColor(
-      healthColor[1] or healthColor.r or 1,
-      healthColor[2] or healthColor.g or 1,
-      healthColor[3] or healthColor.b or 1,
-      healthColor[4] or healthColor.a or 1
-    )
-  end
-
-  local powerColor = Presentation.Read(provider, "powerColor", nil, frame, state)
-  if type(powerColor) == "table" then
-    frame.Power:SetStatusBarColor(
-      powerColor[1] or powerColor.r or 1,
-      powerColor[2] or powerColor.g or 1,
-      powerColor[3] or powerColor.b or 1,
-      powerColor[4] or powerColor.a or 1
-    )
-  end
-
-  local healthMissingColor = Presentation.Read(provider, "healthMissingColor", nil, frame, state)
-  if type(healthMissingColor) == "table" and frame.healthBG then
-    frame.healthBG:SetVertexColor(
-      healthMissingColor[1] or healthMissingColor.r or 1,
-      healthMissingColor[2] or healthMissingColor.g or 1,
-      healthMissingColor[3] or healthMissingColor.b or 1,
-      healthMissingColor[4] or healthMissingColor.a or 1
-    )
-  end
+  frame.HealthText:SetText(Presentation.Read(provider, "healthText", nil, frame, state))
+  frame.PowerText:SetText(Presentation.Read(provider, "powerText", nil, frame, state))
+  frame.Health:SetStatusBarColor(UnpackColor(Presentation.Read(provider, "healthColor", nil, frame, state)))
+  frame.Power:SetStatusBarColor(UnpackColor(Presentation.Read(provider, "powerColor", nil, frame, state)))
+  frame.healthBG:SetVertexColor(UnpackColor(Presentation.Read(provider, "healthMissingColor", nil, frame, state)))
 end
 
 function UnitFramePresentation.Create(parent, context)
@@ -131,7 +89,7 @@ function UnitFramePresentation.Create(parent, context)
   PreparePreviewFrame(frame)
   frame.__puiPresentationFrame = true
 
-  local unit = context.unit or "player"
+  local unit = context.unit
   local cfg = context.config
 
   frame.unit = unit
@@ -160,7 +118,7 @@ end
 
 function UnitFramePresentation.ApplyStyle(frame, state)
   local cfg = state.config
-  local colors = state.colors or UFStyle.GetUFThemeColors()
+  local colors = state.colors
   local layout = state.layout
 
   if state.useClassColor ~= nil then
@@ -172,7 +130,7 @@ function UnitFramePresentation.ApplyStyle(frame, state)
   if state.refreshOnly == true then
     UFHealth.RefreshColors(frame, cfg, colors)
     UFPower.RefreshColors(frame, cfg, colors)
-    UFText.ApplyTextColors(frame, state.textColors or colors)
+    UFText.ApplyTextColors(frame, state.textColors)
   end
 
   frame.__puiAuraPreviewBackground = frame.__pui_bg
@@ -186,7 +144,7 @@ function UnitFramePresentation.ApplyGeometry(frame, state)
   local unit = state.unit
   local cfg = state.config
   local layout = state.layout
-  local colors = state.colors or UFStyle.GetUFThemeColors()
+  local colors = state.colors
   local opts = state.options
 
   if frame.__puiPresentationFrame == true then
@@ -204,12 +162,12 @@ function UnitFramePresentation.ApplyGeometry(frame, state)
     forceNoPower = opts.forceNoPower == true,
   })
 
-  local portraitDB = cfg and cfg.portrait
+  local portraitDB = cfg.portrait
   if portraitDB and portraitDB.enabled == true and UFPortrait.IsApplicableUnit(unit, opts.groupKind) then
     if frame.__puiPresentationFrame == true then
       UFPortrait.ConfigurePreview(frame, cfg, layout)
     else
-      UFPortrait.ConfigureFrame(frame, unit, cfg, layout)
+      UFPortrait.ConfigureFrame(frame, cfg, layout)
     end
   elseif frame.__puiPresentationFrame == true then
     if frame.__puiPortraitPreviewEnabled == true then
@@ -221,7 +179,7 @@ function UnitFramePresentation.ApplyGeometry(frame, state)
 
   UFText.ApplyFrame(frame, unit, cfg, state.fontRevision, {
     forceNoPower = opts.forceNoPower == true,
-    colors = state.textColors or colors,
+    colors = state.textColors,
     groupKind = opts.groupKind,
     useConfigText = opts.useConfigText == true,
   })
@@ -235,7 +193,7 @@ function UnitFramePresentation.ApplyVisibility(frame, state)
 
   local cfg = state.config
 
-  if cfg and cfg.enabled == false and state.forceShown ~= true then
+  if cfg.enabled == false and state.forceShown ~= true then
     frame:Hide()
     return
   end

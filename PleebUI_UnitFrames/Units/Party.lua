@@ -32,7 +32,6 @@ local UnitGUID = _G.UnitGUID
 local issecretvalue = _G.issecretvalue
 local type = _G.type
 local pairs = _G.pairs
-local tonumber = _G.tonumber
 local math_max = _G.math.max
 local math_min = _G.math.min
 local table_sort = _G.table.sort
@@ -58,7 +57,7 @@ end
 local function ReadPartyPetProfile(_, key)
   local db = PartyFrames.db.profile
   local petDB = db.partyPets
-  local value = petDB and petDB[key]
+  local value = petDB[key]
 
   if value ~= nil then
     return value
@@ -71,20 +70,20 @@ local PartyFrameConfig = setmetatable({}, { __index = ReadPartyProfile })
 local PartyPetFrameConfig = setmetatable({}, { __index = ReadPartyPetProfile })
 
 local function GetPartyGroupBy(db)
-  local value = db and db.groupBy or nil
+  local value = db.groupBy
   if value ~= "NAME" and value ~= "ROLE" then
-    value = "INDEX"
+    return "INDEX"
   end
   return value
 end
 
 local function GetPartySortDirection(db)
-  return db and db.sortDir == "DESC" and "DESC" or "ASC"
+  return db.sortDir == "DESC" and "DESC" or "ASC"
 end
 
 local function ComparePartyIndex(firstFrame, secondFrame, descending)
-  local firstIndex = firstFrame.partyIndex or 0
-  local secondIndex = secondFrame.partyIndex or 0
+  local firstIndex = firstFrame.partyIndex
+  local secondIndex = secondFrame.partyIndex
 
   if firstIndex == secondIndex then
     return false
@@ -179,29 +178,29 @@ local function GetPartyMoverAnchorPoint(db)
     return "LEFT"
   end
 
-  return (db.growthY or "DOWN") == "UP" and "BOTTOM" or "TOP"
+  return db.growthY == "UP" and "BOTTOM" or "TOP"
 end
 
 local function ApplyAnchor(self)
   local db = PartyFrames.db.profile
   local anchor = self.anchor
-  local point = db.point or "CENTER"
+  local point = db.point
   local width, height = UFStyle.ResolveFrameSize(db)
 
   anchor:ClearAllPoints()
-  Pixel.Point(anchor, point, _G[db.relativeTo or "UIParent"] or UIParent, db.relativePoint or point, db.x or 0, db.y or 0)
+  Pixel.Point(anchor, point, _G[db.relativeTo] or UIParent, db.relativePoint, db.x, db.y)
 
   FrameUtil.UpdateLinearHeaderAnchorSize(self, {
     count = db.showPlayer == true and 5 or 4,
     width = width,
     height = height,
-    spacing = Round(db.spacing or 8),
+    spacing = Round(db.spacing),
     orientation = db.orientation,
   })
 
   FrameUtil.EnsureHeaderMover(self, "PartyFrames", "PleebUI_PartyFramesMover", anchor, db, {
     defaultPoint = point,
-    defaultRelativePoint = db.relativePoint or point,
+    defaultRelativePoint = db.relativePoint,
     getMoverAnchorPoint = function(_, current)
       return GetPartyMoverAnchorPoint(current)
     end,
@@ -242,22 +241,22 @@ local function ApplyAnchor(self)
 end
 
 local function BuildPartyFrameConfig(db)
-  PartyFrameConfig.width = Round(db.width or 170)
-  PartyFrameConfig.height = Round(db.height or 36)
-  PartyFrameConfig.powerHeight = Round(db.powerHeight or 5)
+  PartyFrameConfig.width = Round(db.width)
+  PartyFrameConfig.height = Round(db.height)
+  PartyFrameConfig.powerHeight = Round(db.powerHeight)
   PartyFrameConfig.showPower = db.showPower ~= false and PartyFrameConfig.powerHeight > 0
 
   return PartyFrameConfig
 end
 
 local function BuildPartyPetFrameConfig(db, petDB)
-  PartyPetFrameConfig.enabled = petDB and petDB.enabled ~= false
-  PartyPetFrameConfig.width = Round((petDB and petDB.width) or 90)
-  PartyPetFrameConfig.height = Round((petDB and petDB.height) or 16)
-  PartyPetFrameConfig.powerHeight = Round((petDB and petDB.powerHeight) or 0)
-  PartyPetFrameConfig.showPower = petDB and petDB.showPower == true and PartyPetFrameConfig.powerHeight > 0
-  PartyPetFrameConfig.auras = petDB and petDB.trackAuras and db.auras or DISABLED_PET_AURAS
-  PartyPetFrameConfig.tracking = petDB and petDB.trackAuras and db.tracking or DISABLED_PET_TRACKING
+  PartyPetFrameConfig.enabled = petDB.enabled ~= false
+  PartyPetFrameConfig.width = Round(petDB.width)
+  PartyPetFrameConfig.height = Round(petDB.height)
+  PartyPetFrameConfig.powerHeight = Round(petDB.powerHeight)
+  PartyPetFrameConfig.showPower = petDB.showPower == true and PartyPetFrameConfig.powerHeight > 0
+  PartyPetFrameConfig.auras = petDB.trackAuras and db.auras or DISABLED_PET_AURAS
+  PartyPetFrameConfig.tracking = petDB.trackAuras and db.tracking or DISABLED_PET_TRACKING
   PartyPetFrameConfig.portrait = DISABLED_PET_PORTRAIT
 
   return PartyPetFrameConfig
@@ -276,7 +275,7 @@ end
 
 local function AnchorPartyPetFrame(pet, member, db)
   pet:ClearAllPoints()
-  Pixel.Point(pet, db.anchorPoint or "TOP", member, db.relativePoint or "BOTTOM", db.x or 0, db.y or -2)
+  Pixel.Point(pet, db.anchorPoint, member, db.relativePoint, db.x, db.y)
 end
 
 function PartyFrames:LayoutTestFrames(memberFrames, petFrames, memberCount)
@@ -287,11 +286,11 @@ function PartyFrames:LayoutTestFrames(memberFrames, petFrames, memberCount)
   local db = PartyFrames.db.profile
   local anchor = self:EnsureAnchor()
   local width, height = UFStyle.ResolveFrameSize(db)
-  local spacing = Round(db.spacing or 8)
+  local spacing = Round(db.spacing)
   local isHorizontal = db.orientation == "HORIZONTAL"
-  local growsUp = not isHorizontal and (db.growthY or "DOWN") == "UP"
+  local growsUp = not isHorizontal and db.growthY == "UP"
 
-  memberCount = math_min(5, math_max(1, tonumber(memberCount) or 1))
+  memberCount = math_min(5, math_max(1, memberCount))
 
   ApplyAnchor(self)
   FrameUtil.UpdateLinearHeaderAnchorSize(self, {
@@ -324,7 +323,7 @@ function PartyFrames:LayoutTestFrames(memberFrames, petFrames, memberCount)
     end
   end
 
-  for index, frame in pairs(memberFrames or {}) do
+  for index, frame in pairs(memberFrames) do
     frame:SetParent(UIParent)
     frame:ClearAllPoints()
 
@@ -348,8 +347,8 @@ function PartyFrames:LayoutTestFrames(memberFrames, petFrames, memberCount)
   local petDB = db.partyPets
   local showPets = petDB.enabled ~= false
 
-  for index, frame in pairs(petFrames or {}) do
-    local owner = memberFrames and memberFrames[index]
+  for index, frame in pairs(petFrames) do
+    local owner = memberFrames[index]
 
     frame:SetParent(UIParent)
 
@@ -388,7 +387,7 @@ local function BuildPartyAuraDB(unit)
     PartyFrames._auraDBCache = cache
   end
 
-  local configUnit = type(unit) == "string" and unit:match("pet%d+$") and "partypet" or "party"
+  local configUnit = unit:match("pet%d+$") and "partypet" or "party"
   local aDB = cache[configUnit]
 
   if not aDB then
@@ -410,7 +409,7 @@ local function RegisterPartyAuraAvailabilityEvents(frame)
 end
 
 local function UpdatePartyRosterIdentity(frame, refreshElements)
-  local unit = frame and frame.__unit
+  local unit = frame.__unit
   if not unit then
     return false
   end
@@ -441,7 +440,6 @@ function PartyFrames:Construct_PartyFrames(frame)
   frame.__puiGroupKind = "party"
   frame.__puiUseClassColor = db.useClassColor ~= false
 
-  local useRoleIndicators = frame.isChild ~= true
   local configUnit = frame.__unit == "player" and "party" or frame.__unit
 
   UF:ConstructUnitFrame(frame, configUnit, cfg, {
@@ -449,8 +447,6 @@ function PartyFrames:Construct_PartyFrames(frame)
     groupKind = "party",
     skipPosition = true,
     useClassColor = db.useClassColor ~= false,
-    roleConfigProvider = useRoleIndicators and GetPartyProfile or nil,
-    roleDefaults = useRoleIndicators and UFDefaults.PartyRoleIcon or nil,
     auraDBBuilder = BuildPartyAuraDB,
   })
 
@@ -550,7 +546,7 @@ function PartyFrames:EnsureAnchor()
 end
 
 function PartyFrames:CreateRuntimeFrames()
-  if self.partyFrames and self.partyPlayerFrame and self.petFrames then
+  if self.partyFrames then
     return
   end
 
@@ -559,36 +555,28 @@ function PartyFrames:CreateRuntimeFrames()
 
   local previousStyle = oUF:GetActiveStyle()
 
-  self.partyFrames = self.partyFrames or {}
-
+  self.partyFrames = {}
   oUF:SetActiveStyle("PleebUI_PartyFrames")
 
   for index = 1, 4 do
-    if not self.partyFrames[index] then
-      local frame = oUF:Spawn("party" .. index, "PleebUI_PartyFrame" .. index)
-      frame.partyIndex = index + 1
-      frame:SetParent(self.anchor)
-      self.partyFrames[index] = frame
-    end
+    local frame = oUF:Spawn("party" .. index, "PleebUI_PartyFrame" .. index)
+    frame.partyIndex = index + 1
+    frame:SetParent(self.anchor)
+    self.partyFrames[index] = frame
   end
 
-  if not self.partyPlayerFrame then
-    self.partyPlayerFrame = oUF:Spawn("player", "PleebUI_PartyPlayer")
-    self.partyPlayerFrame.partyIndex = 1
-    self.partyPlayerFrame:SetParent(self.anchor)
-  end
+  self.partyPlayerFrame = oUF:Spawn("player", "PleebUI_PartyPlayer")
+  self.partyPlayerFrame.partyIndex = 1
+  self.partyPlayerFrame:SetParent(self.anchor)
 
-  self.petFrames = self.petFrames or {}
-
+  self.petFrames = {}
   oUF:SetActiveStyle("PleebUI_PartyPetFrames")
 
   for index = 1, 4 do
-    if not self.petFrames[index] then
-      local frame = oUF:Spawn("partypet" .. index, "PleebUI_PartyPet" .. index)
-      frame:SetParent(self.anchor)
-      frame.__puiForceNoPower = true
-      self.petFrames[index] = frame
-    end
+    local frame = oUF:Spawn("partypet" .. index, "PleebUI_PartyPet" .. index)
+    frame:SetParent(self.anchor)
+    frame.__puiForceNoPower = true
+    self.petFrames[index] = frame
   end
 
   oUF:SetActiveStyle(previousStyle)
@@ -620,24 +608,21 @@ end
 
 function PartyFrames:LayoutPartyFrames()
   local db = PartyFrames.db.profile
-  if not self.anchor or not self.partyFrames then
+  if not self.partyFrames then
     return
   end
 
   local width, height = UFStyle.ResolveFrameSize(db)
-  local spacing = Round(db.spacing or 8)
+  local spacing = Round(db.spacing)
   local isHorizontal = db.orientation == "HORIZONTAL"
-  local growsUp = not isHorizontal and (db.growthY or "DOWN") == "UP"
+  local growsUp = not isHorizontal and db.growthY == "UP"
   local frames = {}
 
   for index = 1, self._arenaMemberCount or 4 do
-    local frame = self.partyFrames[index]
-    if frame then
-      frames[#frames + 1] = frame
-    end
+    frames[index] = self.partyFrames[index]
   end
 
-  if db.showPlayer == true and self.partyPlayerFrame then
+  if db.showPlayer == true then
     frames[#frames + 1] = self.partyPlayerFrame
   end
 
@@ -687,8 +672,6 @@ function PartyFrames:LayoutPartyFrames()
   end
 end
 
-
-
 local function IsPartyPetMoverAvailable(owner)
   local db = owner.db.profile
   return owner:IsEnabled() and db.enabled ~= false and db.partyPets.enabled ~= false
@@ -729,8 +712,8 @@ function PartyFrames:EnsurePetMover()
       if not x or not petX then return end
 
       local petDB = self.db.profile.partyPets
-      petDB.x = Round((petDB.x or 0) + x - petX)
-      petDB.y = Round((petDB.y or -2) + y - petY)
+      petDB.x = Round(petDB.x + x - petX)
+      petDB.y = Round(petDB.y + y - petY)
       self:LayoutPetFrames()
     end,
     resetPosition = function()
@@ -746,14 +729,9 @@ end
 
 function PartyFrames:LayoutPetFrames()
   local petDB = self.db.profile.partyPets
-  if petDB.enabled ~= false then
+  if petDB.enabled ~= false and self.petFrames then
     for index = 1, self._arenaMemberCount or 4 do
-      local pet = self.petFrames and self.petFrames[index]
-      local member = self.partyFrames and self.partyFrames[index]
-
-      if pet and member then
-        AnchorPartyPetFrame(pet, member, petDB)
-      end
+      AnchorPartyPetFrame(self.petFrames[index], self.partyFrames[index], petDB)
     end
   end
 
@@ -923,10 +901,7 @@ end
 local function IteratePartyMemberFrames(owner, callback)
   if owner.partyFrames then
     for index = 1, owner._arenaMemberCount or 4 do
-      local frame = owner.partyFrames[index]
-      if frame then
-        callback(frame)
-      end
+      callback(owner.partyFrames[index])
     end
   end
 

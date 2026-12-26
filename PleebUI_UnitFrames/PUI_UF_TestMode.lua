@@ -24,8 +24,6 @@ local math_min = _G.math.min
 local math_sin = _G.math.sin
 local next = _G.next
 local pairs = _G.pairs
-local tonumber = _G.tonumber
-local type = _G.type
 local wipe = _G.wipe
 
 local PARTICIPANT_KEY = "unitframes"
@@ -153,7 +151,7 @@ local UnitFrameTest = {
 ns.UnitFrameTest = UnitFrameTest
 
 function UnitFrameTest:GetQuickSettingsFrame(moverKey)
-  local requestedUnit = type(moverKey) == "string" and moverKey:match("^UF_(.+)$") or nil
+  local requestedUnit = moverKey:match("^UF_(.+)$")
   local fallback
 
   for frame, sample in pairs(self.activeFrames) do
@@ -181,14 +179,11 @@ function UnitFrameTest:OpenQuickSettings(moverKey)
   end
 end
 
-local function SetColor(target, source, fallback)
-  source = source or fallback
-  fallback = fallback or { 1, 1, 1, 1 }
-
-  target[1] = source and (source[1] or source.r) or fallback[1]
-  target[2] = source and (source[2] or source.g) or fallback[2]
-  target[3] = source and (source[3] or source.b) or fallback[3]
-  target[4] = source and (source[4] or source.a) or fallback[4] or 1
+local function SetColor(target, source)
+  target[1] = source[1] or source.r
+  target[2] = source[2] or source.g
+  target[3] = source[3] or source.b
+  target[4] = source[4] or source.a or 1
 end
 
 local function CreateTestBorder(parent)
@@ -206,10 +201,10 @@ local function CreateTestBorder(parent)
 end
 
 local function SetTestBorder(border, color, edge)
-  edge = math_max(1, math_floor((tonumber(edge) or 1) + 0.5))
-  local r = color[1] or color.r or 1
-  local g = color[2] or color.g or 1
-  local b = color[3] or color.b or 1
+  edge = math_max(1, math_floor(edge + 0.5))
+  local r = color[1] or color.r
+  local g = color[2] or color.g
+  local b = color[3] or color.b
   local a = color[4] or color.a or 1
 
   border.top:ClearAllPoints()
@@ -388,32 +383,23 @@ local function AcquireTestAuraIcon(visuals, index, parent)
   local icon = visuals.auraIcons[index]
 
   if not icon then
-    icon = CreateTestAuraIcon(parent or visuals.root)
+    icon = CreateTestAuraIcon(parent)
     visuals.auraIcons[index] = icon
   end
 
-  icon:SetParent(parent or visuals.root)
+  icon:SetParent(parent)
   icon:Show()
   return icon
 end
 
 local function GetTestAuraDB(frame, sample)
-  local cfg = frame.config
   local filters = ns.UFAuraFilters
 
-  if type(cfg) ~= "table" then
-    return nil
-  end
-
   if sample.groupKind then
-    return filters.BuildGroupedAuraDB(
-      sample.groupKind,
-      sample.db or cfg,
-      sample.unit or frame.unit
-    )
+    return filters.BuildGroupedAuraDB(sample.groupKind, sample.db, sample.unit)
   end
 
-  return filters.BuildFrameAuraDB(frame, sample.unit or frame.unit)
+  return filters.BuildFrameAuraDB(frame, sample.unit)
 end
 
 local function GetTestAuraCount(activity, display, sampleIndex, maximum)
@@ -452,25 +438,25 @@ local function ApplyTestAuras(frame, sample, activity, visuals, auraDisplayCache
   if sample.groupKind then
     cacheKey = sample.groupKind .. (sample.isPet and ":pet" or ":main")
   else
-    cacheKey = sample.unit or frame.unit
+    cacheKey = sample.unit
   end
 
   local displays = auraDisplayCache[cacheKey]
   if displays == nil then
     local auraDB = GetTestAuraDB(frame, sample)
-    displays = auraDB and auraDB.enabled ~= false
+    displays = auraDB.enabled ~= false
       and ns.UFAuraFilters.GetSortedDisplays(ns.UFAuraFilters.NormalizeDisplays(auraDB))
       or false
     auraDisplayCache[cacheKey] = displays
   end
 
-  if displays == false then
-    displays = nil
+  if not displays then
+    return
   end
 
   local iconIndex = 0
 
-  for displayIndex, display in ipairs(displays or {}) do
+  for displayIndex, display in ipairs(displays) do
     if display.enabled ~= false then
       local metrics = AuraLayout.ResolveDisplayMetrics(
         frame:GetWidth(),
@@ -491,11 +477,11 @@ local function ApplyTestAuras(frame, sample, activity, visuals, auraDisplayCache
         display.anchorPoint,
         shown
       )
-      local baseX = (tonumber(display.xOffset) or 0) + centeredX
-      local baseY = (tonumber(display.yOffset) or 0) + centeredY
-      local target = AuraLayout.ResolveAttachTarget(frame, display.attachTo) or frame
-      local anchorPoint = display.anchorPoint or "TOPLEFT"
-      local relativePoint = display.relativePoint or anchorPoint
+      local baseX = display.xOffset + centeredX
+      local baseY = display.yOffset + centeredY
+      local target = AuraLayout.ResolveAttachTarget(frame, display.attachTo)
+      local anchorPoint = display.anchorPoint
+      local relativePoint = display.relativePoint
       local holder = AcquireTestAuraHolder(visuals, display.id)
 
       holder:ClearAllPoints()
@@ -532,11 +518,7 @@ local function ApplyTestAuras(frame, sample, activity, visuals, auraDisplayCache
 end
 
 local function GetTestVisualConfig(frame, sample)
-  if sample.groupKind and type(sample.db) == "table" then
-    return sample.db
-  end
-
-  return frame.config or {}
+  return sample.groupKind and sample.db or frame.config
 end
 
 local function GetTestDispelType(sample)
@@ -551,16 +533,16 @@ local function GetTestDispelType(sample)
   end
 end
 
-local function GetTestDispelHighlightConfig(frame, sample)
-  local cfg = GetTestVisualConfig(frame, sample)
-  local highlight = cfg.debuffHighlight
-  local mode = cfg.debuffHighlighting or "NONE"
+local function GetTestDispelHighlightConfig(sample)
   local dispelType = GetTestDispelType(sample)
+  if not dispelType then
+    return nil
+  end
 
-  if not dispelType
-    or type(highlight) ~= "table"
-    or (mode == "NONE" and highlight.blizzardIndicator ~= true)
-  then
+  local cfg = sample.db
+  local highlight = cfg.debuffHighlight
+  local mode = cfg.debuffHighlighting
+  if mode == "NONE" and highlight.blizzardIndicator ~= true then
     return nil
   end
 
@@ -568,7 +550,7 @@ local function GetTestDispelHighlightConfig(frame, sample)
 end
 
 local function ApplyTestDispelHighlight(frame, sample, visuals)
-  local dispelType, highlight, mode, cfg = GetTestDispelHighlightConfig(frame, sample)
+  local dispelType, highlight, mode, cfg = GetTestDispelHighlightConfig(sample)
 
   visuals.dispelFill:Hide()
   visuals.dispelBorder:Hide()
@@ -587,16 +569,16 @@ local function ApplyTestDispelHighlight(frame, sample, visuals)
     visuals.dispelFill:Show()
   end
 
-  local borderSize = tonumber(highlight.borderSize) or 3
+  local borderSize = highlight.borderSize
   if (mode == "GLOW" or mode == "BOTH") and borderSize > 0 then
     SetTestBorder(visuals.dispelBorder, color, borderSize)
   end
 
   if highlight.blizzardIndicator == true then
-    local size = math_max(8, tonumber(highlight.blizzardIndicatorSize) or 18)
-    local position = highlight.blizzardIndicatorPosition or "TOPRIGHT"
-    local xOffset = tonumber(highlight.blizzardIndicatorXOffset) or 0
-    local yOffset = tonumber(highlight.blizzardIndicatorYOffset) or 0
+    local size = math_max(8, highlight.blizzardIndicatorSize)
+    local position = highlight.blizzardIndicatorPosition
+    local xOffset = highlight.blizzardIndicatorXOffset
+    local yOffset = highlight.blizzardIndicatorYOffset
     visuals.dispelBlizzard:ClearAllPoints()
     visuals.dispelBlizzard:SetPoint(position, frame, position, xOffset, yOffset)
     visuals.dispelBlizzard:SetSize(size, size)
@@ -621,16 +603,16 @@ local function ApplyTestRoleAndStatus(frame, sample, activity, visuals)
   end
 
   if cfg.showRoleIcon ~= false then
-    local roleSize = math_max(8, tonumber(cfg.roleIconSize) or 17)
-    local rolePoint = cfg.roleIconPosition or "TOPLEFT"
+    local roleSize = math_max(8, cfg.roleIconSize)
+    local rolePoint = cfg.roleIconPosition
 
     visuals.role:ClearAllPoints()
     visuals.role:SetPoint(
       rolePoint,
       frame,
       rolePoint,
-      tonumber(cfg.roleIconXOffset) or 0,
-      tonumber(cfg.roleIconYOffset) or 0
+      cfg.roleIconXOffset,
+      cfg.roleIconYOffset
     )
     visuals.role:SetSize(roleSize, roleSize)
     visuals.role:SetAtlas(
@@ -650,7 +632,7 @@ local function ApplyTestRoleAndStatus(frame, sample, activity, visuals)
     or statusIndex == 3 and cfg.showCombatRes ~= false
 
   if statusAllowed then
-    local statusSize = math_max(8, tonumber(cfg.statusIconSize) or 18)
+    local statusSize = math_max(8, cfg.statusIconSize)
 
     visuals.status:ClearAllPoints()
     visuals.status:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
@@ -661,10 +643,7 @@ local function ApplyTestRoleAndStatus(frame, sample, activity, visuals)
 end
 
 local function ApplyTestBorders(frame, sample, activity, visuals)
-  local cfg = GetTestVisualConfig(frame, sample)
-  local threatConfig = type(cfg.threatIndicator) == "table"
-    and cfg.threatIndicator
-    or nil
+  local threatConfig = GetTestVisualConfig(frame, sample).threatIndicator
   local grouped = sample.groupKind == "party" or sample.groupKind == "raid"
   local threatLevel = 0
 
@@ -672,7 +651,6 @@ local function ApplyTestBorders(frame, sample, activity, visuals)
   visuals.target:Hide()
 
   if grouped
-    and threatConfig
     and threatConfig.enabled ~= false
     and (activity == "MIXED" or activity == "DAMAGE")
   then
@@ -683,12 +661,11 @@ local function ApplyTestBorders(frame, sample, activity, visuals)
     SetTestBorder(
       visuals.threat,
       TEST_THREAT_COLORS[math_min(#TEST_THREAT_COLORS, threatLevel)],
-      tonumber(threatConfig.borderSize) or 3
+      threatConfig.borderSize
     )
   end
 
-  local profile = UF.db and UF.db.profile
-  local targetEdge = tonumber(profile and profile.targetHighlightBorderSize) or 3
+  local targetEdge = UF.db.profile.targetHighlightBorderSize
   local targetShown = activity == "CASTING"
     or activity == "DAMAGE" and sample.index % 3 == 0
     or activity == "MIXED" and sample.index % 5 == 0
@@ -770,19 +747,15 @@ end
 
 local function ApplyTestHealthOverlay(frame, sample, activity, visuals)
   local health = frame.Health
-  local healthTexture = health and health:GetStatusBarTexture()
+  local healthTexture = health:GetStatusBarTexture()
 
   visuals.prediction:Hide()
   visuals.healingOther:Hide()
   visuals.absorb:Hide()
   visuals.healAbsorb:Hide()
 
-  if not health or not healthTexture then
-    return
-  end
-
   local config = GetTestVisualConfig(frame, sample)
-  local unit = sample.unit or frame.unit
+  local unit = sample.unit
   local predictionTexture = UFStyle.ResolveStatusbarTexture("absorb", unit, config)
   local profile = UF.db.profile
   local settings = profile.healthPrediction
@@ -885,7 +858,7 @@ local function ApplyTestScenario(frame, sample, activity, auraDisplayCache)
 end
 
 local function ApplyActivityToFrames(context)
-  local activity = context:GetValue("uf.activity") or "MIXED"
+  local activity = context:GetValue("uf.activity")
   local auraDisplayCache = UnitFrameTest.auraDisplayCache
 
   UnitFrameTest.activity = activity
@@ -926,27 +899,13 @@ local function SetSyntheticValues(frame, sample)
   frame.__puiPreviewPowerMin = 0
   frame.__puiPreviewPowerMax = 100
 
-  if frame.Health then
-    frame.Health:SetMinMaxValues(0, 100)
-    frame.Health:SetValue(health)
-  end
-
-  if frame.Power then
-    frame.Power:SetMinMaxValues(0, 100)
-    frame.Power:SetValue(power)
-  end
-
-  if frame.NameText then
-    frame.NameText:SetText(sample.name)
-  end
-
-  if frame.HealthText then
-    frame.HealthText:SetText(PERCENT_TEXT[health])
-  end
-
-  if frame.PowerText then
-    frame.PowerText:SetText(PERCENT_TEXT[power])
-  end
+  frame.Health:SetMinMaxValues(0, 100)
+  frame.Health:SetValue(health)
+  frame.Power:SetMinMaxValues(0, 100)
+  frame.Power:SetValue(power)
+  frame.NameText:SetText(sample.name)
+  frame.HealthText:SetText(PERCENT_TEXT[health])
+  frame.PowerText:SetText(PERCENT_TEXT[power])
 end
 
 local function UpdateAnimatedFrames(elapsed)
@@ -1077,26 +1036,26 @@ local function ApplyPresentationFrame(
   local provider = frame.__puiTestProvider
   local classToken = TEST_CLASS_TOKENS[((index - 1) % #TEST_CLASS_TOKENS) + 1]
   local classColor = useClassColor and RAID_CLASS_COLORS[classToken] or nil
-  local classNameColor = db.colors and db.colors.useClassForNames == true and RAID_CLASS_COLORS[classToken] or nil
+  local classNameColor = db.colors.useClassForNames == true and RAID_CLASS_COLORS[classToken] or nil
   local healthColor = classColor or colors.healthBar or themeColors.healthBar
-  local nameColor = classNameColor or (db.colors and db.colors.nameText) or colors.nameText or themeColors.nameText
+  local nameColor = classNameColor or db.colors.nameText
   local missingColor = colors.healthMissing or themeColors.healthMissing
   local powerColor = ns.Theme.GetColors().accent
 
   provider.name = name
   provider.healthText = "72%"
   provider.powerText = "62%"
-  SetColor(provider.nameColor, nameColor, { 1, 1, 1, 1 })
-  SetColor(provider.healthColor, healthColor, { 0.35, 0.35, 0.35, 1 })
-  SetColor(provider.healthMissingColor, missingColor, { 0.1, 0.1, 0.1, 0.9 })
-  SetColor(provider.powerColor, powerColor, { 0.2, 0.65, 1, 1 })
+  SetColor(provider.nameColor, nameColor)
+  SetColor(provider.healthColor, healthColor)
+  SetColor(provider.healthMissingColor, missingColor)
+  SetColor(provider.powerColor, powerColor)
 
   Presentation.Apply("UnitFrame", frame, {
     unit = unit,
     config = cfg,
     layout = layout,
     colors = themeColors,
-    textColors = db.colors or themeColors,
+    textColors = db.colors,
     fontRevision = UF._fontRev,
     useClassColor = useClassColor,
     forceShown = true,
@@ -1107,14 +1066,7 @@ local function ApplyPresentationFrame(
     },
   }, provider)
 
-  if frame.NameText then
-    frame.NameText:SetTextColor(
-      provider.nameColor[1],
-      provider.nameColor[2],
-      provider.nameColor[3],
-      provider.nameColor[4]
-    )
-  end
+  frame.NameText:SetTextColor(unpack(provider.nameColor))
 
   local sample = {
     index = index,
@@ -1124,7 +1076,7 @@ local function ApplyPresentationFrame(
     groupKind = groupKind,
     groupMemberIndex = groupMemberIndex,
     assignedRole = TEST_ASSIGNED_ROLES[((index - 1) % #TEST_ASSIGNED_ROLES) + 1],
-    isPet = type(unit) == "string" and unit:find("pet", 1, true) ~= nil,
+    isPet = unit:find("pet", 1, true) ~= nil,
   }
 
   UnitFrameTest.activeFrames[frame] = sample
@@ -1132,7 +1084,7 @@ local function ApplyPresentationFrame(
 end
 
 local function HidePresentationBucket(bucket)
-  for _, frame in pairs(bucket or {}) do
+  for _, frame in pairs(bucket) do
     HidePresentationFrame(frame)
   end
 end
@@ -1166,9 +1118,6 @@ local function RefreshSingleFrames(context)
       local moverUnit = family.control == "uf.boss" and "boss1" or unit
       if enabled and ns.FrameUtil.IsMoverPreviewVisible("UF_" .. moverUnit) then
         local cfg, db, forceNoPower = UF:GetTestFrameConfig(unit)
-        if not cfg then
-          return false
-        end
 
         sampleIndex = sampleIndex + 1
         local useClassColor = unit == "player" and cfg.useClassColor ~= false
@@ -1210,7 +1159,7 @@ local function RefreshPartyFrames(context)
 
   local memberCount = math_min(
     5,
-    math_max(1, tonumber(context:GetValue("uf.partyMembers")) or 1)
+    math_max(1, context:GetValue("uf.partyMembers"))
   )
   local memberConfig, db = PartyFrames:GetTestFrameConfig(false)
   local petConfig, _, forcePetNoPower = PartyFrames:GetTestFrameConfig(true)
@@ -1321,7 +1270,7 @@ local function RefreshRaidFrames(context)
 end
 
 local function RefreshCastBars(context)
-  local activity = context:GetValue("uf.activity") or "MIXED"
+  local activity = context:GetValue("uf.activity")
   local enabled = context:GetValue("uf.castbars") == true
     and (activity == "MIXED" or activity == "CASTING")
   local units = UnitFrameTest.castbarUnits
@@ -1466,16 +1415,6 @@ function UnitFrameTest:Stop()
   return true
 end
 
-function UnitFrameTest:IsAvailable()
-  return Presentation ~= nil
-    and Presentation.Get("UnitFrame") ~= nil
-    and UFStyle ~= nil
-    and UF ~= nil
-    and PartyFrames ~= nil
-    and RaidFrames ~= nil
-    and CastBar ~= nil
-end
-
 local function RegisterToggle(key, label, order, default)
   TestMode:RegisterControl(key, {
     participant = PARTICIPANT_KEY,
@@ -1554,7 +1493,6 @@ UnitFrameTest.GetQuickSettingsFrame = P:Def("UnitFrameTest:GetQuickSettingsFrame
 UnitFrameTest.OpenQuickSettings = P:Def("UnitFrameTest:OpenQuickSettings", UnitFrameTest.OpenQuickSettings)
 UnitFrameTest.Start = P:Def("UnitFrameTest:Start", UnitFrameTest.Start)
 UnitFrameTest.Stop = P:Def("UnitFrameTest:Stop", UnitFrameTest.Stop)
-UnitFrameTest.IsAvailable = P:Def("UnitFrameTest:IsAvailable", UnitFrameTest.IsAvailable)
 
 UnitFrameTest.label = "Unit Frames"
 UnitFrameTest.order = 10

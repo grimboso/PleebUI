@@ -3,6 +3,8 @@ local _, ns = ...
 local Secondary = {}
 ns.ResourceSettings = Secondary
 
+local CopyColor = ns.Util.CopyColor
+
 local FOREVER_CLASS_SETTINGS = 0
 
 local COMBO_POINTS = {
@@ -10,7 +12,6 @@ local COMBO_POINTS = {
   resourceKey = "COMBO_POINTS",
   powerType = Enum.PowerType.ComboPoints,
   token = "COMBO_POINTS",
-  texture = "PUI: Combo Points",
   maxFromPowerType = Enum.PowerType.ComboPoints,
   minRealMax = 2,
 }
@@ -21,7 +22,6 @@ local ALTERNATE_MANA = {
   resourceKey = "ALTERNATE_MANA",
   powerType = Enum.PowerType.Mana,
   token = "MANA",
-  texture = "PUI: Mana",
   colorToken = "MANA",
   max = 1,
   forceContinuous = true,
@@ -84,7 +84,6 @@ local DEFINITIONS = {
     resourceKey = "SOUL_SHARDS",
     powerType = Enum.PowerType.SoulShards,
     token = "SOUL_SHARDS",
-    texture = "Pleebar",
     maxFromPowerType = Enum.PowerType.SoulShards,
     minRealMax = 2,
     preciseResourceCountBySpec = {
@@ -103,7 +102,6 @@ local DEFINITIONS = {
         resourceKey = "HOLY_POWER",
         powerType = Enum.PowerType.HolyPower,
         token = "HOLY_POWER",
-        texture = "Pleebar",
         maxFromPowerType = Enum.PowerType.HolyPower,
         minRealMax = 2,
       },
@@ -113,7 +111,6 @@ local DEFINITIONS = {
         token = "SHINING_LIGHT",
         unit = "player",
         filter = "HELPFUL|PLAYER",
-        texture = "Pleebar",
         defaultColor = { 1.00, 0.82, 0.20, 1.00 },
         max = 2,
         auraSpellIDs = {
@@ -133,7 +130,6 @@ local DEFINITIONS = {
         adapter = "STAGGER",
         resourceKey = "STAGGER",
         token = "STAGGER",
-        texture = "Pleebar",
         max = 1,
       },
       [269] = {
@@ -141,7 +137,6 @@ local DEFINITIONS = {
         resourceKey = "CHI",
         powerType = Enum.PowerType.Chi,
         token = "CHI",
-        texture = "PUI: Chi",
         maxFromPowerType = Enum.PowerType.Chi,
         minRealMax = 2,
       },
@@ -149,7 +144,6 @@ local DEFINITIONS = {
         adapter = "SPELL_COUNT",
         resourceKey = "SHEILUNS_GIFT",
         token = "SHEILUNS_GIFT",
-        texture = "Pleebar",
         defaultColor = { 0.30, 0.85, 0.65, 1.00 },
         max = 10,
         maxAuraSpellID = 399497,
@@ -171,7 +165,6 @@ local DEFINITIONS = {
         resourceKey = "SOUL_FRAGMENTS_VENGEANCE",
         auraSpellIDs = ns.Client.IsRetail122 and { 203981 } or nil,
         token = "SOUL_FRAGMENTS_VENGEANCE",
-        texture = "Pleebar",
         colorToken = "FURY",
         max = 6,
         castCountSpellID = 228477,
@@ -186,7 +179,6 @@ local DEFINITIONS = {
         token = "SOUL_FRAGMENTS",
         unit = "player",
         filter = "HELPFUL|PLAYER",
-        texture = "Pleebar",
         colorToken = "FURY",
         max = 50,
         knownMaxSpellID = 1247534,
@@ -217,7 +209,6 @@ local DEFINITIONS = {
             token = "IRONFUR",
             unit = "player",
             filter = "HELPFUL|PLAYER",
-            texture = "Pleebar",
             defaultColor = { 0.70, 0.55, 0.30, 1 },
             max = 10,
             auraSpellIDs = { 192081 },
@@ -241,7 +232,6 @@ local DEFINITIONS = {
             resourceKey = "ARCANE_CHARGES",
             powerType = Enum.PowerType.ArcaneCharges,
             token = "ARCANE_CHARGES",
-            texture = "PUI: Arcane Power",
             maxFromPowerType = Enum.PowerType.ArcaneCharges,
             minRealMax = 2,
           },
@@ -251,7 +241,6 @@ local DEFINITIONS = {
             token = "ARCANE_SALVO",
             unit = "player",
             filter = "HELPFUL|PLAYER",
-            texture = "Pleebar",
             colorToken = "MANA",
             max = 20,
             knownMaxSpellID = 1260616,
@@ -276,7 +265,6 @@ local DEFINITIONS = {
             token = "ICICLES",
             unit = "player",
             filter = "HELPFUL|PLAYER",
-            texture = "Pleebar",
             colorToken = "MANA",
             max = 5,
             maxAuraSpellID = 205473,
@@ -290,7 +278,6 @@ local DEFINITIONS = {
             token = "FREEZING",
             unit = "target",
             filter = "HARMFUL|PLAYER",
-            texture = "Pleebar",
             defaultColor = { 0.35, 0.75, 1.00, 1.00 },
             max = 20,
             maxAuraSpellID = 1221389,
@@ -304,7 +291,6 @@ local DEFINITIONS = {
             token = "FINGERS_OF_FROST",
             unit = "player",
             filter = "HELPFUL|PLAYER",
-            texture = "Pleebar",
             defaultColor = { 0.45, 0.80, 1.00, 1.00 },
             max = 2,
             maxAuraSpellID = 44544,
@@ -328,7 +314,6 @@ local DEFINITIONS = {
         token = "TIP_OF_THE_SPEAR",
         unit = "player",
         filter = "HELPFUL|PLAYER",
-        texture = "Pleebar",
         defaultColor = { 0.4235, 0.7373, 0.1569, 1.00 },
         max = 3,
         maxAuraSpellID = 260286,
@@ -347,7 +332,6 @@ local DEFINITIONS = {
         token = "LIGHTWEAVER",
         unit = "player",
         filter = "HELPFUL|PLAYER",
-        texture = "Pleebar",
         defaultColor = { 1.00, 0.90, 0.55, 1.00 },
         max = 4,
         maxAuraSpellID = 390993,
@@ -368,7 +352,6 @@ local DEFINITIONS = {
             token = "VOID_VOLLEY",
             unit = "player",
             filter = "HELPFUL|PLAYER",
-            texture = "Pleebar",
             defaultColor = { 0.55, 0.30, 0.95, 1.00 },
             max = 3,
             -- Improved Voidform adds two uses before 12.2.
@@ -399,7 +382,6 @@ local DEFINITIONS = {
             token = "MAELSTROM_WEAPON",
             unit = "player",
             filter = "HELPFUL|PLAYER",
-            texture = "Pleebar",
             colorToken = "MAELSTROM",
             max = 10,
             maxAuraSpellID = 344179,
@@ -411,7 +393,6 @@ local DEFINITIONS = {
             token = "HAILSTORM",
             unit = "player",
             filter = "HELPFUL|PLAYER",
-            texture = "Pleebar",
             defaultColor = { 0.45, 0.80, 1.00, 1.00 },
             max = 5,
             maxAuraSpellID = 334196,
@@ -428,7 +409,6 @@ local DEFINITIONS = {
             token = "OVERFLOWING_MAELSTROM",
             unit = "player",
             filter = "HELPFUL|PLAYER",
-            texture = "Pleebar",
             defaultColor = { 0.30, 0.85, 0.65, 1.00 },
             max = 20,
             maxAuraSpellID = 410681,
@@ -449,7 +429,6 @@ local DEFINITIONS = {
     resourceKey = "ESSENCE",
     powerType = Enum.PowerType.Essence,
     token = "ESSENCE",
-    texture = "Pleebar",
     defaultColor = { 100 / 255, 173 / 255, 206 / 255, 1.00 },
     maxFromPowerType = Enum.PowerType.Essence,
     minRealMax = 2,
@@ -463,7 +442,6 @@ local DEFINITIONS = {
         resourceKey = "SWEEPING_STRIKES",
         auraSpellIDs = ns.Client.IsRetail122 and { 260708 } or nil,
         token = "SWEEPING_STRIKES",
-        texture = "Pleebar",
         defaultColor = { 0.78, 0.61, 0.43, 1.00 },
         max = 12,
         knownMaxSpellID = 1261049,
@@ -482,7 +460,6 @@ local DEFINITIONS = {
         token = "WHIRLWIND_STACKS",
         unit = "player",
         filter = "HELPFUL|PLAYER",
-        texture = "Pleebar",
         defaultColor = { 0.78, 0.61, 0.43, 1 },
         max = 4,
         auraSpellIDs = { 85739 },
@@ -496,7 +473,6 @@ local DEFINITIONS = {
         token = "IGNORE_PAIN",
         unit = "player",
         filter = "HELPFUL|PLAYER",
-        texture = "Pleebar",
         defaultColor = { 0.85, 0.65, 0.20, 1 },
         max = 100,
         auraSpellIDs = { 190456 },
@@ -518,11 +494,6 @@ local DEFINITIONS = {
           [251] = { 0, 0.5, 1, 1 },
           [252] = { 0, 1, 0, 1 },
         },
-        texture = "PUI: Runes Blood",
-        textureBySpec = {
-          [251] = "PUI: Runes Frost",
-          [252] = "PUI: Runes Unholy",
-        },
         max = 6,
       },
       {
@@ -531,7 +502,6 @@ local DEFINITIONS = {
         token = "BONE_SHIELD",
         unit = "player",
         filter = "HELPFUL|PLAYER",
-        texture = "Pleebar",
         defaultColor = { 0.85, 0.82, 0.70, 1.00 },
         max = 10,
         maxAuraSpellID = 195181,
@@ -571,32 +541,12 @@ for classToken, entry in pairs(DEFINITIONS) do
 end
 
 local function DefinitionContainsAlternatePower(entry)
-  if type(entry) ~= "table" then
-    return false
-  end
-
   if entry.isAlternatePower == true then
     return true
   end
 
-  if type(entry.resources) == "table" then
-    for _, definition in ipairs(entry.resources) do
-      if DefinitionContainsAlternatePower(definition) then
-        return true
-      end
-    end
-  end
-
-  if type(entry.bySpec) == "table" then
-    for _, definition in pairs(entry.bySpec) do
-      if DefinitionContainsAlternatePower(definition) then
-        return true
-      end
-    end
-  end
-
-  if type(entry.byForm) == "table" then
-    for _, definition in pairs(entry.byForm) do
+  for _, branch in ipairs({ "resources", "bySpec", "byForm" }) do
+    for _, definition in pairs(entry[branch] or {}) do
       if DefinitionContainsAlternatePower(definition) then
         return true
       end
@@ -651,30 +601,25 @@ local function GetResolvedDefinitionCandidates()
     return nil, FOREVER_CLASS_SETTINGS
   end
   local entry = DEFINITIONS[PLAYER_CLASS]
-  if not entry then
-    return nil, nil
-  end
-
   local specID = GetPlayerSpecID()
   if not specID then return nil, nil end
-  local formID = GetShapeshiftFormID() or nil
   local resolvedEntry = entry
 
-  if PLAYER_CLASS == "DRUID" and type(entry.byForm) == "table" then
-    resolvedEntry = entry.byForm[formID or 0]
-  elseif type(entry.bySpec) == "table" then
+  if entry.byForm then
+    resolvedEntry = entry.byForm[GetShapeshiftFormID() or 0]
+  elseif entry.bySpec then
     resolvedEntry = entry.bySpec[specID]
   end
 
-  if type(resolvedEntry) == "table" and type(resolvedEntry.bySpec) == "table" then
+  if resolvedEntry and resolvedEntry.bySpec then
     resolvedEntry = resolvedEntry.bySpec[specID]
   end
 
-  if type(resolvedEntry) ~= "table" then
+  if not resolvedEntry then
     return nil, specID
   end
 
-  if type(resolvedEntry.resources) == "table" then
+  if resolvedEntry.resources then
     return resolvedEntry.resources, specID
   end
 
@@ -813,9 +758,8 @@ function Secondary:GetResourceOptionsForClass(classToken, specID)
   return RESOURCE_OPTIONS_BY_SPEC[classToken][specID or GetPlayerSpecID()] or NO_RESOURCE_OPTIONS
 end
 
-function Secondary:GetResourceSettings(profile, resourceKey, classToken, specID, resourceIndex)
+function Secondary:GetResourceSettings(profile, resourceKey, classToken, specID)
   local secondary = profile.secondary
-  secondary.resourceSettings = secondary.resourceSettings or {}
   classToken = classToken or PLAYER_CLASS
   specID = specID or (ns.Client.IsForever and FOREVER_CLASS_SETTINGS or GetPlayerSpecID())
   if not specID then return nil end
@@ -918,63 +862,48 @@ function Secondary:GetResourceSettings(profile, resourceKey, classToken, specID,
 
   if settings.detached == nil then settings.detached = secondary.detached == true end
   settings.useSharedAppearance = nil
-  if settings.height == nil then settings.height = secondary.height or profile.appearance.height or 15 end
-  if settings.width == nil then settings.width = secondary.width or profile.size.width or 240 end
+  if settings.height == nil then settings.height = secondary.height end
+  if settings.width == nil then settings.width = secondary.width or profile.size.width end
   if settings.perSegment == nil then
     settings.perSegment = (ns.Client.IsForever and resourceKey == "COMBO_POINTS") or secondary.perSegment == true
   end
-  if settings.texture == nil then settings.texture = secondary.texture or profile.appearance.texture or "Pleebar" end
+  if settings.texture == nil then settings.texture = secondary.texture end
   if settings.useCustomColor == nil then settings.useCustomColor = secondary.useCustomColor == true end
   if settings.useBlizzardPowerColor == nil then settings.useBlizzardPowerColor = secondary.useBlizzardPowerColor ~= false end
   if settings.useClassColor == nil then settings.useClassColor = secondary.useClassColor == true end
-  if settings.customColor == nil then
-    local color = secondary.customColor or { 1, 1, 1, 1 }
-    settings.customColor = { color[1] or 1, color[2] or 1, color[3] or 1, color[4] or 1 }
-  end
+  if settings.customColor == nil then settings.customColor = CopyColor(secondary.customColor) end
 
   settings.style = settings.style or {}
-  local secondaryStyle = secondary.style or profile.appearance.style
-  if settings.style.borderSize == nil then settings.style.borderSize = secondaryStyle.borderSize or 1 end
-  if settings.style.borderColor == nil then
-    local color = secondaryStyle.borderColor or { 0.20, 0.20, 0.24, 1 }
-    settings.style.borderColor = { color[1] or 0.20, color[2] or 0.20, color[3] or 0.24, color[4] or 1 }
-  end
-  if settings.style.bgColor == nil then
-    local color = secondaryStyle.bgColor or { 0, 0, 0, 0.65 }
-    settings.style.bgColor = { color[1] or 0, color[2] or 0, color[3] or 0, color[4] or 0.65 }
-  end
+  local secondaryStyle = secondary.style
+  if settings.style.borderSize == nil then settings.style.borderSize = secondaryStyle.borderSize end
+  if settings.style.borderColor == nil then settings.style.borderColor = CopyColor(secondaryStyle.borderColor) end
+  if settings.style.bgColor == nil then settings.style.bgColor = CopyColor(secondaryStyle.bgColor) end
 
   settings.text = settings.text or {}
   local secondaryText = profile.text.secondary
   if settings.text.mode == nil then
-    settings.text.mode = resourceKey == "IGNORE_PAIN" and "PCT" or secondaryText.mode or "CUR"
+    settings.text.mode = resourceKey == "IGNORE_PAIN" and "PCT" or secondaryText.mode
   end
   if settings.text.showNumber == nil then settings.text.showNumber = secondaryText.showNumber ~= false end
-  if settings.text.size == nil then settings.text.size = secondaryText.size or profile.appearance.text.size or 14 end
-  if settings.text.flags == nil then settings.text.flags = secondaryText.flags or profile.appearance.text.flags or "" end
+  if settings.text.size == nil then settings.text.size = secondaryText.size end
+  if settings.text.flags == nil then settings.text.flags = secondaryText.flags end
   if settings.text.font == nil then settings.text.font = secondaryText.font or profile.appearance.text.font end
   if settings.text.useGlobalFont == nil then settings.text.useGlobalFont = secondaryText.useGlobalFont ~= false end
 
   settings.anchor = settings.anchor or {}
   if settings.anchor.point == nil then settings.anchor.point = "CENTER" end
-  if settings.anchor.x == nil then settings.anchor.x = secondary.anchor and secondary.anchor.x or 0 end
+  if settings.anchor.x == nil then settings.anchor.x = secondary.anchor.x end
   if settings.anchor.y == nil then
-    local sharedY = secondary.anchor and secondary.anchor.y or -230
-    local index = math.max(1, tonumber(resourceIndex) or 1)
-    settings.anchor.y = sharedY
-      - ((index - 1) * ((settings.height or 15) + (secondary.gap or 2)))
+    settings.anchor.y = secondary.anchor.y
   end
 
-  if settings.inactiveAlpha == nil then settings.inactiveAlpha = secondary.inactiveAlpha or 0.15 end
+  if settings.inactiveAlpha == nil then settings.inactiveAlpha = secondary.inactiveAlpha end
   if settings.showDividers == nil then
     settings.showDividers = resourceKey ~= "IGNORE_PAIN" and secondary.showDividers ~= false
   end
   if settings.stackTickValues == nil then settings.stackTickValues = "ALL" end
-  if settings.dividerSize == nil then settings.dividerSize = secondary.dividerSize or 1 end
-  if settings.dividerColor == nil then
-    local color = secondary.dividerColor or { 0.20, 0.20, 0.24, 1 }
-    settings.dividerColor = { color[1] or 0.20, color[2] or 0.20, color[3] or 0.24, color[4] or 1 }
-  end
+  if settings.dividerSize == nil then settings.dividerSize = secondary.dividerSize end
+  if settings.dividerColor == nil then settings.dividerColor = CopyColor(secondary.dividerColor) end
   if settings.showSpellIcon == nil then settings.showSpellIcon = false end
   if settings.iconGap == nil then settings.iconGap = 2 end
   if APPLICATION_COUNTDOWN_MAX_BY_RESOURCE[resourceKey]
@@ -1006,7 +935,7 @@ function Secondary:GetResourceSettings(profile, resourceKey, classToken, specID,
     end
   end
   if cues.buffGlowEnabled == nil then
-    cues.buffGlowEnabled = (tonumber(cues.buffGlowSpellID) or 0) > 0
+    cues.buffGlowEnabled = cues.buffGlowSpellID > 0
   end
   cues.buffGlowType = nil
   if cues.buffGlowStyle == nil then cues.buffGlowStyle = "PIXEL" end
@@ -1032,8 +961,7 @@ function Secondary:NormalizeProfile(profile)
   if ns.Client.IsForever then return end
   local secondary = profile.secondary
   local migrating = secondary.__puiSpecResourcesMigrated ~= true
-  local allSettings = secondary.resourceSettings or {}
-  secondary.resourceSettings = allSettings
+  local allSettings = secondary.resourceSettings
   for classToken, definitions in pairs(RESOURCE_DEFINITIONS_BY_CLASS) do
     local classSettings = allSettings[classToken] or {}
     allSettings[classToken] = classSettings

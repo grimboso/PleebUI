@@ -77,10 +77,7 @@ end
 local function _CompileRuntimeConfig(db)
   _runtime.enabled = db.enabled ~= false
   _runtime.showSegments = db.showSegments ~= false
-  _runtime.segmentThickness = tonumber(db.segmentThickness) or 2
-  if _runtime.segmentThickness < 1 then
-    _runtime.segmentThickness = 1
-  end
+  _runtime.segmentThickness = math.max(1, db.segmentThickness)
   _runtime.showVigorText = db.showVigorText == true
   _runtime.showSpeedText = db.showSpeedText == true
   _runtime.swEnabled = db.swEnabled ~= false
@@ -146,11 +143,11 @@ local function _GetVigorInfo()
     return 0, 6, 0, 0, 1
   end
 
-  return tonumber(data.currentCharges) or 0,
-         tonumber(data.maxCharges) or 6,
-         tonumber(data.cooldownStartTime) or 0,
-         tonumber(data.cooldownDuration) or 0,
-         tonumber(data.chargeModRate) or 1
+  return data.currentCharges,
+         data.maxCharges,
+         data.cooldownStartTime,
+         data.cooldownDuration,
+         data.chargeModRate
 end
 
 local function _GetSecondWindInfo()
@@ -159,24 +156,17 @@ local function _GetSecondWindInfo()
     return 0, 0, 0, 0, 1
   end
 
-  return tonumber(data.currentCharges) or 0,
-         tonumber(data.maxCharges) or 0,
-         tonumber(data.cooldownStartTime) or 0,
-         tonumber(data.cooldownDuration) or 0,
-         tonumber(data.chargeModRate) or 1
+  return data.currentCharges,
+         data.maxCharges,
+         data.cooldownStartTime,
+         data.cooldownDuration,
+         data.chargeModRate
 end
 
 
 local function _GetGlidingInfo()
   local gliding, _, speed = C_PlayerInfo.GetGlidingInfo()
-  local forwardSpeed = tonumber(speed) or 0
-
-  local displaySpeed = 0
-  if forwardSpeed > 0 then
-    displaySpeed = forwardSpeed * 14.285
-  end
-
-  return gliding and true or false, displaySpeed
+  return gliding, speed > 0 and speed * 14.285 or 0
 end
 
 local _WS_INTERP = Enum.StatusBarInterpolation.ExponentialEaseOut
@@ -184,20 +174,11 @@ local _TIMER_DIRECTION_ELAPSED = Enum.StatusBarTimerDirection.ElapsedTime
 local _CHARGE_INTERP = Enum.StatusBarInterpolation.ExponentialEaseOut
 
 local function _ClearRechargeBar(rechargeBar)
-  if not rechargeBar then
-    return
-  end
-
   BarWidget.StopTimerBar(rechargeBar)
   rechargeBar:Hide()
 end
 
 local function _LayoutRechargeBar(baseBar, rechargeBar, maxCharges)
-  if not baseBar or not rechargeBar then
-    return false
-  end
-
-  maxCharges = tonumber(maxCharges) or 0
   if maxCharges <= 0 then
     return false
   end
@@ -228,11 +209,6 @@ local function _LayoutRechargeBar(baseBar, rechargeBar, maxCharges)
 end
 
 local function _ApplyChargeBarState(baseBar, rechargeBar, spellID, currentCharges, maxCharges, charging)
-  if not baseBar or not rechargeBar then
-    return
-  end
-
-  maxCharges = tonumber(maxCharges) or 0
   if maxCharges <= 0 then
     baseBar:SetMinMaxValues(0, 1)
     baseBar:SetValue(0)
@@ -283,34 +259,22 @@ local _cache = {
 }
 
 local function _RefreshGlidingState()
-  local gliding, speed = _GetGlidingInfo()
-  _cache.gliding = gliding and true or false
-  _cache.speed   = tonumber(speed) or 0
+  _cache.gliding, _cache.speed = _GetGlidingInfo()
 end
 
 local function _RefreshVigorState()
-  local cur, max, start, dur, rate = _GetVigorInfo()
-  _cache.vigorCur   = tonumber(cur) or 0
-  _cache.vigorMax   = tonumber(max) or 6
-  _cache.vigorStart = tonumber(start) or 0
-  _cache.vigorDur   = tonumber(dur) or 0
-  _cache.vigorRate  = tonumber(rate) or 1
+  _cache.vigorCur, _cache.vigorMax, _cache.vigorStart, _cache.vigorDur, _cache.vigorRate = _GetVigorInfo()
 end
 
 local function _RefreshSecondWindState()
-  local cur, max, start, dur, rate = _GetSecondWindInfo()
-  _cache.swCur   = tonumber(cur) or 0
-  _cache.swMax   = tonumber(max) or 0
-  _cache.swStart = tonumber(start) or 0
-  _cache.swDur   = tonumber(dur) or 0
-  _cache.swRate  = tonumber(rate) or 1
+  _cache.swCur, _cache.swMax, _cache.swStart, _cache.swDur, _cache.swRate = _GetSecondWindInfo()
 end
 
 local function _RefreshTickerState(runtime)
   _SetTicking(
     runtime.enabled
     and runtime.showSpeedText
-    and (_cache.gliding and true or false)
+    and _cache.gliding
   )
 end
 
@@ -319,8 +283,10 @@ local function _ApplyStyle()
   if not frame then return end
   local db = GetDB()
 
-  local wMain = Round(tonumber(db.width) or 300)
-  local hMain = Round(tonumber(db.height) or 20)
+  local wMain = Round(db.width)
+  local hMain = Round(db.height)
+  local gap = Round(math.max(0, db.swGap))
+  local swH = Round(math.max(1, db.swHeight))
 
   frame:SetSize(wMain, hMain)
 
@@ -328,88 +294,44 @@ local function _ApplyStyle()
 
   -- In Edit Mode: FrameUtil owns moverGhost position. The bar follows the ghost.
   frame:ClearAllPoints()
-  if isEditing and moverGhost then
+  if isEditing then
     frame:SetPoint("CENTER", moverGhost, "CENTER", 0, 0)
   else
-    frame:SetPoint(
-      db.point or "CENTER",
-      _G[db.relativeTo or "UIParent"] or UIParent,
-      db.relativePoint or "CENTER",
-      Round(tonumber(db.x) or 0),
-      Round(tonumber(db.y) or 350)
-    )
+    frame:SetPoint(db.point, _G[db.relativeTo] or UIParent, db.relativePoint, Round(db.x), Round(db.y))
   end
 
   -- Keep ghost mover sized to match the full widget footprint.
   -- DO NOT re-anchor it in Edit Mode (FrameUtil is dragging it live).
-  if moverGhost then
-    local w   = wMain
-    local h   = hMain
-    local gap = tonumber(db.swGap) or 2
-    local swH = tonumber(db.swHeight) or 8
-    if gap < 0 then gap = 0 end
-    if swH < 1 then swH = 1 end
-    gap = Round(gap)
-    swH = Round(swH)
+  local h = hMain
+  if db.swEnabled ~= false then
+    h = h + gap + swH
+  end
+  if db.wsEnabled ~= false then
+    h = h + gap + swH
+  end
 
-    local anyBelow = false
+  moverGhost:SetSize(wMain, h)
 
-    if db.swEnabled ~= false then
-      h = h + gap + swH
-      anyBelow = true
-    end
-
-    if db.wsEnabled ~= false then
-      h = h + (anyBelow and gap or gap) + swH
-      anyBelow = true
-    end
-
-    moverGhost:SetSize(w, h)
-
-    if not isEditing then
-      moverGhost:ClearAllPoints()
-      moverGhost:SetPoint(
-        db.point or "CENTER",
-        _G[db.relativeTo or "UIParent"] or UIParent,
-        db.relativePoint or "CENTER",
-        tonumber(db.x) or 0,
-        tonumber(db.y) or 350
-      )
-    end
+  if not isEditing then
+    moverGhost:ClearAllPoints()
+    moverGhost:SetPoint(db.point, _G[db.relativeTo] or UIParent, db.relativePoint, db.x, db.y)
   end
 
   local texPath = BarWidget.ResolveStatusBarTexture(db.texture)
   vigorBar:SetStatusBarTexture(texPath)
   vigorRechargeBar:SetStatusBarTexture(texPath)
 
-  local bc = db.barColor or { 0.2, 0.8, 1.0, 1.0 }
-  local br = tonumber(bc[1]) or 0.2
-  local bgreen = tonumber(bc[2]) or 0.8
-  local bb = tonumber(bc[3]) or 1.0
-  local ba = tonumber(bc[4]) or 1.0
-  vigorBar:SetStatusBarColor(br, bgreen, bb, ba)
-  vigorRechargeBar:SetStatusBarColor(br, bgreen, bb, ba)
+  vigorBar:SetStatusBarColor(unpack(db.barColor))
+  vigorRechargeBar:SetStatusBarColor(unpack(db.barColor))
   if vigorRechargeBar:IsShown() then
     _LayoutRechargeBar(vigorBar, vigorRechargeBar, _cache.vigorMax)
   end
 
-  local bg = db.bgColor or { 0.08, 0.08, 0.08, 0.85 }
-  bgTex:SetColorTexture(tonumber(bg[1]) or 0.08, tonumber(bg[2]) or 0.08, tonumber(bg[3]) or 0.08, tonumber(bg[4]) or 0.85)
-
-  local bo = db.borderColor or { 0, 0, 0, 1 }
-  if borderFrame and borderFrame.SetBackdropBorderColor then
-    borderFrame:SetBackdropBorderColor(tonumber(bo[1]) or 0, tonumber(bo[2]) or 0, tonumber(bo[3]) or 0, tonumber(bo[4]) or 1)
-  end
+  bgTex:SetColorTexture(unpack(db.bgColor))
+  borderFrame:SetBackdropBorderColor(unpack(db.borderColor))
 
   -- Second Wind bar (below main bar)
-  if swBar and db.swEnabled ~= false then
-    local swH = tonumber(db.swHeight) or 8
-    local gap = tonumber(db.swGap) or 2
-    if swH < 1 then swH = 1 end
-    if gap < 0 then gap = 0 end
-    swH = Round(swH)
-    gap = Round(gap)
-
+  if db.swEnabled ~= false then
     swBar:ClearAllPoints()
     swBar:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -gap)
     swBar:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -gap)
@@ -417,55 +339,29 @@ local function _ApplyStyle()
 
     swBar:SetStatusBarTexture(texPath)
     swRechargeBar:SetStatusBarTexture(texPath)
-
-    local sc = db.swColor or { 1.0, 0.8, 0.2, 1.0 }
-    local sr = tonumber(sc[1]) or 1.0
-    local sg = tonumber(sc[2]) or 0.8
-    local sb = tonumber(sc[3]) or 0.2
-    local sa = tonumber(sc[4]) or 1.0
-    swBar:SetStatusBarColor(sr, sg, sb, sa)
-    swRechargeBar:SetStatusBarColor(sr, sg, sb, sa)
+    swBar:SetStatusBarColor(unpack(db.swColor))
+    swRechargeBar:SetStatusBarColor(unpack(db.swColor))
     if swRechargeBar:IsShown() then
       _LayoutRechargeBar(swBar, swRechargeBar, _cache.swMax)
     end
 
-    if swBgTex then
-      swBgTex:SetColorTexture(tonumber(bg[1]) or 0.08, tonumber(bg[2]) or 0.08, tonumber(bg[3]) or 0.08, tonumber(bg[4]) or 0.85)
-    end
-
-    if swBorderFrame and swBorderFrame.SetBackdropBorderColor then
-      swBorderFrame:SetBackdropBorderColor(tonumber(bo[1]) or 0, tonumber(bo[2]) or 0, tonumber(bo[3]) or 0, tonumber(bo[4]) or 1)
-    end
+    swBgTex:SetColorTexture(unpack(db.bgColor))
+    swBorderFrame:SetBackdropBorderColor(unpack(db.borderColor))
   end
 
   -- Whirling Surge cooldown bar (below Second Wind, matching sizing/gaps)
-  if wsBar and db.wsEnabled ~= false then
-    local swH = tonumber(db.swHeight) or 8
-    local gap = tonumber(db.swGap) or 2
-    if swH < 1 then swH = 1 end
-    if gap < 0 then gap = 0 end
-    swH = Round(swH)
-    gap = Round(gap)
-
+  if db.wsEnabled ~= false then
     wsBar:ClearAllPoints()
 
-    local anchor = (swBar and db.swEnabled ~= false) and swBar or frame
+    local anchor = db.swEnabled ~= false and swBar or frame
     wsBar:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -gap)
     wsBar:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -gap)
     wsBar:SetHeight(swH)
 
     wsBar:SetStatusBarTexture(texPath)
-
-    local wc = db.wsColor or { 0.65, 0.45, 1.0, 1.0 }
-    wsBar:SetStatusBarColor(tonumber(wc[1]) or 0.65, tonumber(wc[2]) or 0.45, tonumber(wc[3]) or 1.0, tonumber(wc[4]) or 1.0)
-
-    if wsBgTex then
-      wsBgTex:SetColorTexture(tonumber(bg[1]) or 0.08, tonumber(bg[2]) or 0.08, tonumber(bg[3]) or 0.08, tonumber(bg[4]) or 0.85)
-    end
-
-    if wsBorderFrame and wsBorderFrame.SetBackdropBorderColor then
-      wsBorderFrame:SetBackdropBorderColor(tonumber(bo[1]) or 0, tonumber(bo[2]) or 0, tonumber(bo[3]) or 0, tonumber(bo[4]) or 1)
-    end
+    wsBar:SetStatusBarColor(unpack(db.wsColor))
+    wsBgTex:SetColorTexture(unpack(db.bgColor))
+    wsBorderFrame:SetBackdropBorderColor(unpack(db.borderColor))
   end
 
   -- Markers are "set and forget" - update only when size/style/maxCharges changed.
@@ -473,13 +369,10 @@ local function _ApplyStyle()
 end
 
 local function _UpdateSegmentMarkers(db, maxCharges)
-  if not db then return end
   local show = (db.showSegments ~= false)
   local w = frame:GetWidth()
   local h = frame:GetHeight()
-  local thickness = tonumber(db.segmentThickness) or 2
-  if thickness < 1 then thickness = 1 end
-  thickness = Round(thickness)
+  local thickness = Round(math.max(1, db.segmentThickness))
 
   -- More solid/visible markers (not dependent on bar color)
   local r, g, b, a = 0, 0, 0, 0.75
@@ -503,21 +396,17 @@ local function _UpdateSegmentMarkers(db, maxCharges)
 end
 
 local function _UpdateSecondWindSegmentMarkers(db, maxCharges)
-  if not swBar then return end
-  if not db then return end
   local show = (db.showSegments ~= false)
   local w = swBar:GetWidth()
   local h = swBar:GetHeight()
-  local thickness = tonumber(db.segmentThickness) or 2
-  if thickness < 1 then thickness = 1 end
-  thickness = Round(thickness)
+  local thickness = Round(math.max(1, db.segmentThickness))
 
   local r, g, b, a = 0, 0, 0, 0.75
   local segW = w / math.max(1, maxCharges)
 
   for i = 1, 5 do
     local m = swSegmentMarkers[i]
-    if m and show and i < maxCharges then
+    if show and i < maxCharges then
       local x = i * segW
       m:ClearAllPoints()
       m:SetPoint("LEFT", swBar, "LEFT", x - (thickness * 0.5), 0)
@@ -525,45 +414,30 @@ local function _UpdateSecondWindSegmentMarkers(db, maxCharges)
       m:SetHeight(h)
       m:SetVertexColor(r, g, b, a)
       m:Show()
-    elseif m then
+    else
       m:Hide()
     end
   end
 end
 
 _RefreshMarkerLayout = function(db)
-  if not db then return end
+  local show = db.showSegments ~= false
+  local th = math.max(1, db.segmentThickness)
 
   -- Vigor markers
-  if frame and vigorBar then
-    local max = tonumber(_cache.vigorMax) or 0
-    local w   = frame:GetWidth()
-    local h   = frame:GetHeight()
-    local show = (db.showSegments ~= false) and true or false
-    local th   = tonumber(db.segmentThickness) or 2
-    if th < 1 then th = 1 end
-
-    local sig = _vigorMarkerSig
-    if sig.max ~= max or sig.w ~= w or sig.h ~= h or sig.show ~= show or sig.th ~= th then
-      sig.max, sig.w, sig.h, sig.show, sig.th = max, w, h, show, th
-      _UpdateSegmentMarkers(db, max)
-    end
+  local max, w, h = _cache.vigorMax, frame:GetSize()
+  local sig = _vigorMarkerSig
+  if sig.max ~= max or sig.w ~= w or sig.h ~= h or sig.show ~= show or sig.th ~= th then
+    sig.max, sig.w, sig.h, sig.show, sig.th = max, w, h, show, th
+    _UpdateSegmentMarkers(db, max)
   end
 
   -- Second Wind markers
-  if swBar then
-    local max = tonumber(_cache.swMax) or 0
-    local w   = swBar:GetWidth()
-    local h   = swBar:GetHeight()
-    local show = (db.showSegments ~= false) and true or false
-    local th   = tonumber(db.segmentThickness) or 2
-    if th < 1 then th = 1 end
-
-    local sig = _swMarkerSig
-    if sig.max ~= max or sig.w ~= w or sig.h ~= h or sig.show ~= show or sig.th ~= th then
-      sig.max, sig.w, sig.h, sig.show, sig.th = max, w, h, show, th
-      _UpdateSecondWindSegmentMarkers(db, max)
-    end
+  max, w, h = _cache.swMax, swBar:GetSize()
+  sig = _swMarkerSig
+  if sig.max ~= max or sig.w ~= w or sig.h ~= h or sig.show ~= show or sig.th ~= th then
+    sig.max, sig.w, sig.h, sig.show, sig.th = max, w, h, show, th
+    _UpdateSecondWindSegmentMarkers(db, max)
   end
 end
 
@@ -596,7 +470,6 @@ local function _EnsureFrame()
     edgeFile = "Interface\\Buttons\\WHITE8x8",
     edgeSize = 1,
   })
-  if borderFrame.Center then borderFrame.Center:Hide() end
 
   vigorText = vigorBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   vigorText:SetPoint("LEFT", vigorBar, "LEFT", 4, 0)
@@ -634,7 +507,6 @@ local function _EnsureFrame()
     edgeFile = "Interface\\Buttons\\WHITE8x8",
     edgeSize = 1,
   })
-  if swBorderFrame.Center then swBorderFrame.Center:Hide() end
 
   for i = 1, 5 do
     local m = swBar:CreateTexture(nil, "ARTWORK", nil, 3)
@@ -660,21 +532,18 @@ local function _EnsureFrame()
     edgeFile = "Interface\\Buttons\\WHITE8x8",
     edgeSize = 1,
   })
-  if wsBorderFrame.Center then wsBorderFrame.Center:Hide() end
 
   -- Ghost mover (Edit Mode visible even when real frame hidden)
-  if not moverGhost then
-    moverGhost = CreateFrame("Frame", "PUI_DragonridingMover", UIParent, "BackdropTemplate")
-    moverGhost.__puiEditMoverHelper = true
-    moverGhost:SetFrameStrata("HIGH")
-    moverGhost:SetClampedToScreen(true)
+  moverGhost = CreateFrame("Frame", "PUI_DragonridingMover", UIParent, "BackdropTemplate")
+  moverGhost.__puiEditMoverHelper = true
+  moverGhost:SetFrameStrata("HIGH")
+  moverGhost:SetClampedToScreen(true)
 
-    moverGhostBg = moverGhost:CreateTexture(nil, "BACKGROUND")
-    moverGhostBg:SetAllPoints(moverGhost)
-    moverGhostBg:SetColorTexture(0, 0, 0, 0.35)
+  moverGhostBg = moverGhost:CreateTexture(nil, "BACKGROUND")
+  moverGhostBg:SetAllPoints(moverGhost)
+  moverGhostBg:SetColorTexture(0, 0, 0, 0.35)
 
-    moverGhost:Hide()
-  end
+  moverGhost:Hide()
 
   -- Mover (FrameUtil Edit Mode) - register on the ghost, not the real bar frame
   if ns.Flags.OptionsBuilding then
@@ -688,25 +557,14 @@ local function _EnsureFrame()
 end
 
 local function _RefreshVisibility(runtime)
-  if not frame then return end
-
   local isEditing = ns.Flags.IsEditing and FrameUtil.IsMoverPreviewVisible("Dragonriding")
 
   -- In Edit Mode: keep frames stable and visible so dragging does not "spasm".
   if isEditing then
     frame:Show()
 
-    if swBar and runtime.enabled and runtime.swEnabled then
-      swBar:Show()
-    elseif swBar then
-      swBar:Hide()
-    end
-
-    if wsBar and runtime.enabled and runtime.wsEnabled then
-      wsBar:Show()
-    elseif wsBar then
-      wsBar:Hide()
-    end
+    swBar:SetShown(runtime.enabled and runtime.swEnabled)
+    wsBar:SetShown(runtime.enabled and runtime.wsEnabled)
 
     _RefreshTickerState(runtime)
     return
@@ -714,21 +572,19 @@ local function _RefreshVisibility(runtime)
 
   if not runtime.enabled then
     frame:Hide()
-    if swBar then swBar:Hide() end
-    if wsBar then wsBar:Hide() end
+    swBar:Hide()
+    wsBar:Hide()
     _SetTicking(false)
     return
   end
 
-  local gliding = _cache.gliding and true or false
-
-  if gliding then
+  if _cache.gliding then
     frame:Show()
     _RefreshTickerState(runtime)
   else
     frame:Hide()
-    if swBar then swBar:Hide() end
-    if wsBar then wsBar:Hide() end
+    swBar:Hide()
+    wsBar:Hide()
     _SetTicking(false)
   end
 end
@@ -738,7 +594,7 @@ local _lastShowVigor, _lastShowSpeed
 local _lastVigorCur, _lastVigorMax, _lastSpeedPct
 
 local function _UpdateSpeedText(speed)
-  local pct = math.floor((tonumber(speed) or 0) + 0.5)
+  local pct = math.floor(speed + 0.5)
   if pct ~= _lastSpeedPct then
     _lastSpeedPct = pct
     local s = tostring(pct) .. "%"
@@ -781,8 +637,6 @@ local function _UpdateTexts(runtime, cur, max, speed)
 end
 
 local function _WS_SetReady(interp)
-  if not wsBar then return end
-
   BarWidget.StopTimerBar(wsBar)
 
   if interp then
@@ -798,15 +652,11 @@ local _vigorTimerCur, _vigorTimerMax, _vigorTimerStart, _vigorTimerDur, _vigorTi
 local _swTimerCur, _swTimerMax, _swTimerStart, _swTimerDur, _swTimerRate
 
 local function _ApplyVigorChargeState()
-  if not vigorBar or not vigorRechargeBar then
-    return
-  end
-
-  local cur = _cache.vigorCur or 0
-  local max = _cache.vigorMax or 0
-  local startTime = _cache.vigorStart or 0
-  local duration = _cache.vigorDur or 0
-  local rate = _cache.vigorRate or 1
+  local cur = _cache.vigorCur
+  local max = _cache.vigorMax
+  local startTime = _cache.vigorStart
+  local duration = _cache.vigorDur
+  local rate = _cache.vigorRate
 
   if _vigorTimerCur == cur
     and _vigorTimerMax == max
@@ -828,15 +678,11 @@ local function _ApplyVigorChargeState()
 end
 
 local function _ApplySecondWindChargeState()
-  if not swBar or not swRechargeBar then
-    return
-  end
-
-  local cur = _cache.swCur or 0
-  local max = _cache.swMax or 0
-  local startTime = _cache.swStart or 0
-  local duration = _cache.swDur or 0
-  local rate = _cache.swRate or 1
+  local cur = _cache.swCur
+  local max = _cache.swMax
+  local startTime = _cache.swStart
+  local duration = _cache.swDur
+  local rate = _cache.swRate
 
   if _swTimerCur == cur
     and _swTimerMax == max
@@ -858,10 +704,6 @@ local function _ApplySecondWindChargeState()
 end
 
 local function _RefreshWhirlingSurgeTimer()
-  if not wsBar then
-    return
-  end
-
   local durationObject = C_Spell.GetSpellCooldownDuration(WHIRLING_SURGE_SPELL_ID, true)
   if not durationObject then
     _WS_SetReady(_WS_INTERP)
@@ -873,37 +715,37 @@ local function _RefreshWhirlingSurgeTimer()
 end
 
 local function _ApplyChargeBars(runtime)
-  if not frame or not runtime.enabled then
+  if not runtime.enabled then
     return
   end
 
-  local visible = (ns.Flags.IsEditing and true or false) or (_cache.gliding and true or false)
+  local visible = ns.Flags.IsEditing or _cache.gliding
 
   _ApplyVigorChargeState()
 
-  if swBar and runtime.swEnabled and visible and (_cache.swMax or 0) > 0 then
+  if runtime.swEnabled and visible and _cache.swMax > 0 then
     if not swBar:IsShown() then
       swBar:Show()
     end
     _ApplySecondWindChargeState()
-  elseif swBar and swBar:IsShown() then
+  elseif swBar:IsShown() then
     swBar:Hide()
   end
 end
 
 local function _ApplyWhirlingSurgeBar(runtime)
-  if not frame or not runtime.enabled then
+  if not runtime.enabled then
     return
   end
 
-  local visible = (ns.Flags.IsEditing and true or false) or (_cache.gliding and true or false)
+  local visible = ns.Flags.IsEditing or _cache.gliding
 
-  if wsBar and runtime.wsEnabled and visible then
+  if runtime.wsEnabled and visible then
     if not wsBar:IsShown() then
       wsBar:Show()
     end
     _RefreshWhirlingSurgeTimer()
-  elseif wsBar and wsBar:IsShown() then
+  elseif wsBar:IsShown() then
     wsBar:Hide()
   end
 end
@@ -916,14 +758,7 @@ _Tick = function()
     return
   end
 
-  local _, _, rawSpeed = C_PlayerInfo.GetGlidingInfo()
-  local forwardSpeed = tonumber(rawSpeed) or 0
-  local displaySpeed = 0
-
-  if forwardSpeed > 0 then
-    displaySpeed = forwardSpeed * 14.285
-  end
-
+  local _, displaySpeed = _GetGlidingInfo()
   _cache.speed = displaySpeed
   _UpdateSpeedText(displaySpeed)
 end
@@ -931,10 +766,12 @@ end
 local function _RefreshRuntimeState(owner)
   if Addon:IsBlizzardEditModeActive() then
     owner:_SetSpellStateEventsRegistered(false)
-    if frame then frame:Hide() end
-    if swBar then swBar:Hide() end
-    if wsBar then wsBar:Hide() end
-    if moverGhost then moverGhost:Hide() end
+    if frame then
+      frame:Hide()
+      swBar:Hide()
+      wsBar:Hide()
+      moverGhost:Hide()
+    end
     _SetTicking(false)
     return
   end
@@ -942,16 +779,18 @@ local function _RefreshRuntimeState(owner)
   local isEditing = ns.Flags.IsEditing and FrameUtil.IsMoverPreviewVisible("Dragonriding")
 
   _RefreshGlidingState()
-  local gliding = _cache.gliding and true or false
+  local gliding = _cache.gliding
 
   if not gliding then
     owner:_SetSpellStateEventsRegistered(false)
     _SetTicking(false)
 
     if not isEditing then
-      if frame then frame:Hide() end
-      if swBar then swBar:Hide() end
-      if wsBar then wsBar:Hide() end
+      if frame then
+        frame:Hide()
+        swBar:Hide()
+        wsBar:Hide()
+      end
       return
     end
   end
@@ -983,9 +822,9 @@ local function _RefreshRuntimeState(owner)
 
   _UpdateTexts(
     _runtime,
-    _cache.vigorCur or 0,
-    _cache.vigorMax or 0,
-    _cache.speed or 0
+    _cache.vigorCur,
+    _cache.vigorMax,
+    _cache.speed
   )
 end
 
@@ -1024,9 +863,9 @@ function Dragonriding:_OnSpellUpdateCharges()
   if _runtime.showVigorText then
     _UpdateTexts(
       _runtime,
-      _cache.vigorCur or 0,
-      _cache.vigorMax or 0,
-      _cache.speed or 0
+      _cache.vigorCur,
+      _cache.vigorMax,
+      _cache.speed
     )
   end
 end
@@ -1080,39 +919,30 @@ function Dragonriding:OnDisable()
 
   if frame then
     frame:Hide()
+    swBar:Hide()
+    wsBar:Hide()
+    moverGhost:Hide()
+    _ClearRechargeBar(vigorRechargeBar)
+    _ClearRechargeBar(swRechargeBar)
+    BarWidget.StopTimerBar(wsBar)
   end
-  _ClearRechargeBar(vigorRechargeBar)
+
   _vigorTimerCur = nil
   _vigorTimerMax = nil
   _vigorTimerStart = nil
   _vigorTimerDur = nil
   _vigorTimerRate = nil
 
-  if swBar then
-    swBar:Hide()
-  end
-  _ClearRechargeBar(swRechargeBar)
   _swTimerCur = nil
   _swTimerMax = nil
   _swTimerStart = nil
   _swTimerDur = nil
   _swTimerRate = nil
 
-  if wsBar then
-    BarWidget.StopTimerBar(wsBar)
-    wsBar:Hide()
-  end
-
-  if moverGhost then
-    moverGhost:Hide()
-  end
 end
 
 function Dragonriding:EnsureMovers()
   _EnsureFrame()
-  if not moverGhost then
-    return
-  end
 
   local function SavePosition(movedFrame)
     local db = GetDB()
@@ -1168,7 +998,7 @@ function Dragonriding:EnsureMovers()
             step = 1,
             get = function() return db.width end,
             set = function(value)
-              db.width = math.floor(tonumber(value) or 300)
+              db.width = math.floor(value)
               _ApplyStyle()
             end,
           },
@@ -1180,7 +1010,7 @@ function Dragonriding:EnsureMovers()
             step = 1,
             get = function() return db.height end,
             set = function(value)
-              db.height = math.floor(tonumber(value) or 20)
+              db.height = math.floor(value)
               _ApplyStyle()
             end,
           },
@@ -1213,18 +1043,12 @@ _BuildStatusbarList = function()
   local out = {}
 
   local names = LSM:List(LSM.MediaType.STATUSBAR)
-  if type(names) ~= "table" then
-    return out
-  end
-
   table.sort(names)
   for _, n in ipairs(names) do
     out[n] = n
   end
   return out
 end
-
-local Clamp = ns.Util.Clamp
 
 local function _RefreshDragonriding()
   if ns.Flags.OptionsBuilding then
@@ -1256,10 +1080,10 @@ local function DragonridingProvider(AddonObj)
               name = "Enable skyriding bar",
               order = 10,
               get = function()
-                return db.enabled and true or false
+                return db.enabled
               end,
               set = function(_, v)
-                db.enabled = v and true or false
+                db.enabled = v
                 _RefreshDragonriding()
               end,
             },
@@ -1279,10 +1103,10 @@ local function DragonridingProvider(AddonObj)
               step = 1,
               order = 10,
               get = function()
-                return tonumber(db.width) or 300
+                return db.width
               end,
               set = function(_, v)
-                db.width = tonumber(v) or 300
+                db.width = v
                 _RefreshDragonriding()
               end,
             },
@@ -1294,10 +1118,10 @@ local function DragonridingProvider(AddonObj)
               step = 1,
               order = 20,
               get = function()
-                return tonumber(db.height) or 20
+                return db.height
               end,
               set = function(_, v)
-                db.height = tonumber(v) or 20
+                db.height = v
                 _RefreshDragonriding()
               end,
             },
@@ -1333,11 +1157,10 @@ local function DragonridingProvider(AddonObj)
               order = 20,
               hasAlpha = true,
               get = function()
-                local c = db.barColor or { 0.2, 0.8, 1.0, 1.0 }
-                return Clamp(c[1], 0, 1), Clamp(c[2], 0, 1), Clamp(c[3], 0, 1), Clamp(c[4] == nil and 1 or c[4], 0, 1)
+                return ns.Util.UnpackColor(db.barColor)
               end,
               set = function(_, r, g, b, a)
-                db.barColor = { Clamp(r, 0, 1), Clamp(g, 0, 1), Clamp(b, 0, 1), Clamp(a, 0, 1) }
+                db.barColor = { r, g, b, a }
                 _RefreshDragonriding()
               end,
             },
@@ -1346,10 +1169,10 @@ local function DragonridingProvider(AddonObj)
               name = "Show segments",
               order = 30,
               get = function()
-                return db.showSegments ~= false
+                return db.showSegments
               end,
               set = function(_, v)
-                db.showSegments = v and true or false
+                db.showSegments = v
                 _RefreshDragonriding()
               end,
             },
@@ -1361,10 +1184,10 @@ local function DragonridingProvider(AddonObj)
               step = 1,
               order = 40,
               get = function()
-                return tonumber(db.segmentThickness) or 2
+                return db.segmentThickness
               end,
               set = function(_, v)
-                db.segmentThickness = tonumber(v) or 2
+                db.segmentThickness = v
                 _RefreshDragonriding()
               end,
             },
@@ -1381,10 +1204,10 @@ local function DragonridingProvider(AddonObj)
               name = "Show vigor text",
               order = 10,
               get = function()
-                return db.showVigorText and true or false
+                return db.showVigorText
               end,
               set = function(_, v)
-                db.showVigorText = v and true or false
+                db.showVigorText = v
                 _RefreshDragonriding()
               end,
             },
@@ -1393,10 +1216,10 @@ local function DragonridingProvider(AddonObj)
               name = "Show speed text",
               order = 20,
               get = function()
-                return db.showSpeedText and true or false
+                return db.showSpeedText
               end,
               set = function(_, v)
-                db.showSpeedText = v and true or false
+                db.showSpeedText = v
                 _RefreshDragonriding()
               end,
             },
@@ -1413,10 +1236,10 @@ local function DragonridingProvider(AddonObj)
                   name = "Show Second Wind",
                   order = 10,
                   get = function()
-                    return db.swEnabled ~= false
+                    return db.swEnabled
                   end,
                   set = function(_, v)
-                    db.swEnabled = v and true or false
+                    db.swEnabled = v
                     _RefreshDragonriding()
                   end,
                 },
@@ -1428,10 +1251,10 @@ local function DragonridingProvider(AddonObj)
                   step = 1,
                   order = 20,
                   get = function()
-                    return tonumber(db.swHeight) or 8
+                    return db.swHeight
                   end,
                   set = function(_, v)
-                    db.swHeight = tonumber(v) or 8
+                    db.swHeight = v
                     _RefreshDragonriding()
                   end,
                 },
@@ -1443,10 +1266,10 @@ local function DragonridingProvider(AddonObj)
                   step = 1,
                   order = 30,
                   get = function()
-                    return tonumber(db.swGap) or 2
+                    return db.swGap
                   end,
                   set = function(_, v)
-                    db.swGap = tonumber(v) or 2
+                    db.swGap = v
                     _RefreshDragonriding()
                   end,
                 },
@@ -1456,11 +1279,10 @@ local function DragonridingProvider(AddonObj)
                   order = 40,
                   hasAlpha = true,
                   get = function()
-                    local c = db.swColor or { 1.0, 0.8, 0.2, 1.0 }
-                    return Clamp(c[1], 0, 1), Clamp(c[2], 0, 1), Clamp(c[3], 0, 1), Clamp(c[4] == nil and 1 or c[4], 0, 1)
+                    return ns.Util.UnpackColor(db.swColor)
                   end,
                   set = function(_, r, g, b, a)
-                    db.swColor = { Clamp(r, 0, 1), Clamp(g, 0, 1), Clamp(b, 0, 1), Clamp(a, 0, 1) }
+                    db.swColor = { r, g, b, a }
                     _RefreshDragonriding()
                   end,
                 },
@@ -1477,10 +1299,10 @@ local function DragonridingProvider(AddonObj)
                   name = "Show Whirling Surge",
                   order = 10,
                   get = function()
-                    return db.wsEnabled ~= false
+                    return db.wsEnabled
                   end,
                   set = function(_, v)
-                    db.wsEnabled = v and true or false
+                    db.wsEnabled = v
                     _RefreshDragonriding()
                   end,
                 },
@@ -1490,11 +1312,10 @@ local function DragonridingProvider(AddonObj)
                   order = 20,
                   hasAlpha = true,
                   get = function()
-                    local c = db.wsColor or { 0.65, 0.45, 1.0, 1.0 }
-                    return Clamp(c[1], 0, 1), Clamp(c[2], 0, 1), Clamp(c[3], 0, 1), Clamp(c[4] == nil and 1 or c[4], 0, 1)
+                    return ns.Util.UnpackColor(db.wsColor)
                   end,
                   set = function(_, r, g, b, a)
-                    db.wsColor = { Clamp(r, 0, 1), Clamp(g, 0, 1), Clamp(b, 0, 1), Clamp(a, 0, 1) }
+                    db.wsColor = { r, g, b, a }
                     _RefreshDragonriding()
                   end,
                 },

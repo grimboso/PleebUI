@@ -8,7 +8,6 @@ local CreateFrame = _G.CreateFrame
 local Enum = _G.Enum
 local math_max = _G.math.max
 local table_concat = _G.table.concat
-local tonumber = _G.tonumber
 local tostring = _G.tostring
 
 local AuraHighlight = {}
@@ -55,10 +54,12 @@ local function GetProfile(frame)
 end
 
 function AuraHighlight.IsEnabled(frame)
-  local profile = frame and GetProfile(frame)
-  local mode = profile and profile.debuffHighlighting or "NONE"
-  local highlight = profile and profile.debuffHighlight or nil
-  return mode ~= "NONE" or (highlight and highlight.blizzardIndicator == true) or false
+  local profile = GetProfile(frame)
+  if not profile then
+    return false
+  end
+
+  return profile.debuffHighlighting ~= "NONE" or profile.debuffHighlight.blizzardIndicator == true
 end
 
 local function RegisterDispelTexture(button, texture, style, customDispelAssetMap)
@@ -145,21 +146,20 @@ function AuraHighlight.BuildRuntimeKey(frame)
     return nil
   end
 
-  local mode = profile.debuffHighlighting or "NONE"
   local highlight = profile.debuffHighlight
   local health = frame.Health
   local healthTexture = health:GetStatusBarTexture()
   local power = frame.Power
-  local bottom = power and power:IsShown() and power or health
+  local bottom = power:IsShown() and power or health
 
   return table_concat({
-    tostring(mode),
-    tostring(highlight and highlight.borderSize or 3),
-    highlight and highlight.blizzardIndicator == true and "1" or "0",
-    tostring(highlight and highlight.blizzardIndicatorSize or 18),
-    tostring(highlight and highlight.blizzardIndicatorPosition or "TOPRIGHT"),
-    tostring(highlight and highlight.blizzardIndicatorXOffset or 0),
-    tostring(highlight and highlight.blizzardIndicatorYOffset or 0),
+    tostring(profile.debuffHighlighting),
+    tostring(highlight.borderSize),
+    highlight.blizzardIndicator == true and "1" or "0",
+    tostring(highlight.blizzardIndicatorSize),
+    tostring(highlight.blizzardIndicatorPosition),
+    tostring(highlight.blizzardIndicatorXOffset),
+    tostring(highlight.blizzardIndicatorYOffset),
     profile.hideHealth == true and "1" or "0",
     tostring(healthTexture),
     tostring(bottom),
@@ -171,24 +171,18 @@ end
 local function ConfigureSlot(runtime)
   local frame = runtime.frame
   local profile = GetProfile(frame)
-  local mode = profile and profile.debuffHighlighting or "NONE"
-  local highlight = profile and profile.debuffHighlight or nil
+  local mode = profile.debuffHighlighting
+  local highlight = profile.debuffHighlight
   local health = frame.Health
   local healthTexture = health:GetStatusBarTexture()
   local power = frame.Power
-  local bottom = power and power:IsShown() and power or health
-  local edge = math_max(0, Round(tonumber(highlight and highlight.borderSize) or 3))
-  local showHealth = not profile or profile.hideHealth ~= true
+  local bottom = power:IsShown() and power or health
+  local edge = math_max(0, Round(highlight.borderSize))
+  local showHealth = profile.hideHealth ~= true
   local showFill = showHealth and (mode == "FILL" or mode == "BOTH")
   local showBorder = (mode == "GLOW" or mode == "BOTH") and edge > 0
-  local showBlizzardIndicator = highlight and highlight.blizzardIndicator == true
-  local blizzardIndicatorSize = math_max(
-    8,
-    Round(tonumber(highlight and highlight.blizzardIndicatorSize) or 18)
-  )
-  local blizzardIndicatorPosition = highlight and highlight.blizzardIndicatorPosition or "TOPRIGHT"
-  local blizzardIndicatorXOffset = Round(tonumber(highlight and highlight.blizzardIndicatorXOffset) or 0)
-  local blizzardIndicatorYOffset = Round(tonumber(highlight and highlight.blizzardIndicatorYOffset) or 0)
+  local blizzardIndicatorSize = math_max(8, Round(highlight.blizzardIndicatorSize))
+  local blizzardIndicatorPosition = highlight.blizzardIndicatorPosition
   local button = runtime.button
 
   button:EnableMouse(false)
@@ -215,13 +209,13 @@ local function ConfigureSlot(runtime)
     blizzardIndicatorPosition,
     frame,
     blizzardIndicatorPosition,
-    blizzardIndicatorXOffset,
-    blizzardIndicatorYOffset
+    Round(highlight.blizzardIndicatorXOffset),
+    Round(highlight.blizzardIndicatorYOffset)
   )
   runtime.blizzardIndicator:SetSize(blizzardIndicatorSize, blizzardIndicatorSize)
   runtime.blizzardIndicator:SetFrameStrata(frame:GetFrameStrata())
   runtime.blizzardIndicator:SetFrameLevel(frame:GetFrameLevel() + 2)
-  runtime.blizzardIndicator:SetShown(showBlizzardIndicator)
+  runtime.blizzardIndicator:SetShown(highlight.blizzardIndicator == true)
 end
 
 local function InitializeSlot(runtime, button)

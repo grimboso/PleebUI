@@ -37,7 +37,7 @@ function AuraTrackers.CreateRuntime(frame, auraDB, display, sharedHost)
   local filterString = AuraFilters.BuildFilterString(display)
   local container = sharedHost
     and sharedHost.container
-    or AuraContainers.CreateAuraElement(frame, layout, appearance)
+    or AuraContainers.CreateAuraElement(frame, layout)
   local runtime = {
     container = container,
     displayType = "slot",

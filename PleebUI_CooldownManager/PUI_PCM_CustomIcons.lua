@@ -23,6 +23,8 @@ local BLIZZARD_BORDER_TEXTURE = "Interface\\Buttons\\UI-Quickslot2"
 local EDIT_MODE_PREVIEW_ALPHA = 0.5
 
 local CopyColor = ns.Util.CopyColor
+local UnpackColor = ns.Util.UnpackColor
+local Clamp = ns.Util.Clamp
 
 local function ApplyTextAnchor(fontString, parent, point, x, y)
   fontString:ClearAllPoints()
@@ -30,19 +32,14 @@ local function ApplyTextAnchor(fontString, parent, point, x, y)
 end
 
 local function ApplyFont(fontString, parent, icon, count)
-  if not fontString then
-    return
-  end
-
   local baseSize = count and icon.countFontSize or icon.fontSize
   local scale = count and icon.countTextScale or icon.durationTextScale
-  local color = CopyColor(count and icon.countTextColor or icon.durationTextColor, { 1, 1, 1, 1 })
   local point = count and icon.countTextAnchor or icon.durationTextAnchor
   local x = count and icon.countTextX or icon.durationTextX
   local y = count and icon.countTextY or icon.durationTextY
 
   ns.Theme.SetRuntimeFont(fontString, ns.OptionsUtil.FetchFontPath(icon.font), baseSize * scale / 100, icon.outline)
-  fontString:SetTextColor(color[1], color[2], color[3], color[4])
+  fontString:SetTextColor(UnpackColor(count and icon.countTextColor or icon.durationTextColor))
   fontString:SetShadowColor(0, 0, 0, 1)
   fontString:SetShadowOffset(1, -1)
   ApplyTextAnchor(fontString, parent, point, x, y)
@@ -51,13 +48,11 @@ end
 local function ApplyAnchor(frame, icon, defaultY)
   local pos = icon.pos
   frame:ClearAllPoints()
-  frame:SetPoint(
-    pos.point or "CENTER",
-    UIParent,
-    pos.relPoint or "CENTER",
-    Round(tonumber(pos.x) or 0),
-    Round(tonumber(pos.y) or defaultY or 0)
-  )
+  if pos.point then
+    frame:SetPoint(pos.point, UIParent, pos.relPoint, Round(pos.x), Round(pos.y))
+  else
+    frame:SetPoint("CENTER", UIParent, "CENTER", 0, Round(defaultY))
+  end
 end
 
 local function SaveAnchor(frame, icon)
@@ -65,8 +60,8 @@ local function SaveAnchor(frame, icon)
   icon.pos.point = "CENTER"
   icon.pos.rel = "UIParent"
   icon.pos.relPoint = "CENTER"
-  icon.pos.x = Round(x or 0)
-  icon.pos.y = Round(y or 0)
+  icon.pos.x = Round(x)
+  icon.pos.y = Round(y)
 end
 
 local function SetTooltip(frame, record)
@@ -98,16 +93,15 @@ local function ApplyChrome(frame, icon)
     frame.__puiCustomIconBlizzardBorder = blizzardBorder
   end
 
-  local color = CopyColor(icon.backgroundColor, { 0.03, 0.03, 0.04, 1 })
-  background:SetColorTexture(color[1], color[2], color[3], color[4])
+  background:SetColorTexture(UnpackColor(icon.backgroundColor))
   if icon.chromeStyle == "BLIZZARD" then
     BarWidget.ApplyBorder(frame, 0, { 0, 0, 0, 0 })
     blizzardBorder:Show()
   elseif icon.chromeStyle == "SQUARE" then
-    BarWidget.ApplyBorder(frame, 1, CopyColor(icon.borderColor, { 0.1, 0.1, 0.12, 1 }))
+    BarWidget.ApplyBorder(frame, 1, CopyColor(icon.borderColor))
     blizzardBorder:Hide()
   else
-    BarWidget.ApplyBorder(frame, icon.borderSize, CopyColor(icon.borderColor, { 0.1, 0.1, 0.12, 1 }))
+    BarWidget.ApplyBorder(frame, icon.borderSize, CopyColor(icon.borderColor))
     blizzardBorder:Hide()
   end
 end
@@ -158,10 +152,6 @@ end
 
 local BuildQuickSettings
 BuildQuickSettings = function(record, moverFrame)
-  if not record or record.kind == "aura" then
-    return false
-  end
-
   local icon = record.icon
   local chargeKind = record.kind == "charge"
   local controls = {}
@@ -386,12 +376,27 @@ BuildQuickSettings = function(record, moverFrame)
   }
 end
 
+local function LayoutPips(record)
+  local count = record.pipCount
+  local size = record.icon.size
+  local gap = 1
+  local width = (size - ((count - 1) * gap)) / count
+  for index = 1, count do
+    local pip = record.parts.pips[index]
+    pip:ClearAllPoints()
+    pip:SetPoint("BOTTOMLEFT", record.parts.frame, "BOTTOMLEFT", (index - 1) * (width + gap), 0)
+    pip:SetSize(width, 3)
+  end
+  record.pipGeometryCount = count
+  record.pipGeometryIconSize = size
+end
+
 local function RegisterMover(record)
   local key = record.moverKey
   local frame = record.parts.frame
 
   local function SavePosition(movedFrame)
-    SaveAnchor(movedFrame or frame, record.icon)
+    SaveAnchor(movedFrame, record.icon)
     ApplyAnchor(frame, record.icon, record.defaultY)
   end
 
@@ -427,17 +432,12 @@ local function RegisterMover(record)
         return { size = record.icon.size }
       end,
       copySizeFrom = function(sourceEntry)
-        local sourceSmartSnap = sourceEntry
-          and sourceEntry.opts
-          and sourceEntry.opts.smartSnap
-        local sourceState = sourceSmartSnap
-          and sourceSmartSnap.getSizeState
-          and sourceSmartSnap.getSizeState()
-        if not sourceState then
+        local getSizeState = sourceEntry.opts.smartSnap.getSizeState
+        if not getSizeState then
           return
         end
 
-        local size = math.max(20, math.min(96, Round(tonumber(sourceState.size) or 40)))
+        local size = Clamp(Round(getSizeState(sourceEntry.frame, sourceEntry.key).size), 20, 96)
         if record.icon.size == size then
           return
         end
@@ -445,19 +445,8 @@ local function RegisterMover(record)
         record.icon.size = size
         frame:SetSize(size, size)
 
-        local pipCount = record.pipCount or 0
-        local pips = record.parts.pips
-        if pips and pipCount > 0 then
-          local gap = 1
-          local width = (size - ((pipCount - 1) * gap)) / pipCount
-          for index = 1, pipCount do
-            local pip = pips[index]
-            if pip then
-              pip:ClearAllPoints()
-              pip:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (index - 1) * (width + gap), 0)
-              pip:SetSize(width, 3)
-            end
-          end
+        if record.pipCount then
+          LayoutPips(record)
         end
 
         FrameUtil:RefreshGhostMover(key)
@@ -470,22 +459,9 @@ local function RegisterMover(record)
         }
       end,
       applyDesign = function(design)
-        if type(design) ~= "table" then
-          return
-        end
-
-        if design.visibility ~= nil then
-          record.icon.visibility = design.visibility
-        end
-        if design.combatOnly ~= nil then
-          record.icon.combatOnly = design.combatOnly == true
-        end
-        if design.outOfCombatAlpha ~= nil then
-          record.icon.outOfCombatAlpha = math.max(
-            0,
-            math.min(100, tonumber(design.outOfCombatAlpha) or 0)
-          )
-        end
+        record.icon.visibility = design.visibility
+        record.icon.combatOnly = design.combatOnly
+        record.icon.outOfCombatAlpha = design.outOfCombatAlpha
 
         CustomIcons:RefreshVisibility(record.key, record.inCombat)
         FrameUtil:RefreshGhostMover(key)
@@ -567,35 +543,26 @@ end
 local function EnsurePips(record, maximum)
   local parts = record.parts
   parts.pips = parts.pips or {}
-  local count = record.icon.showPips == true and math.max(0, math.floor(tonumber(maximum) or 0)) or 0
-  local iconSize = tonumber(record.icon.size) or 0
+  local count = record.icon.showPips and maximum or 0
+  record.pipCount = count
 
-  if record.pipGeometryCount == count and record.pipGeometryIconSize == iconSize then
-    record.pipCount = count
+  if record.pipGeometryCount == count and record.pipGeometryIconSize == record.icon.size then
     return
   end
 
-  local gap = 1
-  local width = count > 0 and ((iconSize - ((count - 1) * gap)) / count) or 0
   for index = 1, count do
     local pip = parts.pips[index]
     if not pip then
       pip = CreateFrame("StatusBar", nil, parts.frame)
       pip:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
+      pip:SetStatusBarColor(0.25, 0.75, 1, 1)
+      pip:SetMinMaxValues(index - 1, index)
       parts.pips[index] = pip
     end
-    pip:ClearAllPoints()
-    pip:SetPoint("BOTTOMLEFT", parts.frame, "BOTTOMLEFT", (index - 1) * (width + gap), 0)
-    pip:SetSize(width, 3)
-    pip:SetMinMaxValues(index - 1, index)
-    pip:SetStatusBarColor(0.25, 0.75, 1, 1)
     pip:Show()
   end
   for index = count + 1, #parts.pips do parts.pips[index]:Hide() end
-
-  record.pipGeometryCount = count
-  record.pipGeometryIconSize = iconSize
-  record.pipCount = count
+  LayoutPips(record)
 end
 
 local function FeedPips(record, value)
@@ -605,9 +572,6 @@ end
 local function SpellSetsMatch(left, right)
   if left == right then
     return true
-  end
-  if type(left) ~= "table" or type(right) ~= "table" then
-    return false
   end
   for spellID in pairs(left) do
     if right[spellID] ~= true then return false end
@@ -620,10 +584,10 @@ end
 
 local function ResolveCueGlow(record)
   local style, design = record.cfg.activeGlowStyle, record.cfg.buffGlowDesign
-  if style == nil or style == "NONE" then
+  if style == "NONE" then
     style, design = record.icon.activeAuraGlowStyle, record.icon.activeAuraGlowDesign
   end
-  if style == nil or style == "NONE" then
+  if style == "NONE" then
     style = "PIXEL"
   end
   return style, design
@@ -632,14 +596,13 @@ end
 local function ResolveButtonAuraSpellIDs(record, cueOnly)
   local cfg = record.cfg
   local icon = record.icon
-  if not cfg or not icon then return nil end
 
   local enabled = cueOnly and cfg.buffGlowEnabled == true
     or not cueOnly and icon.activeAuraEnabled == true
   if not enabled then return nil end
 
   local spellID = tonumber(cfg.buffGlowSpellID or cfg.trackedSpellID)
-  if not spellID or spellID <= 0 then return nil end
+  if not spellID then return nil end
 
   if cfg.buffGlowSource == "CUSTOM" and cfg.buffGlowSpellID then
     return { [spellID] = true }
@@ -682,7 +645,7 @@ local function ConfigureActiveAuraParts(record, button, parts, initializing)
 
   local glowStyle = icon.activeAuraEnabled == true and icon.activeAuraGlowStyle or "NONE"
   local glowDesign = icon.activeAuraGlowDesign
-  local glowColor = CopyColor(icon.activeAuraGlowColor, { 1, 0.55, 0.1, 1 })
+  local glowColor = CopyColor(icon.activeAuraGlowColor)
   if initializing == true then
     parts.activeAuraGlow = Glow.Create(
       button,
@@ -767,7 +730,7 @@ local function ConfigureActiveAuraTrack(record)
   end
 
   local spellIDs = ResolveButtonAuraSpellIDs(record, false)
-  if type(spellIDs) ~= "table" or next(spellIDs) == nil then
+  if not spellIDs or next(spellIDs) == nil then
     if record.activeAuraSlot then
       AuraSlotDriver:SetSlotActive(record.activeAuraSlot, false)
     end
@@ -812,7 +775,7 @@ local function ConfigureCueAuraParts(record, button, parts, initializing)
 
   local size = record.icon.size
   local style, design = ResolveCueGlow(record)
-  local color = CopyColor(record.cfg.buffGlowColor, { 0.25, 0.75, 1, 1 })
+  local color = CopyColor(record.cfg.buffGlowColor)
   if initializing == true then
     parts.cueGlow = Glow.Create(button, size, size, style, color,
       design, record.cfg.buffGlowThickness)
@@ -839,7 +802,7 @@ local function ConfigureCueAuraTrack(record)
   end
 
   local spellIDs = ResolveButtonAuraSpellIDs(record, true)
-  if type(spellIDs) ~= "table" or next(spellIDs) == nil then
+  if not spellIDs or next(spellIDs) == nil then
     if record.cueAuraSlot then AuraSlotDriver:SetSlotActive(record.cueAuraSlot, false) end
     return
   end
@@ -1039,15 +1002,15 @@ local function ConfigureAuraParts(record, button, parts, initializing)
   button:SetFrameLevel(record.parts.frame:GetFrameLevel() + 2)
   ApplyChrome(button, icon)
 
-  local glowStyle = icon.activeAuraGlowStyle or "NONE"
+  local glowStyle = icon.activeAuraGlowStyle
   local glowDesign = icon.activeAuraGlowDesign
-  local glowColor = CopyColor(icon.activeAuraGlowColor, { 1, 0.55, 0.1, 1 })
+  local glowColor = CopyColor(icon.activeAuraGlowColor)
   if glowStyle == "NONE"
     and record.cfg.buffGlowEnabled == true
     and (record.cfg.buffGlowSpellID == nil or record.cfg.buffGlowSpellID == tonumber(record.cfg.trackedSpellID))
   then
     glowStyle, glowDesign = ResolveCueGlow(record)
-    glowColor = CopyColor(record.cfg.buffGlowColor, { 0.25, 0.75, 1, 1 })
+    glowColor = CopyColor(record.cfg.buffGlowColor)
   end
   if initializing == true then
     parts.activeAuraGlow = Glow.Create(
@@ -1106,16 +1069,9 @@ local function ConfigureAuraParts(record, button, parts, initializing)
     parts.applicationBar:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
     parts.applicationBar:SetHeight(3)
     parts.applicationBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
-    local class = select(2, UnitClass("player"))
-    local classColor = class and RAID_CLASS_COLORS[class]
+    local classColor = RAID_CLASS_COLORS[select(2, UnitClass("player"))]
     local color = record.cfg.useClassColor ~= false and classColor or record.cfg.barColor
-    color = color or { 0.25, 0.75, 1, 1 }
-    parts.applicationBar:SetStatusBarColor(
-      color.r or color[1] or 0.25,
-      color.g or color[2] or 0.75,
-      color.b or color[3] or 1,
-      color.a or color[4] or 1
-    )
+    parts.applicationBar:SetStatusBarColor(UnpackColor(color, { 0.25, 0.75, 1, 1 }))
     parts.applicationThresholdAlpha = icon.activeAuraAlpha / 100
     AuraWidget.ConfigureApplicationThresholds(
       parts,
@@ -1148,15 +1104,15 @@ end
 
 local function ConfigureGroundIcon(record)
   local icon = record.icon
-  local glowStyle = icon.activeAuraGlowStyle or "NONE"
+  local glowStyle = icon.activeAuraGlowStyle
   local glowDesign = icon.activeAuraGlowDesign
-  local glowColor = CopyColor(icon.activeAuraGlowColor, { 1, 0.55, 0.1, 1 })
+  local glowColor = CopyColor(icon.activeAuraGlowColor)
   if glowStyle == "NONE"
     and record.cfg.buffGlowEnabled == true
     and (record.cfg.buffGlowSpellID == nil or record.cfg.buffGlowSpellID == tonumber(record.cfg.trackedSpellID))
   then
     glowStyle, glowDesign = ResolveCueGlow(record)
-    glowColor = CopyColor(record.cfg.buffGlowColor, { 0.25, 0.75, 1, 1 })
+    glowColor = CopyColor(record.cfg.buffGlowColor)
   end
   if record.groundDuration == nil then glowStyle = "NONE" end
   local parts = record.groundParts
@@ -1251,7 +1207,7 @@ function CustomIcons:ConfigureAura(key, cfg, options)
     inCombat = options.inCombat,
   })
   record.auraKind = options.auraKind
-  record.maximum = math.max(1, math.floor(tonumber(options.maximum) or 1))
+  record.maximum = options.maximum
   record.auraCandidateSpellIDs = options.candidateSpellIDs
   StopStateGlow(record)
   if not record.runtimeEnabled then
@@ -1318,7 +1274,7 @@ function CustomIcons:RefreshStyle(key)
 
   ApplyBaseStyle(record)
   if record.groundParts then ConfigureGroundIcon(record) end
-  if record.kind == "charge" and (record.pipCount or 0) > 0 then
+  if record.kind == "charge" and record.pipCount then
     EnsurePips(record, record.pipCount)
   end
   ConfigureActiveAuraTrack(record)

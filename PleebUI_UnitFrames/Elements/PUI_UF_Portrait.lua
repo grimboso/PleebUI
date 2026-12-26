@@ -3,22 +3,13 @@
 
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
-ns.UFPortrait = ns.UFPortrait or {}
-local Portrait = ns.UFPortrait
+local Portrait = {}
+ns.UFPortrait = Portrait
 local P = select(1, ns.Pleebug:DropIn(Portrait, { name = "UnitFrames.Portrait" }))
 
 local _G = _G
 local CreateFrame = _G.CreateFrame
 local SetPortraitTexture = _G.SetPortraitTexture
-local type = _G.type
-
-local function IsBossUnit(unit)
-  return type(unit) == "string" and unit:match("^boss%d$") ~= nil
-end
-
-local function IsPartyUnit(unit)
-  return type(unit) == "string" and unit:match("^party%d$") ~= nil
-end
 
 function Portrait.IsApplicableUnit(unit, groupKind)
   if groupKind == "raid" then
@@ -26,13 +17,13 @@ function Portrait.IsApplicableUnit(unit, groupKind)
   end
 
   if groupKind == "party" then
-    return IsPartyUnit(unit) or unit == "player"
+    return unit:match("^party%d$") ~= nil or unit == "player"
   end
 
   return unit == "player"
     or unit == "target"
     or unit == "focus"
-    or IsBossUnit(unit)
+    or unit:match("^boss%d$") ~= nil
 end
 
 local function ApplyTextureZoom(texture, zoom)
@@ -50,13 +41,12 @@ local function ApplyModelVisualZoom(model, container, zoom)
 end
 
 local function ApplyGeometry(container, layout)
-  local size = layout.portraitSize or layout.totalHeight or 0
-  local side = layout.portraitSide or "LEFT"
+  local size = layout.portraitSize
 
   container:ClearAllPoints()
   container:SetSize(size, size)
 
-  if side == "RIGHT" then
+  if layout.portraitSide == "RIGHT" then
     container:SetPoint("TOPRIGHT", container:GetParent(), "TOPRIGHT", 0, 0)
   else
     container:SetPoint("TOPLEFT", container:GetParent(), "TOPLEFT", 0, 0)
@@ -70,8 +60,8 @@ local function EnsureRuntime(frame)
   end
 
   local container = CreateFrame("Frame", nil, frame)
-  container:SetFrameStrata(frame:GetFrameStrata() or "MEDIUM")
-  container:SetFrameLevel((frame:GetFrameLevel() or 1) + 1)
+  container:SetFrameStrata(frame:GetFrameStrata())
+  container:SetFrameLevel(frame:GetFrameLevel() + 1)
   container:SetClipsChildren(true)
   container:EnableMouse(false)
   container:Hide()
@@ -146,25 +136,15 @@ local function SetRuntimeElement(frame, runtime, element)
 end
 
 function Portrait.PrepareFrame(frame, cfg)
-  local portraitDB = cfg and cfg.portrait
-  if not frame or not portraitDB or portraitDB.enabled ~= true then
-    return
-  end
-
   local runtime = EnsureRuntime(frame)
-  local element = GetConfiguredElement(runtime, portraitDB)
+  local element = GetConfiguredElement(runtime, cfg.portrait)
 
   runtime.element = element
   frame.Portrait = element
 end
 
-function Portrait.ConfigureFrame(frame, unit, cfg, layout)
-  local portraitDB = cfg and cfg.portrait
-  if not frame or not unit or not portraitDB or portraitDB.enabled ~= true then
-    Portrait.Disable(frame)
-    return
-  end
-
+function Portrait.ConfigureFrame(frame, cfg, layout)
+  local portraitDB = cfg.portrait
   local runtime = EnsureRuntime(frame)
   local element = GetConfiguredElement(runtime, portraitDB)
   local changed = SetRuntimeElement(frame, runtime, element)
@@ -200,19 +180,13 @@ function Portrait.ConfigureFrame(frame, unit, cfg, layout)
 end
 
 function Portrait.Disable(frame)
-  local runtime = frame and frame.__puiPortraitRuntime
-  if not runtime then
-    return
-  end
+  local runtime = frame.__puiPortraitRuntime
 
   if frame.__puiUF_oUFInitialized == true and frame:IsElementEnabled("Portrait") then
     frame:DisableElement("Portrait")
   end
 
-  if runtime.element then
-    runtime.element:Hide()
-  end
-
+  runtime.element:Hide()
   runtime.container:Hide()
   runtime.zoom = nil
   frame.__puiPortraitEnabled = nil
@@ -225,8 +199,8 @@ local function EnsurePreview(frame)
   end
 
   local container = CreateFrame("Frame", nil, frame)
-  container:SetFrameStrata(frame:GetFrameStrata() or "MEDIUM")
-  container:SetFrameLevel((frame:GetFrameLevel() or 1) + 1)
+  container:SetFrameStrata(frame:GetFrameStrata())
+  container:SetFrameLevel(frame:GetFrameLevel() + 1)
   container:SetClipsChildren(true)
   container:EnableMouse(false)
   container:Hide()
@@ -259,11 +233,7 @@ local function EnsurePreviewModel(preview)
 end
 
 function Portrait.ConfigurePreview(frame, cfg, layout)
-  local portraitDB = cfg and cfg.portrait
-  if not frame or not portraitDB or portraitDB.enabled ~= true then
-    return
-  end
-
+  local portraitDB = cfg.portrait
   local preview = EnsurePreview(frame)
 
   ApplyGeometry(preview.container, layout)
@@ -290,25 +260,17 @@ function Portrait.ConfigurePreview(frame, cfg, layout)
 end
 
 function Portrait.DisablePreview(frame)
-  if not frame or frame.__puiPortraitPreviewEnabled ~= true then
-    return
-  end
-
   local preview = frame.__puiPortraitPreview
-  if preview then
-    preview.texture:Hide()
-    if preview.model then
-      preview.model:ClearModel()
-      preview.model:Hide()
-    end
-    preview.container:Hide()
+  preview.texture:Hide()
+  if preview.model then
+    preview.model:ClearModel()
+    preview.model:Hide()
   end
+  preview.container:Hide()
 
   frame.__puiPortraitPreviewEnabled = nil
 end
 
-IsBossUnit = P:Def("IsBossUnit", IsBossUnit)
-IsPartyUnit = P:Def("IsPartyUnit", IsPartyUnit)
 Portrait.IsApplicableUnit = P:Def("Portrait.IsApplicableUnit", Portrait.IsApplicableUnit)
 ApplyTextureZoom = P:Def("ApplyTextureZoom", ApplyTextureZoom)
 ApplyModelVisualZoom = P:Def("ApplyModelVisualZoom", ApplyModelVisualZoom)

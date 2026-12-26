@@ -25,12 +25,8 @@ local SESSION_TYPES = Constants.SESSION_TYPES
 local IsSecret = ns.DamageMeterUtil.IsSecret
 
 local function GetWindowSelection(windowDB)
-  if not windowDB or not DamageMeters.windowSelections then
-    return nil
-  end
-
   local index = windowDB.index
-  if type(index) ~= "number" or index < 1 or index > MAX_WINDOWS then
+  if not index then
     local windows = DamageMeters.db.profile.windows
     for windowIndex = 1, MAX_WINDOWS do
       if windows[windowIndex] == windowDB then
@@ -40,15 +36,10 @@ local function GetWindowSelection(windowDB)
     end
   end
 
-  if type(index) ~= "number" or index < 1 or index > MAX_WINDOWS then
-    return nil
-  end
-
   return DamageMeters.windowSelections[index]
 end
 
 local function SetWindowSelection(index, selection)
-  DamageMeters.windowSelections = DamageMeters.windowSelections or {}
   DamageMeters.windowSelections[index] = selection
 end
 
@@ -71,15 +62,11 @@ local function WindowSelectionsEqual(left, right)
 end
 
 function DamageMeters:ClearSelectionsForHistoryRecord(kind, idField, id)
-  if not self.windowSelections then
-    return
-  end
-
   for index = 1, MAX_WINDOWS do
     local selection = self.windowSelections[index]
     if selection and selection.kind == kind and selection[idField] == id then
       self.windowSelections[index] = nil
-      local window = self.windows and self.windows[index]
+      local window = self.windows[index]
       if window then
         window.needsSelectionRefresh = true
       end
@@ -115,10 +102,6 @@ function DamageMeters:ReconcileAvailableSessionSelections()
     self.currentDisplaySessionID = nil
   end
 
-  if not self.windowSelections then
-    return
-  end
-
   for index = 1, MAX_WINDOWS do
     local selection = self.windowSelections[index]
     if selection then
@@ -126,7 +109,7 @@ function DamageMeters:ReconcileAvailableSessionSelections()
         and not availableSessionIDs[selection.sessionID]
       then
         self.windowSelections[index] = nil
-        local window = self.windows and self.windows[index]
+        local window = self.windows[index]
         if window then
           window.needsSelectionRefresh = true
         end
@@ -136,10 +119,6 @@ function DamageMeters:ReconcileAvailableSessionSelections()
 end
 
 function DamageMeters:ExpireAvailableSessionSelections()
-  if not self.windowSelections then
-    return
-  end
-
   for index = 1, MAX_WINDOWS do
     local selection = self.windowSelections[index]
     if IsAvailableSessionSelection(selection) then
@@ -156,10 +135,6 @@ local function FormatDuration(seconds)
 end
 
 local function GetAvailableSessionInfo(sessionID)
-  if type(sessionID) ~= "number" then
-    return nil
-  end
-
   local sessions = C_DamageMeter.GetAvailableCombatSessions()
   for index = 1, #sessions do
     local sessionInfo = sessions[index]

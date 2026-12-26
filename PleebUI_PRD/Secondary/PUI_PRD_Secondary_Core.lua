@@ -16,25 +16,24 @@ local function BuildStateKey(owner, hasSecondary)
 
     parts[#parts + 1] = definition.resourceKey
     parts[#parts + 1] = resource.visible and 1 or 0
-    parts[#parts + 1] = definition.adapter or ""
-    parts[#parts + 1] = tostring(resource.maximum or 0)
-    parts[#parts + 1] = config and config.structureKey or ""
+    parts[#parts + 1] = definition.adapter
+    parts[#parts + 1] = tostring(resource.maximum)
+    parts[#parts + 1] = config.structureKey
   end
 
   return table.concat(parts, "|")
 end
 
 local function ResourceHasBuffCue(config)
-  return config ~= nil
-    and (tonumber(config.cues.buffGlowSpellID) or 0) > 0
+  return config.cues.buffGlowSpellID > 0
 end
 
 local function ForEachResourceAdapter(resources, callback)
   local seen = {}
 
-  for index = 1, #(resources or {}) do
+  for index = 1, #resources do
     local adapter = resources[index].adapter
-    if adapter and seen[adapter] ~= true then
+    if seen[adapter] ~= true then
       seen[adapter] = true
       callback(adapter)
     end
@@ -66,9 +65,9 @@ local function HideSecondaryResourceFrames(owner)
 end
 
 local function StopSecondaryCues(owner, resources)
-  for index = 1, #(resources or {}) do
+  for index = 1, #resources do
     local resource = resources[index]
-    if resource.frame and resource.config then
+    if resource.frame then
       Secondary.StopResourceCues(owner, resource.frame, resource.config)
     end
   end
@@ -82,9 +81,9 @@ local function ConfigureSecondaryCues(owner)
     local frame = resource.frame
     local config = resource.config
 
-    if owner.secondaryUsesCustom == true and resource.visible and resource.active and frame and config then
+    if owner.secondaryUsesCustom == true and resource.visible and resource.active and frame then
       Secondary.ConfigureResourceBuffCue(owner, frame, config)
-    elseif frame and config then
+    elseif frame then
       Secondary.StopResourceCues(owner, frame, config)
     end
   end
@@ -217,11 +216,9 @@ function M:RebuildSecondary(forceBuild)
   for index = 1, #resources do
     local resource = resources[index]
     eventParts[#eventParts + 1] = resource.definition.resourceKey
-    eventParts[#eventParts + 1] = resource.definition.adapter or ""
+    eventParts[#eventParts + 1] = resource.definition.adapter
     eventParts[#eventParts + 1] = resource.config.visibilityMode
-    eventParts[#eventParts + 1] = tostring(
-      resource.config and resource.config.cues.buffGlowSpellID or 0
-    )
+    eventParts[#eventParts + 1] = tostring(resource.config.cues.buffGlowSpellID)
   end
 
   local eventKey = table.concat(eventParts, "|")

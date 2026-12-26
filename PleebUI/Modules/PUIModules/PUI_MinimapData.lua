@@ -39,21 +39,11 @@ local _launcherAnchorQueued = false
 local _rescanEventFrame
 local _rescanQueued = false
 
--- Cache child counts so repeated lifecycle events can skip unchanged parents.
-local _lastMinimapChildCount   = -1
-local _lastBackdropChildCount  = -1
-
 
 local function _GetMinimapProfile()
-  local mm = ns.Registry.Minimap
-  local db = mm and mm.db
-  return db and db.profile or nil
+  return ns.Registry.Minimap.db.profile
 end
 
-
-local function _IsBucketEnabled()
-  return _bucketEnabled == true
-end
 
 local RestoreCapturedButtons
 local LayoutButtons
@@ -95,13 +85,10 @@ function MinimapData.SetBucketEnabled(enabled)
     SetRescanEventsEnabled(false)
     SetLibDBIconCallbackEnabled(false)
 
-    _lastMinimapChildCount = -1
-    _lastBackdropChildCount = -1
-
     RestoreCapturedButtons()
 
     if PUIBucket then
-      if PUIBucket.__puiPanel then PUIBucket.__puiPanel:Hide() end
+      PUIBucket.__puiPanel:Hide()
       Theme.ApplyExpandCollapseButton(PUIBucket.__puiToggle, false)
       PUIBucket:Hide()
     end
@@ -112,14 +99,12 @@ function MinimapData.SetBucketEnabled(enabled)
     MinimapData.InitializePUIBucket()
   end
 
-  if PUIBucket then
-    PUIBucket:Show()
-  end
+  PUIBucket:Show()
 
   SetLibDBIconCallbackEnabled(true)
   if ns.Client.IsForever then SetForeverQueueSlotEnabled(true) end
 
-  RescanButtons(true)
+  RescanButtons()
 
   LayoutButtons()
 
@@ -130,12 +115,7 @@ end
 
 function MinimapData.InitializeLauncher()
   if MinimapData.__puiLauncherInitialized then
-    return true
-  end
-
-  local db = _GetMinimapProfile()
-  if not db then
-    return false
+    return
   end
 
   local LDB = LibStub("LibDataBroker-1.1")
@@ -163,12 +143,10 @@ function MinimapData.InitializeLauncher()
     end,
   })
 
-  LDBIcon:Register("PleebUI", dataObj, db)
+  LDBIcon:Register("PleebUI", dataObj, _GetMinimapProfile())
   MinimapData.__puiLauncherInitialized = true
 
   MinimapData.IconButton = LDBIcon:GetMinimapButton("PleebUI")
-
-  return true
 end
 
 -- PUIBucket under minimap that captures addon minimap buttons
@@ -195,7 +173,7 @@ local _bucketAutoCollapseTimer = nil
 
 
 local function _BucketCancelAutoCollapse()
-  if _bucketAutoCollapseTimer and _bucketAutoCollapseTimer.Cancel then
+  if _bucketAutoCollapseTimer then
     _bucketAutoCollapseTimer:Cancel()
   end
   _bucketAutoCollapseTimer = nil
@@ -211,7 +189,7 @@ local function _BucketScheduleAutoCollapse()
       _BucketScheduleAutoCollapse()
       return
     end
-    if PUIBucket and PUIBucket.__puiAddonPanel and PUIBucket.__puiAddonPanel:IsMouseOver() then
+    if PUIBucket.__puiAddonPanel:IsMouseOver() then
       _BucketScheduleAutoCollapse()
       return
     end
@@ -231,19 +209,15 @@ _BucketSetExpanded = function(expanded)
   end
 
   if _bucketExpanded then
-    RescanButtons(true)
+    RescanButtons()
   end
 
-  if PUIBucket.__puiPanel then
-    if _bucketExpanded then
-      PUIBucket.__puiPanel:Show()
-      Theme.ApplyExpandCollapseButton(PUIBucket.__puiToggle, true)
-      _BucketScheduleAutoCollapse()
-    else
-      PUIBucket.__puiPanel:Hide()
-      Theme.ApplyExpandCollapseButton(PUIBucket.__puiToggle, false)
-      _BucketCancelAutoCollapse()
-    end
+  PUIBucket.__puiPanel:SetShown(_bucketExpanded)
+  Theme.ApplyExpandCollapseButton(PUIBucket.__puiToggle, _bucketExpanded)
+  if _bucketExpanded then
+    _BucketScheduleAutoCollapse()
+  else
+    _BucketCancelAutoCollapse()
   end
 
   -- Relayout (sizes and positions depend on expanded/collapsed)
@@ -347,7 +321,6 @@ local function LooksLikeButton(frame)
   end
 
   local w, h = frame:GetSize()
-  if not w or not h then return false end
   if w < 16 or h < 16 then return false end
   if w > 60 or h > 60 then return false end
   if math.abs(w - h) > 10 then return false end
@@ -376,7 +349,7 @@ local function LooksLikeButton(frame)
 end
 
 local function UnfreezeButton(btn)
-  if not btn or not btn.__puiFrozen then
+  if not btn.__puiFrozen then
     return
   end
 
@@ -394,8 +367,8 @@ local function UnfreezeButton(btn)
 end
 
 local function RestoreCapturedButton(btn)
-  if not btn or not captured[btn] then
-    return false
+  if not captured[btn] then
+    return
   end
 
   local orig = btn.__puiOrig
@@ -407,63 +380,29 @@ local function RestoreCapturedButton(btn)
 
   UnfreezeButton(btn)
 
-  if orig then
-    if orig.parent then
-      btn:SetParent(orig.parent)
-    end
+  btn:SetParent(orig.parent)
+  btn:ClearAllPoints()
+  for _, point in ipairs(orig.points) do
+    btn:SetPoint(unpack(point))
+  end
+  btn:SetFrameStrata(orig.strata)
+  btn:SetFrameLevel(orig.level)
+  btn:SetScale(orig.scale)
+  btn:SetAlpha(orig.alpha)
+  btn:SetSize(orig.width, orig.height)
+  btn:SetHitRectInsets(unpack(orig.hitRect))
+  btn:SetScript("OnDragStart", orig.onDragStart)
+  btn:SetScript("OnDragStop", orig.onDragStop)
+  if btn.__puiExpansionLandingBorder then
+    btn.__puiExpansionLandingBorder:SetShown(orig.expansionBorderShown)
+  end
 
-    btn:ClearAllPoints()
-
-    if orig.points then
-      for p = 1, #orig.points do
-        local pt = orig.points[p]
-        if pt then
-          btn:SetPoint(unpack(pt))
-        end
-      end
-    end
-
-    if orig.strata then
-      btn:SetFrameStrata(orig.strata)
-    end
-    if orig.level then
-      btn:SetFrameLevel(orig.level)
-    end
-    if orig.scale then
-      btn:SetScale(orig.scale)
-    end
-    if orig.alpha then
-      btn:SetAlpha(orig.alpha)
-    end
-    if orig.width and orig.height then
-      btn:SetSize(orig.width, orig.height)
-    end
-    if orig.hitRect and btn.SetHitRectInsets then
-      btn:SetHitRectInsets(unpack(orig.hitRect))
-    end
-    btn:SetScript("OnDragStart", orig.onDragStart)
-    btn:SetScript("OnDragStop", orig.onDragStop)
-    if btn.__puiExpansionLandingBorder and orig.expansionBorderShown ~= nil then
-      if orig.expansionBorderShown then
-        btn.__puiExpansionLandingBorder:Show()
-      else
-        btn.__puiExpansionLandingBorder:Hide()
-      end
-    end
-
-    if btn == MinimapData.IconButton then
-      btn:SetShown(_GetMinimapProfile().hide ~= true)
-    elseif btn == _G.ExpansionLandingPageMinimapButton then
-      if wasShown then
-        btn:Show()
-      else
-        btn:Hide()
-      end
-    elseif orig.shown == false then
-      btn:Hide()
-    else
-      btn:Show()
-    end
+  if btn == MinimapData.IconButton then
+    btn:SetShown(_GetMinimapProfile().hide ~= true)
+  elseif btn == _G.ExpansionLandingPageMinimapButton then
+    btn:SetShown(wasShown)
+  else
+    btn:SetShown(orig.shown)
   end
 
   btn.__puiOrig = nil
@@ -475,8 +414,6 @@ local function RestoreCapturedButton(btn)
       break
     end
   end
-
-  return true
 end
 
 RestoreCapturedButtons = function()
@@ -511,11 +448,6 @@ local function FreezeButton(btn)
     SetWidth = btn.SetWidth,
     SetHeight = btn.SetHeight,
   }
-
-  local w, h = btn:GetSize()
-  if w and h then
-    btn.__puiOrigSize = { w, h }
-  end
 
   btn.SetPoint = PUIBucket_NoOp
   btn.ClearAllPoints = PUIBucket_NoOp
@@ -653,27 +585,19 @@ local function EnsureArrangementOverlay(btn)
 end
 
 local function GrabButton(btn)
-  if not btn or captured[btn] then return end
+  if captured[btn] then return end
   if ShouldIgnore(btn) then return end
 
   captured[btn] = true
   btn.__puiBucketKey = btn:GetName()
 
   -- Capture original state so we can restore on disable
-  local pts
-  local count = btn:GetNumPoints()
-  if count and count > 0 then
-    pts = {}
-    for i = 1, count do
-      pts[i] = { btn:GetPoint(i) }
-    end
+  local pts = {}
+  for i = 1, btn:GetNumPoints() do
+    pts[i] = { btn:GetPoint(i) }
   end
 
   local w, h = btn:GetSize()
-  local hitRect
-  if btn.GetHitRectInsets then
-    hitRect = { btn:GetHitRectInsets() }
-  end
 
   btn.__puiOrig = {
     parent = btn:GetParent(),
@@ -687,8 +611,8 @@ local function GrabButton(btn)
     shown  = btn:IsShown(),
     onDragStart = btn:GetScript("OnDragStart"),
     onDragStop = btn:GetScript("OnDragStop"),
-    hitRect = hitRect,
-    expansionBorderShown = btn.__puiExpansionLandingBorder and btn.__puiExpansionLandingBorder:IsShown() or nil,
+    hitRect = { btn:GetHitRectInsets() },
+    expansionBorderShown = btn.__puiExpansionLandingBorder and btn.__puiExpansionLandingBorder:IsShown(),
   }
 
   FreezeButton(btn)
@@ -696,14 +620,11 @@ local function GrabButton(btn)
   btn:SetScript("OnDragStop", nil)
 
   -- Reparent into panel (icons live in the expandable area)
-  local parent = (PUIBucket and PUIBucket.__puiPanel) or PUIBucket
-  btn.__puiOrigFuncs.SetParent(btn, parent)
+  btn.__puiOrigFuncs.SetParent(btn, PUIBucket.__puiPanel)
   btn.__puiOrigFuncs.SetSize(btn, BTN_SIZE, BTN_SIZE)
 
   if btn == _G.ExpansionLandingPageMinimapButton then
-    if btn.SetHitRectInsets then
-      btn:SetHitRectInsets(0, 0, 0, 0)
-    end
+    btn:SetHitRectInsets(0, 0, 0, 0)
     if btn.__puiExpansionLandingBorder then
       btn.__puiExpansionLandingBorder:Hide()
     end
@@ -738,7 +659,6 @@ if ns.Client.IsForever then
     if reanchoringQueueButton or (not _bucketEnabled and not nativeQueueGeometry) then return end
 
     local button = _G.QueueStatusButton
-    if not button then return end
     local forbidden = button:IsForbidden()
     if issecretvalue(forbidden) or forbidden then return end
     local hasSecrets = button:HasAnySecretAspect()
@@ -839,29 +759,18 @@ end
 
 function MinimapData.SetLauncherOnMinimap(enabled)
   local p = _GetMinimapProfile()
-  if not p then
-    return false
-  end
-
   local pinnedActive = p.enabled ~= false and p.bucketEnabled ~= false and p.pinnedAddonRows > 0
   local v = enabled == true and not pinnedActive
-
-  if not MinimapData.__puiLauncherInitialized and not MinimapData.InitializeLauncher() then
-    return false
-  end
 
   if _launcherOnMinimap == v and _launcherProfile == p then
     if v then
       AnchorLauncherToMinimap()
       QueueLauncherAnchor()
     end
-    return true
+    return
   end
 
   local btn = MinimapData.IconButton
-  if not btn then
-    return false
-  end
 
   if captured[btn] then
     RestoreCapturedButton(btn)
@@ -904,8 +813,6 @@ function MinimapData.SetLauncherOnMinimap(enabled)
   if _bucketEnabled then
     LayoutButtons()
   end
-
-  return true
 end
 
 function MinimapData.SetLauncherHidden(hidden)
@@ -925,7 +832,7 @@ InstallExpansionLandingButtonHook = function()
   btn.__puiBucketHooked = true
 
   btn:HookScript("OnShow", function(self)
-    if not _IsBucketEnabled() then
+    if not _bucketEnabled then
       return
     end
 
@@ -937,7 +844,7 @@ InstallExpansionLandingButtonHook = function()
   end)
 
   btn:HookScript("OnHide", function(self)
-    if _IsBucketEnabled() and captured[self] and not self:IsShown() then
+    if _bucketEnabled and captured[self] and not self:IsShown() then
       LayoutButtons()
     end
   end)
@@ -948,8 +855,6 @@ InstallExpansionLandingButtonHook = function()
 end
 
 ScanMinimapChildren = function(parent)
-  if not parent or not parent.GetChildren then return end
-
   -- GetChildren() is expensive; do it once, not once per index.
   local children = { parent:GetChildren() }
   local n = #children
@@ -961,8 +866,7 @@ ScanMinimapChildren = function(parent)
 
   for i = 1, n do
     local child = children[i]
-    if child
-      and not captured[child]
+    if not captured[child]
       and LooksLikeButton(child)
       and (child ~= expansionButton or child:IsShown())
     then
@@ -976,8 +880,6 @@ ScanLibDBIcon = function()
   local LDBIcon = LibStub("LibDBIcon-1.0")
 
   local list = LDBIcon:GetButtonList()
-  if type(list) ~= "table" then return end
-
   for i = 1, #list do
     local name = list[i]
     local btn = LDBIcon:GetMinimapButton(name)
@@ -988,33 +890,12 @@ ScanLibDBIcon = function()
 end
 
 
-RescanButtons = function(force)
-  if not _bucketEnabled or not PUIBucket or not PUIBucket.__puiPanel then
-    return false
-  end
-
-  local mmCount = (Minimap and Minimap.GetNumChildren and Minimap:GetNumChildren()) or 0
-  local bdCount = (_G.MinimapBackdrop and _G.MinimapBackdrop.GetNumChildren and _G.MinimapBackdrop:GetNumChildren()) or 0
-
-  if not force
-    and mmCount == _lastMinimapChildCount
-    and bdCount == _lastBackdropChildCount
-  then
-    return false
-  end
-
-  _lastMinimapChildCount = mmCount
-  _lastBackdropChildCount = bdCount
-
+RescanButtons = function()
   ScanLibDBIcon()
   ScanMinimapChildren(Minimap)
-
-  if _G.MinimapBackdrop then
-    ScanMinimapChildren(_G.MinimapBackdrop)
-  end
+  ScanMinimapChildren(_G.MinimapBackdrop)
 
   if ns.Client.IsForever then RefreshForeverQueueSlot() end
-  return true
 end
 
 
@@ -1036,9 +917,8 @@ SetRescanEventsEnabled = function(enabled)
           return
         end
 
-        if RescanButtons(true) then
-          LayoutButtons()
-        end
+        RescanButtons()
+        LayoutButtons()
       end)
     end)
   end
@@ -1054,7 +934,7 @@ end
 
 
 LayoutButtons = function()
-  if not _bucketEnabled or not PUIBucket then return end
+  if not _bucketEnabled then return end
 
   local profile = _GetMinimapProfile()
   local mmw = Minimap:GetWidth()
@@ -1153,11 +1033,11 @@ end
 
 local function OnLibDBIconCreated(_, btn)
   -- Do not capture new buttons if the bucket is disabled
-  if not _IsBucketEnabled() then
+  if not _bucketEnabled then
     return
   end
 
-  if btn and not captured[btn] then
+  if not captured[btn] then
     GrabButton(btn)
     LayoutButtons()
   end
@@ -1186,10 +1066,6 @@ end
 
 
 function MinimapData.InitializePUIBucket()
-  if PUIBucket then return end
-  if not _IsBucketEnabled() then return end
-  if not Minimap then return end
-
   local belowMap = ns.Client.IsForever
   local parent = belowMap and Minimap or _G.MinimapCluster
   PUIBucket = CreateFrame("Frame", "PleebUI_MinimapPUIBucket", parent)
@@ -1291,9 +1167,6 @@ function MinimapData.InitializePUIBucket()
 end
 function MinimapData.Initialize()
   local p = _GetMinimapProfile()
-  if not p then
-    return false
-  end
 
   MinimapData.InitializeLauncher()
   MinimapData.InstallMinimapClicks()
@@ -1310,13 +1183,10 @@ function MinimapData.Initialize()
   MinimapData.SetButtonArrangement(false)
   MinimapData.SetLauncherOnMinimap(p.pleebUIButtonOnMinimap == true)
   MinimapData.SetBucketEnabled(p.enabled ~= false and p.bucketEnabled ~= false)
-
-  return true
 end
 
 
   _GetMinimapProfile = P:Def("_GetMinimapProfile", _GetMinimapProfile)
-  _IsBucketEnabled = P:Def("_IsBucketEnabled", _IsBucketEnabled)
   Minimap_OnMouseUp = P:Def("Minimap_OnMouseUp", Minimap_OnMouseUp)
   MinimapData.InstallMinimapClicks = P:Def("MinimapData.InstallMinimapClicks", MinimapData.InstallMinimapClicks)
   MinimapData.SetBucketEnabled = P:Def("MinimapData.SetBucketEnabled", MinimapData.SetBucketEnabled)

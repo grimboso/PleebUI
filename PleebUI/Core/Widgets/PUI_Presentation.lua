@@ -1,9 +1,9 @@
 local _, ns = ...
 
-local Presentation = ns.Presentation or {}
+local Presentation = {}
 ns.Presentation = Presentation
 
-local Adapters = Presentation.Adapters or {}
+local Adapters = {}
 Presentation.Adapters = Adapters
 
 function Presentation.Register(key, adapter)
@@ -62,10 +62,6 @@ function Presentation.Apply(key, instance, state, provider)
 end
 
 function Presentation.Release(instance)
-  if not instance then
-    return
-  end
-
   local adapter = Adapters[instance.__puiPresentationKey]
   adapter.Release(instance)
 end

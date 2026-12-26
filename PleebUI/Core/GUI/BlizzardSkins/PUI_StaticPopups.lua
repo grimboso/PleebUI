@@ -39,7 +39,10 @@ local function _PUI_SkinStaticPopupItemFrame(itemFrame)
   itemFrame.NameFrame:SetAlpha(0)
   itemFrame.NameFrame:Hide()
 
-  Theme.StripIcon(item)
+  item:SetNormalTexture("")
+  item:SetPushedTexture("")
+  item:SetHighlightTexture("")
+  item.IconBorder:SetTexture(nil)
   Theme.SetSquareBackdrop(item, {
     bg = colors.background,
     border = colors.border,

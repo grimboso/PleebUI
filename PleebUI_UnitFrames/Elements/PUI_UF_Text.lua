@@ -6,8 +6,8 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 
-ns.UFText = ns.UFText or {}
-local Text = ns.UFText
+local Text = {}
+ns.UFText = Text
 local Pixel = ns.Pixel
 local PIXEL_ROUNDING_TOLERANCE = 1e-6
 
@@ -19,7 +19,6 @@ local math_ceil = _G.math.ceil
 local math_floor = _G.math.floor
 local math_max = _G.math.max
 local math_min = _G.math.min
-local tonumber = _G.tonumber
 local type = _G.type
 local setmetatable = _G.setmetatable
 local tostring = _G.tostring
@@ -31,9 +30,7 @@ local OptionsUtil = ns.OptionsUtil
 local P = select(1, ns.Pleebug:DropIn(Text, { name = "UnitFrames.Text" }))
 
 
-local function Round(v)
-  return Pixel.Round(tonumber(v) or 0)
-end
+local Round = Pixel.Round
 
 local function GetAnchorRow(anchor)
   if anchor == "TOP" or anchor == "TOPLEFT" or anchor == "TOPRIGHT" then
@@ -115,33 +112,25 @@ local SHORT_POWER_TAGS = {
 local SHORT_DEFAULT_POWER_TAG = "[pui:curpp]/[pui:maxpp]"
 
 local function ShouldShortenValues(textCfg, ufDB)
-  local globalText = ufDB.text
-
-  if globalText.shortenValues == true then
-    return true
-  end
-
-  return textCfg and textCfg.shortenValues == true or false
+  return ufDB.text.shortenValues == true or textCfg.shortenValues == true
 end
 
 local TextConfigKeyCache = setmetatable({}, { __mode = "k" })
 local EMPTY_TEXT_CONFIG = {}
+local DEFAULT_TEXT_COLOR = { 1, 1, 1, 1 }
 
 function Text.GetUnitTextConfig(unit)
-  local uf = ns.UnitFrames
-  local db = uf.db.profile
-  local unitConfig = uf:GetConfigUnit(unit)
-  return db.text or EMPTY_TEXT_CONFIG, unitConfig and unitConfig.text or EMPTY_TEXT_CONFIG
+  local unitFrames = ns.UnitFrames
+  local unitConfig = unitFrames:GetConfigUnit(unit)
+  return unitFrames.db.profile.text, unitConfig and unitConfig.text or EMPTY_TEXT_CONFIG
 end
 
-local function PickTextValue(global, per, useOverride, globalKey, perKey, default)
+local function PickTextValue(global, per, useOverride, globalKey, perKey)
   if useOverride and per[perKey] ~= nil then
     return per[perKey]
-  elseif global[globalKey] ~= nil then
-    return global[globalKey]
-  else
-    return default
   end
+
+  return global[globalKey]
 end
 
 local function ShouldUseGlobalFont(fontKey, useGlobalFont)
@@ -153,18 +142,7 @@ local function ShouldUseGlobalFont(fontKey, useGlobalFont)
   return not (type(fontKey) == "string" and fontKey ~= "" and fontKey ~= standardKey)
 end
 
-function Text.ResolveFontForText(unit, kind, baseSize, cfg, useConfigText)
-  local groupedText = useConfigText == true and type(cfg) == "table" and type(cfg.text) == "table" and cfg.text or nil
-  local global
-  local per
-
-  if groupedText then
-    global = EMPTY_TEXT_CONFIG
-    per = EMPTY_TEXT_CONFIG
-  else
-    global, per = Text.GetUnitTextConfig(unit)
-  end
-
+function Text.ResolveFontForText(unit, kind, cfg, useConfigText)
   local sizeKey
   local fontConfigKey
   local useGlobalFontKey
@@ -172,7 +150,6 @@ function Text.ResolveFontForText(unit, kind, baseSize, cfg, useConfigText)
   local anchorKey
   local customTypographyKey
   local customPositionKey
-  local defaultAnchor
 
   if kind == "name" then
     sizeKey = "sizeName"
@@ -182,7 +159,6 @@ function Text.ResolveFontForText(unit, kind, baseSize, cfg, useConfigText)
     anchorKey = "anchorName"
     customTypographyKey = "nameUseCustomTypography"
     customPositionKey = "nameUseCustomPosition"
-    defaultAnchor = "LEFT"
   elseif kind == "health" then
     sizeKey = "sizeHealth"
     fontConfigKey = "healthFont"
@@ -191,7 +167,6 @@ function Text.ResolveFontForText(unit, kind, baseSize, cfg, useConfigText)
     anchorKey = "anchorHealth"
     customTypographyKey = "healthUseCustomTypography"
     customPositionKey = "healthUseCustomPosition"
-    defaultAnchor = "RIGHT"
   else
     sizeKey = "sizePower"
     fontConfigKey = "powerFont"
@@ -200,20 +175,16 @@ function Text.ResolveFontForText(unit, kind, baseSize, cfg, useConfigText)
     anchorKey = "anchorPower"
     customTypographyKey = "powerUseCustomTypography"
     customPositionKey = "powerUseCustomPosition"
-    defaultAnchor = "RIGHT"
   end
 
-  if groupedText then
+  if useConfigText then
+    local groupedText = cfg.text
     local fontKey = groupedText[fontConfigKey] or groupedText.font
     local outline = groupedText[outlineKey] or groupedText.outline
 
     if ShouldUseGlobalFont(fontKey, groupedText[useGlobalFontKey]) then
       fontKey = nil
     end
-
-    local size = groupedText[sizeKey] or baseSize or 12
-    outline = outline or "OUTLINE"
-    local anchor = groupedText[anchorKey] or defaultAnchor
 
     local offsetXKey, offsetYKey
     if kind == "name" then
@@ -224,12 +195,10 @@ function Text.ResolveFontForText(unit, kind, baseSize, cfg, useConfigText)
       offsetXKey, offsetYKey = "offsetPowerX", "offsetPowerY"
     end
 
-    local dx = groupedText[offsetXKey] or 0
-    local dy = groupedText[offsetYKey] or 0
-
-    return fontKey, size, outline, anchor, dx, dy
+    return fontKey, groupedText[sizeKey], outline, groupedText[anchorKey], groupedText[offsetXKey], groupedText[offsetYKey]
   end
 
+  local global, per = Text.GetUnitTextConfig(unit)
   local useCustomTypography = per[customTypographyKey] == true
   local useCustomPosition = per[customPositionKey] == true
   local fontKey
@@ -240,9 +209,9 @@ function Text.ResolveFontForText(unit, kind, baseSize, cfg, useConfigText)
     fontKey = global.font
   end
 
-  local size = PickTextValue(global, per, useCustomTypography, sizeKey, sizeKey, baseSize or 12)
-  local outline = PickTextValue(global, per, useCustomTypography, "outline", outlineKey, "OUTLINE")
-  local anchor = PickTextValue(global, per, useCustomPosition, anchorKey, anchorKey, defaultAnchor)
+  local size = PickTextValue(global, per, useCustomTypography, sizeKey, sizeKey)
+  local outline = PickTextValue(global, per, useCustomTypography, "outline", outlineKey)
+  local anchor = PickTextValue(global, per, useCustomPosition, anchorKey, anchorKey)
 
   local offsetXKey
   local offsetYKey
@@ -255,17 +224,14 @@ function Text.ResolveFontForText(unit, kind, baseSize, cfg, useConfigText)
     offsetXKey, offsetYKey = "offsetPowerX", "offsetPowerY"
   end
 
-  local dx = PickTextValue(global, per, useCustomPosition, offsetXKey, offsetXKey, 0)
-  local dy = PickTextValue(global, per, useCustomPosition, offsetYKey, offsetYKey, 0)
+  local dx = PickTextValue(global, per, useCustomPosition, offsetXKey, offsetXKey)
+  local dy = PickTextValue(global, per, useCustomPosition, offsetYKey, offsetYKey)
 
   return fontKey, size, outline, anchor, dx, dy
 end
 
 function Text.GetConfigTextKey(cfg)
-  local text = type(cfg) == "table" and cfg.text or nil
-  if type(text) ~= "table" then
-    return ""
-  end
+  local text = cfg.text
 
   local nameUseCustomTypography = text.nameUseCustomTypography
   local healthUseCustomTypography = text.healthUseCustomTypography
@@ -411,20 +377,15 @@ function Text.GetConfigTextKey(cfg)
   return key
 end
 
-function Text.ApplyUnitTextFont(fontString, unit, kind, baseSize, cfg, useConfigText)
-  if not fontString then
-    return
-  end
+function Text.ApplyUnitTextFont(fontString, unit, kind, cfg, useConfigText)
+  local fontKey, size, outline = Text.ResolveFontForText(unit, kind, cfg, useConfigText)
 
-  local fontKey, size, outline = Text.ResolveFontForText(unit, kind, baseSize, cfg, useConfigText)
-
-  size = tonumber(size) or tonumber(baseSize) or 12
   size = math_floor(size + 0.5)
 
-  outline = Theme.NormalizeOutlineFlags(outline or "")
+  outline = Theme.NormalizeOutlineFlags(outline)
 
   local _, globalFlags = Theme.GetIconTextGlobal()
-  globalFlags = Theme.NormalizeOutlineFlags(globalFlags or "")
+  globalFlags = Theme.NormalizeOutlineFlags(globalFlags)
 
   if outline == "" then
     outline = (globalFlags ~= "" and globalFlags) or "OUTLINE"
@@ -530,103 +491,84 @@ local function ConfigureRaidLabelBox(fontString, row, healthBar, isRaid, isPrevi
 end
 
 function Text.ApplyUnitTextLayout(frame, unit, cfg, useConfigText, groupKind)
-  local healthBar = frame and frame.Health
-  if not frame or not healthBar then
-    return
-  end
-
+  local healthBar = frame.Health
   local isRaid = groupKind == "raid"
   local isPreview = frame.__puiPresentationFrame == true
-  local textCfg = cfg and cfg.text
-  local powerBar = frame.Power
-  local _, _, _, healthAnchor, healthDX, healthDY = Text.ResolveFontForText(unit, "health", nil, cfg, useConfigText)
-  healthAnchor = healthAnchor or "RIGHT"
+  local textCfg = cfg.text
+  local _, _, _, healthAnchor, healthDX, healthDY = Text.ResolveFontForText(unit, "health", cfg, useConfigText)
 
-  if frame.NameText then
-    local _, _, _, anchor, dx, dy = Text.ResolveFontForText(unit, "name", nil, cfg, useConfigText)
-    frame.__puiNameAnchor = anchor or "LEFT"
-    local justifyH = ResolveHorizontalJustification(frame.__puiNameAnchor, "LEFT")
-    local nameRow = GetAnchorRow(frame.__puiNameAnchor)
+  local _, _, _, nameAnchor, nameDX, nameDY = Text.ResolveFontForText(unit, "name", cfg, useConfigText)
+  frame.__puiNameAnchor = nameAnchor
+  local nameJustifyH = ResolveHorizontalJustification(nameAnchor, "LEFT")
+  local nameRow = GetAnchorRow(nameAnchor)
 
-    frame.NameText:ClearAllPoints()
-    frame.NameText:SetJustifyH(justifyH)
-    frame.NameText:SetWidth(0)
-    ConfigureRaidLabelBox(frame.NameText, nameRow, healthBar, isRaid, isPreview)
+  frame.NameText:ClearAllPoints()
+  frame.NameText:SetJustifyH(nameJustifyH)
+  frame.NameText:SetWidth(0)
+  ConfigureRaidLabelBox(frame.NameText, nameRow, healthBar, isRaid, isPreview)
 
-    local leftPoint = GetAnchorEdgePoint(frame.__puiNameAnchor, "LEFT")
-    local rightPoint = GetAnchorEdgePoint(frame.__puiNameAnchor, "RIGHT")
-    local offsetX = tonumber(dx) or 0
-    local maxInset = math_max(0, healthBar:GetWidth() - Round(1))
+  local leftPoint = GetAnchorEdgePoint(nameAnchor, "LEFT")
+  local rightPoint = GetAnchorEdgePoint(nameAnchor, "RIGHT")
+  local maxInset = math_max(0, healthBar:GetWidth() - Round(1))
+  if isRaid and nameJustifyH == "LEFT" then
+    local rightOffset = nameDX - math_min(math_abs(nameDX), maxInset)
+    frame.NameText:SetPoint(leftPoint, healthBar, leftPoint, nameDX, nameDY)
+    frame.NameText:SetPoint(rightPoint, healthBar, rightPoint, rightOffset, nameDY)
+  else
+    local leftInset = math_min(math_max(nameDX, 0), maxInset)
+    local rightInset = -math_min(math_max(-nameDX, 0), maxInset)
+    local sameRow = not isRaid
+      and nameRow == GetAnchorRow(healthAnchor)
+      and textCfg.hideHealthText ~= true
+      and textCfg.healthMode ~= "HIDE"
 
-    if isRaid and justifyH == "LEFT" then
-      local rightOffset = offsetX - math_min(math_abs(offsetX), maxInset)
-      frame.NameText:SetPoint(leftPoint, healthBar, leftPoint, offsetX, dy or 0)
-      frame.NameText:SetPoint(rightPoint, healthBar, rightPoint, rightOffset, dy or 0)
-    else
-      local leftInset = math_min(math_max(offsetX, 0), maxInset)
-      local rightInset = -math_min(math_max(-offsetX, 0), maxInset)
-      local sameRow = not isRaid
-        and frame.HealthText
-        and nameRow == GetAnchorRow(healthAnchor)
-        and not (textCfg and (textCfg.hideHealthText == true or textCfg.healthMode == "HIDE"))
+    if sameRow then
+      local healthSide = ResolveHorizontalJustification(healthAnchor, "RIGHT")
+      local verticalOffset = nameDY - healthDY
+      local spacing = Round(3)
 
-      if sameRow then
-        local healthSide = ResolveHorizontalJustification(healthAnchor, "RIGHT")
-        local verticalOffset = (dy or 0) - (healthDY or 0)
-        local spacing = Round(3)
-
-        if healthSide == "LEFT" or (healthSide == "CENTER" and justifyH == "RIGHT") then
-          frame.NameText:SetPoint(leftPoint, frame.HealthText, GetAnchorEdgePoint(healthAnchor, "RIGHT"), spacing, verticalOffset)
-          frame.NameText:SetPoint(rightPoint, healthBar, rightPoint, rightInset, dy or 0)
-        else
-          frame.NameText:SetPoint(leftPoint, healthBar, leftPoint, leftInset, dy or 0)
-          frame.NameText:SetPoint(rightPoint, frame.HealthText, GetAnchorEdgePoint(healthAnchor, "LEFT"), -spacing, verticalOffset)
-        end
+      if healthSide == "LEFT" or (healthSide == "CENTER" and nameJustifyH == "RIGHT") then
+        frame.NameText:SetPoint(leftPoint, frame.HealthText, GetAnchorEdgePoint(healthAnchor, "RIGHT"), spacing, verticalOffset)
+        frame.NameText:SetPoint(rightPoint, healthBar, rightPoint, rightInset, nameDY)
       else
-        frame.NameText:SetPoint(leftPoint, healthBar, leftPoint, leftInset, dy or 0)
-        frame.NameText:SetPoint(rightPoint, healthBar, rightPoint, rightInset, dy or 0)
+        frame.NameText:SetPoint(leftPoint, healthBar, leftPoint, leftInset, nameDY)
+        frame.NameText:SetPoint(rightPoint, frame.HealthText, GetAnchorEdgePoint(healthAnchor, "LEFT"), -spacing, verticalOffset)
       end
-    end
-
-    frame.NameText:SetMaxLines(1)
-    frame.NameText:SetWordWrap(false)
-  end
-
-  if frame.HealthText then
-    frame.__puiHealthAnchor = healthAnchor
-    local justifyH = ResolveHorizontalJustification(healthAnchor, "RIGHT")
-
-    frame.HealthText:ClearAllPoints()
-    frame.HealthText:SetJustifyH(justifyH)
-    local healthRow = GetAnchorRow(healthAnchor)
-    if isRaid and textCfg and textCfg.healthMode == "PERCENT" then
-      frame.HealthText:SetWidth(healthBar:GetWidth())
-      frame.HealthText:SetHeight(0)
-      frame.HealthText:SetJustifyV(healthRow)
     else
-      ConfigureRaidLabelBox(frame.HealthText, healthRow, healthBar, isRaid, isPreview)
-      if isRaid then
-        frame.HealthText:SetWidth(0)
-      end
+      frame.NameText:SetPoint(leftPoint, healthBar, leftPoint, leftInset, nameDY)
+      frame.NameText:SetPoint(rightPoint, healthBar, rightPoint, rightInset, nameDY)
     end
-
-    frame.HealthText:SetPoint(healthAnchor, healthBar, healthAnchor, healthDX or 0, healthDY or 0)
   end
 
-  if frame.PowerText and powerBar then
-    local _, _, _, anchor, dx, dy = Text.ResolveFontForText(unit, "power", nil, cfg, useConfigText)
-    anchor = anchor or "RIGHT"
-    local justifyH = ResolveHorizontalJustification(anchor, "RIGHT")
+  frame.NameText:SetMaxLines(1)
+  frame.NameText:SetWordWrap(false)
 
-    frame.PowerText:ClearAllPoints()
-    frame.PowerText:SetJustifyH(justifyH)
-    frame.PowerText:SetPoint(anchor, powerBar, anchor, dx or 0, dy or 0)
+  frame.__puiHealthAnchor = healthAnchor
+  frame.HealthText:ClearAllPoints()
+  frame.HealthText:SetJustifyH(ResolveHorizontalJustification(healthAnchor, "RIGHT"))
+  local healthRow = GetAnchorRow(healthAnchor)
+  if isRaid and textCfg.healthMode == "PERCENT" then
+    frame.HealthText:SetWidth(healthBar:GetWidth())
+    frame.HealthText:SetHeight(0)
+    frame.HealthText:SetJustifyV(healthRow)
+  else
+    ConfigureRaidLabelBox(frame.HealthText, healthRow, healthBar, isRaid, isPreview)
+    if isRaid then
+      frame.HealthText:SetWidth(0)
+    end
   end
+
+  frame.HealthText:SetPoint(healthAnchor, healthBar, healthAnchor, healthDX, healthDY)
+
+  local _, _, _, powerAnchor, powerDX, powerDY = Text.ResolveFontForText(unit, "power", cfg, useConfigText)
+  frame.PowerText:ClearAllPoints()
+  frame.PowerText:SetJustifyH(ResolveHorizontalJustification(powerAnchor, "RIGHT"))
+  frame.PowerText:SetPoint(powerAnchor, frame.Power, powerAnchor, powerDX, powerDY)
 end
 
 function Text.RefreshTextForFrame(frame, fontRev)
-  local unit = frame and frame.__puiConfigUnit
-  if not unit or not frame.config or frame.__puiElementsPaused == true then
+  local unit = frame.__puiConfigUnit
+  if not unit or frame.__puiElementsPaused == true then
     return
   end
 
@@ -642,88 +584,61 @@ function Text.RefreshTextForFrame(frame, fontRev)
 end
 
 function Text.TagOrClearFrame(frame, fontString, tagString)
-  if not frame or not fontString then
-    return
-  end
-
-  if not tagString or tagString == "" then
+  if tagString == "" then
     fontString:Hide()
 
-    if frame.Untag and fontString.__puiTagString then
+    if fontString.__puiTagString then
       frame:Untag(fontString)
+      fontString.__puiTagString = nil
     end
 
-    fontString.__puiTagString = nil
     fontString:SetText("")
     return
   end
 
-  if fontString.__puiTagString == tagString then
-    fontString:Show()
-    return
-  end
-
-  if frame.Tag then
-    if frame.Untag and fontString.__puiTagString then
+  if fontString.__puiTagString ~= tagString and not frame.__puiPresentationFrame then
+    if fontString.__puiTagString then
       frame:Untag(fontString)
     end
 
     frame:Tag(fontString, tagString)
     fontString.__puiTagString = tagString
-
-    if fontString.UpdateTag then
-      fontString:UpdateTag()
-    end
+    fontString:UpdateTag()
   end
 
   fontString:Show()
 end
 
-function Text.Construct(frame, unit, cfg, deferLayout)
-  local parent = frame.textOverlay
-  if not parent then
-    parent = CreateFrame("Frame", nil, frame.RaisedElementParent or frame)
-    frame.textOverlay = parent
-  elseif frame.RaisedElementParent and parent:GetParent() ~= frame.RaisedElementParent then
-    parent:SetParent(frame.RaisedElementParent)
-  end
-
-  parent:SetAllPoints(frame.RaisedElementParent or frame)
+local function CreateTextRegions(frame)
+  local parent = CreateFrame("Frame", nil, frame.RaisedElementParent)
+  parent:SetAllPoints(frame.RaisedElementParent)
   parent:EnableMouse(false)
-  parent:Show()
   frame.TextParent = parent
 
-  local created = false
+  frame.NameText = parent:CreateFontString(nil, "OVERLAY", "PleebUI_UnitFrameTextTemplate")
+  frame.HealthText = parent:CreateFontString(nil, "OVERLAY", "PleebUI_UnitFrameTextTemplate")
+  frame.PowerText = parent:CreateFontString(nil, "OVERLAY", "PleebUI_UnitFrameTextTemplate")
+end
 
-  if not frame.NameText then
-    frame.NameText = parent:CreateFontString(nil, "OVERLAY", "PleebUI_UnitFrameTextTemplate")
-    created = true
+local function ApplyTextFonts(frame, unit, cfg, useConfigText)
+  Text.ApplyUnitTextFont(frame.NameText, unit, "name", cfg, useConfigText)
+  Text.ApplyUnitTextFont(frame.HealthText, unit, "health", cfg, useConfigText)
+  Text.ApplyUnitTextFont(frame.PowerText, unit, "power", cfg, useConfigText)
+end
+
+function Text.Construct(frame, unit, cfg, deferLayout)
+  if not frame.TextParent then
+    CreateTextRegions(frame)
   end
 
-  if not frame.HealthText then
-    frame.HealthText = parent:CreateFontString(nil, "OVERLAY", "PleebUI_UnitFrameTextTemplate")
-    created = true
+  local useConfigText = frame.__puiUseConfigText == true
+  ApplyTextFonts(frame, unit, cfg, useConfigText)
+
+  if deferLayout ~= true then
+    Text.ApplyUnitTextLayout(frame, unit, cfg, useConfigText, frame.__puiGroupKind)
   end
 
-  if not frame.PowerText then
-    frame.PowerText = parent:CreateFontString(nil, "OVERLAY", "PleebUI_UnitFrameTextTemplate")
-    created = true
-  end
-
-  if created or frame.__puiTextConstructedUnit ~= unit then
-    local useConfigText = frame.__puiUseConfigText == true
-    local baseNameSize, baseHPSize, basePowerSize = ns.UnitFrames:GetBaseTextSizesForUnit(unit)
-
-    Text.ApplyUnitTextFont(frame.NameText, unit, "name", baseNameSize, cfg, useConfigText)
-    Text.ApplyUnitTextFont(frame.HealthText, unit, "health", baseHPSize, cfg, useConfigText)
-    Text.ApplyUnitTextFont(frame.PowerText, unit, "power", basePowerSize, cfg, useConfigText)
-
-    if deferLayout ~= true then
-      Text.ApplyUnitTextLayout(frame, unit, cfg, useConfigText, frame.__puiGroupKind)
-    end
-
-    frame.__puiTextConstructedUnit = unit
-  end
+  frame.__puiTextConstructedUnit = unit
 end
 
 local CLASSIFICATION_ATLAS = {
@@ -819,7 +734,7 @@ local function ConfigureUnitDifficulty(frame, unit, cfg, textCfg, hpMode)
   if not target and not boss then return end
 
   local colorHealth = hpMode ~= "HIDE" and textCfg.colorHealthByDifficulty == true
-  local showBadge = target and cfg and cfg.showClassification == true
+  local showBadge = target and cfg.showClassification == true
   if showBadge and not frame.ClassificationBadge then
     local badge = frame.TextParent:CreateTexture(nil, "OVERLAY")
     Pixel.Size(badge, 16, 16)
@@ -832,7 +747,7 @@ local function ConfigureUnitDifficulty(frame, unit, cfg, textCfg, hpMode)
   end
   frame.__puiColorHealthByDifficulty = colorHealth
   frame.__puiShowClassification = showBadge
-  frame.__puiClassificationInInstances = cfg and cfg.classificationInInstances == true
+  frame.__puiClassificationInInstances = cfg.classificationInInstances == true
 
   if frame.__puiPresentationFrame then
     ApplyHealthDifficultyColor(frame, colorHealth and GetDifficultyColor(Enum.RelativeContentDifficulty.Difficult) or nil)
@@ -846,23 +761,11 @@ local function ConfigureUnitDifficulty(frame, unit, cfg, textCfg, hpMode)
 end
 
 function Text.ApplyTextColors(frame, colors)
-  if not frame then
-    return
-  end
-
-  local fallback = colors and colors.nameText or { 1, 1, 1, 1 }
+  -- A unit with its own bar color has no text colors saved.
+  local nameColor = colors.nameText or DEFAULT_TEXT_COLOR
 
   local function Apply(fontString, cachePrefix, color)
-    if not fontString or not fontString.SetTextColor then
-      return
-    end
-
-    color = type(color) == "table" and color or fallback
-
-    local r = color[1] or fallback[1] or 1
-    local g = color[2] or fallback[2] or 1
-    local b = color[3] or fallback[3] or 1
-    local a = color[4] or fallback[4] or 1
+    local r, g, b, a = color[1], color[2], color[3], color[4] or 1
 
     if frame[cachePrefix .. "R"] == r
       and frame[cachePrefix .. "G"] == g
@@ -884,9 +787,9 @@ function Text.ApplyTextColors(frame, colors)
     end
   end
 
-  Apply(frame.NameText, "__puiNameTextColor", colors and colors.nameText)
-  Apply(frame.HealthText, "__puiHealthTextColor", colors and colors.healthText)
-  Apply(frame.PowerText, "__puiPowerTextColor", colors and colors.powerText)
+  Apply(frame.NameText, "__puiNameTextColor", nameColor)
+  Apply(frame.HealthText, "__puiHealthTextColor", colors.healthText or nameColor)
+  Apply(frame.PowerText, "__puiPowerTextColor", colors.powerText or nameColor)
 end
 
 local HEALTH_TEXT_INTERVAL = 0.1
@@ -972,31 +875,24 @@ local function ConfigureGroupHealthText(frame, showText)
 end
 
 function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
-  if not frame or not unit then
-    return
-  end
-
   local groupKind = opts.groupKind or frame.__puiGroupKind
 
   local useConfigText = opts.useConfigText == true or frame.__puiUseConfigText == true
   frame.__puiUseConfigText = useConfigText
 
-  local needsConstruct = not frame.NameText or not frame.HealthText or not frame.PowerText or frame.__puiTextConstructedUnit ~= unit
-  if needsConstruct then
+  if frame.__puiTextConstructedUnit ~= unit then
     Text.Construct(frame, unit, cfg)
     frame.__puiTextApplyUnit = nil
     frame.__puiTextLayoutUnit = nil
-    frame.__puiTextColorApplyReady = nil
   end
 
-  local textCfg = (cfg and cfg.text) or {}
+  local textCfg = cfg.text
   local hideNameText = textCfg.hideNameText == true
   local hideHealthText = textCfg.hideHealthText == true
   local showHealth = not hideHealthText
-  local hpMode = showHealth and (textCfg.healthMode or "CUR_MAX") or "HIDE"
+  local hpMode = showHealth and textCfg.healthMode or "HIDE"
   local ufDB = ns.UnitFrames.db.profile
-  local globalText = ufDB.text
-  local ppMode = textCfg.powerMode or (not useConfigText and globalText.powerMode) or "CUR"
+  local ppMode = textCfg.powerMode or ufDB.text.powerMode
   local shortenValues = ShouldShortenValues(textCfg, ufDB)
   local healthTags = shortenValues and SHORT_HEALTH_TAGS or HEALTH_TAGS
   local defaultHealthTag = shortenValues and SHORT_DEFAULT_HEALTH_TAG or DEFAULT_HEALTH_TAG
@@ -1004,7 +900,7 @@ function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
   local defaultPowerTag = shortenValues and SHORT_DEFAULT_POWER_TAG or DEFAULT_POWER_TAG
   local globalPowerText = ufDB.powerText
   local powerBar = frame.Power
-  local showPower = powerBar and cfg and cfg.showPower ~= false and opts.forceNoPower ~= true and powerBar:IsShown()
+  local showPower = cfg.showPower ~= false and opts.forceNoPower ~= true and powerBar:IsShown()
 
   if not useConfigText and globalPowerText.enabled == false then
     ppMode = "HIDE"
@@ -1012,7 +908,7 @@ function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
   end
 
   local textKey = Text.GetConfigTextKey(cfg)
-  local classColoredNames = opts.colors and opts.colors.useClassForNames == true
+  local classColoredNames = opts.colors.useClassForNames == true
   local showLevel = textCfg.showLevel == true
   local creatureSize
   if ns.Client.IsForever and textCfg.showCreatureType and (unit == "target" or unit:match("^boss%d+$")) then
@@ -1039,20 +935,7 @@ function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
     or frame.__puiTextApplyClassColoredNames ~= classColoredNames
   then
     if frame.__puiFontRev ~= fontRev or frame.__puiTextConfigKey ~= textKey then
-      local baseNameSize, baseHPSize, basePowerSize = ns.UnitFrames:GetBaseTextSizesForUnit(unit)
-
-      if frame.NameText then
-        Text.ApplyUnitTextFont(frame.NameText, unit, "name", baseNameSize, cfg, useConfigText)
-      end
-
-      if frame.HealthText then
-        Text.ApplyUnitTextFont(frame.HealthText, unit, "health", baseHPSize, cfg, useConfigText)
-      end
-
-      if frame.PowerText then
-        Text.ApplyUnitTextFont(frame.PowerText, unit, "power", basePowerSize, cfg, useConfigText)
-      end
-
+      ApplyTextFonts(frame, unit, cfg, useConfigText)
       frame.__puiFontRev = fontRev
       frame.__puiTextConfigKey = textKey
     end
@@ -1105,7 +988,7 @@ function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
         powerTag = powerTag:gsub("%[([%w:]+)", "[pui:power:%1")
       end
       Text.TagOrClearFrame(frame, frame.PowerText, powerTag)
-    elseif frame.PowerText then
+    else
       Text.TagOrClearFrame(frame, frame.PowerText, "")
     end
   end
@@ -1113,8 +996,8 @@ function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
   local healthBar = frame.Health
   local healthWidth = Round(healthBar:GetWidth())
   local healthHeight = Round(healthBar:GetHeight())
-  local powerWidth = powerBar and Round(powerBar:GetWidth()) or 0
-  local powerHeight = powerBar and Round(powerBar:GetHeight()) or 0
+  local powerWidth = Round(powerBar:GetWidth())
+  local powerHeight = Round(powerBar:GetHeight())
 
   if frame.__puiTextLayoutFontRev ~= fontRev
     or frame.__puiTextLayoutUnit ~= unit
@@ -1155,66 +1038,10 @@ function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
     Text.ApplyUnitTextLayout(frame, unit, cfg, useConfigText, groupKind)
   end
 
-  local colors = opts.colors
-  local nameColor = colors and colors.nameText
-  local healthColor = colors and colors.healthText
-  local powerColor = colors and colors.powerText
-
-  local fr = nameColor and nameColor[1] or 1
-  local fg = nameColor and nameColor[2] or 1
-  local fb = nameColor and nameColor[3] or 1
-  local fa = nameColor and nameColor[4] or 1
-
-  local nr = fr
-  local ng = fg
-  local nb = fb
-  local na = fa
-
-  local hr = healthColor and healthColor[1] or fr
-  local hg = healthColor and healthColor[2] or fg
-  local hb = healthColor and healthColor[3] or fb
-  local ha = healthColor and healthColor[4] or fa
-
-  local pr = powerColor and powerColor[1] or fr
-  local pg = powerColor and powerColor[2] or fg
-  local pb = powerColor and powerColor[3] or fb
-  local pa = powerColor and powerColor[4] or fa
-
-  if frame.__puiTextColorApplyReady ~= true
-    or frame.__puiTextColorNR ~= nr
-    or frame.__puiTextColorNG ~= ng
-    or frame.__puiTextColorNB ~= nb
-    or frame.__puiTextColorNA ~= na
-    or frame.__puiTextColorHR ~= hr
-    or frame.__puiTextColorHG ~= hg
-    or frame.__puiTextColorHB ~= hb
-    or frame.__puiTextColorHA ~= ha
-    or frame.__puiTextColorPR ~= pr
-    or frame.__puiTextColorPG ~= pg
-    or frame.__puiTextColorPB ~= pb
-    or frame.__puiTextColorPA ~= pa
-  then
-    frame.__puiTextColorApplyReady = true
-    frame.__puiTextColorNR = nr
-    frame.__puiTextColorNG = ng
-    frame.__puiTextColorNB = nb
-    frame.__puiTextColorNA = na
-    frame.__puiTextColorHR = hr
-    frame.__puiTextColorHG = hg
-    frame.__puiTextColorHB = hb
-    frame.__puiTextColorHA = ha
-    frame.__puiTextColorPR = pr
-    frame.__puiTextColorPG = pg
-    frame.__puiTextColorPB = pb
-    frame.__puiTextColorPA = pa
-
-    Text.ApplyTextColors(frame, colors)
-  end
-
+  Text.ApplyTextColors(frame, opts.colors)
   ConfigureUnitDifficulty(frame, unit, cfg, textCfg, hpMode)
 end
 
-  Round = P:Def("Text.Round", Round)
   GetAnchorRow = P:Def("Text.GetAnchorRow", GetAnchorRow)
   GetAnchorEdgePoint = P:Def("Text.GetAnchorEdgePoint", GetAnchorEdgePoint)
   ResolveHorizontalJustification = P:Def("Text.ResolveHorizontalJustification", ResolveHorizontalJustification)
@@ -1226,6 +1053,8 @@ end
   Text.ApplyUnitTextLayout = P:Def("Text.ApplyUnitTextLayout", Text.ApplyUnitTextLayout)
   Text.RefreshTextForFrame = P:Def("Text.RefreshTextForFrame", Text.RefreshTextForFrame)
   Text.TagOrClearFrame = P:Def("Text.TagOrClearFrame", Text.TagOrClearFrame)
+  CreateTextRegions = P:Def("Text.CreateTextRegions", CreateTextRegions)
+  ApplyTextFonts = P:Def("Text.ApplyTextFonts", ApplyTextFonts)
   Text.Construct = P:Def("Text.Construct", Text.Construct)
   Text.ApplyTextColors = P:Def("Text.ApplyTextColors", Text.ApplyTextColors)
   ConfigureGroupHealthText = P:Def("ConfigureGroupHealthText", ConfigureGroupHealthText)

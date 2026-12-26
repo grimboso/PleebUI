@@ -29,25 +29,17 @@ end
 local function ForEachBlizzardChatFrame(callback)
   for _, chatFrameName in pairs(_G.CHAT_FRAMES) do
     local chatFrame = _G[chatFrameName]
-    if canaccessvalue(chatFrame) and chatFrame then
+    if canaccessvalue(chatFrame) then
       callback(chatFrame)
     end
   end
 end
 
 local function _PUI_IsTemporaryChatFrame(chatFrame)
-  if not chatFrame then
-    return false
-  end
-
   return canaccessvalue(chatFrame.isTemporary) and chatFrame.isTemporary == true
 end
 
 local function _PUI_IsChatFrameOpen(chatFrame)
-  if not chatFrame then
-    return false
-  end
-
   if not canaccessallvalues(chatFrame.isTemporary, chatFrame.inUse) then return false end
   if chatFrame.isTemporary == true then
     return chatFrame.inUse == true
@@ -66,10 +58,9 @@ local function _PUI_IsPratLoaded()
 end
 
 local function _PUI_GetChatConflictDB()
-  local root = Addon.db
-  root.global = root.global or {}
-  root.global.chatConflicts = root.global.chatConflicts or {}
-  local g = root.global.chatConflicts
+  local global = Addon.db.global
+  global.chatConflicts = global.chatConflicts or {}
+  local g = global.chatConflicts
 
   if g.chattynator ~= "ask" and g.chattynator ~= "pui" and g.chattynator ~= "chattynator" then
     g.chattynator = "ask"
@@ -186,6 +177,11 @@ function ChatLinks:OnInitialize()
   self.historyDB = ns.ChatHistoryStore.Open()
   self.db.profile.chatTweaks.maxLines = nil
   self.db.profile.copyClean = nil
+  local typography = self.db.profile.chatTypography
+  typography.message.useWindowSize = nil
+  typography.message.fontSize = nil
+  typography.tab.fontSize = nil
+  typography.input.fontSize = nil
 
   _G.PleebUIAPI:RegisterPlugin("PleebUI_Chat", {
     name = "Chat",
@@ -236,7 +232,7 @@ local function SaveNativeVisual(region, geometry)
       if canaccessallvalues(texture, atlas, r, g, b, a) then
         state.texture = { path = texture, atlas = atlas, r = r, g = g, b = b, a = a }
       end
-    elseif region.SetFont and region.GetFont then
+    elseif region.GetFont then
       if region:IsObjectType("FontString") then
         local r, g, b, a = region:GetTextColor()
         local horizontal, vertical, wrap = region:GetJustifyH(), region:GetJustifyV(), region:CanWordWrap()
@@ -340,19 +336,10 @@ local function _PUI_RefreshChatRuntimeState()
   return ChatLinks._puiRuntimeEnabled
 end
 
-local _PUI_GetTypographyDB
+local CopyFrame
 
 local function ChatProvider(AddonObj)
   local provider = {}
-
-  local function _EnsureCopyStyleDB(db)
-    db.copyWindowStyle = db.copyWindowStyle or {}
-    db.copyWindowStyle.bg = db.copyWindowStyle.bg or { 0.05, 0.05, 0.05, 0.92 }
-    db.copyWindowStyle.border = db.copyWindowStyle.border or { 0.20, 0.20, 0.20, 1.00 }
-    if db.copyWindowStyle.borderSize == nil then
-      db.copyWindowStyle.borderSize = 1
-    end
-  end
 
   local _puiCopyStyleQueued = false
   local function _ApplyCopyStyleLive()
@@ -369,29 +356,9 @@ local function ChatProvider(AddonObj)
 
   function provider:GetOptions()
     local db = ChatLinks.db.profile
-    db.chatFade = db.chatFade or {}
-    db.chatTweaks = db.chatTweaks or {}
-    db.chatFormat = db.chatFormat or {}
-    db.chatWindowStyle = db.chatWindowStyle or {}
-    db.chatWindowStyle.bg = db.chatWindowStyle.bg or { 0.05, 0.05, 0.05, 1.00 }
-    db.chatWindowStyle.border = db.chatWindowStyle.border or { 0.20, 0.20, 0.20, 1.00 }
-    if db.chatWindowStyle.borderSize == nil then
-      db.chatWindowStyle.borderSize = 1
-    end
-
-    _EnsureCopyStyleDB(db)
-    local typography = _PUI_GetTypographyDB()
-
+    local typography = db.chatTypography
     local t = db.chatTweaks
-    if t.persistHistory == nil then t.persistHistory = true end
-    if t.savedLines == nil then t.savedLines = 256 end
-    if t.scrollMessages == nil then t.scrollMessages = 3 end
-
     local f = db.chatFormat
-    if f.timestamps == nil then f.timestamps = true end
-    if f.tsPreset ~= "HM24" and f.tsPreset ~= "HMS24" and f.tsPreset ~= "HM12" and f.tsPreset ~= "HMS12" then
-      f.tsPreset = "HM24"
-    end
 
     local function IsLocked()
       local cdb = _PUI_GetChatConflictDB()
@@ -639,8 +606,7 @@ local function ChatProvider(AddonObj)
                     return IsLocked()
                   end,
                   get = function()
-                    local c = db.copyWindowStyle.bg or { 0, 0, 0, 0.85 }
-                    return c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 1
+                    return unpack(db.copyWindowStyle.bg)
                   end,
                   set = function(_, r, g, b, a)
                     db.copyWindowStyle.bg = { r, g, b, a }
@@ -657,8 +623,7 @@ local function ChatProvider(AddonObj)
                     return IsLocked()
                   end,
                   get = function()
-                    local c = db.copyWindowStyle.border or { 0.20, 0.20, 0.20, 1.00 }
-                    return c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 1
+                    return unpack(db.copyWindowStyle.border)
                   end,
                   set = function(_, r, g, b, a)
                     db.copyWindowStyle.border = { r, g, b, a }
@@ -677,10 +642,10 @@ local function ChatProvider(AddonObj)
                     return IsLocked()
                   end,
                   get = function()
-                    return tonumber(db.copyWindowStyle.borderSize) or 2
+                    return db.copyWindowStyle.borderSize
                   end,
                   set = function(_, val)
-                    db.copyWindowStyle.borderSize = math.floor(tonumber(val) or 2)
+                    db.copyWindowStyle.borderSize = val
                     _ApplyCopyStyleLive()
                   end,
                 },
@@ -703,12 +668,11 @@ local function ChatProvider(AddonObj)
                     return IsLocked()
                   end,
                   get = function()
-                    return tonumber((db.copyFrame and db.copyFrame.w) or 600) or 600
+                    return db.copyFrame.w
                   end,
                   set = function(_, val)
-                    db.copyFrame = db.copyFrame or {}
                     db.copyFrame.w = ClampInt(val, 320, 1200)
-                    if CopyFrame and CopyFrame.SetSize then
+                    if CopyFrame then
                       local _, h = CopyFrame:GetSize()
                       CopyFrame:SetSize(db.copyFrame.w, h)
                     end
@@ -726,12 +690,11 @@ local function ChatProvider(AddonObj)
                     return IsLocked()
                   end,
                   get = function()
-                    return tonumber((db.copyFrame and db.copyFrame.h) or 350) or 350
+                    return db.copyFrame.h
                   end,
                   set = function(_, val)
-                    db.copyFrame = db.copyFrame or {}
                     db.copyFrame.h = ClampInt(val, 180, 900)
-                    if CopyFrame and CopyFrame.SetSize then
+                    if CopyFrame then
                       local w = CopyFrame:GetWidth()
                       CopyFrame:SetSize(w, db.copyFrame.h)
                     end
@@ -756,8 +719,7 @@ local function ChatProvider(AddonObj)
                 return IsLocked()
               end,
               get = function()
-                local c = db.chatWindowStyle.bg or { 0.05, 0.05, 0.05, 1.00 }
-                return c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 1
+                return unpack(db.chatWindowStyle.bg)
               end,
               set = function(_, r, g, b, a)
                 db.chatWindowStyle.bg = { r, g, b, a }
@@ -774,8 +736,7 @@ local function ChatProvider(AddonObj)
                 return IsLocked()
               end,
               get = function()
-                local c = db.chatWindowStyle.border or { 0.20, 0.20, 0.20, 1.00 }
-                return c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 1
+                return unpack(db.chatWindowStyle.border)
               end,
               set = function(_, r, g, b, a)
                 db.chatWindowStyle.border = { r, g, b, a }
@@ -794,10 +755,10 @@ local function ChatProvider(AddonObj)
                 return IsLocked()
               end,
               get = function()
-                return tonumber(db.chatWindowStyle.borderSize) or 1
+                return db.chatWindowStyle.borderSize
               end,
               set = function(_, val)
-                db.chatWindowStyle.borderSize = math.floor(tonumber(val) or 1)
+                db.chatWindowStyle.borderSize = val
                 ChatLinks:ApplyChatWindowStyle()
               end,
             },
@@ -840,12 +801,9 @@ local function ChatProvider(AddonObj)
                 HMS12 = TsPreview("HMS12"),
               },
               get = function()
-                return f.tsPreset or "HM24"
+                return f.tsPreset
               end,
               set = function(_, key)
-                if key ~= "HM24" and key ~= "HMS24" and key ~= "HM12" and key ~= "HMS12" then
-                  key = "HM24"
-                end
                 f.tsPreset = key
                 ChatLinks:ApplyChatFormatting()
               end,
@@ -1282,32 +1240,18 @@ function ChatLinks:SetUrlFiltersEnabled(enabled)
   end
 end
 
-local function _PUI_CF_GetFormatDB()
-  local db = ChatLinks.db.profile
-  db.chatFormat = db.chatFormat or {}
-  local f = db.chatFormat
-
-  if f.timestamps == nil then f.timestamps = true end
-
-  if f.tsPreset ~= "HM24" and f.tsPreset ~= "HMS24" and f.tsPreset ~= "HM12" and f.tsPreset ~= "HMS12" then
-    f.tsPreset = "HM24"
-  end
-
-  return f
-end
-
-local function _PUI_CF_SetShowTimestamps(fmt)
+function ChatLinks:ApplyChatFormatting()
   -- Blizzard shows the timestamp prefix before the name/prefix.
   -- Add a trailing space so it does not glue to the next token.
-  local preset = fmt and fmt.tsPreset or "HM24"
+  local format = self.db.profile.chatFormat
   local cvar = "none"
 
-  if fmt and fmt.timestamps then
-    if preset == "HMS24" then
+  if format.timestamps then
+    if format.tsPreset == "HMS24" then
       cvar = "[%H:%M:%S] "
-    elseif preset == "HM12" then
+    elseif format.tsPreset == "HM12" then
       cvar = "[%I:%M %p] "
-    elseif preset == "HMS12" then
+    elseif format.tsPreset == "HMS12" then
       cvar = "[%I:%M:%S %p] "
     else
       cvar = "[%H:%M] "
@@ -1317,18 +1261,11 @@ local function _PUI_CF_SetShowTimestamps(fmt)
   C_CVar.SetCVar("showTimestamps", cvar)
 end
 
-function ChatLinks:ApplyChatFormatting()
-  local fmt = _PUI_CF_GetFormatDB()
-
-  -- Apply Blizzard timestamps (before name)
-  _PUI_CF_SetShowTimestamps(fmt)
-end
-
 local UrlPopupFrame
 local UrlPopupEditBox
 
 local function EnsureUrlPopupFrame()
-  if UrlPopupFrame and UrlPopupFrame.IsObjectType and UrlPopupFrame:IsObjectType("Frame") then
+  if UrlPopupFrame then
     return UrlPopupFrame
   end
 
@@ -1387,11 +1324,9 @@ local function ShowUrlPopup(url)
   f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
   f:Show()
 
-  if UrlPopupEditBox then
-    UrlPopupEditBox:SetText(url or "")
-    UrlPopupEditBox:SetFocus()
-    UrlPopupEditBox:HighlightText()
-  end
+  UrlPopupEditBox:SetText(url)
+  UrlPopupEditBox:SetFocus()
+  UrlPopupEditBox:HighlightText()
 end
 
 _PUI_OnSetItemRef = function(_, link)
@@ -1411,27 +1346,6 @@ _PUI_OnSetItemRef = function(_, link)
   end
 end
 
-_PUI_GetTypographyDB = function()
-  local db = ChatLinks.db.profile
-  db.chatTypography = db.chatTypography or {}
-
-  local typography = db.chatTypography
-  typography.message = typography.message or {}
-  typography.tab = typography.tab or {}
-  typography.input = typography.input or {}
-
-  if typography.message.useGlobalFont == nil then typography.message.useGlobalFont = true end
-  if typography.tab.useGlobalFont == nil then typography.tab.useGlobalFont = true end
-  if typography.input.useGlobalFont == nil then typography.input.useGlobalFont = true end
-
-  typography.message.useWindowSize = nil
-  typography.message.fontSize = nil
-  typography.tab.fontSize = nil
-  typography.input.fontSize = nil
-
-  return typography
-end
-
 local function _PUI_GetTypographyFont(area)
   local fontPath = OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
   local outline = area.outline
@@ -1443,16 +1357,11 @@ local function _PUI_GetTypographyFont(area)
 end
 
 local function _PUI_SkinTypographyFont(fontObject, area)
-  if not fontObject or not fontObject.SetFont or not fontObject.GetFont then
-    return
-  end
-
   local _, currentSize = fontObject:GetFont()
   if not canaccessvalue(currentSize) then
     return
   end
 
-  currentSize = tonumber(currentSize)
   if not currentSize or currentSize <= 0 then
     return
   end
@@ -1463,24 +1372,17 @@ local function _PUI_SkinTypographyFont(fontObject, area)
 end
 
 local function _PUI_ApplyTypographyToChatFrame(chatFrame)
-  local typography = _PUI_GetTypographyDB()
+  local typography = ChatLinks.db.profile.chatTypography
 
   _PUI_SkinTypographyFont(chatFrame, typography.message)
 
-  local name = chatFrame.GetName and chatFrame:GetName()
   if canaccessvalue(chatFrame.isDocked) and not chatFrame.isDocked and not _PUI_IsTemporaryChatFrame(chatFrame) then
-    local tab = chatFrame.tab or (name and _G[name .. "Tab"])
-    local tabText = tab and (tab.Text or tab.text or (tab.GetFontString and tab:GetFontString()))
-    _PUI_SkinTypographyFont(tabText, typography.tab)
+    _PUI_SkinTypographyFont(_G[chatFrame:GetName() .. "Tab"].Text, typography.tab)
   end
 
-  local editBox = chatFrame.editBox or (name and _G[name .. "EditBox"])
-  if editBox then
-    _PUI_SkinTypographyFont(editBox, typography.input)
-
-    for _, fontString in ipairs({ editBox.header, editBox.headerSuffix, editBox.languageHeader, editBox.prompt }) do
-      _PUI_SkinTypographyFont(fontString, typography.input)
-    end
+  local editBox = chatFrame.editBox
+  for _, fontString in ipairs({ editBox, editBox.header, editBox.headerSuffix, editBox.languageHeader, editBox.prompt }) do
+    _PUI_SkinTypographyFont(fontString, typography.input)
   end
 end
 
@@ -1501,7 +1403,6 @@ function ChatLinks:RefreshFonts()
   self:QueueChatVisualRefresh()
 end
 
-local CopyFrame
 local CopyEditBox
 local CopySearchBox
 local CopyCountText
@@ -1509,13 +1410,9 @@ local CopyTextButton
 local CopySourceLines = {}
 
 local function GetChatFrameLines(chatFrame)
-  if not chatFrame or not chatFrame.GetNumMessages then
-    return {}
-  end
-
   local out = {}
   local num = chatFrame:GetNumMessages()
-  if not canaccessvalue(num) or type(num) ~= "number" then
+  if not canaccessvalue(num) then
     return out
   end
 
@@ -1559,38 +1456,6 @@ function ChatLinks:RefreshCopyWindow()
   CopyTextButton:SetEnabled(#copied > 0)
 end
 
-local function _GetCopyStyle()
-  local db = ChatLinks.db.profile
-
-  db.copyWindowStyle = db.copyWindowStyle or {}
-
-  db.copyWindowStyle.bg = db.copyWindowStyle.bg or { 0.05, 0.05, 0.05, 0.92 }
-  db.copyWindowStyle.border = db.copyWindowStyle.border or { 0.20, 0.20, 0.20, 1.00 }
-  if db.copyWindowStyle.borderSize == nil then
-    db.copyWindowStyle.borderSize = 1
-  end
-
-  return db.copyWindowStyle
-end
-
-local function _GetChatWindowStyle()
-  local db = ChatLinks.db.profile
-
-  db.chatWindowStyle = db.chatWindowStyle or {}
-
-  db.chatWindowStyle.bg = db.chatWindowStyle.bg or { 0.05, 0.05, 0.05, 1.00 }
-  db.chatWindowStyle.border = db.chatWindowStyle.border or { 0.20, 0.20, 0.20, 1.00 }
-  if db.chatWindowStyle.borderSize == nil then
-    db.chatWindowStyle.borderSize = 1
-  end
-
-  return db.chatWindowStyle
-end
-
--- Forward declare so ApplyChatWindowStyle binds local helpers defined below.
-local _ApplyBackdropStyle
-local _ApplyDirectChatShellBackdrop
-
 function ChatLinks:ApplyChatWindowStyle()
   if self._puiRuntimeEnabled ~= true then
     return
@@ -1599,28 +1464,7 @@ function ChatLinks:ApplyChatWindowStyle()
   self:RefreshChatFrames()
 end
 
-local function _PUI_GetBackdropTarget(frame)
-  if not frame then
-    return nil
-  end
-
-  if frame._puiBg and frame._puiBg.SetBackdrop then
-    return frame._puiBg
-  end
-
-  return frame
-end
-
-local function _ApplyBorderSize(frame, borderSize)
-  frame = _PUI_GetBackdropTarget(frame)
-  if not frame or not frame.GetBackdrop or not frame.SetBackdrop then
-    return
-  end
-
-  local edgeSize = tonumber(borderSize) or 0
-  if edgeSize < 0 then edgeSize = 0 end
-  if edgeSize > 32 then edgeSize = 32 end
-
+local function _ApplyBorderSize(frame, edgeSize)
   -- Cache a stable "base" backdrop table once, then only mutate edgeSize.
   -- This avoids flicker/white flash from swapping backdrop tables repeatedly.
   frame.__puiBackdropBase = frame.__puiBackdropBase or frame:GetBackdrop()
@@ -1636,53 +1480,18 @@ local function _ApplyBorderSize(frame, borderSize)
 
   bd.edgeSize = edgeSize
   frame:SetBackdrop(bd)
-
-  -- Re-assert colors immediately after changing backdrop (prevents transient defaults).
-  if frame.__puiBackdropColor and frame.SetBackdropColor then
-    local c = frame.__puiBackdropColor
-    frame:SetBackdropColor(c[1], c[2], c[3], c[4])
-  end
-  if frame.__puiBackdropBorderColor and frame.SetBackdropBorderColor then
-    local c = frame.__puiBackdropBorderColor
-    frame:SetBackdropBorderColor(c[1], c[2], c[3], c[4])
-  end
 end
 
-_ApplyBackdropStyle = function(frame, style)
-  frame = _PUI_GetBackdropTarget(frame)
-  if not frame or not style then
-    return
-  end
+local function _ApplyBackdropStyle(frame, style)
+  frame = frame._puiBg or frame
 
-  local bg = style.bg
-  local br = style.border
-
-  if bg and frame.SetBackdropColor then
-    frame.__puiBackdropColor = frame.__puiBackdropColor or {}
-    frame.__puiBackdropColor[1] = bg[1]
-    frame.__puiBackdropColor[2] = bg[2]
-    frame.__puiBackdropColor[3] = bg[3]
-    frame.__puiBackdropColor[4] = bg[4]
-    frame:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
-  end
-
-  if br and frame.SetBackdropBorderColor then
-    frame.__puiBackdropBorderColor = frame.__puiBackdropBorderColor or {}
-    frame.__puiBackdropBorderColor[1] = br[1]
-    frame.__puiBackdropBorderColor[2] = br[2]
-    frame.__puiBackdropBorderColor[3] = br[3]
-    frame.__puiBackdropBorderColor[4] = br[4]
-    frame:SetBackdropBorderColor(br[1], br[2], br[3], br[4])
-  end
-
+  -- Changing the backdrop resets its colors, so they come last.
   _ApplyBorderSize(frame, style.borderSize)
+  frame:SetBackdropColor(unpack(style.bg))
+  frame:SetBackdropBorderColor(unpack(style.border))
 end
 
 local function _PUI_EnsureTextureBackdrop(frame)
-  if not frame then
-    return nil
-  end
-
   local visual = frame._puiTextureBackdrop
   if visual then
     return visual
@@ -1725,13 +1534,6 @@ end
 
 local function _PUI_ApplyTextureBackdrop(frame, bg, br, edgeSize)
   local visual = _PUI_EnsureTextureBackdrop(frame)
-  if not visual then
-    return
-  end
-
-  edgeSize = tonumber(edgeSize) or 1
-  if edgeSize < 0 then edgeSize = 0 end
-  if edgeSize > 32 then edgeSize = 32 end
 
   visual.fill:SetVertexColor(bg[1], bg[2], bg[3], bg[4])
 
@@ -1753,112 +1555,49 @@ local function _PUI_ApplyTextureBackdrop(frame, bg, br, edgeSize)
   end
 end
 
-_ApplyDirectChatShellBackdrop = function(frame, style, preset)
-  if not frame then
+function ChatLinks:ApplyCopyWindowStyle()
+  if not CopyFrame then
     return
   end
 
-  local bg = (style and style.bg) or (preset and preset.bg) or { 0.05, 0.05, 0.05, 1.00 }
-  local br = (style and style.border) or (preset and preset.border) or { 0.20, 0.20, 0.20, 1.00 }
-
-  local edgeSize = tonumber(style and style.borderSize)
-  if edgeSize == nil then
-    edgeSize = ns.Theme.GetEdgeSize()
-  end
-
-  _PUI_ApplyTextureBackdrop(frame, bg, br, edgeSize)
-end
-
-function ChatLinks:ApplyCopyWindowStyle()
-  local style = _GetCopyStyle()
+  local style = self.db.profile.copyWindowStyle
   _ApplyBackdropStyle(CopyFrame, style)
   _ApplyBackdropStyle(CopyEditBox, style)
   _ApplyBackdropStyle(CopySearchBox, style)
 end
 
 local function SaveCopyFramePosition(f)
-  local db = ChatLinks.db and ChatLinks.db.profile
-  if not db then
-    return
-  end
+  local cfg = ChatLinks.db.profile.copyFrame
+  local point, relativeTo, relativePoint, x, y = f:GetPoint(1)
 
-  db.copyFrame = db.copyFrame or {}
-
-  local p, relTo, rp, xOfs, yOfs = f:GetPoint(1)
-  local relN = (relTo and relTo.GetName and relTo:GetName()) or "UIParent"
-  if relN == "" then
-    relN = "UIParent"
-  end
-
-  db.copyFrame.point         = p or "CENTER"
-  db.copyFrame.relativeTo    = relN
-  db.copyFrame.relativePoint = rp or db.copyFrame.point
-  db.copyFrame.x             = xOfs or 0
-  db.copyFrame.y             = yOfs or 0
-
-  if f.GetSize then
-    local w, h = f:GetSize()
-    db.copyFrame.w = math.floor(tonumber(w) or 600)
-    db.copyFrame.h = math.floor(tonumber(h) or 350)
-  end
+  cfg.point = point
+  cfg.relativeTo = relativeTo and relativeTo:GetName() or "UIParent"
+  cfg.relativePoint = relativePoint
+  cfg.x = x
+  cfg.y = y
+  cfg.w = math.floor(f:GetWidth())
+  cfg.h = math.floor(f:GetHeight())
 end
 
 local function ApplyCopyFramePosition(f)
-  local cfg
-  if ChatLinks.db and ChatLinks.db.profile then
-    ChatLinks.db.profile.copyFrame = ChatLinks.db.profile.copyFrame or {}
-    cfg = ChatLinks.db.profile.copyFrame
-  end
+  local cfg = ChatLinks.db.profile.copyFrame
+  local point, relativePoint, x, y = cfg.point, cfg.relativePoint, cfg.x, cfg.y
+  local relativeTo = _G[cfg.relativeTo] or UIParent
 
-  local point   = cfg and cfg.point         or "CENTER"
-  local relName = cfg and cfg.relativeTo    or "UIParent"
-  local rel     = _G[relName] or UIParent
-  local relPt   = cfg and cfg.relativePoint or point
-  local x       = cfg and cfg.x             or 0
-  local y       = cfg and cfg.y             or 0
-
-  local w = cfg and tonumber(cfg.w) or 600
-  local h = cfg and tonumber(cfg.h) or 350
-  if w < 320 then w = 320 end
-  if h < 180 then h = 180 end
-
-  if f.SetSize then
-    f:SetSize(w, h)
-  end
-
+  -- Resizing saves the current position, so the stored values are read first.
+  f:SetSize(math.max(320, cfg.w), math.max(180, cfg.h))
   f:ClearAllPoints()
-  f:SetPoint(point, rel, relPt, x, y)
-end
-
-local function _RegisterAsSpecialFrame(frameName)
-  if not frameName or frameName == "" or not UISpecialFrames then
-    return
-  end
-  for i = 1, #UISpecialFrames do
-    if UISpecialFrames[i] == frameName then
-      return
-    end
-  end
-  UISpecialFrames[#UISpecialFrames + 1] = frameName
+  f:SetPoint(point, relativeTo, relativePoint, x, y)
 end
 
 local function EnsureCopyFrame()
-  if CopyFrame and CopyEditBox then
+  if CopyFrame then
     return
   end
 
   local Theme = ns.Theme
 
   CopyFrame = CreateFrame("Frame", "PleebUIChatCopyFrame", UIParent, "BackdropTemplate")
-
-  do
-    local cfg = ChatLinks.db and ChatLinks.db.profile and ChatLinks.db.profile.copyFrame
-    local w = cfg and tonumber(cfg.w) or 600
-    local h = cfg and tonumber(cfg.h) or 350
-    if w < 320 then w = 320 end
-    if h < 180 then h = 180 end
-    CopyFrame:SetSize(w, h)
-  end
 
   CopyFrame:SetClampedToScreen(true)
   CopyFrame:EnableMouse(true)
@@ -1880,20 +1619,11 @@ local function EnsureCopyFrame()
   sizer:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
 
   sizer:SetScript("OnMouseDown", function()
-    if CopyFrame and CopyFrame.StartSizing then
-      CopyFrame:StartSizing("BOTTOMRIGHT")
-    end
+    CopyFrame:StartSizing("BOTTOMRIGHT")
   end)
 
   sizer:SetScript("OnMouseUp", function()
-    if CopyFrame and CopyFrame.StopMovingOrSizing then
-      CopyFrame:StopMovingOrSizing()
-    end
-  end)
-
-  CopyFrame:HookScript("OnSizeChanged", function(f)
-    SaveCopyFramePosition(f)
-    ChatLinks:ApplyCopyWindowStyle()
+    CopyFrame:StopMovingOrSizing()
   end)
 
   CopyFrame:SetFrameStrata("DIALOG")
@@ -1901,7 +1631,7 @@ local function EnsureCopyFrame()
   CopyFrame:SetToplevel(true)
 
   -- Esc closes via UISpecialFrames
-  _RegisterAsSpecialFrame("PleebUIChatCopyFrame")
+  UISpecialFrames[#UISpecialFrames + 1] = "PleebUIChatCopyFrame"
 
   CopyFrame:SetScript("OnDragStart", function(f)
     f:StartMoving()
@@ -1920,22 +1650,12 @@ local function EnsureCopyFrame()
   title:SetText("PleebUI - Copy Chat")
   Theme.ApplyFont(title, "header", 14, "OUTLINE")
 
--- Close button (top right)
-local close = CreateFrame("Button", nil, CopyFrame, "UIPanelCloseButton")
-close:SetPoint("TOPRIGHT", -5, -5)
-close:SetSize(24, 24)
-close:SetFrameLevel((CopyFrame:GetFrameLevel() or 0) + 50)
-close:Show()
-
-ns.Theme.WidgetSkins.CloseButton(close)
-if close.SetAlpha then
-close:SetAlpha(1)
-end
-if close.GetNormalTexture and close.SetNormalTexture and not close:GetNormalTexture() then
-close:SetNormalTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Up")
-close:SetPushedTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Down")
-close:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight")
-end
+  -- Close button (top right)
+  local close = CreateFrame("Button", nil, CopyFrame, "UIPanelCloseButton")
+  close:SetPoint("TOPRIGHT", -5, -5)
+  close:SetSize(24, 24)
+  close:SetFrameLevel(CopyFrame:GetFrameLevel() + 50)
+  Theme.WidgetSkins.CloseButton(close)
 
   CopySearchBox = CreateFrame("EditBox", "PleebUIChatCopySearchBox", CopyFrame, "BackdropTemplate")
   CopySearchBox:SetHeight(24)
@@ -2027,6 +1747,10 @@ end
 
   -- Position from DB (and allow normal dragging outside Edit Mode without any mover)
   ApplyCopyFramePosition(CopyFrame)
+  CopyFrame:HookScript("OnSizeChanged", function(f)
+    SaveCopyFramePosition(f)
+    ChatLinks:ApplyCopyWindowStyle()
+  end)
 end
 
 local PRIMARY_CHAT_MOVER_LEFT_INSET = 5
@@ -2038,12 +1762,8 @@ local PRIMARY_CHAT_RESIZE_IDLE_ALPHA = 0.18
 local BindPrimaryChatFrame
 
 local function PositionAddonPointFromFrame(visual, target, point, xOffset, yOffset)
-  if not visual or not target then
-    return false
-  end
   visual:ClearAllPoints()
-  visual:SetPoint(point, target, point, xOffset or 0, yOffset or 0)
-  return true
+  visual:SetPoint(point, target, point, xOffset, yOffset)
 end
 
 local function EnsurePrimaryChatHolder()
@@ -2064,28 +1784,20 @@ local function EnsurePrimaryChatHolder()
 end
 
 local function ApplyPrimaryChatHolderLayout(db)
-  if not db then
-    return
-  end
-
   local cfg = db.chatFrame1
-  if not cfg then
-    return
-  end
-
   local holder = EnsurePrimaryChatHolder()
 
   if ChatLinks:IsChatLockedDown() then
     ChatLinks:QueueChatVisualRefresh()
-    return holder
+    return
   end
 
-  local point      = cfg.point or "BOTTOMLEFT"
-  local relName    = cfg.relativeTo or "UIParent"
+  local point      = cfg.point
+  local relName    = cfg.relativeTo
   local relFrame   = _G[relName] or UIParent
-  local relPoint   = cfg.relativePoint or point
-  local x          = Round(tonumber(cfg.x) or 32)
-  local y          = Round(tonumber(cfg.y) or 32)
+  local relPoint   = cfg.relativePoint
+  local x          = Round(cfg.x)
+  local y          = Round(cfg.y)
 
   -- Normalize the removed DataBar anchor without reading its runtime geometry.
   if relName == "PleebUI_DataBar" then
@@ -2098,18 +1810,13 @@ local function ApplyPrimaryChatHolderLayout(db)
 
   holder:ClearAllPoints()
   holder:SetPoint(point, relFrame, relPoint, x, y)
-  holder:SetSize(Round(tonumber(cfg.width) or 430), Round(tonumber(cfg.height) or 180))
+  holder:SetSize(Round(cfg.width), Round(cfg.height))
   BindPrimaryChatFrame(holder, _G.ChatFrame1)
-  return holder
 end
 
 BindPrimaryChatFrame = function(holder, chatFrame)
-  if ChatLinks._puiRuntimeEnabled ~= true or not holder or not chatFrame then
-    return false
-  end
-
-  if not ChatLinks:IsChatLayoutReady() then
-    return false
+  if ChatLinks._puiRuntimeEnabled ~= true or not ChatLinks:IsChatLayoutReady() then
+    return
   end
 
   chatFrame:ClearAllPoints()
@@ -2117,8 +1824,6 @@ BindPrimaryChatFrame = function(holder, chatFrame)
   chatFrame:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 0, 0)
   chatFrame:SetClampRectInsets(0, 0, 0, 0)
   chatFrame:SetClampedToScreen(false)
-
-  return true
 end
 
 -- This is the only lifecycle path that writes Blizzard chat-frame anchors.
@@ -2127,19 +1832,10 @@ ApplyPrimaryChatLayout = function()
     return
   end
 
-  local db = ChatLinks.db and ChatLinks.db.profile
-  if not db then
-    return
-  end
-
-  ApplyPrimaryChatHolderLayout(db)
+  ApplyPrimaryChatHolderLayout(ChatLinks.db.profile)
 end
 
-local function GetPrimaryChatMoverInsets(holder)
-  if not holder then
-    return 0, 0, 0, 0
-  end
-
+local function GetPrimaryChatMoverInsets()
   return
     PRIMARY_CHAT_MOVER_LEFT_INSET,
     PRIMARY_CHAT_MOVER_RIGHT_INSET,
@@ -2148,29 +1844,19 @@ local function GetPrimaryChatMoverInsets(holder)
 end
 
 local function SavePrimaryChatLayout(holder)
-  local db = ChatLinks.db and ChatLinks.db.profile
-  if not db then
-    return
-  end
-
-  db.chatFrame1 = db.chatFrame1 or {}
-  local cfg = db.chatFrame1
+  local cfg = ChatLinks.db.profile.chatFrame1
 
   local point, relativeTo, relativePoint, x, y = holder:GetPoint(1)
   local width, height = holder:GetSize()
   if not canaccessallvalues(point, relativeTo, relativePoint, x, y, width, height) then return end
   local relativeName = relativeTo and relativeTo:GetName()
   if not canaccessvalue(relativeName) then return end
-  relativeName = relativeName or "UIParent"
-  if relativeName == "" then
-    relativeName = "UIParent"
-  end
 
-  cfg.point = point or "BOTTOMLEFT"
-  cfg.relativeTo = relativeName
-  cfg.relativePoint = relativePoint or cfg.point
-  cfg.x = Round(x or 0)
-  cfg.y = Round(y or 0)
+  cfg.point = point
+  cfg.relativeTo = relativeName or "UIParent"
+  cfg.relativePoint = relativePoint
+  cfg.x = Round(x)
+  cfg.y = Round(y)
   cfg.width = ClampInt(width, 220, 1000)
   cfg.height = ClampInt(height, 100, 700)
 end
@@ -2189,19 +1875,13 @@ local function StopPrimaryChatResize()
     return
   end
 
-  local holder = ChatLinks._primaryChatHolder
-  if holder then
-    SavePrimaryChatLayout(holder)
-    ApplyPrimaryChatHolderLayout(ChatLinks.db.profile)
-    ChatLinks:ApplyChatWindowStyle()
-  end
+  SavePrimaryChatLayout(ChatLinks._primaryChatHolder)
+  ApplyPrimaryChatHolderLayout(ChatLinks.db.profile)
+  ChatLinks:ApplyChatWindowStyle()
 end
 
 local function UpdatePrimaryChatResize(handle)
   local state = handle._resizeState
-  if not state then
-    return
-  end
   if ChatLinks:IsChatLockedDown() then
     StopPrimaryChatResize()
     return
@@ -2209,9 +1889,6 @@ local function UpdatePrimaryChatResize(handle)
 
   local cursorX, cursorY = GetCursorPosition()
   local scale = UIParent:GetEffectiveScale()
-  if not scale or scale <= 0 then
-    scale = 1
-  end
   cursorX = cursorX / scale
   cursorY = cursorY / scale
 
@@ -2229,8 +1906,8 @@ local function StartPrimaryChatResize(handle)
   end
 
   local holder = ChatLinks._primaryChatHolder
-  local left = holder and holder:GetLeft()
-  local top = holder and holder:GetTop()
+  local left = holder:GetLeft()
+  local top = holder:GetTop()
   if not canaccessallvalues(left, top) or not left or not top then
     return
   end
@@ -2239,9 +1916,6 @@ local function StartPrimaryChatResize(handle)
 
   local cursorX, cursorY = GetCursorPosition()
   local scale = UIParent:GetEffectiveScale()
-  if not scale or scale <= 0 then
-    scale = 1
-  end
 
   handle._resizeState = {
     holder = holder,
@@ -2319,12 +1993,6 @@ local function SetPrimaryChatResizeHandleShown(show)
 end
 
 local function RegisterPrimaryChatMover()
-  local db = ChatLinks.db and ChatLinks.db.profile
-  if not db then
-    SetPrimaryChatResizeHandleShown(false)
-    return
-  end
-
   if ChatLinks._puiRuntimeEnabled ~= true then
     SetPrimaryChatResizeHandleShown(false)
     return
@@ -2348,11 +2016,7 @@ local function RegisterPrimaryChatMover()
     savePosition = SavePrimaryChatLayout,
 
     resetPosition = function()
-      local db = ChatLinks.db and ChatLinks.db.profile
-      if not db then
-        return
-      end
-
+      local db = ChatLinks.db.profile
       db.chatFrame1 = {
         point         = "BOTTOMLEFT",
         relativeTo    = "UIParent",
@@ -2380,7 +2044,7 @@ local function RegisterPrimaryChatMover()
             min = 220,
             max = 1000,
             step = 5,
-            get = function() return tonumber(cfg.width) or holder:GetWidth() end,
+            get = function() return cfg.width end,
             set = function(value)
               cfg.width = ClampInt(value, 220, 1000)
               ApplyPrimaryChatHolderLayout(ChatLinks.db.profile)
@@ -2392,7 +2056,7 @@ local function RegisterPrimaryChatMover()
             min = 100,
             max = 700,
             step = 5,
-            get = function() return tonumber(cfg.height) or holder:GetHeight() end,
+            get = function() return cfg.height end,
             set = function(value)
               cfg.height = ClampInt(value, 100, 700)
               ApplyPrimaryChatHolderLayout(ChatLinks.db.profile)
@@ -2405,7 +2069,7 @@ local function RegisterPrimaryChatMover()
             max = 8,
             step = 1,
             get = function()
-              return tonumber(ChatLinks.db.profile.chatWindowStyle.borderSize) or 1
+              return ChatLinks.db.profile.chatWindowStyle.borderSize
             end,
             set = function(value)
               ChatLinks.db.profile.chatWindowStyle.borderSize = ClampInt(value, 0, 8)
@@ -2441,9 +2105,8 @@ function ChatLinks:OpenCopyWindow(chatFrame)
 
   EnsureCopyFrame()
 
-  local frame = chatFrame or _G.DEFAULT_CHAT_FRAME
-  CopySourceLines = GetChatFrameLines(frame)
-  local font, size, flags = ns.Theme.GetRuntimeFont(frame)
+  CopySourceLines = GetChatFrameLines(chatFrame)
+  local font, size, flags = ns.Theme.GetRuntimeFont(chatFrame)
   if canaccessallvalues(font, size, flags) and font and size then
     ns.Theme.SetRuntimeFont(CopyEditBox, font, size, flags)
   end
@@ -2459,15 +2122,8 @@ end
 
 -- Skin the chat edit box (bottom input)
 local function SkinChatEditBox(chatFrame)
-  if not chatFrame then return end
-  local name = chatFrame.GetName and chatFrame:GetName()
-  if not name then return end
-
-  local editBox = _G[name .. "EditBox"]
-  if not editBox then
-    return
-  end
-
+  local name = chatFrame:GetName()
+  local editBox = chatFrame.editBox
   local shell = GetChatFrameState(chatFrame).shell
   SaveNativeVisual(editBox, true)
   editBox:ClearAllPoints()
@@ -2475,7 +2131,7 @@ local function SkinChatEditBox(chatFrame)
   editBox:SetPoint("TOPRIGHT", shell, "BOTTOMRIGHT", 0, 0)
   editBox:SetHeight(30)
 
-  local style = _GetChatWindowStyle()
+  local style = ChatLinks.db.profile.chatWindowStyle
   _PUI_ApplyTextureBackdrop(editBox, style.bg, style.border, style.borderSize)
   editBox._puiTextureBackdrop.top:Hide()
 
@@ -2489,23 +2145,13 @@ local function SkinChatEditBox(chatFrame)
   -- Hide Blizzard textures
   for _, suffix in ipairs({ "EditBoxLeft", "EditBoxRight", "EditBoxMid" }) do
     local tex = _G[name .. suffix]
-    if tex and tex.SetAlpha then
-      SaveNativeVisual(tex)
-      tex:SetAlpha(0)
-    end
+    SaveNativeVisual(tex)
+    tex:SetAlpha(0)
   end
 
-  if editBox.focusLeft and editBox.focusLeft.SetAlpha then
-    SaveNativeVisual(editBox.focusLeft)
-    editBox.focusLeft:SetAlpha(0)
-  end
-  if editBox.focusRight and editBox.focusRight.SetAlpha then
-    SaveNativeVisual(editBox.focusRight)
-    editBox.focusRight:SetAlpha(0)
-  end
-  if editBox.focusMid and editBox.focusMid.SetAlpha then
-    SaveNativeVisual(editBox.focusMid)
-    editBox.focusMid:SetAlpha(0)
+  for _, texture in ipairs({ editBox.focusLeft, editBox.focusRight, editBox.focusMid }) do
+    SaveNativeVisual(texture)
+    texture:SetAlpha(0)
   end
 
   for _, region in ipairs({ editBox:GetRegions() }) do
@@ -2520,18 +2166,18 @@ end
 
 local function SkinChatTab(chatFrame)
   local tab = _G[chatFrame:GetName() .. "Tab"]
-  if not tab then return end
   local state = GetChatTabState(tab)
   local Theme = ns.Theme
-  local style = _GetChatWindowStyle()
-  _PUI_ApplyTextureBackdrop(tab, style.bg, style.border, tonumber(style.borderSize) or Theme.GetEdgeSize())
+  local style = ChatLinks.db.profile.chatWindowStyle
+  _PUI_ApplyTextureBackdrop(tab, style.bg, style.border, style.borderSize)
   local fill = tab._puiTextureBackdrop.fill
   ChatLinks:PositionChatTabArtwork(tab, fill)
 
   if not state.skinned then
     for _, key in ipairs({ "Left", "Middle", "Right", "ActiveLeft", "ActiveRight", "HighlightLeft", "HighlightRight" }) do
       local texture = tab[key]
-      if texture then SaveNativeVisual(texture); texture:SetTexture(nil) end
+      SaveNativeVisual(texture)
+      texture:SetTexture(nil)
     end
     SaveNativeVisual(tab.ActiveMiddle, true)
     SaveNativeVisual(tab.HighlightMiddle, true)
@@ -2567,7 +2213,7 @@ local function SkinChatTab(chatFrame)
     icon:ClearAllPoints()
     icon:SetPoint("RIGHT", text, "LEFT", -2, 0)
   end
-  local fontPath, outline = _PUI_GetTypographyFont(_PUI_GetTypographyDB().tab)
+  local fontPath, outline = _PUI_GetTypographyFont(ChatLinks.db.profile.chatTypography.tab)
   ns.Theme.SetRuntimeFont(text, fontPath, 12, outline)
   text:SetWordWrap(false)
   if _PUI_IsTemporaryChatFrame(chatFrame) and canaccessvalue(chatFrame.chatType) then
@@ -2595,7 +2241,7 @@ local function SkinChatFrame(chatFrame)
     local shell = CreateFrame("Frame", nil, chatFrame)
     shell:EnableMouse(false)
     local level = chatFrame:GetFrameLevel()
-    if canaccessvalue(level) and type(level) == "number" then shell:SetFrameLevel(math.max(0, level - 1)) end
+    if canaccessvalue(level) then shell:SetFrameLevel(math.max(0, level - 1)) end
     shell:SetIgnoreParentAlpha(true)
     shell:SetPoint("TOPLEFT", chatFrame, "TOPLEFT", -2, 3)
     shell:SetPoint("BOTTOMRIGHT", chatFrame, "BOTTOMRIGHT", 23, -6)
@@ -2605,9 +2251,11 @@ local function SkinChatFrame(chatFrame)
 
   for _, suffix in pairs(CHAT_FRAME_TEXTURES) do
     local texture = _G[name .. suffix]
-    if texture then SaveNativeVisual(texture); texture:Hide() end
+    SaveNativeVisual(texture)
+    texture:Hide()
   end
-  _ApplyDirectChatShellBackdrop(state.shell, _GetChatWindowStyle())
+  local style = ChatLinks.db.profile.chatWindowStyle
+  _PUI_ApplyTextureBackdrop(state.shell, style.bg, style.border, style.borderSize)
   state.shell:Show()
   SkinChatEditBox(chatFrame)
   SkinChatTab(chatFrame)
@@ -2637,23 +2285,16 @@ HideChatSideButtons = function()
 
   for _, name in ipairs(sideButtons) do
     local button = _G[name]
-    if button then
-      SaveNativeVisual(button)
-      NativeVisuals[button].opacityReset = true
-      button:Hide()
-      button:SetAlpha(0)
-      button:EnableMouse(false)
-    end
+    SaveNativeVisual(button)
+    NativeVisuals[button].opacityReset = true
+    button:Hide()
+    button:SetAlpha(0)
+    button:EnableMouse(false)
   end
 end
 
 local function _PUI_ClickBlizzardChatTool(buttonName)
   local button = _G[buttonName]
-  if not button then
-    Addon:Print("That Blizzard chat tool is not available right now.")
-    return
-  end
-
   if not CanChangeChatLayout(button) then
     Addon:Print("That Blizzard chat tool is blocked in combat.")
     return
@@ -2667,11 +2308,8 @@ local function EnsureChatToolsButton(chatFrame)
   local button = state.toolsButton
   if button then
     PositionAddonPointFromFrame(button, chatFrame, "TOPRIGHT", -27, -3)
-    local panel = button._puiPanel
-    if panel then
-      local colors = ns.Theme.GetColors()
-      _PUI_ApplyTextureBackdrop(panel, colors.background, colors.border, ns.Theme.GetEdgeSize())
-    end
+    local colors = ns.Theme.GetColors()
+    _PUI_ApplyTextureBackdrop(button._puiPanel, colors.background, colors.border, ns.Theme.GetEdgeSize())
     return button
   end
 
@@ -2723,10 +2361,6 @@ local function EnsureChatToolsButton(chatFrame)
 end
 
 local function CreateCopyButton(chatFrame)
-  if not chatFrame then
-    return nil
-  end
-
   local state = GetChatFrameState(chatFrame)
   if state.copyButton then
     PositionAddonPointFromFrame(state.copyButton, chatFrame, "TOPRIGHT", -4, -4)
@@ -2765,14 +2399,14 @@ local function HideChatFrameVisuals(chatFrame)
         visual:Hide()
       end
     end
-    if state.toolsButton and state.toolsButton._puiPanel then
+    if state.toolsButton then
       state.toolsButton._puiPanel:Hide()
     end
   end
 end
 
 function ChatLinks:RefreshChatFrameVisuals(chatFrame, refreshStyle)
-  if self._puiRuntimeEnabled ~= true or not chatFrame then
+  if self._puiRuntimeEnabled ~= true then
     return
   end
 
@@ -2862,7 +2496,7 @@ local function ApplyChatDockLayout()
 end
 
 function ChatLinks:DiscoverChatFrames()
-  if not self.db or not self.db.profile or self._puiRuntimeEnabled ~= true then
+  if self._puiRuntimeEnabled ~= true then
     return
   end
 
@@ -2881,7 +2515,7 @@ function ChatLinks:DiscoverChatFrames()
 end
 
 function ChatLinks:RefreshChatFrames()
-  if not self.db or not self.db.profile or self._puiRuntimeEnabled ~= true then
+  if self._puiRuntimeEnabled ~= true then
     return
   end
   if self:IsChatLockedDown() then
@@ -2898,22 +2532,20 @@ function ChatLinks:RefreshChatFrames()
   ApplyPrimaryChatLayout()
 
   local primaryChat = _G.ChatFrame1
-  if primaryChat then
-    local primaryState = GetChatFrameState(primaryChat)
-    local toolsButton = primaryState.toolsButton
-    if self.db.profile.enableChatTools == true then
-      toolsButton = toolsButton or EnsureChatToolsButton(primaryChat)
-    end
-    if toolsButton then
-      toolsButton:SetShown(self.db.profile.enableChatTools == true)
-      if self.db.profile.enableChatTools ~= true and toolsButton._puiPanel then
-        toolsButton._puiPanel:Hide()
-      end
+  local primaryState = GetChatFrameState(primaryChat)
+  local toolsButton = primaryState.toolsButton
+  if self.db.profile.enableChatTools == true then
+    toolsButton = toolsButton or EnsureChatToolsButton(primaryChat)
+  end
+  if toolsButton then
+    toolsButton:SetShown(self.db.profile.enableChatTools == true)
+    if self.db.profile.enableChatTools ~= true then
+      toolsButton._puiPanel:Hide()
     end
   end
 
-  if primaryChat and ChatFrameState[primaryChat].skinned then
-    self:AttachChatFocusFading(primaryChat, ChatFrameState[primaryChat])
+  if primaryState.skinned then
+    self:AttachChatFocusFading(primaryChat, primaryState)
   end
 
   self:RefreshChatDockFocusFading()
@@ -3088,9 +2720,7 @@ local function FlushChatStartup()
     ChatThemePending = false
     if ChatLinks._puiRuntimeEnabled == true then
       ChatLinks:RefreshChatFrames()
-      if CopyFrame then
-        ChatLinks:ApplyCopyWindowStyle()
-      end
+      ChatLinks:ApplyCopyWindowStyle()
     end
   end
 end
@@ -3112,28 +2742,15 @@ function ChatLinks:OnDisable()
   self:SetUrlFiltersEnabled(false)
 
   ForEachBlizzardChatFrame(function(chatFrame)
-    local state = ChatFrameState[chatFrame]
-    if state then
-      for _, key in ipairs({"shell", "copyButton", "toolsButton"}) do
-        local visual = state[key]
-        if visual then
-          visual:Hide()
-        end
-      end
-
-      if state.toolsButton and state.toolsButton._puiPanel then
-        state.toolsButton._puiPanel:Hide()
-      end
-    end
+    HideChatFrameVisuals(chatFrame)
 
     local editBox = chatFrame.editBox
-    if editBox and ChatEditBoxState[editBox] then
+    if ChatEditBoxState[editBox] then
       for _, texture in pairs(editBox._puiTextureBackdrop) do texture:Hide() end
     end
 
-    local name = chatFrame.GetName and chatFrame:GetName()
-    local tab = name and _G[name .. "Tab"]
-    if tab and tab._puiTextureBackdrop then
+    local tab = _G[chatFrame:GetName() .. "Tab"]
+    if tab._puiTextureBackdrop then
       for _, texture in pairs(tab._puiTextureBackdrop) do texture:Hide() end
     end
   end)
@@ -3141,19 +2758,17 @@ function ChatLinks:OnDisable()
   self:StopChatVisualLifecycle(RestoreNativeVisuals)
   for _, chatFrameName in ipairs(CHAT_FRAMES) do
     local editBox = _G[chatFrameName .. "EditBox"]
-    if editBox and ChatEditBoxState[editBox] then
+    if ChatEditBoxState[editBox] then
       for _, suffix in ipairs({"EditBoxLeft", "EditBoxRight", "EditBoxMid"}) do
-        local texture = _G[chatFrameName .. suffix]
-        if texture then texture:SetAlpha(1) end
+        _G[chatFrameName .. suffix]:SetAlpha(1)
       end
       for _, key in ipairs({"focusLeft", "focusRight", "focusMid"}) do
-        local texture = editBox[key]
-        if texture then texture:SetAlpha(1) end
+        editBox[key]:SetAlpha(1)
       end
       ChatEditBoxState[editBox].skinned = nil
     end
     local tab = _G[chatFrameName .. "Tab"]
-    if tab and ChatTabState[tab] then ChatTabState[tab].skinned = nil end
+    if ChatTabState[tab] then ChatTabState[tab].skinned = nil end
   end
   if CopyFrame then
     CopyFrame:Hide()
@@ -3180,12 +2795,9 @@ end
   ChatProvider = P:Def("ChatProvider", ChatProvider)
   LinkifyChatURLs = P:Def("LinkifyChatURLs", LinkifyChatURLs)
   ChatLinks.SetUrlFiltersEnabled = P:Def("ChatLinks.SetUrlFiltersEnabled", ChatLinks.SetUrlFiltersEnabled)
-  _PUI_CF_GetFormatDB = P:Def("_PUI_CF_GetFormatDB", _PUI_CF_GetFormatDB)
-  _PUI_CF_SetShowTimestamps = P:Def("_PUI_CF_SetShowTimestamps", _PUI_CF_SetShowTimestamps)
   ChatLinks.ApplyChatFormatting = P:Def("ChatLinks.ApplyChatFormatting", ChatLinks.ApplyChatFormatting)
   EnsureUrlPopupFrame = P:Def("EnsureUrlPopupFrame", EnsureUrlPopupFrame)
   ShowUrlPopup = P:Def("ShowUrlPopup", ShowUrlPopup)
-  _PUI_GetTypographyDB = P:Def("_PUI_GetTypographyDB", _PUI_GetTypographyDB)
   _PUI_GetTypographyFont = P:Def("_PUI_GetTypographyFont", _PUI_GetTypographyFont)
   _PUI_SkinTypographyFont = P:Def("_PUI_SkinTypographyFont", _PUI_SkinTypographyFont)
   _PUI_ApplyTypographyToChatFrame = P:Def("_PUI_ApplyTypographyToChatFrame", _PUI_ApplyTypographyToChatFrame)
@@ -3194,19 +2806,14 @@ end
   GetChatFrameLines = P:Def("GetChatFrameLines", GetChatFrameLines)
   _PUI_CleanCopyText = P:Def("_PUI_CleanCopyText", _PUI_CleanCopyText)
   ChatLinks.RefreshCopyWindow = P:Def("ChatLinks.RefreshCopyWindow", ChatLinks.RefreshCopyWindow)
-  _GetCopyStyle = P:Def("_GetCopyStyle", _GetCopyStyle)
-  _GetChatWindowStyle = P:Def("_GetChatWindowStyle", _GetChatWindowStyle)
   ChatLinks.ApplyChatWindowStyle = P:Def("ChatLinks.ApplyChatWindowStyle", ChatLinks.ApplyChatWindowStyle)
-  _PUI_GetBackdropTarget = P:Def("_PUI_GetBackdropTarget", _PUI_GetBackdropTarget)
   _ApplyBorderSize = P:Def("_ApplyBorderSize", _ApplyBorderSize)
   _ApplyBackdropStyle = P:Def("_ApplyBackdropStyle", _ApplyBackdropStyle)
   _PUI_EnsureTextureBackdrop = P:Def("_PUI_EnsureTextureBackdrop", _PUI_EnsureTextureBackdrop)
   _PUI_ApplyTextureBackdrop = P:Def("_PUI_ApplyTextureBackdrop", _PUI_ApplyTextureBackdrop)
-  _ApplyDirectChatShellBackdrop = P:Def("_ApplyDirectChatShellBackdrop", _ApplyDirectChatShellBackdrop)
   ChatLinks.ApplyCopyWindowStyle = P:Def("ChatLinks.ApplyCopyWindowStyle", ChatLinks.ApplyCopyWindowStyle)
   SaveCopyFramePosition = P:Def("SaveCopyFramePosition", SaveCopyFramePosition)
   ApplyCopyFramePosition = P:Def("ApplyCopyFramePosition", ApplyCopyFramePosition)
-  _RegisterAsSpecialFrame = P:Def("_RegisterAsSpecialFrame", _RegisterAsSpecialFrame)
   EnsureCopyFrame = P:Def("EnsureCopyFrame", EnsureCopyFrame)
   ApplyPrimaryChatHolderLayout = P:Def("ApplyPrimaryChatHolderLayout", ApplyPrimaryChatHolderLayout)
   BindPrimaryChatFrame = P:Def("BindPrimaryChatFrame", BindPrimaryChatFrame)

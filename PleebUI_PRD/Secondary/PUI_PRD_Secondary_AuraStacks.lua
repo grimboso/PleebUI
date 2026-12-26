@@ -19,7 +19,7 @@ end
 local function GetNativeFormatter(owner, track)
   local config = track.config
   local textConfig = config.text
-  local mode = textConfig.mode or "CUR"
+  local mode = textConfig.mode
   if config.resourceKey ~= "IGNORE_PAIN" and (mode == "PCT" or mode == "CURP") then
     mode = "CUR"
   end
@@ -31,7 +31,7 @@ local function GetNativeFormatter(owner, track)
       mode,
       track.maximum,
       countdown and 1 or 0,
-      config.applicationCountdownMax or 0,
+      config.applicationCountdownMax,
     }, "|")
     or "HIDE"
 
@@ -49,7 +49,7 @@ local function GetNativeFormatter(owner, track)
   local formatter = C_StringUtil.CreateNumericRuleFormatter()
 
   if countdown then
-    local countdownMaximum = tonumber(config.applicationCountdownMax) or 0
+    local countdownMaximum = config.applicationCountdownMax
     for applications = 0, track.maximum do
       formatter:AddBreakpoint({
         threshold = applications,
@@ -97,24 +97,22 @@ local function CopyNativeTextStyle(source, target)
 end
 
 local function HideNativeDividers(track)
-  local dividers = track and track.dividers
+  local dividers = track.dividers
   if dividers then
     for i = 1, #dividers do
       dividers[i]:Hide()
     end
   end
 
-  if track and track.dividerFrame then
+  if track.dividerFrame then
     track.dividerFrame:Hide()
   end
-  if track then
-    track.nativeDividerLayoutValid = nil
-  end
+  track.nativeDividerLayoutValid = nil
 end
 
 local function LayoutNativeDividers(track)
   local config = track.config
-  local maximum = tonumber(track.maximum) or 0
+  local maximum = track.maximum
   if config.showDividers == false or maximum <= 1
     or config.behavior.fillMode == "DURATION" or config.behavior.fiveBarStyle
   then
@@ -122,7 +120,7 @@ local function LayoutNativeDividers(track)
     return
   end
 
-  local pattern = config.stackTickValues or "ALL"
+  local pattern = config.stackTickValues
   if track.nativeTickPattern ~= pattern or track.nativeTickMaximum ~= maximum then
     track.nativeTickValues = Secondary.GetResourceTickValues(config, maximum)
     track.nativeTickPattern = pattern
@@ -136,7 +134,7 @@ local function LayoutNativeDividers(track)
   end
 
   local parent = track.parent
-  local width = parent:GetWidth() or 0
+  local width = parent:GetWidth()
   if width <= 0 then
     return
   end
@@ -148,16 +146,16 @@ local function LayoutNativeDividers(track)
     (track.applicationThresholdTopFrameLevel or parentLevel + 3) + 1
   )
   local dividerSize = Secondary.GetSecondaryDividerSize(config)
-  local dividerColor = Secondary.ResolveSecondaryDividerColor(config)
+  local dividerR, dividerG, dividerB, dividerA = unpack(config.dividerColor)
   local geometryChanged = track.nativeDividerParent ~= parent
     or track.nativeDividerWidth ~= width
     or track.nativeDividerMaximum ~= maximum
     or track.nativeDividerPattern ~= pattern
     or track.nativeDividerSize ~= dividerSize
-  local colorChanged = track.nativeDividerR ~= dividerColor.r
-    or track.nativeDividerG ~= dividerColor.g
-    or track.nativeDividerB ~= dividerColor.b
-    or track.nativeDividerA ~= dividerColor.a
+  local colorChanged = track.nativeDividerR ~= dividerR
+    or track.nativeDividerG ~= dividerG
+    or track.nativeDividerB ~= dividerB
+    or track.nativeDividerA ~= dividerA
   local layerChanged = track.nativeDividerStrata ~= strata
     or track.nativeDividerLevel ~= level
 
@@ -203,13 +201,9 @@ local function LayoutNativeDividers(track)
       divider = dividerFrame:CreateTexture(nil, "OVERLAY", nil, 7)
       dividers[i] = divider
       divider:SetDrawLayer("OVERLAY", 7)
-      divider:SetColorTexture(
-        dividerColor.r, dividerColor.g, dividerColor.b, dividerColor.a
-      )
+      divider:SetColorTexture(dividerR, dividerG, dividerB, dividerA)
     elseif colorChanged then
-      divider:SetColorTexture(
-        dividerColor.r, dividerColor.g, dividerColor.b, dividerColor.a
-      )
+      divider:SetColorTexture(dividerR, dividerG, dividerB, dividerA)
     end
 
     if geometryChanged then
@@ -233,33 +227,29 @@ local function LayoutNativeDividers(track)
   track.nativeDividerSize = dividerSize
   track.nativeDividerStrata = strata
   track.nativeDividerLevel = level
-  track.nativeDividerR = dividerColor.r
-  track.nativeDividerG = dividerColor.g
-  track.nativeDividerB = dividerColor.b
-  track.nativeDividerA = dividerColor.a
+  track.nativeDividerR = dividerR
+  track.nativeDividerG = dividerG
+  track.nativeDividerB = dividerB
+  track.nativeDividerA = dividerA
   track.nativeDividerLayoutValid = true
 end
 
 local function AttachNativeDividers(owner, track)
   local view = track.view
-  if view and view.secondaryDividerFrame then
+  if view.secondaryDividerFrame then
     view.secondaryDividerFrame:Hide()
   end
 
   local parent = track.parent
-  parent._puiAuraStackDividerOwner = owner
   parent._puiAuraStackDividerTrack = track
 
   if parent._puiAuraStackDividerHooked ~= true then
     parent._puiAuraStackDividerHooked = true
     parent:HookScript("OnSizeChanged", function(frame)
-      local dividerOwner = frame._puiAuraStackDividerOwner
       local dividerTrack = frame._puiAuraStackDividerTrack
-      if dividerOwner and dividerTrack then
-        LayoutNativeDividers(dividerTrack)
-        if dividerTrack.enabled and dividerTrack.overflowLayers then
-          ConfigureOverflowLayers(dividerTrack)
-        end
+      LayoutNativeDividers(dividerTrack)
+      if dividerTrack.enabled and dividerTrack.overflowLayers then
+        ConfigureOverflowLayers(dividerTrack)
       end
     end)
   end
@@ -292,7 +282,7 @@ local function ConfigureNativeCountdownFallback(track, button, sourceText)
   fallbackText:SetText(
     Secondary.FormatApplicationCountdown(
       config,
-      config.applicationCountdownMax or 0
+      config.applicationCountdownMax
     )
   )
   fallbackText:Show()
@@ -301,18 +291,13 @@ local function ConfigureNativeCountdownFallback(track, button, sourceText)
     track.countdownCover = button:CreateTexture(nil, "BACKGROUND", nil, 7)
   end
 
-  local background = config.style.bgColor or { 0, 0, 0, 0.65 }
+  local background = config.style.bgColor
   local inset = track.inset or 0
   local cover = track.countdownCover
   cover:ClearAllPoints()
   cover:SetPoint("TOPLEFT", button, "TOPLEFT", inset, -inset)
   cover:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -inset, inset)
-  cover:SetColorTexture(
-    background[1] or 0,
-    background[2] or 0,
-    background[3] or 0,
-    1
-  )
+  cover:SetColorTexture(background[1], background[2], background[3], 1)
   cover:Show()
 end
 
@@ -346,9 +331,8 @@ local function GetNativeResourceView(owner, resource)
   view.secondaryAdapter = resource.adapter
   view.secondaryMax = resource.maximum
   view.secondaryResolvedMax = resource.maximum
-  view.secondaryTexture = resource.texture
   view.secondaryPowerPrecise = resource.precisePower == true
-  view.secondaryCurrentDivisor = resource.currentDivisor or 1
+  view.secondaryCurrentDivisor = resource.currentDivisor
   view.secondaryDisplayFloor = resource.definition.displayFloor == true
   view.secondaryResourceConfig = resource.config
   view.secondaryUsesCustom = owner.secondaryUsesCustom
@@ -569,7 +553,6 @@ local function LayoutOverflowDividers(track, layer)
   local count = tickValues and #tickValues or 0
   local width = track.parent:GetWidth()
   local size = Secondary.GetSecondaryDividerSize(config)
-  local color = Secondary.ResolveSecondaryDividerColor(config)
 
   for index = 1, count do
     local divider = layer.dividers[index]
@@ -582,7 +565,7 @@ local function LayoutOverflowDividers(track, layer)
     divider:SetWidth(size)
     divider:SetPoint("TOPLEFT", layer.button, "TOPLEFT", x, 0)
     divider:SetPoint("BOTTOMLEFT", layer.button, "BOTTOMLEFT", x, 0)
-    divider:SetColorTexture(color.r, color.g, color.b, color.a)
+    divider:SetColorTexture(unpack(config.dividerColor))
     divider:Show()
   end
   for index = count + 1, #layer.dividers do
@@ -720,12 +703,11 @@ local function ConfigureNativeButton(owner, track, button, initializing, textOnl
     engineBar:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -inset, inset)
     engineBar:SetFrameLevel(button:GetFrameLevel() + 1)
 
-    local textureKey = track.config.texture or track.definition.texture
-    local texturePath = ns.BarWidget.ResolveStatusBarTexture(textureKey)
+    local texturePath = ns.BarWidget.ResolveStatusBarTexture(track.config.texture)
     local r, g, b, a = Secondary.ResolveResourceColor(track.config, track.definition)
 
     view.secondaryStatusBar:Hide()
-    engineBar:SetStatusBarTexture(texturePath or "Interface\\Buttons\\WHITE8X8")
+    engineBar:SetStatusBarTexture(texturePath)
     engineBar:SetOrientation("HORIZONTAL")
     engineBar:SetReverseFill(false)
     engineBar:SetStatusBarColor(r, g, b, a)

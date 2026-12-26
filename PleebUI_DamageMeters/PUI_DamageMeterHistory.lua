@@ -16,7 +16,6 @@ local InCombatLockdown = _G.InCombatLockdown
 local UnitAffectingCombat = _G.UnitAffectingCombat
 local issecretvalue = _G.issecretvalue
 local math_abs = _G.math.abs
-local math_max = _G.math.max
 local next = _G.next
 local pairs = _G.pairs
 local string_format = _G.string.format
@@ -46,9 +45,6 @@ end
 
 local function GetHistoryStorage(self)
   local charDB = self.owner.db.char
-  charDB.history = charDB.history or {}
-  charDB.history.savedSegments = charDB.history.savedSegments or {}
-  charDB.history.savedDungeons = charDB.history.savedDungeons or {}
   charDB.history.pendingBossCaptures = charDB.history.pendingBossCaptures or {}
   charDB.history.dungeonStatistics = nil
   charDB.history.raidProgression = nil
@@ -440,7 +436,7 @@ end
 
 
 local function FindDungeonSegment(dungeon, sessionID)
-  local segments = dungeon.segments or {}
+  local segments = dungeon.segments
   for index = 1, #segments do
     if segments[index].sessionID == sessionID then
       return segments[index]
@@ -490,7 +486,6 @@ end
 
 local function BuildRetainedDungeonSegments(segments)
   local retained = {}
-  segments = segments or {}
 
   for index = 1, #segments do
     local segment = segments[index]
@@ -519,7 +514,6 @@ end
 
 local function BuildRetainedDungeonBossSessionIDs(segments)
   local sessionIDs = {}
-  segments = segments or {}
 
   for index = 1, #segments do
     local segment = segments[index]
@@ -556,7 +550,6 @@ local function BuildCapturedDungeonSegment(segment, snapshot)
 end
 
 local function EnsureDungeonSegment(dungeon, record)
-  dungeon.segments = dungeon.segments or {}
   local segment = FindDungeonSegment(dungeon, record.sessionID)
   if not segment then
     segment = {
@@ -698,7 +691,7 @@ local function EnrichDungeonMembersFromMeters(run, meters)
   for memberIndex = 1, #members do
     local member = members[memberIndex]
     for _, meter in pairs(meters) do
-      local combatSources = meter.combatSources or {}
+      local combatSources = meter.combatSources
       for sourceIndex = 1, #combatSources do
         local source = combatSources[sourceIndex]
         if source.sourceGUID == member.memberGUID or source.name == member.name then
@@ -719,11 +712,7 @@ local function EnrichDungeonMembersFromMeters(run, meters)
 end
 
 local function GetNextHistoryRecordID(storage, prefix)
-  local nextRecordID = storage.nextRecordID
-  if type(nextRecordID) ~= "number" then
-    nextRecordID = 0
-  end
-  nextRecordID = nextRecordID + 1
+  local nextRecordID = storage.nextRecordID + 1
   storage.nextRecordID = nextRecordID
   return string_format("%s:%d:%d", prefix, time(), nextRecordID)
 end
@@ -754,7 +743,6 @@ function History:RestoreDungeonSessionRecords()
     return
   end
 
-  activeDungeon.segments = activeDungeon.segments or {}
   for index = 1, #activeDungeon.segments do
     local dungeonSegment = activeDungeon.segments[index]
     local sessionID = dungeonSegment.sessionID
@@ -1147,7 +1135,7 @@ local function BuildCaptureMeterList(meterTypes)
   return meters
 end
 
-local function CreateSnapshotCapture(self, sessionID, sessionType, durationSeconds)
+local function CreateSnapshotCapture(self, sessionID, sessionType)
   self.captureMeters = self.captureMeters or BuildCaptureMeterList(self.meterTypes)
   return {
     sessionID = sessionID,
@@ -1155,7 +1143,7 @@ local function CreateSnapshotCapture(self, sessionID, sessionType, durationSecon
     meterIndex = 1,
     stage = "SUMMARY",
     snapshot = {
-      durationSeconds = durationSeconds or 0,
+      durationSeconds = 0,
       meters = {},
     },
   }
@@ -1255,10 +1243,6 @@ local function ProcessSnapshotCapture(self, capture)
 end
 
 function History:CreateSavedBossKillSegment(record, encounter, durationSeconds)
-  if not IsPlainNumber(durationSeconds) then
-    durationSeconds = 0
-  end
-
   local encounterName = encounter.encounterName
   return {
     id = GetNextHistoryRecordID(GetHistoryStorage(self), "SEGMENT"),
@@ -1612,7 +1596,7 @@ local function CreateBossCaptureWork(self, availableSessionIDs)
     kind = "BOSS",
     generation = self.owner.combatGeneration,
     record = record,
-    snapshotCapture = CreateSnapshotCapture(self, record.sessionID, nil, 0),
+    snapshotCapture = CreateSnapshotCapture(self, record.sessionID),
   }
 end
 
@@ -1673,17 +1657,11 @@ function History:OnEncounterEnd(
     return
   end
 
-  local durationSeconds = 0
-  if IsPlainNumber(encounter.startedGetTime) then
-    durationSeconds = math_max(0, GetTime() - encounter.startedGetTime)
-  end
-
   encounter.encounterID = encounterID
   encounter.encounterName = encounterName
   encounter.difficultyID = difficultyID
   encounter.groupSize = groupSize
   encounter.success = success
-  encounter.durationSeconds = durationSeconds
   encounter.endedAt = time()
 
   local record = encounter.sessionID and self.sessionRecords[encounter.sessionID]
@@ -1834,7 +1812,7 @@ local function CreateDungeonCaptureWork(self, availableSessionIDs)
     return nil, true
   end
 
-  local dungeonSegments = activeDungeon.segments or {}
+  local dungeonSegments = activeDungeon.segments
   local bossSegments = {}
   for index = 1, #dungeonSegments do
     local dungeonSegment = dungeonSegments[index]
@@ -1903,9 +1881,9 @@ local function BuildDungeonCaptureResult(self, work)
       affixIDs = activeDungeon.affixIDs,
       wasActiveKeystoneCharged = activeDungeon.wasActiveKeystoneCharged,
       startedAt = activeDungeon.startedAt,
-      completedAt = activeDungeon.completedAt or time(),
+      completedAt = activeDungeon.completedAt,
       runTime = activeDungeon.runTime,
-      timeInCombat = overallSnapshot.durationSeconds or 0,
+      timeInCombat = overallSnapshot.durationSeconds,
       onTime = activeDungeon.onTime,
       practiceRun = activeDungeon.practiceRun,
       numDeaths = activeDungeon.numDeaths,
@@ -1961,8 +1939,7 @@ local function ProcessDungeonCaptureWork(self, work)
     work.snapshotCapture = work.snapshotCapture or CreateSnapshotCapture(
       self,
       nil,
-      Enum.DamageMeterSessionType.Overall,
-      0
+      Enum.DamageMeterSessionType.Overall
     )
     local status = ProcessSnapshotCapture(self, work.snapshotCapture)
     if status ~= "COMPLETE" then
@@ -1989,9 +1966,7 @@ local function ProcessDungeonCaptureWork(self, work)
 
     work.snapshotCapture = work.snapshotCapture or CreateSnapshotCapture(
       self,
-      dungeonSegment.sessionID,
-      nil,
-      0
+      dungeonSegment.sessionID
     )
     local status = ProcessSnapshotCapture(self, work.snapshotCapture)
     if status ~= "COMPLETE" then
@@ -2098,7 +2073,6 @@ function History:ReconcileDungeonState()
   local storage = GetHistoryStorage(self)
   local storedDungeon = storage.activeDungeon
   if storedDungeon and storedDungeon.modelVersion == 6 then
-    storedDungeon.segments = storedDungeon.segments or {}
     self:RestoreDungeonSessionRecords()
   end
 

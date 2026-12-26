@@ -266,7 +266,7 @@ end
 local function DisableRangeRegistration(record)
   local spellID = record.registeredRangeSpellID
   if spellID then
-    local count = (rangeSpellRefCounts[spellID] or 1) - 1
+    local count = rangeSpellRefCounts[spellID] - 1
     if count <= 0 then
       rangeSpellRefCounts[spellID] = nil
       C_Spell.EnableSpellRangeCheck(spellID, false)
@@ -567,9 +567,8 @@ local function QueuePendingAuraStyles()
       record.auraAlphaRestorePending = nil
       MarkRecordDirty(record, DIRTY_APPEARANCE, 0, APPEARANCE_STYLE)
     elseif record.auraAlphaRestorePending then
-      local style = GetRecordStyle(record)
-      local appearance = style.appearance or {}
-      local alpha = tonumber(appearance.auraAlpha) or 1
+      local appearance = GetRecordStyle(record).appearance
+      local alpha = appearance and appearance.auraAlpha or 1
       local restored = true
       for _, button in pairs(record.auraButtons) do
         if button then

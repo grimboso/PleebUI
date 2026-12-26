@@ -44,10 +44,6 @@ ns.ActionBarsDefaults = {
       stance = {},
     },
 
-    frameBgColor = { 0, 0, 0, 0.7 },
-    frameBorderSize = 1,
-    frameBorderColor = { 0.20, 0.20, 0.24, 1.00 },
-
     skin = {
       iconSize = 35,
       iconSpacing = 2,

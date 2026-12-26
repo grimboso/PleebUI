@@ -11,13 +11,8 @@ local PickupPetAction = PickupPetAction
 local IsPetAttackAction = IsPetAttackAction
 local CooldownFrame_Set = CooldownFrame_Set
 local ipairs = ipairs
-local type = type
-local tonumber = tonumber
 local math_max = math.max
-local math_min = math.min
 local format = string.format
-
-local MAX_PET_BUTTONS = 10
 
 local PetBar = {
   transientGrid = 0,
@@ -55,19 +50,15 @@ local function ApplyPetActionState(button, isActive, autoCastAllowed, autoCastEn
 
     if isActive then
       if isAttack then
-        if button.StartFlash then button:StartFlash() end
-        if button:GetCheckedTexture() then
-          button:GetCheckedTexture():SetAlpha(0.5)
-        end
+        button:StartFlash()
+        button:GetCheckedTexture():SetAlpha(0.5)
       else
-        if button.StopFlash then button:StopFlash() end
-        if button:GetCheckedTexture() then
-          button:GetCheckedTexture():SetAlpha(1)
-        end
+        button:StopFlash()
+        button:GetCheckedTexture():SetAlpha(1)
       end
       button:SetChecked(true)
     else
-      if button.StopFlash then button:StopFlash() end
+      button:StopFlash()
       button:SetChecked(false)
     end
   end
@@ -169,7 +160,6 @@ local function CreateButton(bar, index)
   button:SetScript("OnDragStart", OnDragStart)
   button:SetScript("OnReceiveDrag", OnReceiveDrag)
 
-  Core:NormalizeButtonRegions(button)
   Core:AttachAuxiliaryBindings(button, "BONUSACTIONBUTTON" .. index)
 
   button.Update = UpdatePetButtonFromTemplate
@@ -224,13 +214,12 @@ function PetBar:EnsureEventFrame()
 end
 
 function PetBar:LoadRuntimeConfig()
-  local db = Core:GetDB()
-  local petDB = db.bars.pet
+  local petDB = Core:GetDB().bars.pet
 
-  self.buttonCount = math_max(1, math_min(MAX_PET_BUTTONS, tonumber(petDB.buttonCount) or 10))
-  self.showCooldowns = petDB.showCooldowns ~= false
-  self.showEmptyButtons = Core.alwaysShowGrid ~= false
-  self.lockActionBars = Core.lockActionBars ~= false
+  self.buttonCount = petDB.buttonCount
+  self.showCooldowns = petDB.showCooldowns
+  self.showEmptyButtons = Core.alwaysShowGrid
+  self.lockActionBars = Core.lockActionBars
 end
 
 function PetBar:ClearCooldowns()
@@ -393,7 +382,6 @@ end
 
 function PetBar:EnsureButtons()
   local bar = self.bar
-  if not bar then return end
 
   for index = #bar.buttons + 1, self.buttonCount do
     CreateButton(bar, index)
@@ -403,16 +391,11 @@ function PetBar:EnsureButtons()
 end
 
 function PetBar:LayoutButtonDecorations(skin)
-  local bar = self.bar
-  if not bar then return end
-
   local size = skin.iconSize
-  for _, button in ipairs(bar.buttons) do
-    if button.Flash then
-      button.Flash:ClearAllPoints()
-      button.Flash:SetAllPoints(button)
-      button.Flash:SetTexCoord(0, 1, 0, 1)
-    end
+  for _, button in ipairs(self.bar.buttons) do
+    button.Flash:ClearAllPoints()
+    button.Flash:SetAllPoints(button)
+    button.Flash:SetTexCoord(0, 1, 0, 1)
 
     local autoCast = button.AutoCastOverlay
     autoCast:ClearAllPoints()
@@ -542,7 +525,6 @@ function PetBar:RefreshFull()
 end
 
 function PetBar:Refresh(flags)
-  flags = type(flags) == "table" and flags or { full = true }
   if InCombatLockdown() then
     Core:QueueRefresh(flags)
     return

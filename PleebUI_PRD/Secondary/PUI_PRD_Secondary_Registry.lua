@@ -43,7 +43,7 @@ local function IsDefinitionEnabled(definition, profile, specID)
 end
 
 local function ResolveMaximum(definition, deferSecretAuraMaximum, specID)
-  local resolvedMax = tonumber(definition.max) or 0
+  local resolvedMax = definition.max or 0
 
   local behavior = definition.configurableMaximum
     and Secondary:GetResourceSettings(M.db.profile, definition.resourceKey, PLAYER_CLASS, specID).behavior
@@ -51,9 +51,9 @@ local function ResolveMaximum(definition, deferSecretAuraMaximum, specID)
     resolvedMax = behavior.stackCeiling
   elseif definition.knownMaxSpellID then
     if C_SpellBook.IsSpellKnown(definition.knownMaxSpellID) then
-      resolvedMax = tonumber(definition.maxWhenKnown) or resolvedMax
+      resolvedMax = definition.maxWhenKnown
     else
-      resolvedMax = tonumber(definition.maxWhenUnknown) or resolvedMax
+      resolvedMax = definition.maxWhenUnknown
     end
   elseif definition.maxAuraSpellID then
     local auraMaximum = C_Spell.GetSpellMaxCumulativeAuraApplications(definition.maxAuraSpellID)
@@ -70,13 +70,8 @@ local function ResolveMaximum(definition, deferSecretAuraMaximum, specID)
       -- Keep the standard combo point layout available while the maximum is restricted.
       resolvedMax = 5
     else
-      resolvedMax = powerMaximum or 0
+      resolvedMax = powerMaximum
     end
-  end
-
-  resolvedMax = tonumber(resolvedMax) or 0
-  if resolvedMax < 0 then
-    resolvedMax = 0
   end
 
   return resolvedMax
@@ -106,8 +101,8 @@ local function BuildResourceConfigStateKey(config)
     anchor.point, anchor.x, anchor.y,
     config.perSegment and 1 or 0,
     config.showApplicationsRemaining and 1 or 0,
-    config.applicationCountdownMax or 0,
-    config.texture or "",
+    config.applicationCountdownMax,
+    config.texture,
     config.useCustomColor and 1 or 0,
     config.useBlizzardPowerColor and 1 or 0,
     config.useClassColor and 1 or 0,
@@ -117,8 +112,8 @@ local function BuildResourceConfigStateKey(config)
     borderColor[1], borderColor[2], borderColor[3], borderColor[4],
     backgroundColor[1], backgroundColor[2], backgroundColor[3], backgroundColor[4],
     text.mode, text.showNumber and 1 or 0,
-    font.font or "", font.size or 14, font.flags or "", font.useGlobalFont and 1 or 0,
-    config.inactiveAlpha, config.showDividers and 1 or 0, config.stackTickValues or "", config.dividerSize,
+    font.font or "", font.size, font.flags, font.useGlobalFont and 1 or 0,
+    config.inactiveAlpha, config.showDividers and 1 or 0, config.stackTickValues, config.dividerSize,
     dividerColor[1], dividerColor[2], dividerColor[3], dividerColor[4],
     config.showSpellIcon and 1 or 0, config.iconGap,
     cues.desaturateMode, cues.desaturateThreshold,
@@ -131,12 +126,12 @@ local function BuildResourceConfigStateKey(config)
     behavior.showRechargeTime and 1 or 0,
     behavior.showQueuedRuneTime and 1 or 0,
     behavior.showReadyGlow and 1 or 0,
-    behavior.completionAnimation or "",
-    behavior.rechargeDirection or "",
+    behavior.completionAnimation,
+    behavior.rechargeDirection,
     behavior.useSeverityColors and 1 or 0,
     behavior.showSeverityLabel and 1 or 0,
-    behavior.yellowThreshold or "",
-    behavior.redThreshold or "",
+    behavior.yellowThreshold,
+    behavior.redThreshold,
     behavior.fillCeiling,
     behavior.fillMode,
     behavior.simpleRunes and 1 or 0,
@@ -178,20 +173,12 @@ local function ResolveResourceConfig(profile, definition, specID)
     return cached.config
   end
 
-  local shared = profile.secondary
   local settings = Secondary:GetResourceSettings(profile, definition.resourceKey, PLAYER_CLASS, specID)
-  local appearance = settings
   local text = settings.text
-  local font = settings.text
-  local colorSource = settings
-
-  local sourceStyle = appearance.style
+  local sourceStyle = settings.style
   local sourceBehavior = settings.behavior
   local sourceCues = settings.cues
   local sourceAnchor = settings.anchor
-  local customColor = CopyColor(
-    colorSource.customColor or definition.defaultColor
-  )
   local stackColorThresholds
   if definition.adapter == "AURA_STACKS"
     and Secondary:ResourceSupportsStackColorShifts(definition.resourceKey)
@@ -210,10 +197,6 @@ local function ResolveResourceConfig(profile, definition, specID)
       end
     end
   end
-  local dividerColor = CopyColor(
-    settings.dividerColor or shared.dividerColor,
-    { 0.20, 0.20, 0.24, 1 }
-  )
 
   local config = {
     resourceKey = definition.resourceKey,
@@ -222,9 +205,9 @@ local function ResolveResourceConfig(profile, definition, specID)
     resourceName = RESOURCE_NAMES[definition.resourceKey] or definition.resourceKey,
     thresholdGlowKey = "PUI_PRD_THRESHOLD_" .. definition.resourceKey,
     detached = settings.detached == true,
-    height = tonumber(appearance.height) or 15,
+    height = settings.height,
     timerHeight = definition.timerSpellIDs and sourceBehavior.showTimer and ns.Pixel.Round(sourceBehavior.timerHeight) or 0,
-    width = tonumber(settings.width) or shared.width or profile.size.width or 240,
+    width = settings.width,
     anchor = {
       point = sourceAnchor.point,
       x = sourceAnchor.x,
@@ -233,45 +216,43 @@ local function ResolveResourceConfig(profile, definition, specID)
     perSegment = settings.perSegment == true,
     showApplicationsRemaining = settings.showApplicationsRemaining == true
       and APPLICATION_COUNTDOWN_MAX_BY_RESOURCE[definition.resourceKey] ~= nil,
-    applicationCountdownMax = tonumber(
-      APPLICATION_COUNTDOWN_MAX_BY_RESOURCE[definition.resourceKey]
-    ) or 0,
-    texture = appearance.texture,
-    useCustomColor = colorSource.useCustomColor == true,
-    useBlizzardPowerColor = colorSource.useBlizzardPowerColor ~= false,
-    useClassColor = colorSource.useClassColor == true,
-    customColor = customColor,
+    applicationCountdownMax = APPLICATION_COUNTDOWN_MAX_BY_RESOURCE[definition.resourceKey] or 0,
+    texture = settings.texture,
+    useCustomColor = settings.useCustomColor == true,
+    useBlizzardPowerColor = settings.useBlizzardPowerColor ~= false,
+    useClassColor = settings.useClassColor == true,
+    customColor = CopyColor(settings.customColor),
     stackColorThresholds = stackColorThresholds,
     style = {
-      borderSize = tonumber(sourceStyle.borderSize) or 1,
-      borderColor = CopyColor(sourceStyle.borderColor, { 0.20, 0.20, 0.24, 1 }),
-      bgColor = CopyColor(sourceStyle.bgColor, { 0, 0, 0, 0.65 }),
+      borderSize = sourceStyle.borderSize,
+      borderColor = CopyColor(sourceStyle.borderColor),
+      bgColor = CopyColor(sourceStyle.bgColor),
     },
     text = {
-      mode = text.mode or "CUR",
+      mode = text.mode,
       showNumber = text.showNumber ~= false,
     },
     font = {
-      font = font.font,
-      size = tonumber(font.size) or 14,
-      flags = font.flags or "",
-      useGlobalFont = font.useGlobalFont == true,
+      font = text.font,
+      size = text.size,
+      flags = text.flags,
+      useGlobalFont = text.useGlobalFont == true,
     },
     timerText = {
       font = {
-        font = font.font,
-        size = tonumber(sourceBehavior.timerTextSize) or 10,
-        flags = font.flags or "",
-        useGlobalFont = font.useGlobalFont == true,
+        font = text.font,
+        size = sourceBehavior.timerTextSize or 10,
+        flags = text.flags,
+        useGlobalFont = text.useGlobalFont == true,
       },
     },
-    inactiveAlpha = tonumber(settings.inactiveAlpha) or shared.inactiveAlpha or 0.15,
+    inactiveAlpha = settings.inactiveAlpha,
     showDividers = settings.showDividers ~= false,
-    stackTickValues = settings.stackTickValues or "ALL",
-    dividerSize = tonumber(settings.dividerSize) or shared.dividerSize or 1,
-    dividerColor = dividerColor,
+    stackTickValues = settings.stackTickValues,
+    dividerSize = settings.dividerSize,
+    dividerColor = CopyColor(settings.dividerColor),
     showSpellIcon = settings.showSpellIcon == true and definition.auraSpellIDs ~= nil,
-    iconGap = tonumber(settings.iconGap) or 2,
+    iconGap = settings.iconGap,
     iconSpellID = definition.auraSpellIDs and definition.auraSpellIDs[1] or nil,
     behavior = {
       showRechargeTime = sourceBehavior.showRechargeTime ~= false,
@@ -281,9 +262,9 @@ local function ResolveResourceConfig(profile, definition, specID)
       rechargeDirection = sourceBehavior.rechargeDirection or "LTR",
       useSeverityColors = sourceBehavior.useSeverityColors ~= false,
       showSeverityLabel = sourceBehavior.showSeverityLabel == true,
-      yellowThreshold = tonumber(sourceBehavior.yellowThreshold) or 30,
-      redThreshold = tonumber(sourceBehavior.redThreshold) or 60,
-      fillCeiling = tonumber(sourceBehavior.fillCeiling) or 100,
+      yellowThreshold = sourceBehavior.yellowThreshold or 30,
+      redThreshold = sourceBehavior.redThreshold or 60,
+      fillCeiling = sourceBehavior.fillCeiling or 100,
       fillMode = sourceBehavior.fillMode or "STACKS",
       simpleRunes = sourceBehavior.simpleRunes == true,
       customRechargeColor = sourceBehavior.customRechargeColor == true,
@@ -294,24 +275,24 @@ local function ResolveResourceConfig(profile, definition, specID)
       fiveBarStyle = definition.resourceKey == "MAELSTROM_WEAPON" and sourceBehavior.fiveBarStyle == true,
       overflowColor = CopyColor(sourceBehavior.overflowColor, { 1, 0.6, 0.2, 1 }),
       timerPosition = sourceBehavior.timerPosition or "BELOW",
-      timerBorderSize = tonumber(sourceBehavior.timerBorderSize) or 1,
+      timerBorderSize = sourceBehavior.timerBorderSize or 1,
       timerBorderColor = CopyColor(sourceBehavior.timerBorderColor, { 0.20, 0.20, 0.24, 1 }),
       timerColor = CopyColor(sourceBehavior.timerColor, { 0.90, 0.75, 1, 1 }),
       showTimerText = sourceBehavior.showTimerText == true,
       timerTextPosition = sourceBehavior.timerTextPosition or "RIGHT",
     },
     cues = {
-      desaturateMode = sourceCues.desaturateMode or "NONE",
-      desaturateThreshold = tonumber(sourceCues.desaturateThreshold) or 0,
-      glowMode = sourceCues.glowMode or "NONE",
-      glowThreshold = tonumber(sourceCues.glowThreshold) or 0,
-      glowType = sourceCues.glowType or "PIXEL",
+      desaturateMode = sourceCues.desaturateMode,
+      desaturateThreshold = sourceCues.desaturateThreshold,
+      glowMode = sourceCues.glowMode,
+      glowThreshold = sourceCues.glowThreshold,
+      glowType = sourceCues.glowType,
       glowDesign = sourceCues.glowDesign,
-      glowColor = CopyColor(sourceCues.glowColor, { 1, 0.82, 0, 1 }),
-      buffGlowSpellID = sourceCues.buffGlowEnabled == true and (tonumber(sourceCues.buffGlowSpellID) or 0) or 0,
-      buffGlowStyle = sourceCues.buffGlowStyle or "PIXEL",
+      glowColor = CopyColor(sourceCues.glowColor),
+      buffGlowSpellID = sourceCues.buffGlowEnabled == true and sourceCues.buffGlowSpellID or 0,
+      buffGlowStyle = sourceCues.buffGlowStyle,
       buffGlowDesign = sourceCues.buffGlowDesign,
-      buffGlowColor = CopyColor(sourceCues.buffGlowColor, { 0.25, 0.75, 1, 1 }),
+      buffGlowColor = CopyColor(sourceCues.buffGlowColor),
       refreshGlowStyle = sourceCues.refreshGlowStyle or "NONE",
       refreshGlowDesign = sourceCues.refreshGlowDesign,
       refreshGlowColor = CopyColor(sourceCues.refreshGlowColor, ns.Glow.REFRESH_COLOR),
@@ -345,18 +326,14 @@ local function ResolveDefinitions()
 
   for index = 1, #candidates do
     local definition = candidates[index]
-    local appliesToSpec = type(definition.specIDs) ~= "table"
+    local appliesToSpec = not definition.specIDs
       or definition.specIDs[specID] == true
 
     if appliesToSpec and IsDefinitionEnabled(definition, profile, specID) then
       local resolvedMax = ResolveMaximum(definition, false, specID)
-      local minimum = tonumber(definition.minRealMax) or 0
+      local minimum = definition.minRealMax or 0
 
       if minimum <= 0 or resolvedMax >= minimum then
-        local resolvedTexture = definition.textureBySpec
-          and (definition.textureBySpec[specID] or definition.texture)
-          or definition.texture
-
         local precisePower = definition.preciseResourceCount == true
         if definition.preciseResourceCountBySpec then
           precisePower = definition.preciseResourceCountBySpec[specID] == true
@@ -371,7 +348,6 @@ local function ResolveDefinitions()
           definition = definition,
           adapter = Secondary.Adapters[definition.adapter],
           maximum = resolvedMax,
-          texture = resolvedTexture,
           precisePower = precisePower == true,
           currentDivisor = currentDivisor,
           config = ResolveResourceConfig(profile, definition, specID),
@@ -464,7 +440,7 @@ function M:GetSecondaryDefinition()
     resource.index = index
     self.secondaryResourceByKey[resourceKey] = resource
 
-    if resource.visible and adapter and seenAdapters[adapter] ~= true then
+    if resource.visible and seenAdapters[adapter] ~= true then
       seenAdapters[adapter] = true
       self.secondaryAdapters[#self.secondaryAdapters + 1] = adapter
     end
@@ -473,7 +449,6 @@ function M:GetSecondaryDefinition()
   self.secondaryDef = definition
   self.secondarySpecID = specID
   self.secondaryResolvedMax = primary and primary.maximum or 0
-  self.secondaryTexture = primary and primary.texture or nil
   self.secondaryPowerPrecise = primary and primary.precisePower == true or false
   self.secondaryCurrentDivisor = primary and primary.currentDivisor or 1
   self.secondaryDisplayFloor = definition and definition.displayFloor == true or false

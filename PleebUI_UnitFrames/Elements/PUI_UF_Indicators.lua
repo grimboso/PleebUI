@@ -5,9 +5,8 @@
 
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
-ns.UFIndicators = ns.UFIndicators or {}
-
-local UFIndicators = ns.UFIndicators
+local UFIndicators = {}
+ns.UFIndicators = UFIndicators
 local Theme = ns.Theme
 local oUF = ns.oUF
 local P = select(1, ns.Pleebug:DropIn(UFIndicators, { name = "UnitFrames.Indicators" }))
@@ -16,129 +15,14 @@ local CreateFrame = _G.CreateFrame
 local UnitIsConnected = _G.UnitIsConnected
 local UnitIsDeadOrGhost = _G.UnitIsDeadOrGhost
 local type = _G.type
-local tonumber = _G.tonumber
 local pairs = _G.pairs
 local math_max = _G.math.max
 
 local Round = ns.Pixel.Round
-local SHARED_ICON_ANCHOR_POINTS = {
-  LEFT = true,
-  RIGHT = true,
-  CENTER = true,
-  TOP = true,
-  BOTTOM = true,
-  TOPLEFT = true,
-  TOPRIGHT = true,
-  BOTTOMLEFT = true,
-  BOTTOMRIGHT = true,
-}
-
-local function NormalizeSharedIconPoint(point, fallback)
-  if type(point) == "string" and SHARED_ICON_ANCHOR_POINTS[point] then
-    return point
-  end
-
-  return fallback or "TOPLEFT"
-end
-
-local function GetSharedRoleIconDefaults(defaults)
-  defaults = type(defaults) == "table" and defaults or {}
-
-  return {
-    showRaidRoleStrip = defaults.showRaidRoleStrip ~= false,
-    raidRoleStripPosition = NormalizeSharedIconPoint(defaults.raidRoleStripPosition, "TOPLEFT"),
-    raidRoleStripXOffset = tonumber(defaults.raidRoleStripXOffset) or 0,
-    raidRoleStripYOffset = tonumber(defaults.raidRoleStripYOffset) or 0,
-    raidRoleStripSize = tonumber(defaults.raidRoleStripSize) or 12,
-    roleIconSize = tonumber(defaults.roleIconSize) or 17,
-    roleIconPosition = NormalizeSharedIconPoint(defaults.roleIconPosition, "TOPLEFT"),
-    roleIconXOffset = tonumber(defaults.roleIconXOffset) or 0,
-    roleIconYOffset = tonumber(defaults.roleIconYOffset) or 0,
-    raidTargetAnchorPoint = NormalizeSharedIconPoint(defaults.raidTargetAnchorPoint, "TOP"),
-    raidTargetXOffset = tonumber(defaults.raidTargetXOffset) or 0,
-    raidTargetYOffset = tonumber(defaults.raidTargetYOffset) or 0,
-    raidTargetSize = tonumber(defaults.raidTargetSize) or 18,
-    statusIconSize = tonumber(defaults.statusIconSize) or 18,
-  }
-end
-
-local DEFAULT_SHARED_ROLE_ICON_DEFAULTS = GetSharedRoleIconDefaults()
-
-local function BuildSharedRoleIconConfig(config, defaults)
-  config = type(config) == "table" and config or {}
-  defaults = type(defaults) == "table" and defaults or DEFAULT_SHARED_ROLE_ICON_DEFAULTS
-
-  if config.showRaidRoleStrip == nil then
-    config.showRaidRoleStrip = defaults.showRaidRoleStrip
-  end
-
-  if config.raidRoleStripPosition == nil then
-    config.raidRoleStripPosition = defaults.raidRoleStripPosition
-  end
-
-  if config.raidRoleStripXOffset == nil then
-    config.raidRoleStripXOffset = defaults.raidRoleStripXOffset
-  end
-
-  if config.raidRoleStripYOffset == nil then
-    config.raidRoleStripYOffset = defaults.raidRoleStripYOffset
-  end
-
-  if config.raidRoleStripSize == nil then
-    config.raidRoleStripSize = defaults.raidRoleStripSize
-  end
-
-  if config.roleIconSize == nil then
-    config.roleIconSize = defaults.roleIconSize
-  end
-
-  if config.roleIconPosition == nil then
-    config.roleIconPosition = defaults.roleIconPosition
-  end
-
-  if config.roleIconXOffset == nil then
-    config.roleIconXOffset = defaults.roleIconXOffset
-  end
-
-  if config.roleIconYOffset == nil then
-    config.roleIconYOffset = defaults.roleIconYOffset
-  end
-
-  if config.raidTargetAnchorPoint == nil then
-    config.raidTargetAnchorPoint = defaults.raidTargetAnchorPoint
-  end
-
-  if config.raidTargetXOffset == nil then
-    config.raidTargetXOffset = defaults.raidTargetXOffset
-  end
-
-  if config.raidTargetYOffset == nil then
-    config.raidTargetYOffset = defaults.raidTargetYOffset
-  end
-
-  if config.raidTargetSize == nil then
-    config.raidTargetSize = defaults.raidTargetSize
-  end
-
-  if config.statusIconSize == nil then
-    config.statusIconSize = defaults.statusIconSize
-  end
-
-  return config
-end
 
 local function GetFrameIndicatorConfig(frame)
-  local config = frame.__puiIndicatorConfig
-  if config then
-    return config
-  end
-
-  local provider = frame.__puiRoleIconConfigProvider
-  config = provider and provider() or {}
-  config = BuildSharedRoleIconConfig(config, frame.__puiRoleIconDefaults)
-  frame.__puiIndicatorConfig = config
-
-  return config
+  local module = frame.__puiGroupKind == "party" and ns.Modules.PartyFrames or ns.Modules.RaidFrames
+  return module.db.profile
 end
 
 local function IsElementEnabled(frame, elementName)
@@ -159,38 +43,24 @@ end
 
 
 local function IsPetUnit(unit)
-  return type(unit) == "string" and unit:find("pet", 1, true) ~= nil
+  return unit ~= nil and unit:find("pet", 1, true) ~= nil
 end
 
 local function IsIndicatorEnabled(config, key)
-  if type(config) ~= "table" then
-    return true
-  end
-
   return config[key] ~= false
 end
 
 local function SetTexturePoint(texture, point, relativeTo, relativePoint, x, y, size)
-  if not texture then
-    return
-  end
-
-  x = Round(x or 0)
-  y = Round(y or 0)
-  size = math_max(Round(1), Round(size or 1))
+  size = math_max(Round(1), Round(size))
 
   texture:ClearAllPoints()
-  texture:SetPoint(point, relativeTo, relativePoint, x, y)
+  texture:SetPoint(point, relativeTo, relativePoint, Round(x), Round(y))
   texture:SetSize(size, size)
 end
 
 local function LayoutRaidRoleIndicators(frame)
-  if not frame then
-    return
-  end
-
   local layout = frame.__puiRaidRoleLayout
-  if type(layout) ~= "table" then
+  if not layout then
     return
   end
 
@@ -204,7 +74,7 @@ local function LayoutRaidRoleIndicators(frame)
   SetTexturePoint(frame.RaidRoleIndicator, layout.point, anchor, layout.point, layout.x + direction * size * 2, layout.y, size)
 end
 
-local function CreatePhaseIndicator(frame, parent)
+local function CreatePhaseIndicator(parent)
   local indicator = CreateFrame("Frame", nil, parent)
   indicator:SetSize(Round(18), Round(18))
   indicator:EnableMouse(true)
@@ -242,8 +112,8 @@ function UFIndicators.RefreshPlayerRaidTargetIndicator(frame)
 end
 
 function UFIndicators.ConstructNativeStatusElements(frame, unit, cfg)
-  local parent = frame.TextureParent or frame.RaisedElementParent or frame
-  local health = frame.Health or frame
+  local parent = frame.TextureParent
+  local health = frame.Health
   local size = Round(14)
   local isPlayer = unit == "player"
   local isGroupFrame = frame.__puiGroupKind == "party" or frame.__puiGroupKind == "raid"
@@ -278,7 +148,7 @@ function UFIndicators.ConstructNativeStatusElements(frame, unit, cfg)
     end
   end
 
-  if isPlayer and (not cfg or cfg.showRestingIndicator ~= false) and not frame.RestingIndicator then
+  if isPlayer and IsIndicatorEnabled(cfg, "showRestingIndicator") and not frame.RestingIndicator then
     frame.RestingIndicator = parent:CreateTexture(nil, "OVERLAY", nil, 6)
     frame.RestingIndicator:Hide()
   end
@@ -295,7 +165,7 @@ function UFIndicators.ConstructNativeStatusElements(frame, unit, cfg)
     )
 
     if frame.__puiUF_oUFInitialized == true then
-      if cfg and cfg.showRestingIndicator == false then
+      if cfg.showRestingIndicator == false then
         DisableElement(frame, "RestingIndicator")
         frame.RestingIndicator:Hide()
       else
@@ -364,75 +234,46 @@ function UFIndicators.ConstructNativeStatusElements(frame, unit, cfg)
   end
 end
 
-function UFIndicators.EnsureSharedUnitIndicators(frame, parent, roleConfigProvider, roleDefaults, indicatorParents)
-  frame.__puiRoleIconConfigProvider = roleConfigProvider
-  frame.__puiRoleIconDefaults = GetSharedRoleIconDefaults(roleDefaults)
-  frame.__puiIndicatorConfig = nil
+function UFIndicators.ConstructSharedUnitIndicators(frame)
+  local parent = frame.TextureParent
 
-  local useRoleIndicators = roleConfigProvider ~= nil
-
-  if useRoleIndicators and not frame.GroupRoleIndicator then
+  if not frame.isChild then
     frame.GroupRoleIndicator = parent:CreateTexture(nil, "ARTWORK")
-  end
 
-  if useRoleIndicators and not frame.PUIRaidRoleAnchor then
-    frame.PUIRaidRoleAnchor = CreateFrame("Frame", nil, indicatorParents.leader)
-    frame.PUIRaidRoleAnchor:SetSize(Round(36), Round(12))
-    frame.PUIRaidRoleAnchor:EnableMouse(false)
-  end
+    local roleAnchor = CreateFrame("Frame", nil, frame.RaisedElementParent)
+    roleAnchor:SetSize(Round(36), Round(12))
+    roleAnchor:EnableMouse(false)
+    roleAnchor:SetFrameLevel(frame.RaisedElementParent.RaidRoleLevel)
+    frame.PUIRaidRoleAnchor = roleAnchor
 
-  if frame.PUIRaidRoleAnchor then
-    frame.PUIRaidRoleAnchor:SetFrameLevel(frame.RaisedElementParent.RaidRoleLevel)
-  end
-
-  if useRoleIndicators and not frame.LeaderIndicator then
-    frame.LeaderIndicator = frame.PUIRaidRoleAnchor:CreateTexture(nil, "OVERLAY")
-  end
-
-  if useRoleIndicators and not frame.AssistantIndicator then
-    frame.AssistantIndicator = frame.PUIRaidRoleAnchor:CreateTexture(nil, "OVERLAY")
+    frame.LeaderIndicator = roleAnchor:CreateTexture(nil, "OVERLAY")
+    frame.AssistantIndicator = roleAnchor:CreateTexture(nil, "OVERLAY")
     frame.AssistantIndicator:SetTexture("Interface\\GroupFrame\\UI-Group-AssistantIcon")
-  end
-  if useRoleIndicators and not frame.RaidRoleIndicator then
-    frame.RaidRoleIndicator = frame.PUIRaidRoleAnchor:CreateTexture(nil, "OVERLAY")
+    frame.RaidRoleIndicator = roleAnchor:CreateTexture(nil, "OVERLAY")
   end
 
-  if not frame.RaidTargetIndicator then
-    frame.RaidTargetIndicator = parent:CreateTexture(nil, "OVERLAY")
-  end
+  frame.RaidTargetIndicator = parent:CreateTexture(nil, "OVERLAY")
 
-  if not frame.ReadyCheckIndicator then
-    frame.ReadyCheckIndicator = parent:CreateTexture(nil, "OVERLAY", nil, 7)
-    frame.ReadyCheckIndicator.finishedTime = 10
-    frame.ReadyCheckIndicator.fadeTime = 1.5
-    frame.ReadyCheckIndicator.useAtlasSize = false
-    frame.ReadyCheckIndicator:Hide()
-  end
+  frame.ReadyCheckIndicator = parent:CreateTexture(nil, "OVERLAY", nil, 7)
+  frame.ReadyCheckIndicator.finishedTime = 10
+  frame.ReadyCheckIndicator.fadeTime = 1.5
+  frame.ReadyCheckIndicator.useAtlasSize = false
+  frame.ReadyCheckIndicator:Hide()
 
-  if not frame.PhaseIndicator then
-    frame.PhaseIndicator = CreatePhaseIndicator(frame, parent)
-  end
+  frame.PhaseIndicator = CreatePhaseIndicator(parent)
 
-  if not frame.ResurrectIndicator then
-    frame.ResurrectIndicator = parent:CreateTexture(nil, "OVERLAY", nil, 7)
-    frame.ResurrectIndicator:Hide()
-  end
+  frame.ResurrectIndicator = parent:CreateTexture(nil, "OVERLAY", nil, 7)
+  frame.ResurrectIndicator:Hide()
 
-  if not frame.SummonIndicator then
-    frame.SummonIndicator = parent:CreateTexture(nil, "OVERLAY", nil, 7)
-    frame.SummonIndicator.useAtlasSize = false
-    frame.SummonIndicator:Hide()
-  end
+  frame.SummonIndicator = parent:CreateTexture(nil, "OVERLAY", nil, 7)
+  frame.SummonIndicator.useAtlasSize = false
+  frame.SummonIndicator:Hide()
 
-  if not frame.OfflineText then
-    frame.OfflineText = frame.TextParent:CreateFontString(nil, "OVERLAY")
-    frame.OfflineText:SetPoint("CENTER", frame.Health, "CENTER", 0, 0)
-    Theme.ApplyFont(frame.OfflineText, "tiny", 10, "OUTLINE")
-    frame.OfflineText:SetText(_G.PLAYER_OFFLINE or "OFFLINE")
-    frame.OfflineText:Hide()
-  end
-
-  return frame.GroupRoleIndicator, frame.LeaderIndicator, frame.RaidTargetIndicator, nil
+  frame.OfflineText = frame.TextParent:CreateFontString(nil, "OVERLAY")
+  frame.OfflineText:SetPoint("CENTER", frame.Health, "CENTER", 0, 0)
+  Theme.ApplyFont(frame.OfflineText, "tiny", 10, "OUTLINE")
+  frame.OfflineText:SetText(_G.PLAYER_OFFLINE)
+  frame.OfflineText:Hide()
 end
 
 
@@ -520,16 +361,9 @@ function UFIndicators.ConfigureSharedUnitIndicators(frame, layout)
     return
   end
 
-  local status = type(layout.status) == "table" and layout.status or {}
-  local readyCheck = type(layout.readyCheck) == "table" and layout.readyCheck or status
-
   if frame.GroupRoleIndicator then
-    local point = NormalizeSharedIconPoint(config.roleIconPosition, "TOPLEFT")
-    local x = tonumber(config.roleIconXOffset) or 0
-    local y = tonumber(config.roleIconYOffset) or 0
-    local size = tonumber(config.roleIconSize) or 17
-
-    SetTexturePoint(frame.GroupRoleIndicator, point, frame, point, x, y, size)
+    local point = config.roleIconPosition
+    SetTexturePoint(frame.GroupRoleIndicator, point, frame, point, config.roleIconXOffset, config.roleIconYOffset, config.roleIconSize)
 
     frame.GroupRoleIndicator.__puiShowRoleIcon = IsIndicatorEnabled(config, "showRoleIcon") and not isPet
     frame.GroupRoleIndicator:SetAlpha(frame.GroupRoleIndicator.__puiShowRoleIcon and 1 or 0)
@@ -543,20 +377,18 @@ function UFIndicators.ConfigureSharedUnitIndicators(frame, layout)
   end
 
   if frame.PUIRaidRoleAnchor then
-    local point = NormalizeSharedIconPoint(config.raidRoleStripPosition, "TOPLEFT")
-    local x = tonumber(config.raidRoleStripXOffset) or 0
-    local y = tonumber(config.raidRoleStripYOffset) or 0
-    local size = tonumber(config.raidRoleStripSize) or 12
+    local point = config.raidRoleStripPosition
+    local size = config.raidRoleStripSize
 
     local roleLayout = frame.__puiRaidRoleLayout
-    if type(roleLayout) ~= "table" then
+    if not roleLayout then
       roleLayout = {}
       frame.__puiRaidRoleLayout = roleLayout
     end
 
     roleLayout.point = point
-    roleLayout.x = Round(x)
-    roleLayout.y = Round(y)
+    roleLayout.x = Round(config.raidRoleStripXOffset)
+    roleLayout.y = Round(config.raidRoleStripYOffset)
     roleLayout.size = math_max(Round(1), Round(size))
     roleLayout.showMainTank = IsIndicatorEnabled(config, "showMainTank")
     roleLayout.showMainAssist = IsIndicatorEnabled(config, "showMainAssist")
@@ -608,102 +440,69 @@ function UFIndicators.ConfigureSharedUnitIndicators(frame, layout)
 
   LayoutRaidRoleIndicators(frame)
 
-  if frame.RaidTargetIndicator then
-    local point = NormalizeSharedIconPoint(config.raidTargetAnchorPoint, "TOP")
-    local x = tonumber(config.raidTargetXOffset) or 0
-    local y = tonumber(config.raidTargetYOffset) or 0
-    local size = tonumber(config.raidTargetSize) or 18
+  local raidTargetPoint = config.raidTargetAnchorPoint
+  SetTexturePoint(
+    frame.RaidTargetIndicator,
+    raidTargetPoint,
+    frame,
+    raidTargetPoint,
+    config.raidTargetXOffset,
+    config.raidTargetYOffset,
+    config.raidTargetSize
+  )
 
-    SetTexturePoint(frame.RaidTargetIndicator, point, frame, point, x, y, size)
-
-    if IsIndicatorEnabled(config, "showRaidTarget") and not isPet then
-      EnableElement(frame, "RaidTargetIndicator", unit)
-    else
-      DisableElement(frame, "RaidTargetIndicator")
-      frame.RaidTargetIndicator:Hide()
-    end
+  if IsIndicatorEnabled(config, "showRaidTarget") and not isPet then
+    EnableElement(frame, "RaidTargetIndicator", unit)
+  else
+    DisableElement(frame, "RaidTargetIndicator")
+    frame.RaidTargetIndicator:Hide()
   end
 
-  local statusPoint = NormalizeSharedIconPoint(status.point, "CENTER")
-  local statusRelativeTo = status.relativeTo or frame.Health or frame
-  local statusRelativePoint = NormalizeSharedIconPoint(status.relativePoint, statusPoint)
-  local statusX = tonumber(status.x) or 0
-  local statusY = tonumber(status.y) or 0
-  local statusSize = tonumber(status.size or config.statusIconSize) or 18
-
-  if frame.CombatIndicator then
-    if IsIndicatorEnabled(config, "showInCombat") and not isPet then
-      EnableElement(frame, "CombatIndicator", unit)
-    else
-      DisableElement(frame, "CombatIndicator")
-      frame.CombatIndicator:Hide()
-    end
+  if IsIndicatorEnabled(config, "showInCombat") and not isPet then
+    EnableElement(frame, "CombatIndicator", unit)
+  else
+    DisableElement(frame, "CombatIndicator")
+    frame.CombatIndicator:Hide()
   end
 
-  if frame.PhaseIndicator then
-    SetTexturePoint(
-      frame.PhaseIndicator,
-      statusPoint,
-      statusRelativeTo,
-      statusRelativePoint,
-      statusX,
-      statusY,
-      statusSize
-    )
-    if frame.PhaseIndicator.Icon then
-      frame.PhaseIndicator.Icon:SetAllPoints(frame.PhaseIndicator)
-    end
+  local health = frame.Health
+  local statusSize = config.statusIconSize
 
-    if IsIndicatorEnabled(config, "showPhase") and not isPet then
-      EnableElement(frame, "PhaseIndicator", unit)
-    else
-      DisableElement(frame, "PhaseIndicator")
-      frame.PhaseIndicator:Hide()
-    end
+  SetTexturePoint(frame.PhaseIndicator, "CENTER", health, "CENTER", 0, 0, statusSize)
+  if IsIndicatorEnabled(config, "showPhase") and not isPet then
+    EnableElement(frame, "PhaseIndicator", unit)
+  else
+    DisableElement(frame, "PhaseIndicator")
+    frame.PhaseIndicator:Hide()
   end
 
-  if frame.ResurrectIndicator then
-    SetTexturePoint(frame.ResurrectIndicator, statusPoint, statusRelativeTo, statusRelativePoint, statusX, statusY, statusSize)
-
-    if IsIndicatorEnabled(config, "showCombatRes") and not isPet then
-      EnableElement(frame, "ResurrectIndicator", unit)
-    else
-      DisableElement(frame, "ResurrectIndicator")
-      frame.ResurrectIndicator:Hide()
-    end
+  SetTexturePoint(frame.ResurrectIndicator, "CENTER", health, "CENTER", 0, 0, statusSize)
+  if IsIndicatorEnabled(config, "showCombatRes") and not isPet then
+    EnableElement(frame, "ResurrectIndicator", unit)
+  else
+    DisableElement(frame, "ResurrectIndicator")
+    frame.ResurrectIndicator:Hide()
   end
 
-  if frame.SummonIndicator then
-    SetTexturePoint(frame.SummonIndicator, statusPoint, statusRelativeTo, statusRelativePoint, statusX, statusY, statusSize)
-
-    if IsIndicatorEnabled(config, "showSummon") and not isPet then
-      EnableElement(frame, "SummonIndicator", unit)
-    else
-      DisableElement(frame, "SummonIndicator")
-      frame.SummonIndicator:Hide()
-    end
+  SetTexturePoint(frame.SummonIndicator, "CENTER", health, "CENTER", 0, 0, statusSize)
+  if IsIndicatorEnabled(config, "showSummon") and not isPet then
+    EnableElement(frame, "SummonIndicator", unit)
+  else
+    DisableElement(frame, "SummonIndicator")
+    frame.SummonIndicator:Hide()
   end
 
-  if frame.ReadyCheckIndicator then
-    local point = NormalizeSharedIconPoint(readyCheck.point, "BOTTOM")
-    local relativeTo = readyCheck.relativeTo or frame.Health or frame
-    local relativePoint = NormalizeSharedIconPoint(readyCheck.relativePoint, "BOTTOM")
-    local x = tonumber(readyCheck.x) or 0
-    local y = tonumber(readyCheck.y) or 2
-    local size = tonumber(readyCheck.size) or 14
-
-    SetTexturePoint(frame.ReadyCheckIndicator, point, relativeTo, relativePoint, x, y, size)
-
-    if not IsIndicatorEnabled(config, "showReadyCheck") or isPet then
-      DisableElement(frame, "ReadyCheckIndicator")
-      if frame.ReadyCheckIndicator.Animation and frame.ReadyCheckIndicator.Animation:IsPlaying() then
-        frame.ReadyCheckIndicator.Animation:Stop()
-      end
-      frame.ReadyCheckIndicator:SetAlpha(1)
-      frame.ReadyCheckIndicator:Hide()
-    else
-      EnableElement(frame, "ReadyCheckIndicator", unit)
+  local readyCheck = frame.ReadyCheckIndicator
+  SetTexturePoint(readyCheck, "BOTTOM", health, "BOTTOM", 0, 2, 14)
+  if not IsIndicatorEnabled(config, "showReadyCheck") or isPet then
+    DisableElement(frame, "ReadyCheckIndicator")
+    if readyCheck.Animation and readyCheck.Animation:IsPlaying() then
+      readyCheck.Animation:Stop()
     end
+    readyCheck:SetAlpha(1)
+    readyCheck:Hide()
+  else
+    EnableElement(frame, "ReadyCheckIndicator", unit)
   end
 
   if ns.Client.IsForever and UFIndicators.supportsMissingBuffs then
@@ -760,11 +559,6 @@ local function ForceUpdateIndicatorElements(frame, elementNames)
 end
 
 function UFIndicators.RefreshSharedUnitIndicators(frame, flags)
-  if not frame then
-    return
-  end
-
-  frame.__puiIndicatorConfig = nil
   frame.__puiIndicatorConfiguredConfig = nil
   frame.__puiIndicatorConfiguredLayout = nil
   frame.__puiIndicatorConfiguredPet = nil
@@ -863,9 +657,6 @@ end
 
 
 
-  NormalizeSharedIconPoint = P:Def("NormalizeSharedIconPoint", NormalizeSharedIconPoint)
-  GetSharedRoleIconDefaults = P:Def("GetSharedRoleIconDefaults", GetSharedRoleIconDefaults)
-  BuildSharedRoleIconConfig = P:Def("BuildSharedRoleIconConfig", BuildSharedRoleIconConfig)
   GetFrameIndicatorConfig = P:Def("GetFrameIndicatorConfig", GetFrameIndicatorConfig)
   IsElementEnabled = P:Def("IsElementEnabled", IsElementEnabled)
   EnableElement = P:Def("EnableElement", EnableElement)
@@ -874,7 +665,7 @@ end
   LayoutRaidRoleIndicators = P:Def("LayoutRaidRoleIndicators", LayoutRaidRoleIndicators)
   CreatePhaseIndicator = P:Def("CreatePhaseIndicator", CreatePhaseIndicator)
   UFIndicators.ConstructNativeStatusElements = P:Def("UFIndicators.ConstructNativeStatusElements", UFIndicators.ConstructNativeStatusElements)
-  UFIndicators.EnsureSharedUnitIndicators = P:Def("UFIndicators.EnsureSharedUnitIndicators", UFIndicators.EnsureSharedUnitIndicators)
+  UFIndicators.ConstructSharedUnitIndicators = P:Def("UFIndicators.ConstructSharedUnitIndicators", UFIndicators.ConstructSharedUnitIndicators)
   UFIndicators.UpdateOfflinePresentation = P:Def("UFIndicators.UpdateOfflinePresentation", UFIndicators.UpdateOfflinePresentation)
   UFIndicators.ConfigureSharedUnitIndicators = P:Def("UFIndicators.ConfigureSharedUnitIndicators", UFIndicators.ConfigureSharedUnitIndicators)
   ForceUpdateIndicatorElements = P:Def("ForceUpdateIndicatorElements", ForceUpdateIndicatorElements)

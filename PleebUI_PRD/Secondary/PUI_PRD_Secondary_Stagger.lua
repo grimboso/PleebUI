@@ -103,9 +103,6 @@ local function Update(owner, bar, text, unit)
     return
   end
 
-  stagger = tonumber(stagger) or 0
-  maxHealth = tonumber(maxHealth) or 0
-
   if maxHealth <= 0 then
     maxHealth = 1
   end
@@ -121,8 +118,8 @@ local function Update(owner, bar, text, unit)
   end
 
   local percentage = stagger / maxHealth * 100
-  local low = tonumber(behavior.yellowThreshold) or 30
-  local high = tonumber(behavior.redThreshold) or 60
+  local low = behavior.yellowThreshold
+  local high = behavior.redThreshold
   local bucket = 1
 
   if percentage >= high then

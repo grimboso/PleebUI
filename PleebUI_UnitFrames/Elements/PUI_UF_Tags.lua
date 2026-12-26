@@ -6,11 +6,10 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 
-ns.UFTags = ns.UFTags or {}
-local Tags = ns.UFTags
+local Tags = {}
+ns.UFTags = Tags
 
 local _G = _G
-local pairs = _G.pairs
 local type = _G.type
 local UnitExists = _G.UnitExists
 local UnitName = _G.UnitName
@@ -25,12 +24,7 @@ local P = select(1, ns.Pleebug:DropIn(Tags, { name = "UnitFrames.Tags" }))
 
 
 local function RefreshNicknameSetting()
-  local unitFrames = ns.UnitFrames
-  local db = unitFrames and unitFrames.db and unitFrames.db.profile
-  local textDB = db and db.text
-
-  UseNSRTNicknames = textDB and textDB.useNSRTNicknames == true or false
-  return UseNSRTNicknames
+  UseNSRTNicknames = ns.UnitFrames.db.profile.text.useNSRTNicknames == true
 end
 
 local nameConstants = Constants and Constants.CharacterNameSeparatorConsts
@@ -81,10 +75,6 @@ function Tags.GetDisplayName(unit, format)
 end
 
 local function RegisterTag(oUF, name, events, method)
-  if oUF.Tags.Methods[name] then
-    oUF.Tags.Methods[name] = nil
-  end
-
   oUF.Tags.Methods[name] = method
   oUF.Tags.Events[name] = events
   oUF.Tags:RefreshEvents(name)
@@ -95,10 +85,6 @@ function Tags.RegisterOUFTags()
   RefreshNicknameSetting()
 
   local oUF = ns.oUF
-
-  if Tags._puiTagsRegistered == true then
-    return true
-  end
 
   local nameEvents = "UNIT_NAME_UPDATE PLAYER_ENTERING_WORLD"
   if ns.Client.IsForever then
@@ -168,34 +154,12 @@ function Tags.RegisterOUFTags()
   end
 
   oUF.Tags.SharedEvents.PLAYER_ENTERING_WORLD = true
-
-  Tags._puiTagsRegistered = true
-  return true
 end
 
 
 local function RefreshFrameTags(frame)
-  if frame and frame.NameText and frame.NameText.UpdateTag then
+  if frame.NameText.UpdateTag then
     frame.NameText:UpdateTag()
-  end
-end
-
-function Tags.RefreshNameTags(owner)
-  if not owner then
-    return
-  end
-
-  if owner.UpdateTags or owner.NameText then
-    RefreshFrameTags(owner)
-    return
-  end
-
-  if not owner.frames then
-    return
-  end
-
-  for _, frame in pairs(owner.frames) do
-    RefreshFrameTags(frame)
   end
 end
 
@@ -244,7 +208,6 @@ end
   RefreshNicknameSetting = P:Def("RefreshNicknameSetting", RefreshNicknameSetting)
   Tags.RegisterOUFTags = P:Def("Tags.RegisterOUFTags", Tags.RegisterOUFTags)
   RefreshFrameTags = P:Def("RefreshFrameTags", RefreshFrameTags)
-  Tags.RefreshNameTags = P:Def("Tags.RefreshNameTags", Tags.RefreshNameTags)
   Tags.RefreshAllNicknameTags = P:Def("Tags.RefreshAllNicknameTags", Tags.RefreshAllNicknameTags)
   Tags.RefreshNicknames = P:Def("Tags.RefreshNicknames", Tags.RefreshNicknames)
   Tags.RegisterNicknameCallback = P:Def("Tags.RegisterNicknameCallback", Tags.RegisterNicknameCallback)

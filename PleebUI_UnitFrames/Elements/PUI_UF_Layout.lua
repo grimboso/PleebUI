@@ -6,44 +6,16 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 
-ns.UFLayout = ns.UFLayout or {}
-local Layout = ns.UFLayout
+local Layout = {}
+ns.UFLayout = Layout
 
 local _G = _G
-local type = _G.type
-local tonumber = _G.tonumber
 local math_floor = _G.math.floor
 local math_min = _G.math.min
 local Round = ns.Pixel.Round
 
-function Layout.EnsureRaidLayoutConfig(db)
-  if type(db) ~= "table" then
-    return
-  end
-
-  if db.groupSortOrientation ~= "VERTICAL" then
-    db.groupSortOrientation = "HORIZONTAL"
-  end
-
-  if db.lockMembersToGroup == nil then
-    db.lockMembersToGroup = true
-  else
-    db.lockMembersToGroup = db.lockMembersToGroup == true
-  end
-
-  if db.showGroupNumbers == nil then
-    db.showGroupNumbers = true
-  else
-    db.showGroupNumbers = db.showGroupNumbers == true
-  end
-end
-
 function Layout.GetRaidMainFrameSize(db)
-  if type(db) ~= "table" then
-    return 0, 0
-  end
-
-  return Round(db.width or 80), Round(db.height or 44)
+  return Round(db.width), Round(db.height)
 end
 
 function Layout.GetRaidMaxAllowedGroups()
@@ -51,8 +23,7 @@ function Layout.GetRaidMaxAllowedGroups()
 end
 
 function Layout.GetRaidEffectiveNumGroups(db)
-  local configuredGroups = tonumber(db and db.numGroups) or 5
-  local numGroups = math_min(Layout.GetRaidMaxAllowedGroups(), math_floor(configuredGroups + 0.5))
+  local numGroups = math_min(Layout.GetRaidMaxAllowedGroups(), math_floor(db.numGroups + 0.5))
   if numGroups < 1 then
     numGroups = 1
   end
@@ -61,11 +32,11 @@ function Layout.GetRaidEffectiveNumGroups(db)
 end
 
 function Layout.IsLockedGroupLayout(db)
-  return not not (db and db.lockMembersToGroup ~= false)
+  return db.lockMembersToGroup ~= false
 end
 
 function Layout.GetGroupSortOrientation(db)
-  return (db and db.groupSortOrientation == "VERTICAL") and "VERTICAL" or "HORIZONTAL"
+  return db.groupSortOrientation == "VERTICAL" and "VERTICAL" or "HORIZONTAL"
 end
 
 function Layout.GetRaidDisplayGridDimensions(db)
@@ -81,7 +52,7 @@ function Layout.GetRaidDisplayGridDimensions(db)
   end
 
   local numGroups = Layout.GetRaidEffectiveNumGroups(db)
-  local unitsPerColumn = math_min(5, tonumber(db and db.unitsPerColumn) or 5)
+  local unitsPerColumn = math_min(5, db.unitsPerColumn)
 
   return numGroups, unitsPerColumn
 end
@@ -95,23 +66,23 @@ function Layout.GetRaidConfiguredHeaderBounds(db, opts)
     local numGroups = Layout.GetRaidEffectiveNumGroups(db)
     local orientation = Layout.GetGroupSortOrientation(db)
     local width, height = Layout.GetRaidMainFrameSize(db)
-    local rowSpacing = Round(db and db.rowSpacing or 3)
-    local columnSpacing = Round(db and db.columnSpacing or 3)
+    local rowSpacing = Round(db.rowSpacing)
+    local columnSpacing = Round(db.columnSpacing)
     local horizontalSpacing = columnSpacing
     local verticalSpacing = rowSpacing
-    local groupSpacing = Round(db and db.groupSpacing or ((orientation == "VERTICAL") and columnSpacing or rowSpacing))
-    local groupsPerRowCol = tonumber(db and db.groupsPerRowCol) or 1
-    local showGroupNumbers = db and db.showGroupNumbers ~= false
+    local groupSpacing = Round(db.groupSpacing or ((orientation == "VERTICAL") and columnSpacing or rowSpacing))
+    local groupsPerRowCol = db.groupsPerRowCol or 1
+    local showGroupNumbers = db.showGroupNumbers ~= false
     local xDir = "RIGHT"
     local yDir = "DOWN"
 
-    if db and db.growthDirection == "LEFT_DOWN" then
+    if db.growthDirection == "LEFT_DOWN" then
       xDir = "LEFT"
       yDir = "DOWN"
-    elseif db and db.growthDirection == "RIGHT_UP" then
+    elseif db.growthDirection == "RIGHT_UP" then
       xDir = "RIGHT"
       yDir = "UP"
-    elseif db and db.growthDirection == "LEFT_UP" then
+    elseif db.growthDirection == "LEFT_UP" then
       xDir = "LEFT"
       yDir = "UP"
     end
@@ -187,8 +158,8 @@ function Layout.GetRaidConfiguredHeaderBounds(db, opts)
 
   local width, height = Layout.GetRaidMainFrameSize(db)
   local numGroups, unitsPerColumn = Layout.GetRaidDisplayGridDimensions(db)
-  local columnSpacing = Round(db and db.columnSpacing or 3)
-  local rowSpacing = Round(db and db.rowSpacing or 3)
+  local columnSpacing = Round(db.columnSpacing)
+  local rowSpacing = Round(db.rowSpacing)
 
   local totalWidth = (width * numGroups) + (columnSpacing * (numGroups - 1))
   local totalHeight = (height * unitsPerColumn) + (rowSpacing * (unitsPerColumn - 1))
@@ -200,7 +171,6 @@ end
 local P = select(1, ns.Pleebug:DropIn(Layout, { name = "UnitFrames.Layout" }))
 
 
-  Layout.EnsureRaidLayoutConfig = P:Def("Layout.EnsureRaidLayoutConfig", Layout.EnsureRaidLayoutConfig)
   Layout.GetRaidMainFrameSize = P:Def("Layout.GetRaidMainFrameSize", Layout.GetRaidMainFrameSize)
   Layout.GetRaidMaxAllowedGroups = P:Def("Layout.GetRaidMaxAllowedGroups", Layout.GetRaidMaxAllowedGroups)
   Layout.GetRaidEffectiveNumGroups = P:Def("Layout.GetRaidEffectiveNumGroups", Layout.GetRaidEffectiveNumGroups)

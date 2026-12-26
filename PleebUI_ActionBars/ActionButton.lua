@@ -127,13 +127,8 @@ local function GetShortBindingKey(binding)
 end
 
 function Engine:UpdateButtonHotkey(button)
-  local hotkey = button and button.HotKey
-  if not hotkey then
-    return
-  end
-
-  local bindingAction = button.__puiBindingAction
-  local key = bindingAction and GetShortBindingKey(bindingAction)
+  local hotkey = button.HotKey
+  local key = GetShortBindingKey(button.__puiBindingAction)
 
   if key and key ~= "" then
     hotkey:SetText(key)
@@ -145,21 +140,18 @@ function Engine:UpdateButtonHotkey(button)
 end
 
 local function GetHotkey(button)
-  local bindingAction = button.__puiBindingAction
-  return bindingAction and GetShortBindingKey(bindingAction)
+  return GetShortBindingKey(button.__puiBindingAction)
 end
 
 local function GetBindings(button)
   local output = ""
   local bindingAction = button.__puiBindingAction
 
-  if bindingAction then
-    for index = 1, select("#", GetBindingKey(bindingAction)) do
-      local key = select(index, GetBindingKey(bindingAction))
-      if key and key ~= "" then
-        if output ~= "" then output = output .. ", " end
-        output = output .. GetBindingText(key, "KEY_")
-      end
+  for index = 1, select("#", GetBindingKey(bindingAction)) do
+    local key = select(index, GetBindingKey(bindingAction))
+    if key and key ~= "" then
+      if output ~= "" then output = output .. ", " end
+      output = output .. GetBindingText(key, "KEY_")
     end
   end
 
@@ -167,16 +159,11 @@ local function GetBindings(button)
 end
 
 local function SetKey(button, key)
-  if button.__puiBindingAction then
-    SetBinding(key, button.__puiBindingAction)
-  end
+  SetBinding(key, button.__puiBindingAction)
 end
 
 local function ClearBindings(button)
   local bindingAction = button.__puiBindingAction
-  if not bindingAction then
-    return
-  end
   local key = GetBindingKey(bindingAction)
   while key do
     SetBinding(key, nil)
@@ -185,11 +172,7 @@ local function ClearBindings(button)
 end
 
 local function GetActionName(button)
-  return string_format(
-    "%s Button %d",
-    button.__puiBarLabel or "Action Bar",
-    button.__puiButtonIndex or 0
-  )
+  return string_format("%s Button %d", button.__puiBarLabel, button.__puiButtonIndex)
 end
 
 local function OnEnter(button)
@@ -266,13 +249,7 @@ local function UpdateButtonUsable(button, action, isUsable, notEnoughMana)
   end
 
   button.icon:SetDesaturated(locked == true)
-  if button.LevelLinkLockIcon then
-    button.LevelLinkLockIcon:SetShown(locked == true)
-  end
-end
-
-local function GetButtonSpellID(button)
-  return button and button.__puiSpellEventID or nil
+  button.LevelLinkLockIcon:SetShown(locked == true)
 end
 
 local function SetButtonProcGlow(button, shown)
@@ -295,7 +272,7 @@ local function SetButtonProcGlow(button, shown)
 end
 
 local function UpdateButtonSpellAlert(button)
-  local spellID = GetButtonSpellID(button)
+  local spellID = button.__puiSpellEventID
   if not spellID then
     if not useOwnedProcGlow or not button.__puiFlyoutID then
       SetButtonProcGlow(button, false)
@@ -358,10 +335,8 @@ local function IsButtonFlashing(button)
 end
 
 local function ClearButtonFlash(button)
-  if button.AutoCastOverlay then
-    button.AutoCastOverlay:ShowAutoCastEnabled(false)
-    button.AutoCastOverlay:Hide()
-  end
+  button.AutoCastOverlay:ShowAutoCastEnabled(false)
+  button.AutoCastOverlay:Hide()
 end
 
 local function FlashDriverOnUpdate(_, elapsed)
@@ -637,11 +612,6 @@ local function AttachBlizzardRenderMethods(button)
 end
 
 function Engine:CreateButton(name, header)
-  local existing = _G[name]
-  if existing then
-    return existing
-  end
-
   local button = CreateFrame("CheckButton", name, header, "ActionButtonTemplate, SecureActionButtonTemplate")
   AttachBlizzardRenderMethods(button)
   if useOwnedProcGlow then
@@ -652,10 +622,8 @@ function Engine:CreateButton(name, header)
     ActionBarActionEventsFrame:UnregisterShownFrame(button)
   end
 
-  if button.SpellCastAnimFrame then
-    button.SpellCastAnimFrame:SetScript("OnHide", SpellVFXCastingAnimOnHide)
-    button.SpellCastAnimFrame.EndBurst.FinishCastAnim:SetScript("OnFinished", SpellVFXCastingFinishAnimOnFinished)
-  end
+  button.SpellCastAnimFrame:SetScript("OnHide", SpellVFXCastingAnimOnHide)
+  button.SpellCastAnimFrame.EndBurst.FinishCastAnim:SetScript("OnFinished", SpellVFXCastingFinishAnimOnFinished)
 
   button.__puiActionBarManaged = true
   button.__puiActionBarTooltip = true
@@ -671,8 +639,8 @@ function Engine:CreateButton(name, header)
   button:SetAttribute("checkfocuscast", true)
   button:SetAttribute("checkmouseovercast", true)
   button:SetAttribute("useparent-unit", true)
-  button:SetAttribute("buttonlock", Core.lockActionBars ~= false)
-  button:SetAttribute("pui-cast-on-down", Core.castOnKeyDown ~= false)
+  button:SetAttribute("buttonlock", Core.lockActionBars)
+  button:SetAttribute("pui-cast-on-down", Core.castOnKeyDown)
   button:SetAttribute("state", "0")
   button:SetAttribute("pui-active", false)
 
@@ -713,8 +681,8 @@ function Engine:ConfigureButton(button, bindingAction, barLabel, buttonIndex)
   button.__puiBindingAction = bindingAction
   button.__puiBarLabel = barLabel
   button.__puiButtonIndex = buttonIndex
-  button:SetAttribute("buttonlock", Core.lockActionBars ~= false)
-  button:SetAttribute("pui-cast-on-down", Core.castOnKeyDown ~= false)
+  button:SetAttribute("buttonlock", Core.lockActionBars)
+  button:SetAttribute("pui-cast-on-down", Core.castOnKeyDown)
 
   button.GetHotkey = GetHotkey
   button.GetBindings = GetBindings
@@ -988,7 +956,7 @@ function Engine:SyncActionUIButton(button, action)
 end
 
 function Engine:RefreshButton(button)
-  if not button or not button.__puiActionActive then
+  if not button.__puiActionActive then
     return
   end
 
@@ -1018,7 +986,7 @@ function Engine:RefreshButton(button)
   if not hasAction then
     self:UnregisterButtonRangeCheck(button)
     self:ClearButton(button)
-    button:SetAlpha((Core.alwaysShowGrid ~= false or Core.actionGridShown == true) and 1 or 0)
+    button:SetAlpha((Core.alwaysShowGrid or Core.actionGridShown) and 1 or 0)
     button:UpdateFlyout()
     return
   end
@@ -1113,10 +1081,6 @@ function Engine:SetButtonAction(button, action, active, subsystemKey)
 end
 
 function Engine:DeactivateButton(button)
-  if not button then
-    return
-  end
-
   self:UnregisterButtonRangeCheck(button)
   button.__puiActionActive = false
   button:SetAttribute("pui-active", false)
@@ -1133,10 +1097,6 @@ function Engine:DeactivateButton(button)
 end
 
 function Engine:UnregisterButtonTopology(button)
-  if not button then
-    return
-  end
-
   self:UnregisterButtonContent(button)
 
   local activeIndex = button.__puiActiveButtonIndex
@@ -1178,8 +1138,7 @@ function Engine:UnregisterButtonTopology(button)
 end
 
 function Engine:RegisterButtonTopology(button)
-  if not button
-    or not button.__puiActionActive
+  if not button.__puiActionActive
     or not button.action
     or not button:IsVisible()
   then
@@ -1240,7 +1199,6 @@ end
 
 function Engine:QueueButtonRefresh(button)
   if self.pendingFullRefresh
-    or not button
     or not button.__puiActionActive
     or button.__puiRuntimeRefreshQueued
   then
@@ -1255,7 +1213,6 @@ end
 
 function Engine:QueueButtonIcon(button)
   if self.pendingFullRefresh
-    or not button
     or not button.__puiActionActive
     or button.__puiRuntimeIconQueued
   then
@@ -2008,7 +1965,6 @@ Engine.DispatchSpellCastVisual = P:Def("Engine:DispatchSpellCastVisual", Engine.
 Engine.Enable = P:Def("Engine:Enable", Engine.Enable)
 Engine.Disable = P:Def("Engine:Disable", Engine.Disable)
 
-GetButtonSpellID = P:Def("ActionButton:GetButtonSpellID", GetButtonSpellID)
 UpdateButtonState = P:Def("ActionButton:UpdateState", UpdateButtonState)
 UpdateButtonStateAndFlash = P:Def("ActionButton:UpdateStateAndFlash", UpdateButtonStateAndFlash)
 UpdateButtonUsable = P:Def("ActionButton:UpdateUsable", UpdateButtonUsable)

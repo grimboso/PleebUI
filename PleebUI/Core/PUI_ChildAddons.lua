@@ -95,7 +95,7 @@ function Addon:ChildAddonProfileNeedsReload()
 end
 
 local function SyncSavedAddonListToProfile()
-  if not _G.AddonList or _G.AddonList.save ~= true then return end
+  if AddonList.save ~= true then return end
 
   local enabled = Addon.db.profile.childAddons
   local character = UnitNameUnmodified("player")

@@ -84,7 +84,7 @@ local function FormatScore(value)
 end
 
 function SegmentPicker.ShowRunSummaryTooltip(row, saved)
-  if not row or not saved then
+  if not saved then
     return
   end
 
@@ -249,15 +249,13 @@ end
 
 function SegmentPicker.BuildSegmentMetadata(segment, segmentType)
   local parts = {}
-  if segment and type(segment.instanceName) == "string" and segment.instanceName ~= "" then
+  if type(segment.instanceName) == "string" and segment.instanceName ~= "" then
     parts[#parts + 1] = segment.instanceName
   end
   parts[#parts + 1] = segmentType
-  if segment then
-    local dateText = SegmentPicker.FormatDate(segment.endedAt)
-    if dateText then
-      parts[#parts + 1] = dateText
-    end
+  local dateText = SegmentPicker.FormatDate(segment.endedAt)
+  if dateText then
+    parts[#parts + 1] = dateText
   end
   return table_concat(parts, " · ")
 end
@@ -682,7 +680,7 @@ function SegmentPicker.RefreshRow(picker, row, data, colors)
   if data.rowType == "INFO" then
     row:EnableMouse(false)
     row.selected:Hide()
-    row.title:SetText(data.title or "No entries")
+    row.title:SetText(data.title)
     row.title:SetTextColor(colors.text[1], colors.text[2], colors.text[3], 0.88)
     row.metadata:SetText(data.metadata or "")
     row.duration:SetText(
@@ -743,7 +741,7 @@ function SegmentPicker.Refresh(picker)
     panel.title:SetText(panel.currentLabel or panel.label)
     local data = panel.data
     local maximumOffset = math_max(0, #data - panel.rowCount)
-    panel.offset = Clamp(panel.offset or 0, 0, maximumOffset)
+    panel.offset = Clamp(panel.offset, 0, maximumOffset)
 
     for rowIndex = 1, panel.rowCount do
       local row = panel.rows[rowIndex]
@@ -785,7 +783,7 @@ end
 
 function SegmentPicker.Scroll(picker, panel, delta)
   local maximumOffset = math_max(0, #panel.data - panel.rowCount)
-  panel.offset = Clamp((panel.offset or 0) - delta * 3, 0, maximumOffset)
+  panel.offset = Clamp(panel.offset - delta * 3, 0, maximumOffset)
   SegmentPicker.Refresh(picker)
 end
 
@@ -1277,13 +1275,8 @@ function SegmentPicker.Ensure()
       self.panels[panelIndex].currentLabel = nil
     end
   end)
-  picker:SetScript("OnEvent", function(self, event)
-    if event ~= "GLOBAL_MOUSE_DOWN" then
-      return
-    end
-
-    local ownerButton = self.ownerWindow and self.ownerWindow.sessionButton
-    if self:IsMouseOver() or (ownerButton and ownerButton:IsMouseOver()) then
+  picker:SetScript("OnEvent", function(self)
+    if self:IsMouseOver() or self.ownerWindow.sessionButton:IsMouseOver() then
       return
     end
 

@@ -264,7 +264,7 @@ function Addon:ApplyCombatReadabilityPreset()
     SetCombatReadabilityValue(ufDB.text, "shortenValues", true, "unitFrames")
     ApplyCombatReadabilityTextConfig(ufDB.text, 16, 16, 14, "unitFrames")
 
-    for _, cfg in pairs(ufDB.units or {}) do
+    for _, cfg in pairs(ufDB.units) do
       if type(cfg) == "table" then
         ApplyCombatReadabilityTextConfig(cfg.text, 16, 16, 14, "unitFrames")
       end
@@ -289,7 +289,7 @@ function Addon:ApplyCombatReadabilityPreset()
     local group = groupedModules[i]
     local module = group.module
 
-    if module and module.db and module.db.profile then
+    if module then
       local profile = module.db.profile
 
       ApplyCombatReadabilityTextConfig(
@@ -317,7 +317,7 @@ function Addon:ApplyCombatReadabilityPreset()
   end
 
   local PRD = ns.Modules.PRD
-  if PRD and PRD.db and PRD.db.profile then
+  if PRD then
     local db = PRD.db.profile
 
     ApplyCombatReadabilityPRDText(db.health and db.health.text, 16)
@@ -364,7 +364,7 @@ function Addon:ApplyCombatReadabilityPreset()
   local BuffBars = ns.Modules.PCM_BB
 
   if Cooldowns then
-    local spellBars = Cooldowns:GetSpellBarsDB() or {}
+    local spellBars = Cooldowns:GetSpellBarsDB()
     for _, cfg in pairs(spellBars) do
       if type(cfg) == "table" then
         SetCombatReadabilityValue(
@@ -374,7 +374,7 @@ function Addon:ApplyCombatReadabilityPreset()
           cfg, "fontOutline", "THICKOUTLINE", "spellBars"
         )
 
-        Cooldowns:NormalizeCustomTrackerPresentation(cfg, "cooldown")
+        Cooldowns.NormalizeCustomTrackerPresentation(cfg, "cooldown")
 
         if cfg.presentation == "BUTTON" then
           SetCombatReadabilityValue(
@@ -405,7 +405,7 @@ function Addon:ApplyCombatReadabilityPreset()
           cfg, "fontOutline", "THICKOUTLINE", "chargeBars"
         )
 
-        Cooldowns:NormalizeCustomTrackerPresentation(cfg, "charge")
+        Cooldowns.NormalizeCustomTrackerPresentation(cfg, "charge")
 
         if cfg.presentation == "BUTTON" then
           SetCombatReadabilityValue(
@@ -444,7 +444,7 @@ function Addon:ApplyCombatReadabilityPreset()
           cfg, "durationOutline", "THICKOUTLINE", "buffBars"
         )
 
-        Cooldowns:NormalizeCustomTrackerPresentation(cfg, cfg.kind)
+        Cooldowns.NormalizeCustomTrackerPresentation(cfg, cfg.kind)
 
         if cfg.presentation == "BUTTON" then
           SetCombatReadabilityValue(

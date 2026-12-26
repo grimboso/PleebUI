@@ -692,24 +692,24 @@ end
 local function SaveAnchor(frame, cfg)
   local point = GetGrowthAnchorPoint(cfg)
   local x, y = FrameUtil.GetMoverOffsets(frame)
-  local width = frame:GetWidth() or 0
-  local height = frame:GetHeight() or 0
+  local width = frame:GetWidth()
+  local height = frame:GetHeight()
 
   if point == "LEFT" then
-    x = (x or 0) - width * 0.5
+    x = x - width * 0.5
   elseif point == "RIGHT" then
-    x = (x or 0) + width * 0.5
+    x = x + width * 0.5
   elseif point == "TOP" then
-    y = (y or 0) + height * 0.5
+    y = y + height * 0.5
   elseif point == "BOTTOM" then
-    y = (y or 0) - height * 0.5
+    y = y - height * 0.5
   end
 
   cfg.pos.point = point
   cfg.pos.rel = "UIParent"
   cfg.pos.relPoint = "CENTER"
-  cfg.pos.x = Round(x or 0)
-  cfg.pos.y = Round(y or 0)
+  cfg.pos.x = Round(x)
+  cfg.pos.y = Round(y)
 end
 
 local function ApplyAnchor(frame, cfg)
@@ -725,8 +725,8 @@ local function ApplyAnchor(frame, cfg)
     point,
     UIParent,
     "CENTER",
-    tonumber(pos.x) or 0,
-    tonumber(pos.y) or -120
+    pos.x,
+    pos.y
   )
 end
 
@@ -1260,9 +1260,9 @@ local function ConfigureIcon(icon, definition, cfg, available, itemID, spellID, 
 end
 
 local function LayoutIcons(visible, cfg)
-  local size = math.max(1, tonumber(cfg.iconSize) or 36)
-  local spacing = math.max(0, tonumber(cfg.spacing) or 0)
-  local wrap = math.max(1, math.floor(tonumber(cfg.wrap) or #visible))
+  local size = math.max(1, cfg.iconSize)
+  local spacing = math.max(0, cfg.spacing)
+  local wrap = math.max(1, math.floor(cfg.wrap))
   local horizontal = cfg.orientation ~= "VERTICAL"
   local primaryNegative = cfg.growth == "LEFT" or cfg.growth == "DOWN"
   local primaryCount = math.min(wrap, math.max(1, #visible))

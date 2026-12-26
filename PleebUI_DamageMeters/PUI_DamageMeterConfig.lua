@@ -7,8 +7,7 @@ local History = ns.DamageMeterHistory
 local Constants = ns.DamageMeterConstants
 local P = ns.DamageMeterProfiler
 
-local _G = _G
-local math_floor = _G.math.floor
+local math_floor = math.floor
 
 local MAX_WINDOWS = Constants.MAX_WINDOWS
 local BREAKDOWN_ROW_POOL_SIZE = Constants.BREAKDOWN_ROW_POOL_SIZE
@@ -57,48 +56,36 @@ end
 local function SanitizeProfile()
   local db = DamageMeters.db.profile
 
-  db.visible = db.visible ~= false
-  db.windowCount = Clamp(math_floor(db.windowCount or 1), 0, MAX_WINDOWS)
-  db.refreshRate = Clamp(db.refreshRate or 1, 0.05, 2)
-  db.headerHeight = Clamp(math_floor(db.headerHeight or 30), 24, 40)
-  db.barHeight = Clamp(math_floor(db.barHeight or 20), 14, 32)
-  db.barSpacing = Clamp(math_floor(db.barSpacing or 2), 0, 8)
-  db.fontSize = Clamp(math_floor(db.fontSize or 11), 8, 18)
-  db.barAlpha = Clamp(db.barAlpha or 0.82, 0.2, 1)
-  db.showSpecIcons = db.showSpecIcons ~= false
-  db.history = db.history or {}
-  db.history.bossKillsToKeep = Clamp(math_floor(db.history.bossKillsToKeep or 15), 0, 50)
-  db.history.dungeonSummariesToKeep = Clamp(
-    math_floor(db.history.dungeonSummariesToKeep or 10),
-    0,
-    30
-  )
-  db.history.saveBossKills = db.history.saveBossKills ~= false
-  db.history.saveKeystones = db.history.saveKeystones ~= false
-  db.breakdown = db.breakdown or {}
-  if db.breakdown.position ~= "FLOATING" then
-    db.breakdown.position = "AUTO"
+  db.windowCount = Clamp(math_floor(db.windowCount), 0, MAX_WINDOWS)
+  db.refreshRate = Clamp(db.refreshRate, 0.05, 2)
+  db.headerHeight = Clamp(math_floor(db.headerHeight), 24, 40)
+  db.barHeight = Clamp(math_floor(db.barHeight), 14, 32)
+  db.barSpacing = Clamp(math_floor(db.barSpacing), 0, 8)
+  db.fontSize = Clamp(math_floor(db.fontSize), 8, 18)
+  db.barAlpha = Clamp(db.barAlpha, 0.2, 1)
+
+  local history = db.history
+  history.bossKillsToKeep = Clamp(math_floor(history.bossKillsToKeep), 0, 50)
+  history.dungeonSummariesToKeep = Clamp(math_floor(history.dungeonSummariesToKeep), 0, 30)
+
+  local breakdown = db.breakdown
+  if breakdown.position ~= "FLOATING" then
+    breakdown.position = "AUTO"
   end
-  db.breakdown.width = Clamp(math_floor(db.breakdown.width or 360), 260, 700)
-  db.breakdown.height = Clamp(math_floor(db.breakdown.height or 260), 120, 600)
-  db.breakdown.targetHeight = Clamp(math_floor(db.breakdown.targetHeight or 150), 90, 400)
-  db.breakdown.x = Round(db.breakdown.x or 0)
-  db.breakdown.y = Round(db.breakdown.y or 0)
-  db.breakdown.showIcons = db.breakdown.showIcons ~= false
-  if db.breakdown.amounts ~= "TOTAL" and db.breakdown.amounts ~= "RATE" and db.breakdown.amounts ~= "BOTH" then
-    db.breakdown.amounts = "BOTH"
+  breakdown.width = Clamp(math_floor(breakdown.width), 260, 700)
+  breakdown.height = Clamp(math_floor(breakdown.height), 120, 600)
+  breakdown.targetHeight = Clamp(math_floor(breakdown.targetHeight), 90, 400)
+  breakdown.x = Round(breakdown.x)
+  breakdown.y = Round(breakdown.y)
+  if breakdown.amounts ~= "TOTAL" and breakdown.amounts ~= "RATE" and breakdown.amounts ~= "BOTH" then
+    breakdown.amounts = "BOTH"
   end
-  db.breakdown.showPercent = db.breakdown.showPercent ~= false
-  db.breakdown.maxSpells = Clamp(math_floor(db.breakdown.maxSpells or 20), 5, BREAKDOWN_ROW_POOL_SIZE)
-  db.breakdown.showSpellTooltips = db.breakdown.showSpellTooltips ~= false
-  db.minimap = db.minimap or {}
-  db.minimap.hide = db.minimap.hide == true
-  db.minimap.minimapPos = db.minimap.minimapPos or 250
+  breakdown.maxSpells = Clamp(math_floor(breakdown.maxSpells), 5, BREAKDOWN_ROW_POOL_SIZE)
 
   for index = 1, db.windowCount do
     local windowDB = GetWindowDB(index)
-    local defaultPosition = DEFAULT_WINDOW_POSITIONS[index]
 
+    -- A profile from Forever can contain the threat meter, which other clients do not have.
     if not METER_NAMES[windowDB.meter] then
       windowDB.meter = "DAMAGE_DONE"
     end
@@ -107,16 +94,10 @@ local function SanitizeProfile()
     end
     windowDB.sessionID = nil
 
-    windowDB.locked = windowDB.locked ~= false
-    windowDB.shown = windowDB.shown ~= false
-    windowDB.alwaysShowMe = windowDB.alwaysShowMe == true
-    windowDB.autoHideThreat = windowDB.autoHideThreat == true
-    windowDB.syncSegments = windowDB.syncSegments == true
-    windowDB.autoCurrentOnCombat = windowDB.autoCurrentOnCombat == true
-    windowDB.width = Clamp(math_floor(windowDB.width or 320), 220, 700)
-    windowDB.height = Clamp(math_floor(windowDB.height or 180), 90, 600)
-    windowDB.x = Round(windowDB.x or defaultPosition.x)
-    windowDB.y = Round(windowDB.y or defaultPosition.y)
+    windowDB.width = Clamp(math_floor(windowDB.width), 220, 700)
+    windowDB.height = Clamp(math_floor(windowDB.height), 90, 600)
+    windowDB.x = Round(windowDB.x)
+    windowDB.y = Round(windowDB.y)
   end
 end
 

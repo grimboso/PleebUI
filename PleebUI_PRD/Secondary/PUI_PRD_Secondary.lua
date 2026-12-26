@@ -32,10 +32,7 @@ local function _CaptureBlizzardDisplayState(self, root)
 end
 
 function M:SetBlizzardRootGhosted(ghost)
-  self:AcquireBlizzardFrames()
-  local root = self.blizz and self.blizz.root
-  if not root or (root.IsForbidden and root:IsForbidden()) then return end
-
+  local root = self:AcquireBlizzardFrames()
   _CaptureBlizzardDisplayState(self, root)
 
   if ghost then
@@ -77,7 +74,7 @@ function M:RestoreBlizzardDisplayState()
 
   local root = self:AcquireBlizzardFrames()
   local original = self._puiOriginalRootDisplay
-  if not root or not original then
+  if not original then
     return true
   end
 
@@ -90,39 +87,21 @@ function M:RestoreBlizzardDisplayState()
   return true
 end
 
-local function _ResolveSecondaryTextureKey(self, secCfg)
-  if secCfg.texture and secCfg.texture ~= "" then
-    return secCfg.texture
-  end
-
-  if self.secondaryTexture and self.secondaryTexture ~= "" then
-    return self.secondaryTexture
-  end
-
-  return nil
-end
-
-local function _GetSecondaryStructureSignature(self, buildMode, segmentCount, dividerCount, secCfg, profile)
-  local textureKey = _ResolveSecondaryTextureKey(self, secCfg)
+local function _GetSecondaryStructureSignature(self, buildMode, segmentCount, dividerCount, secCfg)
   local width = self.secondary:GetWidth()
   local height = self.secondary:GetHeight()
 
-  if not width or width <= 0 then
-    width = secCfg.width or profile.size.width or 250
+  if width <= 0 then
+    width = secCfg.width
   end
-  if not height or height <= 0 then
-    height = secCfg.height or 15
+  if height <= 0 then
+    height = secCfg.height
   end
 
-  return (
-    tostring(buildMode) .. "|" ..
-    tostring(segmentCount or 0) .. "|" ..
-    tostring(dividerCount or 0) .. "|" ..
-    tostring(textureKey or "") .. "|" ..
-    tostring(Pixel.Round(width)) .. "|" ..
-    tostring(Pixel.Round(height)) .. "|" ..
-    tostring(secCfg.stateKey or "")
-  )
+  return table.concat({
+    buildMode, segmentCount, dividerCount, secCfg.texture,
+    Pixel.Round(width), Pixel.Round(height), secCfg.stateKey,
+  }, "|")
 end
 
 local function _CanReuseSecondaryStructure(self, buildMode, segmentCount)
@@ -161,9 +140,7 @@ local function _ClearSecondaryStructure(self)
 
   if self.secondaryDividers then
     for _, d in ipairs(self.secondaryDividers) do
-      if d then
-        d:Hide()
-      end
+      d:Hide()
     end
   end
 
@@ -174,12 +151,10 @@ local function _ClearSecondaryStructure(self)
 
   if self.secondarySegments then
     for _, seg in ipairs(self.secondarySegments) do
-      if seg then
-        if seg._puiGlowPulseGroup then
-          seg._puiGlowPulseGroup:Stop()
-        end
-        seg:Hide()
+      if seg._puiGlowPulseGroup then
+        seg._puiGlowPulseGroup:Stop()
       end
+      seg:Hide()
     end
   end
   self._puiSecondaryActiveSegmentCount = 0
@@ -214,10 +189,6 @@ local function _TrackedSpellIconIsShown(config, visible)
 end
 
 local function _GetTrackedResourceBarFrame(parent, config, visible)
-  if not parent then
-    return nil
-  end
-
   local barFrame = parent._puiTrackedResourceBarFrame
   if not barFrame then
     barFrame = CreateFrame("Frame", nil, parent)
@@ -232,10 +203,10 @@ local function _GetTrackedResourceBarFrame(parent, config, visible)
   if _TrackedSpellIconIsShown(config, visible) then
     local iconSize = Pixel.Round(parent:GetHeight() - timerHeight)
     if iconSize < 1 then
-      iconSize = Pixel.Round(config.height or 15)
+      iconSize = Pixel.Round(config.height)
     end
 
-    leftOffset = iconSize + Pixel.Round(config.iconGap or 0)
+    leftOffset = iconSize + Pixel.Round(config.iconGap)
   end
 
   if barFrame._puiLeftOffset ~= leftOffset
@@ -256,7 +227,7 @@ local function _GetTrackedResourceBarFrame(parent, config, visible)
     barFrame:SetFrameStrata(strata)
   end
 
-  local level = (parent:GetFrameLevel() or 0) + 1
+  local level = parent:GetFrameLevel() + 1
   if barFrame._puiLastLevel ~= level then
     barFrame._puiLastLevel = level
     barFrame:SetFrameLevel(level)
@@ -268,10 +239,6 @@ local function _GetTrackedResourceBarFrame(parent, config, visible)
 end
 
 local function _GetSecondaryContentFrame(self)
-  if not self or not self.secondary then
-    return nil
-  end
-
   local barFrame = _GetTrackedResourceBarFrame(
     self.secondary,
     self.secondaryResourceConfig,
@@ -299,7 +266,7 @@ local function _GetSecondaryContentFrame(self)
     self._puiSecondaryNeedsReflow = true
   end
 
-  local lvl = (barFrame:GetFrameLevel() or 1) + 1
+  local lvl = barFrame:GetFrameLevel() + 1
   if content._puiLastLevel ~= lvl then
     content._puiLastLevel = lvl
     content:SetFrameLevel(lvl)
@@ -321,7 +288,7 @@ local function _EnsureSecondaryTextOverlay(bar)
   overlay:ClearAllPoints()
   overlay:SetAllPoints(bar)
   overlay:EnableMouse(false)
-  overlay:SetFrameLevel((bar:GetFrameLevel() or 0) + 50)
+  overlay:SetFrameLevel(bar:GetFrameLevel() + 50)
   overlay:Show()
 
   return overlay
@@ -371,20 +338,15 @@ _GetSecondaryInactiveAlpha = function(self)
     return alpha
   end
 
-  local cfg = self.secondaryResourceConfig
-  alpha = tonumber(cfg.inactiveAlpha) or 0.15
-
-  if alpha < 0 then alpha = 0 end
-  if alpha > 1 then alpha = 1 end
-
+  alpha = ns.Util.Clamp(self.secondaryResourceConfig.inactiveAlpha, 0, 1)
   self._puiSecInactiveAlpha = alpha
   return alpha
 end
 
 function Secondary.GetSecondaryDividerSize(secCfg)
-  local size = Pixel.Round(tonumber(secCfg.dividerSize) or 1)
+  local size = Pixel.Round(secCfg.dividerSize)
   if size < 1 then
-    size = ns.Pixel.GetOnePixel() or Pixel.Round(1)
+    size = Pixel.GetOnePixel()
   end
   return size
 end
@@ -394,7 +356,7 @@ function Secondary.GetResourceTickValues(config, maximum)
     return nil
   end
 
-  local pattern = config.stackTickValues or "ALL"
+  local pattern = config.stackTickValues
   local values = {}
   if pattern:upper():find("ALL", 1, true) then
     for value = 1, maximum - 1 do
@@ -417,36 +379,10 @@ function Secondary.GetResourceTickValues(config, maximum)
   return #values > 0 and values or nil
 end
 
-local function _ResolveSecondaryDividerColor(secCfg)
-  local divCol = { r = 0.20, g = 0.20, b = 0.24, a = 1.00 }
-  local configured = secCfg.dividerColor
-
-  if type(configured) == "table" then
-    divCol.r = tonumber(configured[1] or configured.r) or divCol.r
-    divCol.g = tonumber(configured[2] or configured.g) or divCol.g
-    divCol.b = tonumber(configured[3] or configured.b) or divCol.b
-    divCol.a = tonumber(configured[4] or configured.a) or divCol.a
-    return divCol
-  end
-
-  local borderColor = secCfg.style and secCfg.style.borderColor
-  if type(borderColor) == "table" then
-    divCol.r = tonumber(borderColor[1] or borderColor.r) or divCol.r
-    divCol.g = tonumber(borderColor[2] or borderColor.g) or divCol.g
-    divCol.b = tonumber(borderColor[3] or borderColor.b) or divCol.b
-    divCol.a = tonumber(borderColor[4] or borderColor.a) or divCol.a
-  end
-
-  return divCol
-end
-
 local function _HideSecondaryDividerSet(self)
   if self.secondaryDividers then
     for i = 1, #self.secondaryDividers do
-      local d = self.secondaryDividers[i]
-      if d then
-        d:Hide()
-      end
+      self.secondaryDividers[i]:Hide()
     end
   end
 
@@ -482,7 +418,7 @@ local function _ApplySecondaryDividers(self, bar, secCfg, segmentCount, width, u
     return
   end
 
-  local pattern = secCfg.stackTickValues or "ALL"
+  local pattern = secCfg.stackTickValues
   if self._puiSecondaryTickPattern ~= pattern or self._puiSecondaryDividerMaximum ~= segmentCount then
     self._puiSecondaryTickValues = Secondary.GetResourceTickValues(secCfg, segmentCount)
     self._puiSecondaryTickPattern = pattern
@@ -496,7 +432,6 @@ local function _ApplySecondaryDividers(self, bar, secCfg, segmentCount, width, u
 
   local dividerFrame = _EnsureSecondaryDividerFrame(self, bar, levelOffset)
   local dividerW = Secondary.GetSecondaryDividerSize(secCfg)
-  local divCol = _ResolveSecondaryDividerColor(secCfg)
 
   self.secondaryDividers = self.secondaryDividers or {}
   local numDividers = #tickValues
@@ -510,7 +445,7 @@ local function _ApplySecondaryDividers(self, bar, secCfg, segmentCount, width, u
       self.secondaryDividers[i] = d
     end
 
-    d:SetColorTexture(divCol.r, divCol.g, divCol.b, divCol.a)
+    d:SetColorTexture(unpack(secCfg.dividerColor))
     d:SetWidth(dividerW)
     d:ClearAllPoints()
     d:SetPoint("TOP", dividerFrame, "TOP", 0, 0)
@@ -527,19 +462,12 @@ local function _ApplySecondaryDividers(self, bar, secCfg, segmentCount, width, u
   end
 
   for i = numDividers + 1, #self.secondaryDividers do
-    local d = self.secondaryDividers[i]
-    if d then
-      d:Hide()
-    end
+    self.secondaryDividers[i]:Hide()
   end
 
 end
 
 local function _UpdateTrackedSpellIcon(self, parent, config, visible)
-  if not parent then
-    return
-  end
-
   local iconFrame = parent._puiTrackedSpellIcon
   local prepareIcon = _TrackedSpellIconIsShown(
     config,
@@ -574,12 +502,12 @@ local function _UpdateTrackedSpellIcon(self, parent, config, visible)
   local style = config.style
   local size = Pixel.Round(parent:GetHeight() - config.timerHeight)
   if size < 1 then
-    size = Pixel.Round(config.height or 15)
+    size = Pixel.Round(config.height)
   end
 
-  local stateKey = config.stateKey or ""
+  local stateKey = config.stateKey
   local parentStrata = parent:GetFrameStrata()
-  local parentLevel = parent:GetFrameLevel() or 0
+  local parentLevel = parent:GetFrameLevel()
 
   if iconFrame._puiStateKey == stateKey
     and iconFrame._puiSize == size
@@ -595,7 +523,6 @@ local function _UpdateTrackedSpellIcon(self, parent, config, visible)
   iconFrame._puiParentStrata = parentStrata
   iconFrame._puiParentLevel = parentLevel
 
-  local backgroundColor = style.bgColor
   local borderColor = self:GetBarBorderColor(style)
 
   iconFrame:ClearAllPoints()
@@ -605,12 +532,7 @@ local function _UpdateTrackedSpellIcon(self, parent, config, visible)
   iconFrame:SetFrameStrata(parentStrata)
   iconFrame:SetFrameLevel(parentLevel + 30)
 
-  iconFrame.background:SetColorTexture(
-    backgroundColor[1] or 0,
-    backgroundColor[2] or 0,
-    backgroundColor[3] or 0,
-    backgroundColor[4] or 0.65
-  )
+  iconFrame.background:SetColorTexture(unpack(style.bgColor))
 
   iconFrame.texture:ClearAllPoints()
   iconFrame.texture:SetPoint("TOPLEFT", iconFrame, "TOPLEFT", borderSize, -borderSize)
@@ -623,7 +545,7 @@ end
 
 local function _UpdateTrackedSpellIcons(self)
   local resources = self.secondaryResources
-  if type(resources) == "table" then
+  if resources then
     for index = 1, #resources do
       local resource = resources[index]
       local view = resource.view or (index == 1 and self or nil)
@@ -656,33 +578,29 @@ local function _TrimSecondarySegments(self, keepCount)
 
   for i = keepCount + 1, #self.secondarySegments do
     local seg = self.secondarySegments[i]
-    if seg then
-      seg:Hide()
-      if seg.bg then
-        seg.bg:Hide()
+    seg:Hide()
+    if seg.bg then
+      seg.bg:Hide()
+    end
+    seg._puiBg:Hide()
+    if seg.glow then
+      seg.glow:SetAlpha(0)
+      seg.glow:Hide()
+    end
+    if seg._timeText then
+      if seg._puiEssenceTextBinding then
+        seg._puiEssenceTextBinding:Disable()
       end
-      if seg._puiBg then
-        seg._puiBg:Hide()
-      end
-      if seg.glow then
-        seg.glow:SetAlpha(0)
-        seg.glow:Hide()
-      end
-      if seg._timeText then
-        if seg._puiEssenceTextBinding then
-          seg._puiEssenceTextBinding:Disable()
-        end
-        seg._timeText:SetText("")
-        seg._timeText:Hide()
-      end
+      seg._timeText:SetText("")
+      seg._timeText:Hide()
     end
   end
 end
 
 local function _GetSecondaryBuildMetrics(self, bar, profile, segmentCount)
   local w = bar:GetWidth()
-  if not w or w <= 0 then
-    w = ((profile.size and profile.size.width) or 250) - (_GetSecondaryBorderThickness(self) * 2)
+  if w <= 0 then
+    w = profile.size.width - (_GetSecondaryBorderThickness(self) * 2)
   end
   if w < 1 then
     w = 1
@@ -690,8 +608,8 @@ local function _GetSecondaryBuildMetrics(self, bar, profile, segmentCount)
 
   local inset = _GetSecondaryBorderThickness(self)
   local h = bar:GetHeight()
-  if not h or h <= 0 then
-    h = ((self.secondaryResourceConfig.height or 15) - (inset * 2))
+  if h <= 0 then
+    h = self.secondaryResourceConfig.height - inset * 2
   end
   h = Pixel.Round(h)
   if h < 1 then
@@ -723,11 +641,7 @@ local function _EnsureGenericSecondarySegment(self, bar, index, texPath)
     seg:SetParent(bar)
   end
 
-  if texPath and seg.SetStatusBarTexture then
-    seg:SetStatusBarTexture(texPath)
-  else
-    seg:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-  end
+  seg:SetStatusBarTexture(texPath)
 
   if not seg._puiBg then
     local bg = seg:CreateTexture(nil, "BACKGROUND")
@@ -735,11 +649,7 @@ local function _EnsureGenericSecondarySegment(self, bar, index, texPath)
     seg._puiBg = bg
   end
   seg._puiBg:SetAllPoints(seg)
-  if texPath then
-    seg._puiBg:SetTexture(texPath)
-  else
-    seg._puiBg:SetColorTexture(1, 1, 1, 1)
-  end
+  seg._puiBg:SetTexture(texPath)
   seg._puiBg:SetAlpha(inactiveAlpha)
   seg._puiBg:Show()
 
@@ -779,11 +689,7 @@ local function _EnsureSecondaryStatusBar(self, bar, points, texPath)
   statusBar._puiLastCurV = nil
   statusBar._puiLastColorP = nil
 
-  if texPath then
-    statusBar:SetStatusBarTexture(texPath)
-  else
-    Theme.SkinStatusBar(statusBar, { role = "secondary" })
-  end
+  statusBar:SetStatusBarTexture(texPath)
 
   if not statusBar._puiBg then
     local bg = statusBar:CreateTexture(nil, "BACKGROUND")
@@ -791,12 +697,8 @@ local function _EnsureSecondaryStatusBar(self, bar, points, texPath)
     statusBar._puiBg = bg
   end
   statusBar._puiBg:SetAllPoints(statusBar)
-  if texPath then
-    statusBar._puiBg:SetTexture(texPath)
-    statusBar._puiBg:SetAlpha(_GetSecondaryInactiveAlpha(self))
-  else
-    statusBar._puiBg:SetColorTexture(0, 0, 0, 0.45)
-  end
+  statusBar._puiBg:SetTexture(texPath)
+  statusBar._puiBg:SetAlpha(_GetSecondaryInactiveAlpha(self))
 
   statusBar:SetStatusBarColor(1, 1, 1, 1)
   statusBar:Show()
@@ -812,8 +714,7 @@ local function _PrepareSecondaryBuild(self, buildMode, segmentCount, dividerCoun
     buildMode,
     segmentCount,
     dividerCount,
-    secCfg,
-    profile
+    secCfg
   )
 
   self._puiSecondaryBuildMode = buildMode
@@ -828,9 +729,8 @@ local function _PrepareSecondaryBuild(self, buildMode, segmentCount, dividerCoun
   self._puiSecondaryBuildKey = buildKey
   _ClearSecondaryStructure(self)
 
-  local textureKey = _ResolveSecondaryTextureKey(self, secCfg)
-  local texturePath = ns.BarWidget.ResolveStatusBarTexture(textureKey)
-  local content = _GetSecondaryContentFrame(self) or self.secondary
+  local texturePath = ns.BarWidget.ResolveStatusBarTexture(secCfg.texture)
+  local content = _GetSecondaryContentFrame(self)
   local bar = _EnsureSecondaryBuildBar(self, content)
 
   return profile, secCfg, bar, texturePath, false
@@ -923,7 +823,7 @@ local function _BuildContinuous(self, maximum, dividerCount)
 
   if dividerCount and dividerCount > 1 then
     local width = statusBar:GetWidth()
-    if not width or width <= 0 then
+    if width <= 0 then
       width = profile.size.width - (_GetSecondaryBorderThickness(self) * 2)
     end
     if width < 1 then width = 1 end
@@ -938,8 +838,6 @@ end
 
 
 local function _EnsureSecondaryContainerBox(self)
-  if not self or not self.secondary or not self.secondary.GetFrameLevel then return end
-
   local barFrame = _GetTrackedResourceBarFrame(
     self.secondary,
     self.secondaryResourceConfig,
@@ -972,9 +870,7 @@ local function _EnsureSecondaryContainerBox(self)
     border:SetAllPoints(barFrame)
   end
 
-  local lvl = barFrame:GetFrameLevel() or 1
-
-  local borderLevel = lvl + 20
+  local borderLevel = barFrame:GetFrameLevel() + 20
   if border._puiLastLevel ~= borderLevel then
     border._puiLastLevel = borderLevel
     border:SetFrameLevel(borderLevel)
@@ -984,18 +880,9 @@ local function _EnsureSecondaryContainerBox(self)
   local st = config.style
 
   do
-    local c = st and st.bgColor or Theme.GetColors().background
-    local r = c[1] or c.r or 0
-    local g = c[2] or c.g or 0
-    local b = c[3] or c.b or 0
-    local a = c[4] or c.a or 0.65
-
+    local r, g, b, a = unpack(st.bgColor)
     local resolvedBorderColor = self:GetBarBorderColor(st)
-
-    local bcr = tonumber(resolvedBorderColor[1] or resolvedBorderColor.r) or 0.20
-    local bcg = tonumber(resolvedBorderColor[2] or resolvedBorderColor.g) or 0.20
-    local bcb = tonumber(resolvedBorderColor[3] or resolvedBorderColor.b) or 0.24
-    local bca = tonumber(resolvedBorderColor[4] or resolvedBorderColor.a) or 1.00
+    local bcr, bcg, bcb, bca = unpack(resolvedBorderColor)
 
     local pr = math.floor(r * 1000 + 0.5)
     local pg = math.floor(g * 1000 + 0.5)
@@ -1051,28 +938,19 @@ local function _EnsureSecondaryContainerBox(self)
 end
 
 local function _ReflowSecondaryGeometry(self)
-  if not self or not self.secondary then
-    return
-  end
-
   local content = _GetSecondaryContentFrame(self)
-  if not content then
-    return
-  end
-
-  local profile = self.db.profile
   local config = self.secondaryResourceConfig
   local inset = _GetSecondaryBorderThickness(self)
 
   local w = content:GetWidth()
-  if not w or w <= 0 then
-    w = (config.width or profile.size.width or 250) - (inset * 2)
+  if w <= 0 then
+    w = config.width - (inset * 2)
   end
   if w < 1 then w = 1 end
 
   local h = content:GetHeight()
-  if not h or h <= 0 then
-    h = (config.height or 15) - (inset * 2)
+  if h <= 0 then
+    h = config.height - (inset * 2)
   end
   h = Pixel.Round(h)
   if h < 1 then
@@ -1172,8 +1050,7 @@ local function _ReflowSecondaryGeometry(self)
       local dividerCount = tickValues and #tickValues or 0
       if segments > 1 then
         local dividerW = Secondary.GetSecondaryDividerSize(secCfg)
-        local dividerColor = _ResolveSecondaryDividerColor(secCfg)
-        local ww = Pixel.Round(parent:GetWidth() or 0)
+        local ww = Pixel.Round(parent:GetWidth())
         if ww < 1 then
           ww = Pixel.Round(w)
         end
@@ -1184,7 +1061,7 @@ local function _ReflowSecondaryGeometry(self)
         for i = 1, dividerCount do
           local value = tickValues[i]
           local divider = self.secondaryDividers[i]
-          divider:SetColorTexture(dividerColor.r, dividerColor.g, dividerColor.b, dividerColor.a)
+          divider:SetColorTexture(unpack(secCfg.dividerColor))
           divider:SetDrawLayer("OVERLAY", 7)
           divider:ClearAllPoints()
           divider:SetWidth(dividerW)
@@ -1220,21 +1097,15 @@ function Secondary.ApplyResourceFont(fs, config)
 end
 
 local function _ShouldShowApplicationCountdown(config)
-  local text = config and config.text
-  return config ~= nil
-    and config.showApplicationsRemaining == true
-    and (tonumber(config.applicationCountdownMax) or 0) > 0
-    and text ~= nil
-    and text.showNumber ~= false
-    and text.mode ~= "HIDE"
+  return config.showApplicationsRemaining == true
+    and config.applicationCountdownMax > 0
+    and config.text.showNumber ~= false
+    and config.text.mode ~= "HIDE"
 end
 
 local function _FormatApplicationCountdown(config, remaining)
-  local maximum = tonumber(config and config.applicationCountdownMax) or 0
-  local mode = config and config.text and config.text.mode or "CUR"
-
-  if mode == "BOTH" then
-    return tostring(remaining) .. " / " .. tostring(maximum)
+  if config.text.mode == "BOTH" then
+    return remaining .. " / " .. config.applicationCountdownMax
   end
 
   return tostring(remaining)
@@ -1242,7 +1113,7 @@ end
 
 local function _FormatSecondaryText(self, current, maximum, percentage, displayCurrent, displayMaximum)
   local cfg = self.secondaryResourceConfig.text
-  local mode = cfg.mode or "CUR"
+  local mode = cfg.mode
   local showNumber = cfg.showNumber ~= false
   local cache = self._puiSecondaryTextFormatCache
 
@@ -1315,15 +1186,11 @@ function Secondary.ResolveResourceColor(config, definition)
   local useCustom = config.useCustomColor == true
   local useBlizz = config.useBlizzardPowerColor == true
   local useClass = config.useClassColor == true
-  local colorTbl = config.customColor
   local r, g, b, a = 1, 1, 1, 1
   local token = definition.colorToken or definition.token
 
-  if useCustom and type(colorTbl) == "table" then
-    r = tonumber(colorTbl[1]) or 1
-    g = tonumber(colorTbl[2]) or 1
-    b = tonumber(colorTbl[3]) or 1
-    a = tonumber(colorTbl[4]) or 1
+  if useCustom then
+    r, g, b, a = unpack(config.customColor)
   elseif useClass then
     local color = RAID_CLASS_COLORS[PLAYER_CLASS]
     r, g, b = color.r, color.g, color.b
@@ -1334,11 +1201,7 @@ function Secondary.ResolveResourceColor(config, definition)
     if color then
       r, g, b, a = color.r, color.g, color.b, color.a or a
     else
-      local fallback = config.defaultColor or definition.defaultColor or { 1, 1, 1, 1 }
-      r = tonumber(fallback[1] or fallback.r) or 1
-      g = tonumber(fallback[2] or fallback.g) or 1
-      b = tonumber(fallback[3] or fallback.b) or 1
-      a = tonumber(fallback[4] or fallback.a) or 1
+      r, g, b, a = unpack(config.defaultColor)
     end
   end
 
@@ -1346,10 +1209,10 @@ function Secondary.ResolveResourceColor(config, definition)
 end
 
 local function _PackResourceColor(r, g, b, a)
-  local pr = math.floor((tonumber(r) or 1) * 1000 + 0.5)
-  local pg = math.floor((tonumber(g) or 1) * 1000 + 0.5)
-  local pb = math.floor((tonumber(b) or 1) * 1000 + 0.5)
-  local pa = math.floor((tonumber(a) or 1) * 1000 + 0.5)
+  local pr = math.floor(r * 1000 + 0.5)
+  local pg = math.floor(g * 1000 + 0.5)
+  local pb = math.floor(b * 1000 + 0.5)
+  local pa = math.floor(a * 1000 + 0.5)
 
   if pr < 0 then pr = 0 elseif pr > 1000 then pr = 1000 end
   if pg < 0 then pg = 0 elseif pg > 1000 then pg = 1000 end
@@ -1503,7 +1366,7 @@ local function _ConfigureResourceBuffCountdown(track)
     track.countdownCover = button:CreateTexture(nil, "BACKGROUND", nil, 7)
   end
 
-  local background = config.style.bgColor or { 0, 0, 0, 0.65 }
+  local background = config.style.bgColor
   local cover = track.countdownCover
   if track.countdownInset ~= inset then
     track.countdownInset = inset
@@ -1511,12 +1374,7 @@ local function _ConfigureResourceBuffCountdown(track)
     cover:SetPoint("TOPLEFT", button, "TOPLEFT", inset, -inset)
     cover:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -inset, inset)
   end
-  cover:SetColorTexture(
-    background[1] or 0,
-    background[2] or 0,
-    background[3] or 0,
-    1
-  )
+  cover:SetColorTexture(background[1], background[2], background[3], 1)
   cover:SetShown(shown)
 
   if not track.countdownText then
@@ -1541,7 +1399,7 @@ local function _ConfigureResourceBuffCueButton(track, initializing)
 
   _ConfigureResourceBuffCountdown(track)
 
-  local color = track.config.cues.buffGlowColor or { 0.25, 0.75, 1, 1 }
+  local color = track.config.cues.buffGlowColor
   local width = math.max(1, track.anchorFrame:GetWidth())
   local height = math.max(1, track.anchorFrame:GetHeight())
   if initializing == true then
@@ -1573,7 +1431,7 @@ local function _DisableResourceBuffCueTrack(track)
 end
 
 local function _ConfigureResourceBuffCue(self, frame, config)
-  local spellID = tonumber(config.cues.buffGlowSpellID) or 0
+  local spellID = config.cues.buffGlowSpellID
 
   self._puiSecondaryBuffCueTracks = self._puiSecondaryBuffCueTracks or {}
   local tracks = self._puiSecondaryBuffCueTracks
@@ -1681,7 +1539,7 @@ local function _PlaySecondaryGlowPulse(obj, glowKey, strength)
   end
 
   local baseAlpha = obj._puiGlowBaseAlpha or 0
-  local peakAlpha = baseAlpha + (tonumber(strength) or 0.6)
+  local peakAlpha = baseAlpha + (strength or 0.6)
   if peakAlpha > 1 then
     peakAlpha = 1
   end
@@ -1847,7 +1705,6 @@ end
   M.SetBlizzardRootGhosted = P:Def("SetBlizzardRootGhosted", M.SetBlizzardRootGhosted)
   M.SetBlizzardSecondaryShown = P:Def("SetBlizzardSecondaryShown", M.SetBlizzardSecondaryShown)
   M.RestoreBlizzardDisplayState = P:Def("RestoreBlizzardDisplayState", M.RestoreBlizzardDisplayState)
-  _ResolveSecondaryTextureKey = P:Def("_ResolveSecondaryTextureKey", _ResolveSecondaryTextureKey)
   _GetSecondaryStructureSignature = P:Def("_GetSecondaryStructureSignature", _GetSecondaryStructureSignature)
   _CanReuseSecondaryStructure = P:Def("_CanReuseSecondaryStructure", _CanReuseSecondaryStructure)
   _ClearSecondaryStructure = P:Def("_ClearSecondaryStructure", _ClearSecondaryStructure)
@@ -1863,7 +1720,6 @@ end
   _GetSecondaryInactiveAlpha = P:Def("_GetSecondaryInactiveAlpha", _GetSecondaryInactiveAlpha)
   Secondary.GetSecondaryDividerSize = P:Def("_GetSecondaryDividerSize", Secondary.GetSecondaryDividerSize)
   Secondary.GetResourceTickValues = P:Def("GetResourceTickValues", Secondary.GetResourceTickValues)
-  _ResolveSecondaryDividerColor = P:Def("_ResolveSecondaryDividerColor", _ResolveSecondaryDividerColor)
   _HideSecondaryDividerSet = P:Def("_HideSecondaryDividerSet", _HideSecondaryDividerSet)
   _EnsureSecondaryDividerFrame = P:Def("_EnsureSecondaryDividerFrame", _EnsureSecondaryDividerFrame)
   _ApplySecondaryDividers = P:Def("_ApplySecondaryDividers", _ApplySecondaryDividers)
@@ -1886,7 +1742,6 @@ end
   _ResolveSecondaryColorConfig = P:Def("_ResolveSecondaryColorConfig", _ResolveSecondaryColorConfig)
   _ThresholdMatches = P:Def("_ThresholdMatches", _ThresholdMatches)
   _ResolveResourceCueColor = P:Def("_ResolveResourceCueColor", _ResolveResourceCueColor)
-  _StopResourceGlow = P:Def("_StopResourceGlow", _StopResourceGlow)
   _SetResourceGlow = P:Def("_SetResourceGlow", _SetResourceGlow)
   _UpdateResourceThresholdCue = P:Def("_UpdateResourceThresholdCue", _UpdateResourceThresholdCue)
   _ConfigureResourceBuffCountdown = P:Def("_ConfigureResourceBuffCountdown", _ConfigureResourceBuffCountdown)
@@ -1904,7 +1759,6 @@ Secondary.UpdateTrackedSpellIcons = _UpdateTrackedSpellIcons
 Secondary.ApplySecondaryAppearance = _ApplySecondaryAppearance
 Secondary.GetSecondaryBorderThickness = _GetSecondaryBorderThickness
 Secondary.GetSecondaryContentFrame = _GetSecondaryContentFrame
-Secondary.ResolveSecondaryDividerColor = _ResolveSecondaryDividerColor
 Secondary.EnsureSecondaryBuildBar = _EnsureSecondaryBuildBar
 Secondary.EnsureSecondaryContainerBox = _EnsureSecondaryContainerBox
 Secondary.ReflowSecondaryGeometry = _ReflowSecondaryGeometry

@@ -184,13 +184,21 @@ local PCM_VIEWERS = {
   end },
 }
 
-Cooldowns.__puiDefaultViewerAnchors = {}
-Cooldowns.__puiDefaultViewerAnchors.UtilityCooldownViewer = {
-  point    = "TOP",
-  rel      = "EssentialCooldownViewer",
-  relPoint = "BOTTOM",
-  x        = 0,
-  y        = -10,
+Cooldowns.__puiDefaultViewerAnchors = {
+  EssentialCooldownViewer = {
+    point    = "CENTER",
+    rel      = "UIParent",
+    relPoint = "CENTER",
+    x        = 0,
+    y        = -300,
+  },
+  UtilityCooldownViewer = {
+    point    = "TOP",
+    rel      = "EssentialCooldownViewer",
+    relPoint = "BOTTOM",
+    x        = 0,
+    y        = -10,
+  },
 }
 
 local function _PCM_IsCoreViewerKey(key)
@@ -209,24 +217,16 @@ function Cooldowns:IterateViewers()
 end
 
 function Cooldowns:GetViewerFrame(key)
-  if not key then
-    return nil
+  if _PCM_IsAbilityViewerKey(key) then
+    return ns.PCMAbilityRuntime:GetViewerFrame(key)
   end
-
-  local viewerFrame
-  if key == "EssentialCooldownViewer" or key == "UtilityCooldownViewer" then
-    viewerFrame = ns.PCMAbilityRuntime:GetViewerFrame(key)
-  elseif key == "BuffIconCooldownViewer" or key == "BuffBarCooldownViewer" then
-    viewerFrame = ns.PCMAuraRuntime:GetViewerFrame(key)
-  end
-
-  return viewerFrame
+  return ns.PCMAuraRuntime:GetViewerFrame(key)
 end
 
 function Cooldowns:_ResolveOwnedViewerStyle(viewerKey)
   local root = PCM_DB.GetPCMRoot()
   local style = PCM_DB.GetStyleDB(root)
-  local border = self.GetBorderConfig(viewerKey) or {}
+  local border = self.GetBorderConfig(viewerKey)
   return {
     widthMode = self._GetWidthModeForViewer(viewerKey, style),
     fixedWidth = self._GetFixedWidthForViewer(viewerKey, style),
@@ -234,7 +234,7 @@ function Cooldowns:_ResolveOwnedViewerStyle(viewerKey)
     spacing = self._GetIconSpacingForViewer(viewerKey, style),
     firstRowLimit = style.viewerColumns[viewerKey] or 0,
     rowGrowth = style.viewerRowGrowth[viewerKey] == "UP" and "UP" or "DOWN",
-    borderThickness = border.enabled ~= false and border.thickness or 0,
+    borderThickness = border.enabled and border.thickness or 0,
     borderColor = border.color,
     backgroundColor = style.iconBgColor or { 0, 0, 0, 0.35 },
     cooldownFont = self._ResolveFontOpts("cooldown", viewerKey),
@@ -383,21 +383,15 @@ local _ForceAnchor
 
 
 local function _DeactivatePCMOwnedFrames()
+  if InCombatLockdown() then
+    return
+  end
+
   for _, info in Cooldowns:IterateViewers() do
-    local key = info and info.key
-    local viewer = key and Cooldowns:GetViewerFrame(key) or nil
-    local fd = PCMHooks.GetFrameData(viewer)
-
-    local anchor = (fd and fd.anchorFrame) or (key and _G["PUI_PCM_Anchor_" .. tostring(key)]) or nil
-    local inCombat = InCombatLockdown()
-
+    local anchor = _G["PUI_PCM_Anchor_" .. info.key]
     if anchor then
-      if not inCombat and anchor.Hide then
-        anchor:Hide()
-      end
-      if not inCombat and anchor.EnableMouse then
-        anchor:EnableMouse(false)
-      end
+      anchor:Hide()
+      anchor:EnableMouse(false)
     end
   end
 end
@@ -539,16 +533,12 @@ end
 
 
 local function _PCM_LoadViewerCountFlags(viewerKey)
-  if not viewerKey then
-    return nil
-  end
-
-  local cfg = ns.PCM_DBExports.GetViewerCountDB(viewerKey)
+  local cfg = PCM_DB.GetViewerCountDB(viewerKey)
   local cached = {
-    cooldown = not cfg or cfg.cooldown == true,
-    buff = not cfg or cfg.buff == true,
-    charge = not cfg or cfg.charge == true,
-    keybind = not cfg or cfg.keybind == true,
+    cooldown = cfg.cooldown == true,
+    buff = cfg.buff == true,
+    charge = cfg.charge == true,
+    keybind = cfg.keybind == true,
   }
   PCMCoreState.ViewerCountCache[viewerKey] = cached
   return cached
@@ -558,22 +548,13 @@ local function _PCM_PrimeViewerCountCache()
   t_wipe(PCMCoreState.ViewerCountCache)
 
   for _, info in Cooldowns:IterateViewers() do
-    local viewerKey = info and info.key
-    if viewerKey then
-      _PCM_LoadViewerCountFlags(viewerKey)
-    end
+    _PCM_LoadViewerCountFlags(info.key)
   end
 end
 
 local function _PCM_SetViewerCountFlagCached(viewerKey, field, enabled)
-  if not viewerKey or not field then
-    return
-  end
-
   local cached = PCMCoreState.ViewerCountCache[viewerKey] or _PCM_LoadViewerCountFlags(viewerKey)
-  if cached then
-    cached[field] = enabled == true
-  end
+  cached[field] = enabled == true
 end
 
 local function _PCM_InvalidateViewerRuleSettingCache(viewerKey)
@@ -587,30 +568,14 @@ local function _PCM_InvalidateViewerRuleSettingCache(viewerKey)
   t_wipe(PCMCoreState.DurationCountCache)
 end
 
-local function _PCM_GetViewerCountFlagsCached(viewerKey)
-  if not viewerKey then
-    return nil
-  end
-
-  return PCMCoreState.ViewerCountCache[viewerKey]
-end
-
 -- Cooldown count toggle (main Cooldown text, non-aura or overridden aura)
 function Cooldowns:GetCooldownCountEnabled(viewerKey)
-  if not viewerKey then
-    return true
-  end
-
-  local flags = _PCM_GetViewerCountFlagsCached(viewerKey)
+  local flags = PCMCoreState.ViewerCountCache[viewerKey]
   return not flags or flags.cooldown == true
 end
 
 function Cooldowns:SetCooldownCountEnabled(viewerKey, enabled)
-  local cfg = ns.PCM_DBExports.GetViewerCountDB(viewerKey)
-  if not cfg then
-    return
-  end
-
+  local cfg = PCM_DB.GetViewerCountDB(viewerKey)
   cfg.cooldown = not not enabled
   _PCM_SetViewerCountFlagCached(viewerKey, "cooldown", cfg.cooldown)
   self:ApplyCooldownCountRulesNow(viewerKey)
@@ -618,16 +583,12 @@ end
 
 -- Buff stack/application count toggle
 function Cooldowns:GetBuffCountEnabled(viewerKey)
-  local flags = _PCM_GetViewerCountFlagsCached(viewerKey)
+  local flags = PCMCoreState.ViewerCountCache[viewerKey]
   return not flags or flags.buff == true
 end
 
 function Cooldowns:SetBuffCountEnabled(viewerKey, enabled)
-  local cfg = ns.PCM_DBExports.GetViewerCountDB(viewerKey)
-  if not cfg then
-    return
-  end
-
+  local cfg = PCM_DB.GetViewerCountDB(viewerKey)
   cfg.buff = not not enabled
   _PCM_SetViewerCountFlagCached(viewerKey, "buff", cfg.buff)
   self:ApplyCooldownCountRulesNow(viewerKey)
@@ -635,16 +596,12 @@ end
 
 -- Charge count toggle (cooldown viewers only).
 function Cooldowns:GetChargeCountEnabled(viewerKey)
-  local flags = _PCM_GetViewerCountFlagsCached(viewerKey)
+  local flags = PCMCoreState.ViewerCountCache[viewerKey]
   return not flags or flags.charge == true
 end
 
 function Cooldowns:SetChargeCountEnabled(viewerKey, enabled)
-  local cfg = ns.PCM_DBExports.GetViewerCountDB(viewerKey)
-  if not cfg then
-    return
-  end
-
+  local cfg = PCM_DB.GetViewerCountDB(viewerKey)
   cfg.charge = not not enabled
   _PCM_SetViewerCountFlagCached(viewerKey, "charge", cfg.charge)
   self:ApplyCooldownCountRulesNow(viewerKey)
@@ -652,7 +609,7 @@ end
 
 
 function Cooldowns:ApplyCooldownCountRulesNow(viewerKey)
-  if not self or not _PCM_IsModuleEnabledFast() then
+  if not _PCM_IsModuleEnabledFast() then
     return
   end
 
@@ -667,17 +624,12 @@ function Cooldowns:ApplyCooldownCountRulesNow(viewerKey)
 end
 
 _PCM_GetDurationCountEnabledCached = function(viewerKey)
-  if not viewerKey then
-    return true
-  end
-
   local cached = PCMCoreState.DurationCountCache[viewerKey]
   if cached ~= nil then
     return cached
   end
 
-  local cfg = _EnsureViewerDurationCount(viewerKey)
-  local enabled = not cfg or cfg.enabled ~= false
+  local enabled = _EnsureViewerDurationCount(viewerKey).enabled ~= false
   PCMCoreState.DurationCountCache[viewerKey] = enabled
   return enabled
 end
@@ -693,10 +645,6 @@ end
 
 function Cooldowns:SetDurationCountEnabled(viewerKey, enabled)
   local cfg = _EnsureViewerDurationCount(viewerKey)
-  if not cfg then
-    return
-  end
-
   cfg.enabled = not not enabled
   PCMCoreState.DurationCountCache[viewerKey] = cfg.enabled
 
@@ -709,10 +657,6 @@ end
 
 
 local function _PCM_BeginTransition(owner, invalidateClassSpellCache, nativeSettingsOnly)
-  if not owner then
-    return
-  end
-
   PCMTransitionState.NativeSettingsOnly = nativeSettingsOnly == true
     and not PCMTransitionState.SpellsChanged
     and (not _PCM_IsTransitionPending() or PCMTransitionState.NativeSettingsOnly == true)
@@ -735,7 +679,7 @@ local function _PCM_BeginTransition(owner, invalidateClassSpellCache, nativeSett
 end
 
 _PCM_RunHardViewerTransition = function(owner, invalidateClassSpellCache)
-  if not owner or not _PCM_IsModuleEnabledFast() then
+  if not _PCM_IsModuleEnabledFast() then
     return
   end
 
@@ -883,7 +827,7 @@ local function _PCM_IsNativeLayoutReady()
   if not provider then
     return false
   end
-  if type(provider.IsLayoutUpdateQueued) == "function" and not provider:IsLayoutUpdateQueued() then
+  if not provider:IsLayoutUpdateQueued() then
     return true
   end
 
@@ -981,16 +925,12 @@ end)
 
 
 _GetOrCreateViewerAnchorFrame = function(viewer, key)
-  if not key then
-    return nil
-  end
-
   local vfd = viewer and PCMHooks.GetFrameData(viewer) or nil
   if vfd and vfd.anchorFrame then
     return vfd.anchorFrame
   end
 
-  local name = "PUI_PCM_Anchor_" .. tostring(key)
+  local name = "PUI_PCM_Anchor_" .. key
   local af = _G[name]
   if not af then
     af = CreateFrame("Frame", name, UIParent)
@@ -1024,31 +964,23 @@ end
 
 _ForceAnchor = function(frame, key)
   if not _PCM_IsAbilityViewerKey(key) then return end
-  if frame and frame.IsForbidden and frame:IsForbidden() then return end
 
   -- Never mutate anchors while Blizzard Edit Mode is active.
   -- Do not fight the user while the Edit Mode UI is open.
-  if EditModeManagerFrame and EditModeManagerFrame.IsShown and EditModeManagerFrame:IsShown() then
+  if EditModeManagerFrame:IsShown() then
     return
   end
 
-  local db = Cooldowns._GetViewerDB()
-  if not db then return end
-
-  local pos = db[key]
-  if not pos or not pos.point then return end
+  local pos = Cooldowns._GetViewerDB()[key]
+  if not pos then return end
 
   local anchor = _GetOrCreateViewerAnchorFrame(frame, key)
-  if not anchor then
-    return
-  end
-
   local relativeKey = pos.rel
   local rel
   if _PCM_IsCoreViewerKey(relativeKey) then
     rel = Cooldowns:GetViewerAnchorFrame(relativeKey)
   else
-    rel = _G[relativeKey or "UIParent"] or UIParent
+    rel = _G[relativeKey] or UIParent
   end
   if rel then
     local rfd = PCMHooks.GetFrameData(rel)
@@ -1061,9 +993,9 @@ _ForceAnchor = function(frame, key)
   anchor:SetPoint(
     pos.point,
     rel,
-    pos.relPoint or pos.point,
-    pos.x or 0,
-    pos.y or 0
+    pos.relPoint,
+    pos.x,
+    pos.y
   )
 end
 
@@ -1103,52 +1035,18 @@ function Cooldowns:_OnDataRestrictionsCleared()
 end
 
 local function _EnsureDefaultViewerAnchor(key)
-  if not key then
-    return
-  end
-
   local db = Cooldowns._GetViewerDB()
-  if not db then
+  if db[key] then
     return
   end
 
-  if db[key] and db[key].point then
-    return
-  end
-
-  local point, rel, relPoint, x, y
-
-  local extraAnchors = Cooldowns.__puiDefaultViewerAnchors
-  local ex = extraAnchors and extraAnchors[key] or nil
-  if type(ex) == "table" then
-    db[key] = {
-      point    = ex.point,
-      rel      = ex.rel,
-      relPoint = ex.relPoint,
-      x        = Round(ex.x or 0),
-      y        = Round(ex.y or 0),
-    }
-    return
-  end
-
-  if key == "EssentialCooldownViewer" then
-    point    = "CENTER"
-    rel      = "UIParent"
-    relPoint = "CENTER"
-    x, y     = 0, -300
-  else
-    return
-  end
-
-
-
-
+  local anchor = Cooldowns.__puiDefaultViewerAnchors[key]
   db[key] = {
-    point    = point,
-    rel      = rel,
-    relPoint = relPoint,
-    x        = Round(x or 0),
-    y        = Round(y or 0),
+    point    = anchor.point,
+    rel      = anchor.rel,
+    relPoint = anchor.relPoint,
+    x        = Round(anchor.x),
+    y        = Round(anchor.y),
   }
 end
 
@@ -1162,19 +1060,10 @@ local function _RegisterViewerMover(info)
   end
 
   local viewer = Cooldowns:GetViewerFrame(info.key)
-  if viewer and viewer.IsForbidden and viewer:IsForbidden() then return end
-
   local anchor = _GetOrCreateViewerAnchorFrame(viewer, info.key)
-  if not anchor then
-    return
-  end
 
-  local inCombat = InCombatLockdown()
-
-  if not inCombat and anchor.Show then
+  if not InCombatLockdown() then
     anchor:Show()
-  end
-  if not inCombat and anchor.EnableMouse then
     anchor:EnableMouse(false)
   end
 
@@ -1187,18 +1076,14 @@ local function _RegisterViewerMover(info)
   end
   PCMAnchorState.moverRegistered[anchor] = true
 
-  local isSmartCombatViewer = info.key == "EssentialCooldownViewer"
-    or info.key == "UtilityCooldownViewer"
   local function GetBorderPad()
     local border = Cooldowns.GetBorderConfig(info.key)
-    local thickness = border and border.enabled ~= false and tonumber(border.thickness) or 0
-    return RoundPixel(math.max(0, thickness)) * 2
+    return RoundPixel(border.enabled and border.thickness or 0) * 2
   end
   local BuildQuickSettings
   BuildQuickSettings = function(moverFrame)
     local style = ns.PCM_DBExports.GetStyleDB()
     local fonts = Cooldowns._GetFontDB()
-    fonts.viewers = fonts.viewers or {}
     fonts.viewers[info.key] = fonts.viewers[info.key] or {}
     fonts.viewers[info.key].cooldown = fonts.viewers[info.key].cooldown or {}
 
@@ -1367,7 +1252,7 @@ local function _RegisterViewerMover(info)
 
     return {
       ownerKey = "PCM_" .. info.key,
-      title = info.title or "Cooldown Manager",
+      title = info.title,
       description = "Live Cooldown Manager settings.",
       controls = controls,
     }
@@ -1382,16 +1267,15 @@ local function _RegisterViewerMover(info)
   end
 
   FrameUtil:RegisterMover("PCM_" .. info.key, anchor, {
-    label = info.title or info.key,
+    label = info.title,
     moduleKey = "pcm",
     moduleLabel = "Cooldown Manager",
 
     useOverlayDrag = true,
-    optionsString = (info.key == "EssentialCooldownViewer" and "CooldownManager,essential")
-      or (info.key == "UtilityCooldownViewer" and "CooldownManager,utility")
-      or "CooldownManager",
+    optionsString = info.key == "EssentialCooldownViewer" and "CooldownManager,essential"
+      or "CooldownManager,utility",
     quickSettings = BuildQuickSettings,
-    smartSnap = isSmartCombatViewer and {
+    smartSnap = {
       family = "combatBars",
       isRuntimeActive = function()
         return _PCM_IsModuleEnabledFast() and ns.PCMAbilityRuntime:IsReady()
@@ -1416,7 +1300,7 @@ local function _RegisterViewerMover(info)
         ns.PCMGroupManager:Flush()
         FrameUtil:RefreshGhostMover("PCM_" .. info.key)
       end,
-    } or nil,
+    },
 
     savePosition = SavePosition,
     onDragStop = function()
@@ -1458,6 +1342,15 @@ function Cooldowns:RefreshIconFonts()
 end
 
 
+local function _ForceAbilityViewerAnchors(self)
+  for _, info in self:IterateViewers() do
+    local frame = _PCM_IsAbilityViewerKey(info.key) and self:GetViewerFrame(info.key)
+    if frame then
+      _ForceAnchor(frame, info.key)
+    end
+  end
+end
+
 local function _RefreshViewerOwnershipAfterBlizzardEditMode(self)
   if not _PCM_IsModuleEnabledFast() then
     return
@@ -1469,25 +1362,7 @@ local function _RefreshViewerOwnershipAfterBlizzardEditMode(self)
 
   _InitAllViewerMovers()
 
-  do
-    local viewersDB = self:_GetViewerDB()
-
-    for _, info in self:IterateViewers() do
-      local key = info and info.key
-      local frame = key and self:GetViewerFrame(key) or nil
-
-      if _PCM_IsAbilityViewerKey(key)
-        and frame
-        and not (frame.IsForbidden and frame:IsForbidden())
-      then
-        if viewersDB and viewersDB[key] then
-          _GetOrCreateViewerAnchorFrame(frame, key)
-          _ForceAnchor(frame, key)
-
-        end
-      end
-    end
-  end
+  _ForceAbilityViewerAnchors(self)
 
   FrameUtil.RelayoutSmartSnapCluster("PCM_EssentialCooldownViewer")
   FrameUtil.RelayoutSmartSnapCluster("PCM_UtilityCooldownViewer")
@@ -1543,23 +1418,7 @@ end
 local function _ApplyPCMProfile(self)
   _InitAllViewerMovers()
 
-  do
-    local viewersDB = self:_GetViewerDB()
-
-    for _, info in self:IterateViewers() do
-      local key = info and info.key
-      local frame = key and self:GetViewerFrame(key) or nil
-
-      if _PCM_IsAbilityViewerKey(key)
-        and frame
-        and viewersDB
-        and viewersDB[key]
-      then
-        _GetOrCreateViewerAnchorFrame(frame, key)
-        _ForceAnchor(frame, key)
-      end
-    end
-  end
+  _ForceAbilityViewerAnchors(self)
 
   FrameUtil.RelayoutSmartSnapCluster("PCM_EssentialCooldownViewer")
   FrameUtil.RelayoutSmartSnapCluster("PCM_UtilityCooldownViewer")
@@ -1578,19 +1437,17 @@ function Cooldowns:_FlushViewerRefreshImmediate(mode, viewerKey)
 end
 
 function Cooldowns:_RequestViewerRefresh(mode, viewerKey)
-  if not self or not _PCM_IsModuleEnabledFast() then
+  if not _PCM_IsModuleEnabledFast() then
     return
   end
 
-  if viewerKey and _PCM_IsCoreViewerKey(viewerKey) then
+  if viewerKey then
     _PCM_RefreshOwnedViewer(self, viewerKey, mode)
     return
   end
 
-  if not viewerKey then
-    for _, info in self:IterateViewers() do
-      _PCM_RefreshOwnedViewer(self, info.key, mode)
-    end
+  for _, info in self:IterateViewers() do
+    _PCM_RefreshOwnedViewer(self, info.key, mode)
   end
 end
 
@@ -1751,7 +1608,7 @@ PCMCVarFrame:SetScript("OnEvent", function(_, _, cvarName)
 end)
 
 local function _RunPCMStartupRefresh(self)
-  if not self or not _PCM_IsModuleEnabledFast() then
+  if not _PCM_IsModuleEnabledFast() then
     return false
   end
 
@@ -1836,8 +1693,7 @@ _PCM_RunInitialViewerPass = function(owner)
   _PCM_InitializeOwnedViewers(owner)
 
   for _, info in owner:IterateViewers() do
-    local key = info and info.key
-    if key and not owner:GetViewerFrame(key) then
+    if not owner:GetViewerFrame(info.key) then
       owner.__puiPCMStartupPending = true
       return false
     end
@@ -1853,13 +1709,7 @@ _PCM_RunInitialViewerPass = function(owner)
     return false
   end
 
-  for _, info in owner:IterateViewers() do
-    local key = info and info.key
-    local frame = key and owner:GetViewerFrame(key) or nil
-    if frame then
-      _RegisterViewerMover(info)
-    end
-  end
+  _InitAllViewerMovers()
 
   _PCM_ReconcileNativeCDM()
   owner.__puiPCMStartupPending = nil
@@ -2290,10 +2140,6 @@ end
 
 local function _PCM_GetCustomBarInfoSpellSet(info)
   local spellSet = {}
-  if type(info) ~= "table" then
-    return spellSet
-  end
-
   _PCM_AddCustomBarSpellID(spellSet, info.spellID)
   _PCM_AddCustomBarSpellID(spellSet, info.overrideSpellID)
   _PCM_AddCustomBarSpellID(spellSet, info.overrideTooltipSpellID)
@@ -2417,11 +2263,10 @@ end
   _PCM_PrimeViewerCountCache = P:Def('_PCM_PrimeViewerCountCache', _PCM_PrimeViewerCountCache)
   _PCM_SetViewerCountFlagCached = P:Def('_PCM_SetViewerCountFlagCached', _PCM_SetViewerCountFlagCached)
   _PCM_InvalidateViewerRuleSettingCache = P:Def('_PCM_InvalidateViewerRuleSettingCache', _PCM_InvalidateViewerRuleSettingCache)
-  _PCM_GetViewerCountFlagsCached = P:Def('_PCM_GetViewerCountFlagsCached', _PCM_GetViewerCountFlagsCached)
   Cooldowns._PrimeViewerCountCache = _PCM_PrimeViewerCountCache
   Cooldowns._SetViewerCountFlagCached = _PCM_SetViewerCountFlagCached
   Cooldowns._InvalidateViewerRuleSettingCache = _PCM_InvalidateViewerRuleSettingCache
-  Cooldowns._GetViewerCountFlagsCached = _PCM_GetViewerCountFlagsCached
+  Cooldowns._ViewerCountCache = PCMCoreState.ViewerCountCache
   Cooldowns.GetCooldownCountEnabled = P:Def('Cooldowns:GetCooldownCountEnabled', Cooldowns.GetCooldownCountEnabled)
   Cooldowns.SetCooldownCountEnabled = P:Def('Cooldowns:SetCooldownCountEnabled', Cooldowns.SetCooldownCountEnabled)
   Cooldowns.GetBuffCountEnabled = P:Def('Cooldowns:GetBuffCountEnabled', Cooldowns.GetBuffCountEnabled)

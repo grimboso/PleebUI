@@ -5,7 +5,6 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 
 local Addon = ns.Addon
-ns.Addon    = Addon
 local _G = _G
 local UnitClass = UnitClass
 local UnitIsPlayer = UnitIsPlayer
@@ -19,8 +18,6 @@ local UnitChannelDuration = UnitChannelDuration
 local UnitEmpoweredChannelDuration = UnitEmpoweredChannelDuration
 local C_DurationUtil = C_DurationUtil
 local C_StringUtil = C_StringUtil
-local tonumber = tonumber
-local type = type
 local pairs = pairs
 local math_abs = math.abs
 local math_floor = math.floor
@@ -117,11 +114,6 @@ end
 
 -- Test mode lives in PUI_UF_CastBar_Test.lua.
 
-local DEFAULT_PLAYER_COLOR = { 1.0, 0.7, 0.0, 1.0 }
-local DEFAULT_PET_COLOR = { 0.7, 0.9, 1.0, 1.0 }
-local DEFAULT_TARGET_COLOR = { 0.2, 0.8, 1.0, 1.0 }
-local DEFAULT_FOCUS_COLOR = { 0.6, 1.0, 0.4, 1.0 }
-local DEFAULT_BOSS_COLOR = { 1.0, 0.6, 0.2, 1.0 }
 local UNINTERRUPTIBLE_COLOR = CreateColor(
   CastBar.DefaultColors.uninterruptible[1],
   CastBar.DefaultColors.uninterruptible[2],
@@ -132,7 +124,7 @@ local UNINTERRUPTIBLE_COLOR = CreateColor(
 local function CB_IsEnemyCastUnit(unit)
   return unit == "target"
     or unit == "focus"
-    or (type(unit) == "string" and unit:match("^boss%d"))
+    or unit:match("^boss%d")
 end
 
 local function CB_HideIndexedWidgets(widgets)
@@ -167,23 +159,7 @@ local function CB_GetBaseCastColor(unit, cfg)
     return cfg.customColor[1], cfg.customColor[2], cfg.customColor[3], cfg.customColor[4] or 1
   end
 
-  if cfg.color then
-    return UnpackColor(cfg.color)
-  end
-
-  if unit == "player" then
-    return UnpackColor(DEFAULT_PLAYER_COLOR)
-  elseif unit == "pet" then
-    return UnpackColor(DEFAULT_PET_COLOR)
-  elseif unit == "target" then
-    return UnpackColor(DEFAULT_TARGET_COLOR)
-  elseif unit == "focus" then
-    return UnpackColor(DEFAULT_FOCUS_COLOR)
-  elseif type(unit) == "string" and unit:match("^boss%d") then
-    return UnpackColor(DEFAULT_BOSS_COLOR)
-  end
-
-  return UnpackColor(DEFAULT_TARGET_COLOR)
+  return UnpackColor(cfg.color)
 end
 
 local function CB_ShouldShowSpellName(cfg)
@@ -249,7 +225,6 @@ local function CB_StopTimeText(bar)
 end
 
 local function CB_SetTestCastVisuals(bar, cfg, spellName)
-  spellName = spellName or ""
   bar.__puiTestSpellName = spellName
 
   bar.spellName:SetText(spellName)
@@ -277,10 +252,10 @@ local function CB_SetTestTimeText(bar, cfg, remaining, total)
     bar.timeText:Show()
 
     local remainingTenths = showRemaining
-      and math_floor(((remaining or 0) * 10) + 0.5)
+      and math_floor((remaining * 10) + 0.5)
       or nil
     local totalTenths = showTotal
-      and math_floor(((total or 0) * 10) + 0.5)
+      and math_floor((total * 10) + 0.5)
       or nil
 
     if bar.__puiTestTimeShowRemaining == showRemaining
@@ -309,7 +284,7 @@ local function CB_SetTestTimeText(bar, cfg, remaining, total)
 end
 
 local function CB_ApplyUninterruptTextureMode(bar, cfg)
-  local mode = cfg and cfg.uninterruptTextureMode or "GRAY"
+  local mode = cfg.uninterruptTextureMode
   local r, g, b, a = 0.70, 0.70, 0.70, 1.00
 
   if mode == "DIM" then
@@ -322,8 +297,6 @@ end
 
 
 local function CB_UpdateInterruptShield(bar, unit, cfg)
-  cfg = cfg or CastBar:GetUnitConfig(unit)
-
   local testColor = bar.__puiTestPresentation and bar.__puiTestColor or nil
   local r, g, b, a
 
@@ -333,7 +306,7 @@ local function CB_UpdateInterruptShield(bar, unit, cfg)
     r, g, b, a = CB_GetBaseCastColor(unit, cfg)
   end
 
-  bar.status:SetStatusBarColor(r, g, b, a or 1)
+  bar.status:SetStatusBarColor(r, g, b, a)
 
   local isEnemyUnit = CB_IsEnemyCastUnit(unit)
   if isEnemyUnit and cfg.grayUninterruptible ~= false then
@@ -351,7 +324,7 @@ local function CB_UpdateInterruptShield(bar, unit, cfg)
     )
   end
 
-  local shieldMode = cfg.uninterruptShieldMode or "LEFT"
+  local shieldMode = cfg.uninterruptShieldMode
   local showShield = isEnemyUnit and shieldMode ~= "NONE"
 
   bar.uninterrupt:SetShown(showShield)
@@ -435,7 +408,6 @@ local function CB_GetBarState(element, unit)
   unit = unit or element.__owner.__unit or state.unit
 
   state.unit = unit
-  state.cfg = state.cfg or CastBar:GetUnitConfig(unit)
 
   return bar, state.cfg, unit
 end
@@ -535,7 +507,7 @@ end
 
 local function CB_OUF_CustomDelayText(element, delay, isChanneling)
   local bar = element.__puiOwnerBar
-  local tenths = math_floor(math_abs(tonumber(delay) or 0) * 10 + 0.5)
+  local tenths = math_floor(math_abs(delay) * 10 + 0.5)
   if bar.__puiCastDelayTenths == tenths and bar.__puiChanneling == (isChanneling == true) then
     return
   end
@@ -566,7 +538,7 @@ local function CB_OUF_PostCastStart(element, unit, spellID, notInterruptible, di
 
   CB_SetIdleVisuals(bar, false)
 
-  if bar.icon and cfg.showIcon ~= false then
+  if cfg.showIcon ~= false then
     bar.icon:Show()
   end
 

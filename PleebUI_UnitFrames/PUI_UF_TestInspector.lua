@@ -12,16 +12,15 @@ local UF = ns.Modules.UnitFrames
 local C_Timer = _G.C_Timer
 local InCombatLockdown = _G.InCombatLockdown
 local math_floor = _G.math.floor
-local tonumber = _G.tonumber
-local type = _G.type
 
 local OWNER_KEY = "unitframes-test"
 
 Inspector.active = false
-Inspector.groupRefreshQueued = Inspector.groupRefreshQueued or {}
+Inspector.groupRefreshQueued = {}
+Inspector.expandedPositionUnits = {}
 
 local function IsBossUnit(unit)
-  return type(unit) == "string" and unit:match("^boss%d$") ~= nil
+  return unit:match("^boss%d$") ~= nil
 end
 
 local function ResolveContext(frame)
@@ -32,10 +31,6 @@ local function ResolveContext(frame)
 
   if sample.groupKind == "party" then
     local db = PartyFrames.db.profile
-    db.text = db.text or {}
-    db.colors = db.colors or {}
-    db.partyPets = db.partyPets or {}
-    db.auras = db.auras or {}
 
     return {
       frame = frame,
@@ -52,9 +47,6 @@ local function ResolveContext(frame)
     }
   elseif sample.groupKind == "raid" then
     local db = RaidFrames.db.profile
-    db.text = db.text or {}
-    db.colors = db.colors or {}
-    db.auras = db.auras or {}
 
     return {
       frame = frame,
@@ -74,15 +66,6 @@ local function ResolveContext(frame)
   local unit = sample.unit
   local visualKey = IsBossUnit(unit) and "boss" or unit
   local visual = profile.units[visualKey]
-  if not visual then
-    return nil
-  end
-
-  visual.text = visual.text or {}
-  visual.media = visual.media or {}
-  visual.auras = visual.auras or {}
-  profile.colors = profile.colors or {}
-  profile.media = profile.media or {}
 
   return {
     frame = frame,
@@ -175,7 +158,7 @@ local function RequestPortraitRefresh(context)
 end
 
 local function RoundValue(value)
-  return math_floor((tonumber(value) or 0) + 0.5)
+  return math_floor(value + 0.5)
 end
 
 local function GetDetailedOptionsRoute(context)
@@ -237,7 +220,7 @@ local function AddFrameSizeControls(controls, context)
     maxWidth,
     1,
     function()
-      return tonumber(geometry.width) or 100
+      return geometry.width
     end,
     function(value)
       geometry.width = RoundValue(value)
@@ -253,7 +236,7 @@ local function AddFrameSizeControls(controls, context)
     150,
     1,
     function()
-      return tonumber(geometry.height) or 30
+      return geometry.height
     end,
     function(value)
       geometry.height = RoundValue(value)
@@ -292,7 +275,7 @@ local function AddShowPowerControl(controls, context, onChanged)
     end,
     function(value)
       geometry.showPower = value
-      if value and (tonumber(geometry.powerHeight) or 0) <= 0 then
+      if value and geometry.powerHeight <= 0 then
         geometry.powerHeight = 5
       end
       RequestFrameRefresh(context)
@@ -313,7 +296,7 @@ local function AddPowerHeightControl(controls, context)
     30,
     1,
     function()
-      return tonumber(geometry.powerHeight) or 0
+      return geometry.powerHeight
     end,
     function(value)
       value = RoundValue(value)
@@ -424,7 +407,6 @@ function Inspector:BuildFrameSpec(frame)
     unit = "boss1"
   end
   if unit == "target" or unit == "focus" or unit == "boss1" then
-    Inspector.expandedPositionUnits = Inspector.expandedPositionUnits or {}
     local moreOpen = Inspector.expandedPositionUnits[unit] == true
     controls[#controls + 1] = {
       type = "button", label = moreOpen and "Less: group positions" or "More: group positions",
@@ -512,9 +494,7 @@ local function GetMoverKey(context)
     return "UF_boss1"
   end
 
-  if context.visualKey then
-    return "UF_" .. context.visualKey
-  end
+  return "UF_" .. context.visualKey
 end
 
 function Inspector:AttachAura(icon, ownerFrame, auraInfo)
@@ -533,7 +513,7 @@ function Inspector:AttachAura(icon, ownerFrame, auraInfo)
     end
 
     local info = self.__puiTestAuraInfo
-    local context = ResolveContext(info and info.ownerFrame)
+    local context = ResolveContext(info.ownerFrame)
     if not context then
       return
     end
@@ -544,9 +524,9 @@ function Inspector:AttachAura(icon, ownerFrame, auraInfo)
     end
 
     local moverKey = GetMoverKey(context)
-    local entry = moverKey and ns.FrameUtil.GetMoverEntry(moverKey) or nil
-    local spec = moverKey and ns.FrameUtil.GetMoverQuickSettingsSpec(moverKey, info.ownerFrame) or nil
-    if not entry or type(spec) ~= "table" then
+    local entry = ns.FrameUtil.GetMoverEntry(moverKey)
+    local spec = ns.FrameUtil.GetMoverQuickSettingsSpec(moverKey, info.ownerFrame)
+    if not entry or not spec then
       return
     end
 
@@ -567,7 +547,7 @@ function Inspector:AttachAura(icon, ownerFrame, auraInfo)
   icon:SetScript("OnEnter", function(self)
     local info = self.__puiTestAuraInfo
     GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
-    GameTooltip:SetText(info and info.name or "Auras")
+    GameTooltip:SetText(info.name or "Auras")
     GameTooltip:AddLine("Left-click for frame quick settings.", 1, 1, 1)
     GameTooltip:AddLine("Right-click for all Unit Frame settings.", 1, 1, 1)
     GameTooltip:Show()

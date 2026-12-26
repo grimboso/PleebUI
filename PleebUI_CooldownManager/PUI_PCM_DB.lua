@@ -14,10 +14,18 @@ local P = select(1, ns.Pleebug:DropIn(ns, { name = "PCM", bucket = "DB" }))
 
 
 local _G = _G
+local Clamp = ns.Util.Clamp
+local UnpackColor = ns.Util.UnpackColor
 local InCombatLockdown = _G.InCombatLockdown
 local math_floor = _G.math.floor
 local RAID_CLASS_COLORS = _G.RAID_CLASS_COLORS
 local _, PLAYER_CLASS = UnitClass("player")
+local DEFAULT_BUFF_GLOW_COLOR = { 0.25, 0.75, 1, 1 }
+local DEFAULT_BAR_BACKGROUND_COLOR = { 0.12, 0.12, 0.12, 0.955 }
+
+local function ClampWhole(value, minimum, maximum)
+  return Clamp(math_floor(value + 0.5), minimum, maximum)
+end
 
 local function _PCM_DB_Attach(Cooldowns)
   local Theme = ns.Theme
@@ -30,11 +38,6 @@ local function _PCM_DB_Attach(Cooldowns)
 
   local function _GetFixedWidthForViewer(viewerKey, style)
     style = style or ns.PCM_DBExports.GetStyleDB()
-    if not style or not viewerKey then
-      return 300
-    end
-
-    style.viewerFixedWidth = style.viewerFixedWidth or {}
     local w = style.viewerFixedWidth[viewerKey]
 
     -- Defaults:
@@ -50,93 +53,22 @@ local function _PCM_DB_Attach(Cooldowns)
       w = 400
     end
 
-    w = tonumber(w) or 300
-    if w < 1 then w = 1 end
-    if w > 1000 then w = 1000 end
-    return w
+    return Clamp(w, 1, 1000)
   end
 
 
-  -- Per-viewer icon size resolution:
-  --   1) style.viewerSizes[viewerKey]
-  --   2) style.iconSize
-  --   3) hard fallback
-  local _PUI_PCM_ICON_SIZE_CACHE = {}
-
   local function _GetIconSizeForViewer(viewerKey, style)
     style = style or ns.PCM_DBExports.GetStyleDB()
-    local sz = 36
-
-    -- cache last known good size per viewerKey to avoid resizing flicker during override relayouts
-    if viewerKey and _PUI_PCM_ICON_SIZE_CACHE[viewerKey] then
-      sz = _PUI_PCM_ICON_SIZE_CACHE[viewerKey]
-    end
-
-    if style then
-      if style.iconSize == nil then
-        style.iconSize = 36
-      end
-
-      style.viewerSizes = style.viewerSizes or {}
-      local v = style.viewerSizes[viewerKey]
-      if v ~= nil then
-        local n = tonumber(v)
-        if n then
-          sz = n
-        end
-      elseif style.iconSize ~= nil then
-        local n = tonumber(style.iconSize)
-        if n then
-          sz = n
-        end
-      end
-    end
-
-    sz = tonumber(sz) or 36
-    if sz < 8 then sz = 8 end
-    if sz > 96 then sz = 96 end
-
-    -- Keep a stable last-good size, especially around spell override swaps.
-    if viewerKey then
-      _PUI_PCM_ICON_SIZE_CACHE[viewerKey] = sz
-    end
-
-    return sz
+    return Clamp(style.viewerSizes[viewerKey] or style.iconSize, 8, 96)
   end
 
   local function _GetIconSpacingForViewer(viewerKey, style)
     style = style or ns.PCM_DBExports.GetStyleDB()
-    local sp = 2
-
-    if style then
-      if style.iconSpacing == nil then
-        style.iconSpacing = 2
-      end
-
-      style.viewerSpacing = style.viewerSpacing or {}
-      local v = style.viewerSpacing[viewerKey]
-      if v ~= nil then
-        local n = tonumber(v)
-        if n then
-          sp = n
-        end
-      elseif style.iconSpacing ~= nil then
-        local n = tonumber(style.iconSpacing)
-        if n then
-          sp = n
-        end
-      end
-    end
-
-    sp = tonumber(sp) or 2
-    if sp < -20 then sp = -20 end
-    if sp > 40 then sp = 40 end
-    return sp
+    return Clamp(style.viewerSpacing[viewerKey] or style.iconSpacing, -20, 40)
   end
 
 
   local function _EnsureFontOffsets(entry)
-    if not entry then return end
     if entry.offsetX == nil then entry.offsetX = 0 end
     if entry.offsetY == nil then entry.offsetY = 0 end
   end
@@ -147,18 +79,14 @@ local function _PCM_DB_Attach(Cooldowns)
 
   local function _GetFontDB()
     local root = Addon.db
-    if not (root and root.profile) then
-      return nil
-    end
-
-    if _PUI_PCM_FontDBProfile == root.profile and _PUI_PCM_FontDB then
+    if _PUI_PCM_FontDBProfile == root.profile then
       return _PUI_PCM_FontDB
     end
 
-    root.profile.cooldownManager = root.profile.cooldownManager or {}
-    root.profile.cooldownManager.fonts = root.profile.cooldownManager.fonts or {}
+    local cooldownManager = ns.PCM_DBExports.GetPCMRoot()
+    cooldownManager.fonts = cooldownManager.fonts or {}
 
-    local fonts = root.profile.cooldownManager.fonts
+    local fonts = cooldownManager.fonts
 
     fonts.global = fonts.global or {}
     if fonts.global.cooldown == nil and type(fonts.cooldown) == "table" then
@@ -185,11 +113,9 @@ local function _PCM_DB_Attach(Cooldowns)
     _EnsureFontOffsets(fonts.global.keybind)
 
     for _, v in pairs(fonts.viewers) do
-      if type(v) == "table" then
-        if type(v.cooldown) == "table" then _EnsureFontOffsets(v.cooldown) end
-        if type(v.charge) == "table" then _EnsureFontOffsets(v.charge) end
-        if type(v.keybind) == "table" then _EnsureFontOffsets(v.keybind) end
-      end
+      if v.cooldown then _EnsureFontOffsets(v.cooldown) end
+      if v.charge then _EnsureFontOffsets(v.charge) end
+      if v.keybind then _EnsureFontOffsets(v.keybind) end
     end
 
     _PUI_PCM_FontDBProfile = root.profile
@@ -221,26 +147,15 @@ local function _PCM_DB_Attach(Cooldowns)
 
   local function _ResolveFontOpts(kind, viewerKey)
     local fonts = _GetFontDB()
-    if not fonts then
-      return nil
-    end
-
-    local role = (kind == "charge") and "charge" or (kind == "keybind") and "keybind" or "cooldown"
-
-    local viewerCfg
-    if viewerKey and fonts.viewers and fonts.viewers[viewerKey] then
-      local v = fonts.viewers[viewerKey]
-      viewerCfg = v and v[role] or nil
-    end
+    local role = kind
+    local viewerFonts = viewerKey and fonts.viewers[viewerKey]
+    local viewerCfg = viewerFonts and viewerFonts[role]
 
     local cfg
     if _HasAnyFontField(viewerCfg) then
       cfg = viewerCfg
-    else
-      local global = (fonts.global and fonts.global[role]) or nil
-      if _HasAnyFontField(global) then
-        cfg = global
-      end
+    elseif _HasAnyFontField(fonts.global[role]) then
+      cfg = fonts.global[role]
     end
 
     if not cfg then
@@ -267,25 +182,13 @@ local function _PCM_DB_Attach(Cooldowns)
     local flags = (cfg.flags and cfg.flags ~= "") and cfg.flags or nil
 
     local color1, color2, color3, color4 = nil, nil, nil, nil
-    if cfg.color and type(cfg.color) == "table" then
-      local c = cfg.color
-      color1 = tonumber(c.r or c[1]) or 1
-      color2 = tonumber(c.g or c[2]) or 1
-      color3 = tonumber(c.b or c[3]) or 1
-      color4 = tonumber(c.a or c[4]) or 1
+    if cfg.color then
+      color1, color2, color3, color4 = UnpackColor(cfg.color)
     end
 
-    local offsetX = nil
-    if cfg.offsetX ~= nil then
-      offsetX = tonumber(cfg.offsetX) or 0
-    end
-
-    local offsetY = nil
-    if cfg.offsetY ~= nil then
-      offsetY = tonumber(cfg.offsetY) or 0
-    end
-
-    local point = type(cfg.point) == "string" and cfg.point or nil
+    local offsetX = cfg.offsetX
+    local offsetY = cfg.offsetY
+    local point = cfg.point
 
     local cached = bucket[role]
     if cached
@@ -317,11 +220,8 @@ local function _PCM_DB_Attach(Cooldowns)
     opts.point = point
 
     if color1 ~= nil then
-      local c = opts.color
-      if type(c) ~= "table" then
-        c = {}
-        opts.color = c
-      end
+      local c = opts.color or {}
+      opts.color = c
       c[1], c[2], c[3], c[4] = color1, color2, color3, color4
     else
       opts.color = nil
@@ -345,14 +245,7 @@ local function _PCM_DB_Attach(Cooldowns)
   end
 
   local function _GetModuleDB()
-    local root = Addon.db and Addon.db.profile
-    if not root then
-      return nil
-    end
-
-    root.cooldownManager = root.cooldownManager or {}
-    local cm = root.cooldownManager
-
+    local cm = ns.PCM_DBExports.GetPCMRoot()
     if cm.enabled == nil then
       cm.enabled = true
     end
@@ -360,16 +253,8 @@ local function _PCM_DB_Attach(Cooldowns)
     return cm
   end
 
-  local function _ClampBorderThickness(v)
-    return ns.Util.Clamp(v, 0, 8)
-  end
-
   local function _GetBorderDB()
     local db = _GetModuleDB()
-    if not db then
-      return nil
-    end
-
     db.borders = db.borders or {}
     local b = db.borders
 
@@ -396,10 +281,6 @@ local function _PCM_DB_Attach(Cooldowns)
 
   local function GetBorderConfig(viewerKey)
     local b = _GetBorderDB()
-    if not b or not viewerKey then
-      return nil
-    end
-
     local m = b.module
     local v = b.viewer.viewers[viewerKey]
 
@@ -413,7 +294,7 @@ local function _PCM_DB_Attach(Cooldowns)
     local color = m.color
 
     -- 2) Per-viewer overrides (no useModule, always override when set)
-    if type(v) == "table" then
+    if v then
       if v.enabled ~= nil then
         enabled = (v.enabled == true)
       end
@@ -427,15 +308,9 @@ local function _PCM_DB_Attach(Cooldowns)
       end
     end
 
-    thickness = _ClampBorderThickness(thickness)
+    thickness = Clamp(thickness, 0, 8)
 
-    local color1, color2, color3, color4 = nil, nil, nil, nil
-    if type(color) == "table" then
-      color1 = tonumber(color.r or color[1]) or 1
-      color2 = tonumber(color.g or color[2]) or 1
-      color3 = tonumber(color.b or color[3]) or 1
-      color4 = tonumber(color.a or color[4]) or 1
-    end
+    local color1, color2, color3, color4 = UnpackColor(color)
 
     local cached = _PUI_PCM_BorderCfgCache[viewerKey]
     if cached
@@ -456,17 +331,10 @@ local function _PCM_DB_Attach(Cooldowns)
     out.enabled = enabled
     out.thickness = thickness
 
-    if color1 ~= nil then
-      local c = out.color
-      if type(c) ~= "table" then
-        c = {}
-        out.color = c
-      end
-      c[1], c[2], c[3], c[4] = color1, color2, color3, color4
-      c.r, c.g, c.b, c.a = color1, color2, color3, color4
-    else
-      out.color = nil
-    end
+    local c = out.color or {}
+    out.color = c
+    c[1], c[2], c[3], c[4] = color1, color2, color3, color4
+    c.r, c.g, c.b, c.a = color1, color2, color3, color4
 
     cached.enabled = enabled
     cached.thickness = thickness
@@ -480,99 +348,45 @@ local function _PCM_DB_Attach(Cooldowns)
 
     return out
   end
+
+  local function _GetViewerBorderDB(viewerKey)
+    local viewers = _GetBorderDB().viewer.viewers
+    viewers[viewerKey] = viewers[viewerKey] or {}
+    return viewers[viewerKey]
+  end
+
   local function SetViewerBorderThickness(viewerKey, v)
-    local b = _GetBorderDB()
-    if not b or not viewerKey then
-      return
-    end
-
-    b.viewer = b.viewer or {}
-    b.viewer.viewers = b.viewer.viewers or {}
-
-    b.viewer.viewers[viewerKey] = b.viewer.viewers[viewerKey] or {}
-
-    local n = _ClampBorderThickness(v)
-    b.viewer.viewers[viewerKey].thickness = n
+    _GetViewerBorderDB(viewerKey).thickness = Clamp(v, 0, 8)
   end
 
   local function SetViewerBorderColor(viewerKey, r, g, b, a)
-    local bd = _GetBorderDB()
-    if not bd or not viewerKey then
-      return
-    end
-
-    bd.viewer = bd.viewer or {}
-    bd.viewer.viewers = bd.viewer.viewers or {}
-
-    bd.viewer.viewers[viewerKey] = bd.viewer.viewers[viewerKey] or {}
-
-    local c = {
-      r = tonumber(r) or 1,
-      g = tonumber(g) or 1,
-      b = tonumber(b) or 1,
-      a = tonumber(a) or 1,
-    }
-
-    bd.viewer.viewers[viewerKey].color = c
-  end
-
-  local function _SetViewerSwipeFlag(viewerKey, field, value)
-    local db = ns.PCM_DBExports.GetViewerSwipeDB(viewerKey)
-    if not db then return end
-    db[field] = value == true
+    _GetViewerBorderDB(viewerKey).color = { r = r, g = g, b = b, a = a }
   end
 
   local function _GetViewerDB()
-    local root = Addon.db
-    if not (root and root.profile) then
-      return nil
-    end
-
-    root.profile.cooldownManager = root.profile.cooldownManager or {}
-    root.profile.cooldownManager.viewers = root.profile.cooldownManager.viewers or {}
-
-    return root.profile.cooldownManager.viewers
+    local cooldownManager = ns.PCM_DBExports.GetPCMRoot()
+    cooldownManager.viewers = cooldownManager.viewers or {}
+    return cooldownManager.viewers
   end
 
   local function _SavePosition(frame, key)
-    if not frame or not key then return end
-    local db = _GetViewerDB()
-    if not db then return end
-
     local point, relTo, relPoint, x, y = frame:GetPoint(1)
     if not point then return end
 
-    local relName = (relTo and relTo.GetName and relTo:GetName()) or "UIParent"
-    if not relName or relName == "" then
-      relName = "UIParent"
-    end
-
-    db[key] = {
+    _GetViewerDB()[key] = {
       point    = point,
-      rel      = relName,
-      relPoint = relPoint or point,
-      x        = Round(x or 0),
-      y        = Round(y or 0),
+      rel      = relTo and relTo:GetName() or "UIParent",
+      relPoint = relPoint,
+      x        = Round(x),
+      y        = Round(y),
     }
   end
 
   -- Spell Cooldown Bars DB (supports Shared + per-character Enable)
   
 
-  local function _SpellBars_GetProfileRoot()
-    local root = Addon.db and Addon.db.profile
-    if not root then
-      return nil
-    end
-    root.cooldownManager = root.cooldownManager or {}
-    return root.cooldownManager
-  end
-
   local function _SpellBars_GetProfileBars()
-    local cm = _SpellBars_GetProfileRoot()
-    if not cm then
-      return nil
-    end
+    local cm = ns.PCM_DBExports.GetPCMRoot()
     cm.spellBars = cm.spellBars or {}
     return cm.spellBars
   end
@@ -588,12 +402,7 @@ local function _PCM_DB_Attach(Cooldowns)
 
   local _PCM_GetCurrentSpecializationID = ns.PCMIconSettings.GetCurrentSpecializationID
 
-  local function _PCM_EnsureSpecAssignments(selfOrEntry, maybeEntry)
-    local entry = maybeEntry or selfOrEntry
-    if type(entry) ~= "table" then
-      return nil
-    end
-
+  local function _PCM_EnsureSpecAssignments(entry)
     local assignments = {}
 
     if type(entry.specAssignments) == "table" then
@@ -633,31 +442,23 @@ local function _PCM_DB_Attach(Cooldowns)
     return assignments
   end
 
-  local function _PCM_GetCurrentSpecAssignment(selfOrEntry, maybeEntry)
-    local entry = maybeEntry or selfOrEntry
-    if type(entry) ~= "table" or type(entry.specAssignments) ~= "table" then
-      return nil
-    end
-
+  local function _PCM_GetCurrentSpecAssignment(entry)
     local specID = _PCM_GetCurrentSpecializationID()
-    if not specID then
+    if not specID or not entry.specAssignments then
       return nil
     end
 
     return entry.specAssignments[specID]
   end
 
-  local function _PCM_GetTrackedSpellIDForCurrentSpec(selfOrEntry, maybeEntry)
-    local entry = maybeEntry or selfOrEntry
-    local assignment = _PCM_GetCurrentSpecAssignment(selfOrEntry, maybeEntry)
-    local spellID = assignment and assignment.enabled ~= false and tonumber(assignment.spellID) or nil
+  local function _PCM_GetTrackedSpellIDForCurrentSpec(entry)
+    local assignment = _PCM_GetCurrentSpecAssignment(entry)
+    local spellID = assignment and assignment.enabled ~= false and assignment.spellID
 
-    if not spellID or spellID <= 0 then
-      if type(entry) == "table" then
-        entry.trackedSpellID = nil
-        entry.trackedSpellName = nil
-        entry.trackedSpellIcon = nil
-      end
+    if not spellID then
+      entry.trackedSpellID = nil
+      entry.trackedSpellName = nil
+      entry.trackedSpellIcon = nil
       return nil
     end
 
@@ -667,12 +468,7 @@ local function _PCM_DB_Attach(Cooldowns)
     return spellID
   end
 
-  local function _PCM_GetCustomBarDisplayName(selfOrEntry, maybeEntry)
-    local entry = maybeEntry or selfOrEntry
-    if type(entry) ~= "table" then
-      return "Select a spell"
-    end
-
+  local function _PCM_GetCustomBarDisplayName(entry)
     local assignments = _PCM_EnsureSpecAssignments(entry)
     local assignment = _PCM_GetCurrentSpecAssignment(entry)
 
@@ -687,45 +483,29 @@ local function _PCM_DB_Attach(Cooldowns)
       end
     end
 
-    local spellID = assignment and tonumber(assignment.spellID) or nil
-    if not spellID or spellID <= 0 then
+    local spellID = assignment and assignment.spellID
+    if not spellID then
       return "Select a spell"
     end
 
     local spellName = C_Spell.GetSpellName(spellID) or assignment.spellName
-    if type(spellName) ~= "string" or spellName == "" then
-      return "Spell " .. tostring(spellID)
+    if not spellName or spellName == "" then
+      return "Spell " .. spellID
     end
 
     assignment.spellName = spellName
     return spellName
   end
 
-  local function _PCM_AllowsCurrentSpec(selfOrEntry, maybeEntry)
-    return _PCM_GetTrackedSpellIDForCurrentSpec(selfOrEntry, maybeEntry) ~= nil
+  local function _PCM_AllowsCurrentSpec(entry)
+    return _PCM_GetTrackedSpellIDForCurrentSpec(entry) ~= nil
   end
 
-  local function _PCM_DoesPlayerKnowSavedSpell(selfOrSpellID, maybeSpellID, maybeRequireCharges)
-    local spellID
-    local requireCharges
-
-    if type(selfOrSpellID) == "table" then
-      spellID = tonumber(maybeSpellID)
-      requireCharges = maybeRequireCharges == true
-    else
-      spellID = tonumber(selfOrSpellID)
-      requireCharges = maybeSpellID == true
-    end
-
-    if not spellID or spellID <= 0 then
-      return false
-    end
-
-    local currentSpecID = _PCM_GetCurrentSpecializationID() or 0
-    local cacheKey = tostring(spellID) .. ":" .. tostring(currentSpecID) .. ":" .. (requireCharges and "charges" or "cooldown")
+  local function _PCM_DoesPlayerKnowSavedSpell(spellID)
+    local cacheKey = spellID .. ":" .. (_PCM_GetCurrentSpecializationID() or 0)
     local cached = _PCM_SavedSpellKnownCache[cacheKey]
     if cached ~= nil then
-      return cached == true
+      return cached
     end
 
     if InCombatLockdown() then
@@ -738,40 +518,16 @@ local function _PCM_DB_Attach(Cooldowns)
     return known
   end
 
-  local function SpellBars_GetEffectiveEnabled(key, entry)
-    if type(entry) ~= "table" then
-      return false
-    end
-
-    if entry.enabled == false then
-      return false
-    end
-
-    return _PCM_AllowsCurrentSpec(entry) == true
-  end
-
   local function _CooldownStackBars_GetProfileBars()
-    local cm = _SpellBars_GetProfileRoot()
-    if not cm then
-      return nil
-    end
+    local cm = ns.PCM_DBExports.GetPCMRoot()
     cm.cooldownStackBars = cm.cooldownStackBars or {}
     return cm.cooldownStackBars
   end
 
 
 
-  local function NormalizeCustomBarBuffGlow(selfOrEntry, maybeEntry)
-    local entry = maybeEntry or selfOrEntry
-    if type(entry) ~= "table" then
-      return entry
-    end
-
-    if entry.buffGlowEnabled == nil then
-      entry.buffGlowEnabled = false
-    else
-      entry.buffGlowEnabled = entry.buffGlowEnabled == true
-    end
+  local function NormalizeCustomBarBuffGlow(entry)
+    entry.buffGlowEnabled = entry.buffGlowEnabled == true
 
     if entry.buffGlowSource ~= "CUSTOM" then
       entry.buffGlowSource = "CDM"
@@ -799,37 +555,13 @@ local function _PCM_DB_Attach(Cooldowns)
       entry.buffGlowThickness = 2
     end
 
-    local color = entry.buffGlowColor
-    if type(color) == "table" then
-      entry.buffGlowColor = {
-        tonumber(color[1] or color.r) or 0.25,
-        tonumber(color[2] or color.g) or 0.75,
-        tonumber(color[3] or color.b) or 1,
-        tonumber(color[4] or color.a) or 1,
-      }
-    else
-      entry.buffGlowColor = { 0.25, 0.75, 1, 1 }
-    end
-
-    return entry
+    entry.buffGlowColor = ns.Util.CopyColor(entry.buffGlowColor, DEFAULT_BUFF_GLOW_COLOR)
   end
 
-  local function NormalizeCustomTrackerPresentation(selfOrEntry, maybeEntry, maybeKind)
-    local entry = maybeKind ~= nil and maybeEntry or selfOrEntry
-    local kind = maybeKind ~= nil and maybeKind or maybeEntry
-    if type(entry) ~= "table" then
-      return entry
-    end
-
-    entry.readyAlpha = tonumber(entry.readyAlpha) or 100
-    entry.onCooldownAlpha = tonumber(entry.onCooldownAlpha) or 100
-    entry.activeAlpha = tonumber(entry.activeAlpha) or 100
-    if entry.readyAlpha < 0 then entry.readyAlpha = 0 end
-    if entry.readyAlpha > 100 then entry.readyAlpha = 100 end
-    if entry.onCooldownAlpha < 0 then entry.onCooldownAlpha = 0 end
-    if entry.onCooldownAlpha > 100 then entry.onCooldownAlpha = 100 end
-    if entry.activeAlpha < 0 then entry.activeAlpha = 0 end
-    if entry.activeAlpha > 100 then entry.activeAlpha = 100 end
+  local function NormalizeCustomTrackerPresentation(entry, kind)
+    entry.readyAlpha = Clamp(entry.readyAlpha or 100, 0, 100)
+    entry.onCooldownAlpha = Clamp(entry.onCooldownAlpha or 100, 0, 100)
+    entry.activeAlpha = Clamp(entry.activeAlpha or 100, 0, 100)
     -- direction: "fill" (ready = full) or "drain" (ready = empty)
     if entry.direction ~= "fill" and entry.direction ~= "drain" then
       entry.direction = "fill"
@@ -863,15 +595,13 @@ local function _PCM_DB_Attach(Cooldowns)
       entry.presentation = "BAR"
       entry.icon = nil
       entry.views = nil
-      return entry
+      return
     end
     entry.views = nil
 
     entry.icon = type(entry.icon) == "table" and entry.icon or {}
     local icon = entry.icon
-    icon.size = tonumber(icon.size) or 40
-    if icon.size < 20 then icon.size = 20 end
-    if icon.size > 96 then icon.size = 96 end
+    icon.size = Clamp(icon.size or 40, 20, 96)
     icon.pos = type(icon.pos) == "table" and icon.pos or {}
 
     local auraKind = kind == "stack" or kind == "duration"
@@ -879,21 +609,13 @@ local function _PCM_DB_Attach(Cooldowns)
       icon.visibility = "ALWAYS"
     end
     icon.combatOnly = icon.combatOnly == true
-    icon.outOfCombatAlpha = tonumber(icon.outOfCombatAlpha) or 0
-    if icon.outOfCombatAlpha < 0 then icon.outOfCombatAlpha = 0 end
-    if icon.outOfCombatAlpha > 100 then icon.outOfCombatAlpha = 100 end
-    icon.readyAlpha = tonumber(icon.readyAlpha) or 35
-    if icon.readyAlpha < 0 then icon.readyAlpha = 0 end
-    if icon.readyAlpha > 100 then icon.readyAlpha = 100 end
-    icon.onCooldownAlpha = tonumber(icon.onCooldownAlpha) or 100
-    if icon.onCooldownAlpha < 0 then icon.onCooldownAlpha = 0 end
-    if icon.onCooldownAlpha > 100 then icon.onCooldownAlpha = 100 end
+    icon.outOfCombatAlpha = Clamp(icon.outOfCombatAlpha or 0, 0, 100)
+    icon.readyAlpha = Clamp(icon.readyAlpha or 35, 0, 100)
+    icon.onCooldownAlpha = Clamp(icon.onCooldownAlpha or 100, 0, 100)
     if icon.desaturateReady == nil then icon.desaturateReady = true end
-    if icon.desaturateCooldown == nil then icon.desaturateCooldown = false end
     if icon.showSwipe == nil then icon.showSwipe = true end
     if icon.showDuration == nil then icon.showDuration = true end
     if icon.showCount == nil then icon.showCount = kind == "charge" or kind == "stack" end
-    if icon.showPips == nil then icon.showPips = false end
     if icon.showStackStrip == nil then icon.showStackStrip = kind == "stack" end
     if icon.showTooltip == nil then icon.showTooltip = true end
 
@@ -906,17 +628,11 @@ local function _PCM_DB_Attach(Cooldowns)
     icon.showStackStrip = icon.showStackStrip == true
     icon.showTooltip = icon.showTooltip == true
 
-    icon.borderSize = math_floor((tonumber(icon.borderSize) or 2) + 0.5)
-    if icon.borderSize < 0 then icon.borderSize = 0 end
-    if icon.borderSize > 8 then icon.borderSize = 8 end
+    icon.borderSize = ClampWhole(icon.borderSize or 2, 0, 8)
     icon.borderColor = type(icon.borderColor) == "table" and icon.borderColor or { 0.10, 0.10, 0.12, 1 }
     icon.backgroundColor = type(icon.backgroundColor) == "table" and icon.backgroundColor or { 0.03, 0.03, 0.04, 1 }
-    icon.fontSize = math_floor((tonumber(icon.fontSize) or 14) + 0.5)
-    if icon.fontSize < 8 then icon.fontSize = 8 end
-    if icon.fontSize > 28 then icon.fontSize = 28 end
-    icon.countFontSize = math_floor((tonumber(icon.countFontSize) or 13) + 0.5)
-    if icon.countFontSize < 8 then icon.countFontSize = 8 end
-    if icon.countFontSize > 28 then icon.countFontSize = 28 end
+    icon.fontSize = ClampWhole(icon.fontSize or 14, 8, 28)
+    icon.countFontSize = ClampWhole(icon.countFontSize or 13, 8, 28)
     icon.font = type(icon.font) == "string" and icon.font ~= "" and icon.font or nil
     icon.outline = type(icon.outline) == "string" and icon.outline ~= "" and icon.outline or "OUTLINE"
 
@@ -933,24 +649,12 @@ local function _PCM_DB_Attach(Cooldowns)
     }
     if not validAnchors[icon.durationTextAnchor] then icon.durationTextAnchor = "CENTER" end
     if not validAnchors[icon.countTextAnchor] then icon.countTextAnchor = "BOTTOMRIGHT" end
-    icon.durationTextX = math_floor((tonumber(icon.durationTextX) or 0) + 0.5)
-    icon.durationTextY = math_floor((tonumber(icon.durationTextY) or 0) + 0.5)
-    icon.countTextX = math_floor((tonumber(icon.countTextX) or -2) + 0.5)
-    icon.countTextY = math_floor((tonumber(icon.countTextY) or 2) + 0.5)
-    if icon.durationTextX < -50 then icon.durationTextX = -50 end
-    if icon.durationTextX > 50 then icon.durationTextX = 50 end
-    if icon.durationTextY < -50 then icon.durationTextY = -50 end
-    if icon.durationTextY > 50 then icon.durationTextY = 50 end
-    if icon.countTextX < -50 then icon.countTextX = -50 end
-    if icon.countTextX > 50 then icon.countTextX = 50 end
-    if icon.countTextY < -50 then icon.countTextY = -50 end
-    if icon.countTextY > 50 then icon.countTextY = 50 end
-    icon.durationTextScale = math_floor((tonumber(icon.durationTextScale) or 100) + 0.5)
-    icon.countTextScale = math_floor((tonumber(icon.countTextScale) or 100) + 0.5)
-    if icon.durationTextScale < 50 then icon.durationTextScale = 50 end
-    if icon.durationTextScale > 200 then icon.durationTextScale = 200 end
-    if icon.countTextScale < 50 then icon.countTextScale = 50 end
-    if icon.countTextScale > 200 then icon.countTextScale = 200 end
+    icon.durationTextX = ClampWhole(icon.durationTextX or 0, -50, 50)
+    icon.durationTextY = ClampWhole(icon.durationTextY or 0, -50, 50)
+    icon.countTextX = ClampWhole(icon.countTextX or -2, -50, 50)
+    icon.countTextY = ClampWhole(icon.countTextY or 2, -50, 50)
+    icon.durationTextScale = ClampWhole(icon.durationTextScale or 100, 50, 200)
+    icon.countTextScale = ClampWhole(icon.countTextScale or 100, 50, 200)
     icon.durationTextColor = type(icon.durationTextColor) == "table" and icon.durationTextColor or { 1, 1, 1, 1 }
     icon.countTextColor = type(icon.countTextColor) == "table" and icon.countTextColor or { 1, 1, 1, 1 }
 
@@ -963,23 +667,16 @@ local function _PCM_DB_Attach(Cooldowns)
       AUTOCAST = true,
       PROC = true,
     }
-    icon.cooldownGlowStyle = icon.cooldownGlowStyle or "NONE"
-    icon.readyGlowStyle = icon.readyGlowStyle or "NONE"
     if not validGlowStyles[icon.cooldownGlowStyle] then icon.cooldownGlowStyle = "NONE" end
     if not validGlowStyles[icon.readyGlowStyle] then icon.readyGlowStyle = "NONE" end
     icon.cooldownGlowColor = type(icon.cooldownGlowColor) == "table" and icon.cooldownGlowColor or { 1, 0.55, 0.1, 1 }
     icon.readyGlowColor = type(icon.readyGlowColor) == "table" and icon.readyGlowColor or { 0.25, 0.75, 1, 1 }
-    if icon.activeAuraEnabled == nil then icon.activeAuraEnabled = false end
     icon.activeAuraEnabled = icon.activeAuraEnabled == true
-    icon.activeAuraAlpha = tonumber(icon.activeAuraAlpha) or 100
-    if icon.activeAuraAlpha < 0 then icon.activeAuraAlpha = 0 end
-    if icon.activeAuraAlpha > 100 then icon.activeAuraAlpha = 100 end
+    icon.activeAuraAlpha = Clamp(icon.activeAuraAlpha or 100, 0, 100)
     icon.activeAuraDesaturate = icon.activeAuraDesaturate == true
     if not validGlowStyles[icon.activeAuraGlowStyle] then icon.activeAuraGlowStyle = "NONE" end
     icon.activeAuraGlowColor = type(icon.activeAuraGlowColor) == "table"
       and icon.activeAuraGlowColor or { 1, 0.55, 0.1, 1 }
-
-    return entry
   end
 
   local function NormalizeCooldownStackBarEntry(entry, id)
@@ -1010,12 +707,8 @@ local function _PCM_DB_Attach(Cooldowns)
 
     _PCM_EnsureSpecAssignments(entry)
 
-    entry.width = tonumber(entry.width) or 250
-    entry.height = tonumber(entry.height) or 25
-    if entry.width < 80 then entry.width = 80 end
-    if entry.width > 600 then entry.width = 600 end
-    if entry.height < 6 then entry.height = 6 end
-    if entry.height > 80 then entry.height = 80 end
+    entry.width = Clamp(entry.width, 80, 600)
+    entry.height = Clamp(entry.height or 25, 6, 80)
 
     entry.texture = (type(entry.texture) == "string" and entry.texture ~= "") and entry.texture or "Pleebar"
 
@@ -1035,9 +728,7 @@ local function _PCM_DB_Attach(Cooldowns)
       entry.durationBarFillMode = "fill"
     end
 
-    entry.maxCharges = tonumber(entry.maxCharges) or 2
-    if entry.maxCharges < 2 then entry.maxCharges = 2 end
-    if entry.maxCharges > 3 then entry.maxCharges = 3 end
+    entry.maxCharges = Clamp(entry.maxCharges, 2, 3)
 
     if entry.showText == nil then
       entry.showText = true
@@ -1045,16 +736,14 @@ local function _PCM_DB_Attach(Cooldowns)
       entry.showText = not not entry.showText
     end
 
-    entry.fontSize = tonumber(entry.fontSize) or 14
-    if entry.fontSize < 8 then entry.fontSize = 8 end
-    if entry.fontSize > 28 then entry.fontSize = 28 end
+    entry.fontSize = Clamp(entry.fontSize or 14, 8, 28)
 
     if type(entry.font) ~= "string" or entry.font == "" then
       entry.font = Theme.GetFont("cooldown")
     end
 
     if type(entry.fontOutline) ~= "string" or entry.fontOutline == "" then
-      entry.fontOutline = Theme.GetFontRoleInfo("cooldown").outline or "OUTLINE"
+      entry.fontOutline = Theme.GetFontRoleInfo("cooldown").outline
     end
 
     if type(entry.fontColor) ~= "table" then
@@ -1080,22 +769,14 @@ local function _PCM_DB_Attach(Cooldowns)
       entry.slotBorderColor = { 0.20, 0.20, 0.24, 1.00 }
     end
 
-    entry.slotBorderThickness = tonumber(entry.slotBorderThickness)
-    if entry.slotBorderThickness == nil then entry.slotBorderThickness = 2 end
-    if entry.slotBorderThickness < 0 then entry.slotBorderThickness = 0 end
-    if entry.slotBorderThickness > 5 then entry.slotBorderThickness = 5 end
-
-    entry.slotSpacing = tonumber(entry.slotSpacing) or 0
-    if entry.slotSpacing < 0 then entry.slotSpacing = 0 end
-    if entry.slotSpacing > 20 then entry.slotSpacing = 20 end
+    entry.slotBorderThickness = Clamp(entry.slotBorderThickness or 2, 0, 5)
+    entry.slotSpacing = Clamp(entry.slotSpacing, 0, 20)
 
     if type(entry.slotBackgroundColor) ~= "table" then
       entry.slotBackgroundColor = { 0.12, 0.12, 0.12, 0.95 }
     end
 
-    entry.opacity = tonumber(entry.opacity) or 1
-    if entry.opacity < 0 then entry.opacity = 0 end
-    if entry.opacity > 1 then entry.opacity = 1 end
+    entry.opacity = Clamp(entry.opacity or 1, 0, 1)
 
     entry.useDifferentFullColor = entry.useDifferentFullColor == true
     if type(entry.fullChargeColor) ~= "table" then
@@ -1120,7 +801,7 @@ local function _PCM_DB_Attach(Cooldowns)
     end
 
     local root = _CooldownStackBars_GetProfileBars()
-    if root and id ~= nil and root[id] ~= entry then
+    if id ~= nil and root[id] ~= entry then
       root[id] = entry
     end
 
@@ -1159,29 +840,22 @@ local function _PCM_DB_Attach(Cooldowns)
 
     _PCM_EnsureSpecAssignments(entry)
 
-    entry.width  = tonumber(entry.width)  or 250
-    entry.height = tonumber(entry.height) or 25
-    if entry.width < 80 then entry.width = 80 end
-    if entry.width > 600 then entry.width = 600 end
-    if entry.height < 6 then entry.height = 6 end
-    if entry.height > 40 then entry.height = 40 end
+    entry.width = Clamp(entry.width, 80, 600)
+    entry.height = Clamp(entry.height or 25, 6, 40)
 
     if entry.mode ~= "charge_cooldown" then
       entry.mode = "cooldown"
     end
 
     if entry.mode == "charge_cooldown" then
-      local maxCharges = tonumber(entry.maxCharges) or 2
-      if maxCharges < 2 then maxCharges = 2 end
-      if maxCharges > 3 then maxCharges = 3 end
-      entry.maxCharges = maxCharges
+      entry.maxCharges = Clamp(entry.maxCharges, 2, 3)
     else
       entry.maxCharges = nil
     end
 
     entry.texture = (type(entry.texture) == "string" and entry.texture ~= "") and entry.texture or "Pleebar"
 
-    entry.fontSize = tonumber(entry.fontSize) or 14
+    entry.fontSize = Clamp(entry.fontSize or 14, 8, 28)
 
     if entry.showText == nil then
       entry.showText = true
@@ -1200,7 +874,7 @@ local function _PCM_DB_Attach(Cooldowns)
     end
 
     if type(entry.fontOutline) ~= "string" or entry.fontOutline == "" then
-      entry.fontOutline = Theme.GetFontRoleInfo("cooldown").outline or "OUTLINE"
+      entry.fontOutline = Theme.GetFontRoleInfo("cooldown").outline
     end
 
     if type(entry.fontColor) ~= "table" then
@@ -1213,23 +887,11 @@ local function _PCM_DB_Attach(Cooldowns)
       local cc = RAID_CLASS_COLORS[PLAYER_CLASS]
       entry.barColor = { cc.r, cc.g, cc.b, 1 }
     end
-    if entry.fontSize < 8 then entry.fontSize = 8 end
-    if entry.fontSize > 28 then entry.fontSize = 28 end
 
     if entry.showIcon == nil then
       entry.showIcon = true
     else
       entry.showIcon = not not entry.showIcon
-    end
-
-    if entry.useClassColor ~= nil then
-      entry.useClassColor = not not entry.useClassColor
-    end
-
-    entry.font = (type(entry.font) == "string" and entry.font ~= "") and entry.font or nil
-    entry.fontOutline = (type(entry.fontOutline) == "string" and entry.fontOutline ~= "") and entry.fontOutline or nil
-    if type(entry.fontColor) ~= "table" then
-      entry.fontColor = nil
     end
 
     if entry.orientation == "vertical" then
@@ -1248,24 +910,16 @@ local function _PCM_DB_Attach(Cooldowns)
       entry.borderColor = nil
     end
 
-    entry.borderSize = tonumber(entry.borderSize) or 2
-    if entry.borderSize < 0 then entry.borderSize = 0 end
-    if entry.borderSize > 6 then entry.borderSize = 6 end
+    entry.borderSize = Clamp(entry.borderSize or 2, 0, 6)
 
     if type(entry.backgroundColor) ~= "table" then
-      local color = entry.borderColor or { 0.12, 0.12, 0.12, 0.955 }
-      entry.backgroundColor = {
-        color[1] or color.r or 0.12,
-        color[2] or color.g or 0.12,
-        color[3] or color.b or 0.12,
-        color[4] or color.a or 0.955,
-      }
+      entry.backgroundColor = ns.Util.CopyColor(entry.borderColor, DEFAULT_BAR_BACKGROUND_COLOR)
     end
 
     -- Ensure the normalized entry is written back into the DB table.
     if id ~= nil then
       local root = _SpellBars_GetProfileBars()
-      if root and root[id] ~= entry then
+      if root[id] ~= entry then
         root[id] = entry
       end
     end
@@ -1275,12 +929,9 @@ local function _PCM_DB_Attach(Cooldowns)
 
   -- Export helpers onto the module table.
   Cooldowns._ResolveFontOpts = _ResolveFontOpts
-  Cooldowns._GetBorderDB = _GetBorderDB
   Cooldowns.GetBorderConfig = GetBorderConfig
   Cooldowns.SetViewerBorderThickness = SetViewerBorderThickness
   Cooldowns.SetViewerBorderColor     = SetViewerBorderColor
-  Cooldowns._ClampBorderThickness = _ClampBorderThickness
-  Cooldowns._EnsureFontOffsets = _EnsureFontOffsets
   Cooldowns._GetFixedWidthForViewer = _GetFixedWidthForViewer
   Cooldowns._GetFontDB = _GetFontDB
   Cooldowns._GetIconSizeForViewer = _GetIconSizeForViewer
@@ -1293,7 +944,6 @@ local function _PCM_DB_Attach(Cooldowns)
   Cooldowns.NormalizeCustomBarBuffGlow = NormalizeCustomBarBuffGlow
   Cooldowns.NormalizeCustomTrackerPresentation = NormalizeCustomTrackerPresentation
   Cooldowns.NormalizeSpellBarEntry = NormalizeSpellBarEntry
-  Cooldowns.SpellBars_GetEffectiveEnabled = SpellBars_GetEffectiveEnabled
   Cooldowns.NormalizeSpecAssignments = _PCM_EnsureSpecAssignments
   Cooldowns.GetCurrentSpecializationID = _PCM_GetCurrentSpecializationID
   Cooldowns.GetCurrentSpecAssignment = _PCM_GetCurrentSpecAssignment
@@ -1305,9 +955,7 @@ local function _PCM_DB_Attach(Cooldowns)
   Cooldowns.GetCooldownStackBarsDB = _CooldownStackBars_GetProfileBars
   Cooldowns.NormalizeCooldownStackBarEntry = NormalizeCooldownStackBarEntry
   Cooldowns._GetWidthModeForViewer = _GetWidthModeForViewer
-  Cooldowns._HasAnyFontField = _HasAnyFontField
   Cooldowns._SavePosition = _SavePosition
-  Cooldowns._SetViewerSwipeFlag = _SetViewerSwipeFlag
 end
 
 
@@ -1318,7 +966,6 @@ local E = ns.PCM_DBExports
 E.Attach = _PCM_DB_Attach
 local CMSubDBCache = {
   profile = nil,
-  cm = nil,
   fields = {},
 }
 local ConsumableTrackerDBCache = {
@@ -1366,25 +1013,13 @@ local PCM_DEFAULT_GROUPS = {
 }
 do
 
-  function E.GetDB()
-    return Addon.db
-  end
-
-  function E.GetProfile()
-    local db = Addon.db
-    return db and db.profile or nil
-  end
-
   local function GetCharacterDB()
-    local db = Addon.db
-    return db and db.char or nil
+    return Addon.db.char
   end
 
   function E.IsRendererMigrationComplete()
     local characterDB = GetCharacterDB()
-    if not characterDB
-      or (tonumber(characterDB.pcmRendererMigrationVersion) or 0) < PCM_RENDERER_MIGRATION_VERSION
-    then
+    if (characterDB.pcmRendererMigrationVersion or 0) < PCM_RENDERER_MIGRATION_VERSION then
       return false
     end
 
@@ -1404,28 +1039,21 @@ do
     if E.IsRendererMigrationComplete() then
       return true
     end
-    if type(settings) ~= "table" then
-      return false
-    end
 
     for viewerKey in pairs(PCM_OWNED_TOOLTIP_VIEWERS) do
-      local value = settings.tooltips and settings.tooltips[viewerKey]
+      local value = settings.tooltips[viewerKey]
       if value ~= 0 and value ~= 1 then
         return false
       end
     end
     for viewerKey in pairs(PCM_OWNED_HIDE_WHEN_INACTIVE_VIEWERS) do
-      local value = settings.hideWhenInactive and settings.hideWhenInactive[viewerKey]
+      local value = settings.hideWhenInactive[viewerKey]
       if value ~= 0 and value ~= 1 then
         return false
       end
     end
 
     local characterDB = GetCharacterDB()
-    if not characterDB then
-      return false
-    end
-
     local tooltips = characterDB.pcmViewerTooltips
     if type(tooltips) ~= "table" then
       tooltips = {}
@@ -1490,11 +1118,7 @@ do
   end
 
   function E.GetPCMRoot()
-    local root = E.GetProfile()
-    if not root then
-      return nil
-    end
-
+    local root = Addon.db.profile
     root.cooldownManager = root.cooldownManager or {}
     return root.cooldownManager
   end
@@ -1523,7 +1147,7 @@ do
   -- The proc glow keeps the saved keys of earlier releases. Its speed is a percentage, and dots
   -- and lines share one count.
   function E.GetProcGlowDesign(glow)
-    local speed = (tonumber(glow.speed) or 100) / 100
+    local speed = (glow.speed or 100) / 100
     if glow.type == "autocast" then
       speed = speed * AUTOCAST_PROC_SPEED
     end
@@ -1571,10 +1195,6 @@ do
 
   function E.GetCooldownGroupsDB()
     local root = E.GetPCMRoot()
-    if not root then
-      return nil
-    end
-
     local groups = root.groups
     if type(groups) ~= "table" then
       groups = {}
@@ -1621,10 +1241,6 @@ do
 
   function E.GetBuffIconTrackingDB()
     local root = E.GetPCMRoot()
-    if not root then
-      return nil
-    end
-
     local tracking = root.buffIconTracking
     if type(tracking) ~= "table" then
       tracking = {}
@@ -1640,15 +1256,7 @@ do
   end
 
   function E.GetViewerSwipeDB(viewerKey, root)
-    if not viewerKey then
-      return nil
-    end
-
     root = root or E.GetPCMRoot()
-    if not root then
-      return nil
-    end
-
     root.viewerSwipes = root.viewerSwipes or {}
     root.viewerSwipes[viewerKey] = root.viewerSwipes[viewerKey] or {}
     local entry = root.viewerSwipes[viewerKey]
@@ -1685,19 +1293,10 @@ do
   end
 
   function E.GetProfileBuffsDB()
-    local db = E.GetDB()
-    if not (db and db.profile) then
-      return nil
-    end
+    local root = Addon.db.profile
+    root.pcmBuffs = root.pcmBuffs or {}
 
-    local root = db.profile
     local cm = root.pcmBuffs
-
-    if type(cm) ~= "table" then
-      cm = {}
-      root.pcmBuffs = cm
-    end
-
     cm.style   = cm.style   or {}
     cm.borders = cm.borders or {}
 
@@ -1715,20 +1314,12 @@ do
 
   function E.GetProfileBuffsAnchorDB()
     local cm = E.GetProfileBuffsDB()
-    if not cm then
-      return nil
-    end
-
     cm.anchor = cm.anchor or {}
     return cm.anchor
   end
 
   function E.GetProfileBuffsViewerFontDB(viewerKey)
     local cm = E.GetProfileBuffsDB()
-    if not (cm and viewerKey) then
-      return nil
-    end
-
     cm.fonts = cm.fonts or {}
     cm.fonts.viewers = cm.fonts.viewers or {}
     cm.fonts.viewers[viewerKey] = cm.fonts.viewers[viewerKey] or {}
@@ -1745,39 +1336,6 @@ do
 
   function E.GetStyleDB(root)
     root = root or E.GetPCMRoot()
-    if not root then
-      return {
-        buffBar = {
-          showName = false,
-          height = 20,
-          width = 250,
-          rowSpacing = 1,
-          orientation = "HORIZONTAL",
-          layoutMode = "FIXED",
-          growthDirection = "DOWN",
-          drainDirection = "RIGHT_TO_LEFT",
-          texture = "Pleebar",
-          iconPlacement = "LEFT",
-
-          borderThickness = 2,
-          borderColor = { 0.20, 0.20, 0.24, 1.00 },
-        },
-
-        buffBarUseClassColor = true,
-        buffBarBgColor = { 0.12, 0.12, 0.12, 0.95 },
-
-        iconSize = 36,
-        iconSpacing = 2,
-
-        viewerSizes      = { EssentialCooldownViewer = 35, UtilityCooldownViewer = 35 },
-        viewerSpacing    = {},
-        viewerColumns    = {},
-        viewerRowGrowth  = {},
-        viewerWidthMode  = {},
-        viewerFixedWidth = {},
-      }
-    end
-
     root.style = root.style or {}
     local style = root.style
 
@@ -1872,33 +1430,17 @@ do
   end
 
   function E.IsPCMEnabled()
-    local db = Addon.db
-    local profile = db and db.profile
-    local root = profile and profile.cooldownManager or nil
-
-    if not root then
-      return true
-    end
-
-    return root.enabled ~= false
+    local root = Addon.db.profile.cooldownManager
+    return not root or root.enabled ~= false
   end
 
   -- Hot path: cached sub-DBs under db.profile.cooldownManager[field]
   function E.GetCMSubDB(field)
-    if not field then
-      return nil
-    end
-
-    local profile = E.GetProfile()
-    if not profile then
-      return nil
-    end
-
+    local profile = Addon.db.profile
     local cache = CMSubDBCache
 
     if cache.profile ~= profile then
       cache.profile = profile
-      cache.cm = nil
       wipe(cache.fields)
     end
 
@@ -1908,11 +1450,6 @@ do
     end
 
     local cm = E.GetPCMRoot()
-    if not cm then
-      return nil
-    end
-    cache.cm = cm
-
     cm[field] = cm[field] or {}
     sub = cm[field]
     cache.fields[field] = sub
@@ -1920,22 +1457,14 @@ do
   end
 
   function E.EnsureViewerSubDB(field, viewerKey, defaults)
-    if not viewerKey then
-      return nil
-    end
-
     local db = E.GetCMSubDB(field)
-    if not db then
-      return nil
-    end
-
     local cfg = db[viewerKey]
     if not cfg then
       cfg = {}
       db[viewerKey] = cfg
     end
 
-    if defaults and not cfg.__puiSeeded then
+    if not cfg.__puiSeeded then
       cfg.__puiSeeded = true
       for k, v in pairs(defaults) do
         if cfg[k] == nil then
@@ -1952,24 +1481,16 @@ do
   end
 
   function E.GetConsumableTrackerDB()
-    local db = Addon.db
-    local profile = db and db.profile or nil
-    if not profile then
-      return nil
-    end
-
+    local profile = Addon.db.profile
     local cache = ConsumableTrackerDBCache
     local cm = profile.cooldownManager
     local current = cm and cm.consumableTracker or nil
-    if cache.profile == profile and cache.cfg ~= nil and cache.cfg == current then
+    if cache.profile == profile and cache.cfg == current then
       return cache.cfg
     end
 
     CMSubDBCache.fields.consumableTracker = nil
     local cfg = E.GetCMSubDB("consumableTracker")
-    if not cfg then
-      return nil
-    end
 
     if cfg.enabled == nil then cfg.enabled = true end
     if cfg.iconSize == nil then cfg.iconSize = 36 end
@@ -2060,8 +1581,6 @@ end
 
 
   E.Attach = P:Def('E.Attach', E.Attach)
-  E.GetDB = P:Def('E.GetDB', E.GetDB)
-  E.GetProfile = P:Def('E.GetProfile', E.GetProfile)
   E.IsRendererMigrationComplete = P:Def('E.IsRendererMigrationComplete', E.IsRendererMigrationComplete)
   E.CommitRendererSettingsMigration = P:Def('E.CommitRendererSettingsMigration', E.CommitRendererSettingsMigration)
   E.GetOwnedViewerTooltipEnabled = P:Def('E.GetOwnedViewerTooltipEnabled', E.GetOwnedViewerTooltipEnabled)

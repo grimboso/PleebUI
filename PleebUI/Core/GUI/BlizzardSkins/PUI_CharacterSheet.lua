@@ -1,7 +1,6 @@
 local ADDON_NAME, ns = ...
 local Addon = ns.Addon
 local Theme     = ns.Theme
-local Round     = ns.Pixel.Round
 local IconSkin  = ns.IconSkin
 local EnsureBackdropFrame = Theme.EnsureBackdropFrame
 local _G              = _G
@@ -23,6 +22,7 @@ local tonumber        = _G.tonumber
 local tostring        = _G.tostring
 local format          = _G.string.format
 local type            = _G.type
+local unpack          = _G.unpack
 local GetInventoryItemLink       = _G.GetInventoryItemLink
 local GetInventoryItemQuality    = _G.GetInventoryItemQuality
 local GetInventoryItemDurability = _G.GetInventoryItemDurability
@@ -64,13 +64,6 @@ local CS_INSPECT_PENDING_ITEM_IDS = {}
 local CS_InspectRefreshInProgress = false
 local CS_InspectItemDataRefreshGUID = nil
 local CS_SLOT_CACHE_VERSION = 0
-local CS_COLOR_CACHE_SOURCE = nil
-local CS_COLOR_CACHE = {}
-local CS_FALLBACK_TEXT    = { 0.92, 0.92, 0.92, 1.00 }
-local CS_FALLBACK_BG      = { 0.059, 0.059, 0.078, 0.92 }
-local CS_FALLBACK_CONTROL = { 0.070, 0.070, 0.090, 0.96 }
-local CS_FALLBACK_BORDER  = { 0.20, 0.20, 0.24, 1.00 }
-local CS_FALLBACK_ACCENT = { 0.431, 0.765, 1.00, 1.00 }
 local CS_STAT_HIGHLIGHT_COLOR = { 1.00, 0.86, 0.55, 1.00 }
 local CS_STAT_HIGHLIGHT_FADE_IN_SECONDS = 0.50
 local CS_STAT_HIGHLIGHT_FADE_OUT_SECONDS = 1.00
@@ -110,16 +103,10 @@ local function CS_ResetInspectItemDataRequests()
 
   CS_InspectItemDataRefreshGUID = nil
 
-  if CS_EventDriver then
-    CS_EventDriver:UnregisterEvent("ITEM_DATA_LOAD_RESULT")
-  end
+  CS_EventDriver:UnregisterEvent("ITEM_DATA_LOAD_RESULT")
 end
 
 local function CS_GetCachedSlotInfo(unit, slotId)
-  if not unit or not slotId then
-    return nil, nil
-  end
-
   local itemLink = GetInventoryItemLink(unit, slotId)
   if issecretvalue(itemLink) or not itemLink then
     return nil, nil
@@ -161,10 +148,6 @@ local _CSSubDB
 
 local function _CS_GetDB()
   if not _CSSubDB then
-    _CSSubDB = Addon.db:GetNamespace("CharacterSheet", true)
-  end
-
-  if not _CSSubDB then
     _CSSubDB = Addon.db:RegisterNamespace("CharacterSheet", {
       profile = {
         showEnchants = true,
@@ -183,95 +166,43 @@ local function _CS_GetDB()
 end
 
 local function CS_GetShowEnchants()
-  local csdb = _CS_GetDB()
-  return not csdb or csdb.showEnchants ~= false
+  return _CS_GetDB().showEnchants
 end
 
 local function CS_SetShowEnchants(v)
-  local csdb = _CS_GetDB()
-  if csdb then
-    csdb.showEnchants = not not v
-  end
+  _CS_GetDB().showEnchants = v
 end
 
 local function CS_GetShowSocketIcons()
-  local csdb = _CS_GetDB()
-  return not csdb or csdb.showSocketIcons ~= false
+  return _CS_GetDB().showSocketIcons
 end
 
 local function CS_SetShowSocketIcons(v)
-  local csdb = _CS_GetDB()
-  if csdb then
-    csdb.showSocketIcons = not not v
-  end
+  _CS_GetDB().showSocketIcons = v
 end
 
 function CharacterSheet:GetShowSocketStrip()
-  local csdb = _CS_GetDB()
-  return not csdb or csdb.showSocketStrip ~= false
-end
-
-local Clamp = ns.Util.Clamp
-
-local function ColorFromTheme(token, fallback)
-  local colors = Theme.GetColors()
-  if CS_COLOR_CACHE_SOURCE ~= colors then
-    for key in pairs(CS_COLOR_CACHE) do
-      CS_COLOR_CACHE[key] = nil
-    end
-    CS_COLOR_CACHE_SOURCE = colors
-  end
-
-  local cached = CS_COLOR_CACHE[token]
-  if cached then
-    return cached[1], cached[2], cached[3], cached[4]
-  end
-
-  local src = colors and colors[token] or nil
-  local r, g, b, a
-
-  if type(src) == "table" then
-    r = src[1] or src.r
-    g = src[2] or src.g
-    b = src[3] or src.b
-    a = src[4]
-    if a == nil then a = src.a end
-  end
-
-  if r == nil or g == nil or b == nil then
-    r = fallback and fallback[1] or 1
-    g = fallback and fallback[2] or 1
-    b = fallback and fallback[3] or 1
-    a = fallback and fallback[4] or 1
-  elseif a == nil then
-    a = fallback and fallback[4] or 1
-  end
-
-  r, g, b, a = Clamp(r, 0, 1), Clamp(g, 0, 1), Clamp(b, 0, 1), Clamp(a, 0, 1)
-  cached = { r, g, b, a }
-  CS_COLOR_CACHE[token] = cached
-  return r, g, b, a
+  return _CS_GetDB().showSocketStrip
 end
 
 local function GetTextColor()
-  return ColorFromTheme("text", CS_FALLBACK_TEXT)
+  return unpack(Theme.GetColors().text)
 end
 
--- CharacterSheet theme roles.
 local function CS_BG()
-  return ColorFromTheme("background", CS_FALLBACK_BG)
+  return unpack(Theme.GetColors().background)
 end
 
 local function CS_CONTROL()
-  return ColorFromTheme("control", CS_FALLBACK_CONTROL)
+  return unpack(Theme.GetColors().control)
 end
 
 local function CS_B()
-  return ColorFromTheme("border", CS_FALLBACK_BORDER)
+  return unpack(Theme.GetColors().border)
 end
 
 local function CS_ACCENT()
-  return ColorFromTheme("accent", CS_FALLBACK_ACCENT)
+  return unpack(Theme.GetColors().accent)
 end
 
 local ENCHANTABLE_SLOTS = ns.Client.IsForever and {
@@ -316,96 +247,45 @@ local function IsEnchantMissing(unit, slotId, itemLink)
   return UnitLevel(unit) >= GetMaxLevelForPlayerExpansion()
 end
 
-local function StripTextures(frame, kill)
-  if not frame or not frame.GetRegions then
-    return
-  end
-
+local function StripTextures(frame)
   for _, region in ipairs({ frame:GetRegions() }) do
-    if region and region.IsObjectType and region:IsObjectType("Texture") then
-      if kill and region.SetTexture then
-        region:SetTexture(nil)
-      elseif region.SetAlpha then
-        region:SetAlpha(0)
-      end
+    if region:IsObjectType("Texture") then
+      region:SetTexture(nil)
     end
   end
 end
 
-local function CS_MarkItemSlotBlizzardTextures(button, keepIcon, keepIgnore)
-  if not button or button._puiCharSlotTexturesMarked or not button.GetRegions then
-    return
-  end
-
-  for _, region in ipairs({ button:GetRegions() }) do
-    if region and region.IsObjectType and region:IsObjectType("Texture") then
-      if region ~= keepIcon and region ~= keepIgnore then
-        region._puiCharBlizzardSlotTexture = true
-      end
+-- Item slots carry their inventory slot as ID. Other children have ID 0.
+local function CS_ForEachSlotButton(itemsFrame, callback)
+  for _, button in ipairs({ itemsFrame:GetChildren() }) do
+    if button:GetID() > 0 then
+      callback(button)
     end
   end
-
-  button._puiCharSlotTexturesMarked = true
-end
-
-local function CS_IsOwnedBlizzardSlotTexture(region)
-  return region and region._puiCharBlizzardSlotTexture == true
-end
-
-
-local function CS_HideItemSlotChrome(button)
-  if not button then
-    return
-  end
-
-  -- Strip common Blizzard chrome layers on item buttons (varies by template).
-  if button.IconBorder  then button.IconBorder:SetAlpha(0) end
-  if button.IconBorder2 then button.IconBorder2:SetAlpha(0) end
-  if button.Border      then button.Border:SetAlpha(0) end
-  if button.Border2     then button.Border2:SetAlpha(0) end
-  if button.BorderFrame then button.BorderFrame:SetAlpha(0) end
-  if button.NineSlice   then button.NineSlice:Hide() end
-
-  local nt = button.GetNormalTexture and button:GetNormalTexture()
-  if nt and nt.SetAlpha then nt:SetAlpha(0) end
-
-  local ht = button.GetHighlightTexture and button:GetHighlightTexture()
-  if ht and ht.SetAlpha then ht:SetAlpha(0) end
-
-  local pt = button.GetPushedTexture and button:GetPushedTexture()
-  if pt and pt.SetAlpha then pt:SetAlpha(0) end
 end
 
 local function SkinItemSlotButton(button)
-  if not button then
-    return
-  end
+  button.IconBorder:SetAlpha(0)
+  if ns.Client.IsForever then button.BorderFrame:SetAlpha(0) end
+  button:GetNormalTexture():SetAlpha(0)
+  button:GetHighlightTexture():SetAlpha(0)
+  button:GetPushedTexture():SetAlpha(0)
 
-  CS_HideItemSlotChrome(button)
-
-  if not button._puiCharItemSlotSkinned or button._puiCharItemSlotIconSkin ~= IconSkin then
-    local keepIcon = button.icon or button.Icon or button.IconTexture
-    local keepIgnore = button.ignoreTexture
-
-    CS_MarkItemSlotBlizzardTextures(button, keepIcon, keepIgnore)
-
-    button._puiCharItemSlotSkinned = true
-    button._puiCharItemSlotIconSkin = IconSkin
-  end
-
-  if button.GetRegions then
+  if not button._puiCharBlizzardTextures then
+    local textures = {}
     for _, region in ipairs({ button:GetRegions() }) do
-      if region and region.IsObjectType and region:IsObjectType("Texture") then
-        if CS_IsOwnedBlizzardSlotTexture(region) then
-          if region.SetAlpha then
-            region:SetAlpha(0)
-          end
-        end
+      if region:IsObjectType("Texture") and region ~= button.icon and region ~= button.ignoreTexture then
+        textures[#textures + 1] = region
       end
     end
+    button._puiCharBlizzardTextures = textures
   end
 
-  -- Blizzard can restore slot masks/chrome during its own refresh paths.
+  for _, texture in ipairs(button._puiCharBlizzardTextures) do
+    texture:SetAlpha(0)
+  end
+
+  -- Blizzard can restore slot masks during its own refresh paths.
   IconSkin.StripIconMasks(button)
 end
 
@@ -413,10 +293,6 @@ end
 -- CharacterFrame shell background
 
 local function EnsureShellHost()
-  if not CharacterFrame then
-    return
-  end
-
   local host = CharacterSheet._shellHost
 
   if not host then
@@ -424,8 +300,7 @@ local function EnsureShellHost()
     CharacterSheet._shellHost = host
 
     -- Never eat mouse input (let Blizzard frame handle all clicks).
-    if host.EnableMouse then host:EnableMouse(false) end
-    if host.SetMouseClickEnabled then host:SetMouseClickEnabled(false) end
+    host:EnableMouse(false)
   end
 
   host:ClearAllPoints()
@@ -453,10 +328,6 @@ function CharacterSheet:SetShellExtended(extended)
 end
 
 local function EnsureCharacterAverageItemLevelText()
-  if not (CharacterFrame and CharacterStatsPane and CharacterStatsPane.ItemLevelFrame and CharacterStatsPane.ItemLevelFrame.Value) then
-    return nil
-  end
-
   local fs = CharacterFrame._puiAvgItemLevelText
   if not fs then
     fs = CharacterStatsPane.ItemLevelFrame:CreateFontString(nil, "ARTWORK")
@@ -469,23 +340,19 @@ local function EnsureCharacterAverageItemLevelText()
 end
 
 local function CS_GetShowBagItemLevel()
-  local csdb = _CS_GetDB()
-  return csdb and csdb.showBagItemLevel == true
+  return _CS_GetDB().showBagItemLevel
 end
 
 local function CS_GetShowStatRatings()
-  local csdb = _CS_GetDB()
-  return csdb and csdb.showStatRatings == true
+  return _CS_GetDB().showStatRatings
 end
 
 local function CS_GetHighlightStatGear()
-  local csdb = _CS_GetDB()
-  return not csdb or csdb.highlightStatGear ~= false
+  return _CS_GetDB().highlightStatGear
 end
 
 local function CS_GetShowMaxHealth()
-  local csdb = _CS_GetDB()
-  return not csdb or csdb.showMaxHealth ~= false
+  return _CS_GetDB().showMaxHealth
 end
 
 local function CS_RefreshMaxHealthEvents()
@@ -499,14 +366,10 @@ local function CS_RefreshMaxHealthEvents()
 end
 
 local function CS_GetUsePleebUIFont()
-  local csdb = _CS_GetDB()
-  return csdb and csdb.usePleebUIFont == true
+  return _CS_GetDB().usePleebUIFont
 end
 
 function CharacterSheet:StyleStatRow(statFrame)
-  if not (statFrame and statFrame.Label) then
-    return
-  end
   if statFrame.Background then
     statFrame.Background:SetAlpha(0)
   end
@@ -518,10 +381,6 @@ function CharacterSheet:StyleStatRow(statFrame)
 end
 
 local function CS_TrackCharacterStatFrame(statFrame)
-  if not (statFrame and statFrame.Label and statFrame.Value) then
-    return
-  end
-
   if not statFrame._puiCharacterStatFontTracked then
     CharacterSheet._statFontFrames[#CharacterSheet._statFontFrames + 1] = statFrame
     statFrame._puiCharacterStatFontTracked = true
@@ -529,10 +388,6 @@ local function CS_TrackCharacterStatFrame(statFrame)
 end
 
 local function CS_RestoreCharacterStatFont(statFrame)
-  if not (statFrame and statFrame.Label and statFrame.Value) then
-    return
-  end
-
   local labelR, labelG, labelB, labelA = statFrame.Label:GetTextColor()
   local valueR, valueG, valueB, valueA = statFrame.Value:GetTextColor()
   local secondaryValue = statFrame._puiSecondaryStatValue
@@ -557,7 +412,8 @@ local function CS_RestoreCharacterStatFont(statFrame)
 end
 
 local function CS_ApplyCharacterStatFont(statFrame)
-  if not (statFrame and statFrame.Label and statFrame.Value) or statFrame == CharacterStatsPane.ItemLevelFrame then
+  -- The item level row has no label.
+  if not statFrame.Label then
     return
   end
 
@@ -582,14 +438,7 @@ local function CS_RefreshCharacterStatFonts()
 end
 
 local function UpdateCharacterAverageItemLevelText()
-  if not (CharacterFrame and CharacterStatsPane and CharacterStatsPane.ItemLevelFrame and CharacterStatsPane.ItemLevelFrame.Value) then
-    return
-  end
-
   local fs = EnsureCharacterAverageItemLevelText()
-  if not fs then
-    return
-  end
 
   CharacterStatsPane.ItemLevelFrame.Value:Hide()
 
@@ -598,11 +447,6 @@ local function UpdateCharacterAverageItemLevelText()
     fs:SetText("")
     fs:Hide()
     return
-  end
-
-  local tr, tg, tb, ta = GetTextColor()
-  if CharacterStatsPane.ItemLevelFrame.Value.GetTextColor then
-    tr, tg, tb, ta = CharacterStatsPane.ItemLevelFrame.Value:GetTextColor()
   end
 
   local itemLevelText = CS_FormatItemLevel(itemLevel)
@@ -614,7 +458,7 @@ local function UpdateCharacterAverageItemLevelText()
     end
   end
 
-  fs:SetTextColor(tr, tg, tb, ta)
+  fs:SetTextColor(CharacterStatsPane.ItemLevelFrame.Value:GetTextColor())
   fs:SetText(itemLevelText)
   fs:Show()
 end
@@ -667,22 +511,16 @@ local CS_STAT_GROUPS = {
 local CS_DEFENSE_STATS = { "DODGE", "PARRY", "BLOCK" }
 
 local function CS_ClearSecondaryStatRatingText(statFrame)
-  local secondaryValue = statFrame and statFrame._puiSecondaryStatValue
+  local secondaryValue = statFrame._puiSecondaryStatValue
   if secondaryValue then
     secondaryValue:SetText("")
     secondaryValue:Hide()
   end
 
-  if statFrame and statFrame.Value then
-    statFrame.Value:Show()
-  end
+  statFrame.Value:Show()
 end
 
 local function CS_ForwardSecondaryStatRatingText(statFrame, ratingID)
-  if not (statFrame and statFrame.Value and ratingID) then
-    return
-  end
-
   if not CS_GetShowStatRatings() then
     CS_ClearSecondaryStatRatingText(statFrame)
     return
@@ -740,7 +578,7 @@ end
 
 local function CS_RefreshSecondaryStatRatingTexts()
   for _, statFrame in ipairs(CharacterSheet._statFontFrames) do
-    local statKey = statFrame and statFrame._puiItemStatKey
+    local statKey = statFrame._puiItemStatKey
     local ratingID = statKey and SECONDARY_STAT_RATING_IDS[statKey]
 
     if ratingID then
@@ -752,10 +590,6 @@ local function CS_RefreshSecondaryStatRatingTexts()
 end
 
 local function CS_EnsureMaxHealthRow()
-  if not CharacterStatsPane then
-    return nil
-  end
-
   local row = CharacterSheet._maxHealthRow
   if row then
     return row
@@ -777,11 +611,11 @@ local function CS_EnsureMaxHealthRow()
 end
 
 local function CS_UpdateMaxHealthValue()
-  local row = CS_EnsureMaxHealthRow()
-  if not row or not CS_GetShowMaxHealth() then
+  if not CS_GetShowMaxHealth() then
     return
   end
 
+  local row = CS_EnsureMaxHealthRow()
   local maxHealth = _G.UnitHealthMax("player")
   if issecretvalue(maxHealth) then
     row.Value:SetText(maxHealth)
@@ -792,20 +626,12 @@ local function CS_UpdateMaxHealthValue()
 end
 
 local function CS_LayoutMaxHealthRow()
-  if not CharacterStatsPane then
-    return
-  end
-
   local row = CS_EnsureMaxHealthRow()
-  if not row then
-    return
-  end
-
   local staminaFrame
   local armorFrame
 
   for _, statFrame in ipairs(CharacterSheet._statFontFrames) do
-    if statFrame and statFrame.IsShown and statFrame:IsShown() then
+    if statFrame:IsShown() then
       if statFrame._puiAttributeStat == "STAMINA" then
         staminaFrame = statFrame
       elseif statFrame._puiAttributeStat == "ARMOR" then
@@ -836,20 +662,11 @@ local function CS_LayoutMaxHealthRow()
 end
 
 local function CS_RefreshStatCategory(category, title)
-  if not category then
-    return
-  end
   category:SetSize(187, 16)
-  local text = category.Title or category.Text
-  if not text then
-    return
-  end
+  local text = category.Title
 
   if not category._puiStatHeaderStyled then
-    StripTextures(category, true)
-    if category._puiBg then
-      category._puiBg:SetBackdrop(nil)
-    end
+    StripTextures(category)
     category._puiHeaderLeft = category:CreateTexture(nil, "ARTWORK")
     category._puiHeaderRight = category:CreateTexture(nil, "ARTWORK")
     category._puiHeaderLeft:SetHeight(1)
@@ -997,12 +814,8 @@ local function CS_SetItemStatHighlightVisible(highlight, visible, immediate)
   local fadeOut = highlight._puiFadeOut
 
   if immediate then
-    if fadeIn then
-      fadeIn:Stop()
-    end
-    if fadeOut then
-      fadeOut:Stop()
-    end
+    fadeIn:Stop()
+    fadeOut:Stop()
 
     highlight._puiStatVisible = visible
     highlight:SetAlpha(visible and 1 or 0)
@@ -1011,7 +824,7 @@ local function CS_SetItemStatHighlightVisible(highlight, visible, immediate)
   end
 
   if visible then
-    if fadeOut and fadeOut:IsPlaying() then
+    if fadeOut:IsPlaying() then
       fadeOut:Stop()
     end
 
@@ -1023,9 +836,7 @@ local function CS_SetItemStatHighlightVisible(highlight, visible, immediate)
     end
 
     highlight._puiStatVisible = true
-    if fadeIn then
-      fadeIn:Play()
-    end
+    fadeIn:Play()
     return
   end
 
@@ -1033,7 +844,7 @@ local function CS_SetItemStatHighlightVisible(highlight, visible, immediate)
     return
   end
 
-  if fadeOut and not fadeOut:IsPlaying() then
+  if not fadeOut:IsPlaying() then
     fadeOut:Play()
   end
 end
@@ -1045,19 +856,14 @@ local function CS_ClearItemStatHighlights(immediate)
 
   CharacterSheet._activeItemStatHighlight = false
 
-  local frame = _G.PaperDollItemsFrame
-  if not (frame and frame.GetChildren) then
-    return
-  end
-
-  for _, button in ipairs({ frame:GetChildren() }) do
-    CS_SetItemStatHighlightVisible(button and button._puiCharStatHighlight, false, immediate)
-  end
+  CS_ForEachSlotButton(PaperDollItemsFrame, function(button)
+    CS_SetItemStatHighlightVisible(button._puiCharStatHighlight, false, immediate)
+  end)
 end
 
 local function CS_RequestItemStatHighlightClear()
   local hovered = CharacterSheet._hoveredStatFrame
-  if hovered and hovered.IsMouseOver and hovered:IsMouseOver() then
+  if hovered and hovered:IsMouseOver() then
     return
   end
 
@@ -1070,7 +876,7 @@ local function CS_ShowItemStatHighlights(statFrame)
     return
   end
 
-  local statKey = statFrame and statFrame._puiItemStatKey
+  local statKey = statFrame._puiItemStatKey
   if not statKey then
     return
   end
@@ -1084,18 +890,12 @@ local function CS_ShowItemStatHighlights(statFrame)
   CS_ClearItemStatHighlights()
   CharacterSheet._activeItemStatHighlight = statKey
 
-  local frame = _G.PaperDollItemsFrame
-  if not (frame and frame.GetChildren) then
-    return
-  end
-
-  for _, button in ipairs({ frame:GetChildren() }) do
-    local presence = button and button._puiCharItemStatPresence
-    local highlight = button and button._puiCharStatHighlight
-    if presence and highlight and presence[statKey] == true then
-      CS_SetItemStatHighlightVisible(highlight, true, false)
+  CS_ForEachSlotButton(PaperDollItemsFrame, function(button)
+    local presence = button._puiCharItemStatPresence
+    if presence and presence[statKey] then
+      CS_SetItemStatHighlightVisible(button._puiCharStatHighlight, true, false)
     end
-  end
+  end)
 end
 
 CS_ShowGroupedStatTooltip = function(statFrame)
@@ -1108,10 +908,6 @@ CS_ShowGroupedStatTooltip = function(statFrame)
 end
 
 local function CS_SetupPaperDollValueHooks()
-  if CharacterSheet._paperDollValueHooks then
-    return
-  end
-
   hooksecurefunc("PaperDollFrame_UpdateStats", function()
     UpdateCharacterAverageItemLevelText()
     CS_LayoutMaxHealthRow()
@@ -1161,66 +957,45 @@ local function CS_SetupPaperDollValueHooks()
   hooksecurefunc("PaperDollStatTooltip", CS_ShowItemStatHighlights)
   hooksecurefunc("Mastery_OnEnter", CS_ShowItemStatHighlights)
   hooksecurefunc("GameTooltip_Hide", CS_RequestItemStatHighlightClear)
-
-  CharacterSheet._paperDollValueHooks = true
 end
 
 local function CS_SetShowBagItemLevel(v)
-  local csdb = _CS_GetDB()
-  if csdb then
-    csdb.showBagItemLevel = not not v
-  end
+  _CS_GetDB().showBagItemLevel = v
 
   UpdateCharacterAverageItemLevelText()
 end
 
 local function CS_SetShowStatRatings(v)
-  local csdb = _CS_GetDB()
-  if csdb then
-    csdb.showStatRatings = not not v
-  end
+  _CS_GetDB().showStatRatings = v
 
-  if CharacterStatsPane and CharacterStatsPane.IsShown and CharacterStatsPane:IsShown() then
+  if CharacterStatsPane:IsShown() then
     CS_RefreshSecondaryStatRatingTexts()
   end
 end
 
 local function CS_SetHighlightStatGear(v)
-  local csdb = _CS_GetDB()
-  if csdb then
-    csdb.highlightStatGear = not not v
-  end
+  _CS_GetDB().highlightStatGear = v
 
   CS_ClearItemStatHighlights()
-  if v and CS_RefreshPlayerItemStatPresence then
+  if v then
     CS_RefreshPlayerItemStatPresence()
   end
 end
 
 local function CS_SetShowMaxHealth(v)
-  local csdb = _CS_GetDB()
-  if csdb then
-    csdb.showMaxHealth = not not v
-  end
+  _CS_GetDB().showMaxHealth = v
 
   CS_LayoutMaxHealthRow()
   CS_RefreshMaxHealthEvents()
 end
 
 local function CS_SetUsePleebUIFont(v)
-  local csdb = _CS_GetDB()
-  if csdb then
-    csdb.usePleebUIFont = not not v
-  end
+  _CS_GetDB().usePleebUIFont = v
 
   CS_RefreshCharacterStatFonts()
 end
 
 local function EnsureInspectAverageItemLevelText()
-  if not (InspectFrame and InspectPaperDollItemsFrame) then
-    return nil
-  end
-
   local fs = InspectFrame._puiAvgItemLevelText
   if not fs then
     fs = InspectPaperDollItemsFrame:CreateFontString(nil, "ARTWORK")
@@ -1233,16 +1008,9 @@ local function EnsureInspectAverageItemLevelText()
 end
 
 local function UpdateInspectAverageItemLevelText(expectedGUID)
-  if not InspectFrame then
-    return
-  end
-
   local fs = EnsureInspectAverageItemLevelText()
-  if not fs then
-    return
-  end
 
-  if not (InspectPaperDollFrame and InspectPaperDollFrame.IsShown and InspectPaperDollFrame:IsShown()) then
+  if not InspectPaperDollFrame:IsShown() then
     fs:SetText("")
     fs:Hide()
     return
@@ -1281,48 +1049,23 @@ local function CS_ClearInspectAverageItemLevelText()
 end
 
 local function CS_HideInspectSlotOverlay(button)
-  if button then
-    button._puiCharOverlaySignature = nil
-    button._puiCharOverlayNextSignature = nil
-    button._puiCharOverlayComplete = nil
-  end
+  button._puiCharOverlaySignature = nil
 
-  local overlay = button and button._puiCharOverlay
+  local overlay = button._puiCharOverlay
   if not overlay then
     return
   end
 
-  if overlay.ilvl then
-    overlay.ilvl:SetText("")
-    overlay.ilvl:Hide()
-  end
-
-  if overlay.enchant then
-    overlay.enchant:SetTexture(nil)
-    overlay.enchant:Hide()
-  end
-
-  if overlay.gems then
-    overlay.gems:Hide()
-    local icons = overlay.gems.icons or {}
-    for i = 1, #icons do
-      icons[i]:Hide()
-    end
-  end
+  overlay.ilvl:SetText("")
+  overlay.ilvl:Hide()
+  overlay.enchant:SetTexture(nil)
+  overlay.enchant:Hide()
+  overlay.gems:Hide()
 end
 
 local function CS_ForEachInspectSlotButton(callback)
-  if not (InspectPaperDollItemsFrame and InspectPaperDollItemsFrame.GetChildren and callback) then
-    return
-  end
-
-  for _, button in ipairs({ InspectPaperDollItemsFrame:GetChildren() }) do
-    if button and button.GetID then
-      local slotId = button:GetID()
-      if slotId and slotId > 0 then
-        callback(button, slotId)
-      end
-    end
+  if InspectPaperDollItemsFrame then
+    CS_ForEachSlotButton(InspectPaperDollItemsFrame, callback)
   end
 end
 
@@ -1358,7 +1101,7 @@ local function CS_RefreshInspectData(expectedGUID)
     return
   end
 
-  if not (InspectFrame and InspectFrame.IsShown and InspectFrame:IsShown()) then
+  if not (InspectFrame and InspectFrame:IsShown()) then
     return
   end
 
@@ -1387,41 +1130,21 @@ end
 
 -- Supplemental character / inspect parity skinning
 local function CS_ApplyBackdrop(frame, colorFunc)
-  if not frame then
-    return nil
-  end
-
   local bg = EnsureBackdropFrame(frame)
-  if not (bg and bg.SetBackdrop) then
-    return bg
-  end
-
-  local edgeSize = Theme.GetEdgeSize()
   bg:SetBackdrop({
     bgFile   = "Interface\\Buttons\\WHITE8x8",
     edgeFile = "Interface\\Buttons\\WHITE8x8",
-    edgeSize = edgeSize,
+    edgeSize = Theme.GetEdgeSize(),
   })
-
-  local r, g, b, a = CS_BG()
-  if type(colorFunc) == "function" then
-    r, g, b, a = colorFunc()
-  end
-
-  local br, bgG, bB, bA = CS_B()
-  bg:SetBackdropColor(r, g, b, a)
-  bg:SetBackdropBorderColor(br, bgG, bB, bA)
+  bg:SetBackdropColor(colorFunc())
+  bg:SetBackdropBorderColor(CS_B())
 
   return bg
 end
 
 local function CS_SkinButton(button)
-  if not button then
-    return
-  end
-
   if not button._puiCharButtonSkinned then
-    StripTextures(button, true)
+    StripTextures(button)
     button._puiCharButtonSkinned = true
   end
 
@@ -1435,12 +1158,8 @@ local function CS_SkinButton(button)
 end
 
 local function CS_SkinCloseButton(button)
-  if not button then
-    return
-  end
-
   if not button._puiCharCloseSkinned then
-    StripTextures(button, true)
+    StripTextures(button)
     button._puiCharCloseSkinned = true
   end
 
@@ -1448,17 +1167,7 @@ local function CS_SkinCloseButton(button)
 end
 
 local function CS_SkinTextureIcon(icon)
-  if not icon then
-    return
-  end
-
-  if icon.SetTexCoord then
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  end
-
-  if icon.SetMaskTexture then
-    icon:SetMaskTexture(nil)
-  end
+  icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
   local host = icon._puiCharIconBackdrop
   if not host then
@@ -1473,10 +1182,6 @@ local function CS_SkinTextureIcon(icon)
 end
 
 local function CS_SkinModelControlButtons(controlFrame)
-  if not controlFrame then
-    return
-  end
-
   for _, key in ipairs({
     "zoomInButton",
     "zoomOutButton",
@@ -1495,50 +1200,41 @@ end
 local function CS_SkinSidebarTabs()
   for index = 1, 3 do
     local tab = _G["PaperDollSidebarTab" .. index]
-    if tab then
-      local pane = _G.GetPaperDollSideBarFrame(index)
-      local selected = pane:IsShown()
-      local r, g, b = CS_ACCENT()
-      local background = CS_ApplyBackdrop(tab, CS_CONTROL)
-      if selected then
-        background:SetBackdropBorderColor(r, g, b, 0.85)
-      end
-
-      if not tab._puiCharSidebarStyled then
-        if tab.TabBg then tab.TabBg:SetAlpha(0) end
-        if tab.Hider then tab.Hider:SetAlpha(0) end
-        if tab.Highlight then tab.Highlight:SetAlpha(0) end
-
-        local normal = tab:GetNormalTexture()
-        if normal then normal:SetAlpha(0) end
-
-        tab._puiCharUnderline = tab:CreateTexture(nil, "OVERLAY")
-        tab._puiCharUnderline:SetHeight(2)
-        tab._puiCharUnderline:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 2, 1)
-        tab._puiCharUnderline:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -2, 1)
-        tab._puiCharSidebarStyled = true
-      end
-
-      if tab.Icon then
-        if index == 1 then
-          tab.Icon:SetTexCoord(0, 1, 0, 1)
-        else
-          local coords = _G.PAPERDOLL_SIDEBARS[index].texCoords
-          tab.Icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-        end
-        tab.Icon:ClearAllPoints()
-        tab.Icon:SetPoint("CENTER", tab, "CENTER", 0, 0)
-        tab.Icon:SetSize(29, 29)
-        if selected then
-          tab.Icon:SetVertexColor(1, 1, 1, 1)
-        else
-          tab.Icon:SetVertexColor(0.78, 0.78, 0.78, tab:IsEnabled() and 0.85 or 0.35)
-        end
-      end
-
-      tab._puiCharUnderline:SetColorTexture(r, g, b, 1)
-      tab._puiCharUnderline:SetShown(selected)
+    local selected = _G.GetPaperDollSideBarFrame(index):IsShown()
+    local r, g, b = CS_ACCENT()
+    local background = CS_ApplyBackdrop(tab, CS_CONTROL)
+    if selected then
+      background:SetBackdropBorderColor(r, g, b, 0.85)
     end
+
+    if not tab._puiCharUnderline then
+      tab.TabBg:SetAlpha(0)
+      tab.Hider:SetAlpha(0)
+      tab.Highlight:SetAlpha(0)
+
+      tab._puiCharUnderline = tab:CreateTexture(nil, "OVERLAY")
+      tab._puiCharUnderline:SetHeight(2)
+      tab._puiCharUnderline:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 2, 1)
+      tab._puiCharUnderline:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -2, 1)
+    end
+
+    if index == 1 then
+      tab.Icon:SetTexCoord(0, 1, 0, 1)
+    else
+      local coords = _G.PAPERDOLL_SIDEBARS[index].texCoords
+      tab.Icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+    end
+    tab.Icon:ClearAllPoints()
+    tab.Icon:SetPoint("CENTER", tab, "CENTER", 0, 0)
+    tab.Icon:SetSize(29, 29)
+    if selected then
+      tab.Icon:SetVertexColor(1, 1, 1, 1)
+    else
+      tab.Icon:SetVertexColor(0.78, 0.78, 0.78, tab:IsEnabled() and 0.85 or 0.35)
+    end
+
+    tab._puiCharUnderline:SetColorTexture(r, g, b, 1)
+    tab._puiCharUnderline:SetShown(selected)
   end
 end
 
@@ -1580,7 +1276,7 @@ end
 
 function CharacterSheet:FilterGearManagerIcons()
   local popup = _G.GearManagerPopupFrame
-  if not (popup and popup:IsShown() and popup.iconDataProvider and popup._puiCharIconSearch) then
+  if not (popup:IsShown() and popup.iconDataProvider) then
     return
   end
 
@@ -1700,7 +1396,6 @@ end
 
 function CharacterSheet:ConfigureGearManagerPopup()
   local popup = _G.GearManagerPopupFrame
-  if not popup then return end
 
   if not gearPopupSearch[popup] then
     local search = CreateFrame("EditBox", nil, popup.BorderBox, "SearchBoxTemplate")
@@ -1766,51 +1461,36 @@ function CharacterSheet:ConfigureGearManagerPopup()
 end
 
 local function CS_SkinEquipmentManagerPane()
-  local pane = PaperDollFrame and PaperDollFrame.EquipmentManagerPane
-  if not pane then
-    return
-  end
+  local pane = PaperDollFrame.EquipmentManagerPane
 
   local function UpdateChild(child)
-    if not child or not child.icon then
-      return
-    end
+    child.BgTop:SetAlpha(0)
+    child.BgMiddle:SetAlpha(0)
+    child.BgBottom:SetAlpha(0)
 
-    if child.BgTop then child.BgTop:SetAlpha(0) end
-    if child.BgMiddle then child.BgMiddle:SetAlpha(0) end
-    if child.BgBottom then child.BgBottom:SetAlpha(0) end
+    child.HighlightBar:SetColorTexture(1, 1, 1, 0.25)
+    child.HighlightBar:SetDrawLayer("BACKGROUND")
 
-    if child.HighlightBar and child.HighlightBar.SetColorTexture then
-      child.HighlightBar:SetColorTexture(1, 1, 1, 0.25)
-      child.HighlightBar:SetDrawLayer("BACKGROUND")
-    end
-
-    if child.SelectedBar and child.SelectedBar.SetColorTexture then
-      local ar, ag, ab = CS_ACCENT()
-      child.SelectedBar:SetColorTexture(ar, ag, ab, 0.18)
-      child.SelectedBar:SetDrawLayer("BACKGROUND")
-    end
+    local ar, ag, ab = CS_ACCENT()
+    child.SelectedBar:SetColorTexture(ar, ag, ab, 0.18)
+    child.SelectedBar:SetDrawLayer("BACKGROUND")
 
     CS_SkinTextureIcon(child.icon)
   end
 
   ns.BlizzardSkins.ScrollBar(pane.ScrollBar)
 
-  if pane.ScrollBox and pane.ScrollBox.ForEachFrame then
-    if not pane.ScrollBox._puiCharHooked then
-      hooksecurefunc(pane.ScrollBox, "Update", function(scrollBox)
-        scrollBox:ForEachFrame(UpdateChild)
-      end)
-      pane.ScrollBox._puiCharHooked = true
-    end
-
-    pane.ScrollBox:ForEachFrame(UpdateChild)
+  if not pane.ScrollBox._puiCharHooked then
+    hooksecurefunc(pane.ScrollBox, "Update", function(scrollBox)
+      scrollBox:ForEachFrame(UpdateChild)
+    end)
+    pane.ScrollBox._puiCharHooked = true
   end
 
-  CS_SkinButton(_G.PaperDollFrameEquipSet)
-  CS_SkinButton(_G.PaperDollFrameSaveSet)
+  pane.ScrollBox:ForEachFrame(UpdateChild)
 
-
+  CS_SkinButton(pane.EquipSet)
+  CS_SkinButton(pane.SaveSet)
 
   CharacterSheet:ConfigureGearManagerPopup()
 end
@@ -1818,9 +1498,7 @@ end
 local function CS_EnsureEquipmentFlyoutPagingControls()
   -- 12.1.7 updates four paging controls that its stock flyout XML does not create.
   if select(4, GetBuildInfo()) ~= 120107 then return end
-  local flyout = _G.EquipmentFlyoutFrame
-  local nav = flyout and flyout.NavigationFrame
-  if not nav then return end
+  local nav = EquipmentFlyoutFrame.NavigationFrame
 
   for _, key in ipairs({ "PageTurnIndicatorLeft", "PrevPagePrompt", "PageTurnIndicatorRight", "NextPagePrompt" }) do
     if not nav[key] then
@@ -1831,104 +1509,51 @@ local function CS_EnsureEquipmentFlyoutPagingControls()
   end
 end
 
-local function CS_SkinEquipmentFlyout()
-  if not _G.EquipmentFlyoutFrame then
-    return
-  end
+local function CS_UpdateEquipmentFlyoutItems()
+  local flyout = EquipmentFlyoutFrame
+  flyout:SetFrameStrata("FULLSCREEN_DIALOG")
+  flyout.buttonFrame:SetFrameStrata("FULLSCREEN_DIALOG")
+  flyout.NavigationFrame:SetFrameStrata("FULLSCREEN_DIALOG")
+  StripTextures(flyout.buttonFrame)
+  CS_ApplyBackdrop(flyout.buttonFrame, CS_BG)
 
-  local function UpdateItems()
-    local flyout = _G.EquipmentFlyoutFrame
-    flyout:SetFrameStrata("FULLSCREEN_DIALOG")
-
-    local holder = flyout.buttonFrame
-    if holder then
-      holder:SetFrameStrata("FULLSCREEN_DIALOG")
-      StripTextures(holder, true)
-      CS_ApplyBackdrop(holder, CS_BG)
-    end
-
-    local navigation = flyout.NavigationFrame
-    if navigation then
-      navigation:SetFrameStrata("FULLSCREEN_DIALOG")
-    end
-
-    if _G.EquipmentFlyoutFrame.buttons then
-      for _, button in pairs(_G.EquipmentFlyoutFrame.buttons) do
-        if button then
-          local keepIcon = button.icon or button.Icon or button.IconTexture
-
-          local nt = button.GetNormalTexture and button:GetNormalTexture()
-          if nt and nt.SetAlpha then nt:SetAlpha(0) end
-
-          local pt = button.GetPushedTexture and button:GetPushedTexture()
-          if pt and pt.SetAlpha then pt:SetAlpha(0) end
-
-          local ht = button.GetHighlightTexture and button:GetHighlightTexture()
-          if ht and ht.SetAlpha then ht:SetAlpha(0) end
-
-          if button.GetRegions then
-            for _, region in ipairs({ button:GetRegions() }) do
-              if region and region.IsObjectType and region:IsObjectType("Texture") and region ~= keepIcon then
-                if region.SetAlpha then
-                  region:SetAlpha(0)
-                end
-              end
-            end
-          end
-
-          CS_ApplyBackdrop(button, CS_CONTROL)
-
-          if button.icon then
-            button.icon:ClearAllPoints()
-            button.icon:SetPoint("TOPLEFT", button, "TOPLEFT", 1, -1)
-            button.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
-            CS_SkinTextureIcon(button.icon)
-          end
-
-          if button.IconBorder then
-            button.IconBorder:SetAlpha(0)
-          end
-        end
+  for _, button in ipairs(flyout.buttons) do
+    for _, region in ipairs({ button:GetRegions() }) do
+      if region:IsObjectType("Texture") and region ~= button.icon then
+        region:SetAlpha(0)
       end
     end
+
+    CS_ApplyBackdrop(button, CS_CONTROL)
+    button.icon:ClearAllPoints()
+    button.icon:SetPoint("TOPLEFT", button, "TOPLEFT", 1, -1)
+    button.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
+    CS_SkinTextureIcon(button.icon)
   end
+end
 
-  local function UpdateNavigation()
-    local nav = _G.EquipmentFlyoutFrame.NavigationFrame
-    if not nav then
-      return
-    end
+local function CS_UpdateEquipmentFlyoutNavigation()
+  local flyout = EquipmentFlyoutFrame
+  local nav = flyout.NavigationFrame
+  nav:ClearAllPoints()
+  nav:SetPoint("TOPLEFT", flyout.buttonFrame, "BOTTOMLEFT", 0, -2)
+  nav:SetPoint("TOPRIGHT", flyout.buttonFrame, "BOTTOMRIGHT", 0, -2)
 
-    nav:ClearAllPoints()
-    if _G.EquipmentFlyoutFrameButtons then
-      nav:SetPoint("TOPLEFT", _G.EquipmentFlyoutFrameButtons, "BOTTOMLEFT", 0, -2)
-      nav:SetPoint("TOPRIGHT", _G.EquipmentFlyoutFrameButtons, "BOTTOMRIGHT", 0, -2)
-    end
+  StripTextures(nav)
+  CS_ApplyBackdrop(nav, CS_BG)
+  ns.BlizzardSkins.Arrow(nav.PrevButton, "<")
+  ns.BlizzardSkins.Arrow(nav.NextButton, ">")
+end
 
-    StripTextures(nav, true)
-    CS_ApplyBackdrop(nav, CS_BG)
-    ns.BlizzardSkins.Arrow(nav.PrevButton, "<")
-    ns.BlizzardSkins.Arrow(nav.NextButton, ">")
-  end
-
-  if _G.EquipmentFlyoutFrameHighlight then
-    StripTextures(_G.EquipmentFlyoutFrameHighlight, true)
-  end
-
-  if _G.EquipmentFlyoutFrameButtons and _G.EquipmentFlyoutFrameButtons.bg1 then
-    _G.EquipmentFlyoutFrameButtons.bg1:SetAlpha(0)
-  end
-
-  if _G.EquipmentFlyoutFrameButtons and _G.EquipmentFlyoutFrameButtons.DisableDrawLayer then
-    _G.EquipmentFlyoutFrameButtons:DisableDrawLayer("ARTWORK")
-  end
-
-  UpdateItems()
-  UpdateNavigation()
+local function CS_SkinEquipmentFlyout()
+  EquipmentFlyoutFrame.buttonFrame.bg1:SetAlpha(0)
+  EquipmentFlyoutFrame.buttonFrame:DisableDrawLayer("ARTWORK")
+  CS_UpdateEquipmentFlyoutItems()
+  CS_UpdateEquipmentFlyoutNavigation()
 
   if not CharacterSheet._equipmentFlyoutHooked then
-    hooksecurefunc("EquipmentFlyout_UpdateItems", UpdateItems)
-    hooksecurefunc("EquipmentFlyout_SetBackgroundTexture", UpdateNavigation)
+    hooksecurefunc("EquipmentFlyout_UpdateItems", CS_UpdateEquipmentFlyoutItems)
+    hooksecurefunc("EquipmentFlyout_SetBackgroundTexture", CS_UpdateEquipmentFlyoutNavigation)
     CharacterSheet._equipmentFlyoutHooked = true
   end
 end
@@ -1955,9 +1580,7 @@ local function GetSlotItemLevel(unit, slotId)
       if CS_INSPECT_ITEM_REQUEST_GUIDS[itemID] ~= inspectGUID then
         CS_INSPECT_ITEM_REQUEST_GUIDS[itemID] = inspectGUID
         CS_INSPECT_PENDING_ITEM_IDS[itemID] = inspectGUID
-        if CS_EventDriver then
-          CS_EventDriver:RegisterEvent("ITEM_DATA_LOAD_RESULT")
-        end
+        CS_EventDriver:RegisterEvent("ITEM_DATA_LOAD_RESULT")
         C_Item.RequestLoadItemDataByID(itemID)
       end
     else
@@ -2184,7 +1807,7 @@ local function GetGemInfo(unit, slotId)
 end
 
 local function CS_RefreshItemStatHighlightColor(button)
-  local highlight = button and button._puiCharStatHighlight
+  local highlight = button._puiCharStatHighlight
   if not highlight then
     return
   end
@@ -2196,10 +1819,6 @@ local function CS_RefreshItemStatHighlightColor(button)
 end
 
 local function CS_EnsureItemStatHighlight(button)
-  if not button then
-    return nil
-  end
-
   local highlight = button._puiCharStatHighlight
   if highlight then
     return highlight
@@ -2282,7 +1901,7 @@ local function CS_AddPermanentEnchantStatPresence(cache, unit, slotId, presence)
       local text = line.leftText
       if text and not issecretvalue(text) then
         for statKey, statName in pairs(ITEM_STAT_DISPLAY_NAMES) do
-          if statName and text:find(statName, 1, true) then
+          if text:find(statName, 1, true) then
             presence[statKey] = true
           end
         end
@@ -2292,10 +1911,6 @@ local function CS_AddPermanentEnchantStatPresence(cache, unit, slotId, presence)
 end
 
 local function CS_UpdatePlayerItemStatPresence(button)
-  if not (button and button.GetID) then
-    return
-  end
-
   button._puiCharItemStatPresence = nil
 
   if InCombatLockdown() or not CS_GetHighlightStatGear() then
@@ -2303,10 +1918,6 @@ local function CS_UpdatePlayerItemStatPresence(button)
   end
 
   local slotId = button:GetID()
-  if not slotId then
-    return
-  end
-
   local cache, itemLink = CS_GetCachedSlotInfo("player", slotId)
   if not itemLink then
     return
@@ -2346,67 +1957,34 @@ CS_RefreshPlayerItemStatPresence = function()
     return
   end
 
-  if not (CharacterFrame and CharacterFrame.IsShown and CharacterFrame:IsShown()) then
-    return
-  end
-
-  local frame = _G.PaperDollItemsFrame
-  if not (frame and frame.GetChildren) then
-    return
-  end
-
-  for _, button in ipairs({ frame:GetChildren() }) do
-    if button and button.GetID and button:GetID() then
-      CS_UpdatePlayerItemStatPresence(button)
-    end
+  if CharacterFrame:IsShown() then
+    CS_ForEachSlotButton(PaperDollItemsFrame, CS_UpdatePlayerItemStatPresence)
   end
 end
 
 UpdateItemSlotOverlay = function(button, unit, allowDurability)
-  if not button or not button.GetID then
-    return
-  end
-
   local slotId = button:GetID()
-  if not slotId then
+  local durabilityCur, durabilityMax
+  if allowDurability then
+    durabilityCur, durabilityMax = GetInventoryItemDurability(slotId)
+  end
+
+  local signature = tostring(CS_SLOT_CACHE_VERSION)
+    .. "|" .. unit
+    .. "|" .. (CS_GetReadableUnitGUID(unit) or "")
+    .. "|" .. tostring(slotId)
+    .. "|" .. tostring(GetInventoryItemLink(unit, slotId) or "")
+    .. "|" .. tostring(GetInventoryItemQuality(unit, slotId) or "")
+    .. "|" .. tostring(durabilityCur or "")
+    .. "|" .. tostring(durabilityMax or "")
+    .. "|" .. tostring(CS_GetShowEnchants())
+    .. "|" .. tostring(CS_GetShowSocketIcons())
+    .. "|" .. tostring(button:GetWidth())
+    .. "x" .. tostring(button:GetHeight())
+
+  if button._puiCharOverlaySignature == signature then
     return
   end
-
-  unit = unit or "player"
-  if allowDurability == nil then
-    allowDurability = true
-  end
-
-  local signature = button._puiCharOverlayNextSignature
-  if not signature then
-    local sigLink = GetInventoryItemLink(unit, slotId) or ""
-    local sigQuality = GetInventoryItemQuality(unit, slotId) or ""
-    local sigDurabilityCur, sigDurabilityMax = "", ""
-    if allowDurability then
-      sigDurabilityCur, sigDurabilityMax = GetInventoryItemDurability(slotId)
-      sigDurabilityCur = sigDurabilityCur or ""
-      sigDurabilityMax = sigDurabilityMax or ""
-    end
-
-    signature = tostring(CS_SLOT_CACHE_VERSION)
-      .. "|" .. tostring(unit or "")
-      .. "|" .. (CS_GetReadableUnitGUID(unit) or "")
-      .. "|" .. tostring(slotId)
-      .. "|" .. tostring(sigLink or "")
-      .. "|" .. tostring(sigQuality or "")
-      .. "|" .. tostring(sigDurabilityCur or "")
-      .. "|" .. tostring(sigDurabilityMax or "")
-      .. "|" .. tostring(CS_GetShowEnchants())
-      .. "|" .. tostring(CS_GetShowSocketIcons())
-      .. "|" .. tostring(button.GetWidth and button:GetWidth() or "")
-      .. "x" .. tostring(button.GetHeight and button:GetHeight() or "")
-  end
-
-  if button._puiCharOverlayComplete and button._puiCharOverlaySignature == signature then
-    button._puiCharOverlayNextSignature = nil
-    return
-  end
-  button._puiCharOverlayNextSignature = nil
 
   local overlay = button._puiCharOverlay
 
@@ -2429,8 +2007,8 @@ UpdateItemSlotOverlay = function(button, unit, allowDurability)
 
     overlay.gems = CreateFrame("Frame", nil, overlay)
     overlay.gems:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 1, 1)
-    overlay.gems:SetSize(button:GetWidth() or 32, 12)
-    overlay.gems.icons = overlay.gems.icons or {}
+    overlay.gems:SetSize(button:GetWidth(), 12)
+    overlay.gems.icons = {}
   end
 
   local ilvl = GetSlotItemLevel(unit, slotId)
@@ -2457,65 +2035,47 @@ UpdateItemSlotOverlay = function(button, unit, allowDurability)
 
   local gemContainer = overlay.gems
 
-  if gemContainer then
-    local icons = gemContainer.icons or {}
-    gemContainer.icons = icons
+  local icons = gemContainer.icons
 
-    for i = 1, #icons do
-      icons[i]:Hide()
-    end
-
-    if CS_GetShowSocketIcons() then
-      local gems, totalSockets = GetGemInfo(unit, slotId)
-
-      if totalSockets and totalSockets > 0 then
-        local maxSlots = totalSockets
-        if maxSlots > 4 then
-          maxSlots = 4
-        end
-
-        local size = 12
-        local spacing = 1
-
-        for i = 1, maxSlots do
-          local tex = icons[i]
-          if not tex then
-            tex = gemContainer:CreateTexture(nil, "OVERLAY")
-            icons[i] = tex
-          end
-
-          tex:SetSize(size, size)
-          tex:ClearAllPoints()
-          if i == 1 then
-            tex:SetPoint("BOTTOMLEFT", gemContainer, "BOTTOMLEFT", 0, 0)
-          else
-            tex:SetPoint("LEFT", icons[i - 1], "RIGHT", spacing, 0)
-          end
-
-          local gemInfo = gems[i]
-          if gemInfo and gemInfo.link then
-            local iconTexture = C_Item.GetItemIconByID(gemInfo.link)
-            if iconTexture then
-              tex:SetTexture(iconTexture)
-            else
-              tex:SetColorTexture(0, 0, 0, 0.7)
-            end
-          else
-            tex:SetTexture(nil)
-            tex:SetColorTexture(0, 0, 0, 0.7)
-          end
-
-          tex:Show()
-        end
-
-        gemContainer:Show()
-      else
-        gemContainer:Hide()
-      end
-    else
-      gemContainer:Hide()
-    end
+  for i = 1, #icons do
+    icons[i]:Hide()
   end
+
+  local gems, totalSockets = nil, 0
+  if CS_GetShowSocketIcons() then
+    gems, totalSockets = GetGemInfo(unit, slotId)
+  end
+
+  local size = 12
+  local spacing = 1
+
+  for i = 1, math.min(totalSockets, 4) do
+    local tex = icons[i]
+    if not tex then
+      tex = gemContainer:CreateTexture(nil, "OVERLAY")
+      icons[i] = tex
+    end
+
+    tex:SetSize(size, size)
+    tex:ClearAllPoints()
+    if i == 1 then
+      tex:SetPoint("BOTTOMLEFT", gemContainer, "BOTTOMLEFT", 0, 0)
+    else
+      tex:SetPoint("LEFT", icons[i - 1], "RIGHT", spacing, 0)
+    end
+
+    local gemLink = gems[i].link
+    local iconTexture = gemLink and C_Item.GetItemIconByID(gemLink)
+    if iconTexture then
+      tex:SetTexture(iconTexture)
+    else
+      tex:SetColorTexture(0, 0, 0, 0.7)
+    end
+
+    tex:Show()
+  end
+
+  gemContainer:SetShown(totalSockets > 0)
 
   -- Border color rules (CharacterSheet only, player unit):
   -- 1) RED if durability is 0
@@ -2527,11 +2087,10 @@ UpdateItemSlotOverlay = function(button, unit, allowDurability)
 
     -- Durability override (only applies to equipped items that report durability).
     if allowDurability then
-      local cur, max = GetInventoryItemDurability(slotId)
-      if cur and max and max > 0 then
-        if cur <= 0 then
+      if durabilityCur and durabilityMax > 0 then
+        if durabilityCur <= 0 then
           r, g, b, a = 1.00, 0.20, 0.20, 1.00
-        elseif (cur / max) < 0.25 then
+        elseif (durabilityCur / durabilityMax) < 0.25 then
           r, g, b, a = 1.00, 0.90, 0.20, 1.00
         end
       end
@@ -2558,9 +2117,7 @@ UpdateItemSlotOverlay = function(button, unit, allowDurability)
     local borderConfig = button._puiCharBorderConfig
     if not borderConfig then
       borderConfig = {
-        enabled = true,
         thickness = 2,
-        useThemeColor = false,
         color = { 0, 0, 0, 1 },
       }
       button._puiCharBorderConfig = borderConfig
@@ -2572,24 +2129,16 @@ UpdateItemSlotOverlay = function(button, unit, allowDurability)
   end
 
   button._puiCharOverlaySignature = signature
-  button._puiCharOverlayComplete = true
 end
 
 local function RefreshItemSlotOverlayTheme(button)
-  local overlay = button and button._puiCharOverlay
+  local overlay = button._puiCharOverlay
   if not overlay then
     return
   end
 
-  local tr, tg, tb, ta = GetTextColor()
-  if overlay.ilvl then
-    ns.Theme.ApplyFont(overlay.ilvl, "tiny")
-    overlay.ilvl:SetTextColor(tr, tg, tb, ta)
-  end
-
-  if overlay.enchant then
-    overlay.enchant:SetAlpha(0.9)
-  end
+  ns.Theme.ApplyFont(overlay.ilvl, "tiny")
+  overlay.ilvl:SetTextColor(GetTextColor())
 
   CS_RefreshItemStatHighlightColor(button)
 end
@@ -2597,22 +2146,15 @@ end
 
 
 local function CS_RefreshPlayerSlots(force)
-  if not force and not (CharacterFrame and CharacterFrame.IsShown and CharacterFrame:IsShown()) then
+  if not force and not CharacterFrame:IsShown() then
     return
   end
 
-  local frame = _G.PaperDollItemsFrame
-  if not (frame and frame.GetChildren) then
-    return
-  end
-
-  for _, button in ipairs({ frame:GetChildren() }) do
-    if button and button.GetID and button:GetID() then
-      SkinItemSlotButton(button)
-      UpdateItemSlotOverlay(button, "player", true)
-      CS_UpdatePlayerItemStatPresence(button)
-    end
-  end
+  CS_ForEachSlotButton(PaperDollItemsFrame, function(button)
+    SkinItemSlotButton(button)
+    UpdateItemSlotOverlay(button, "player", true)
+    CS_UpdatePlayerItemStatPresence(button)
+  end)
 end
 
 CharacterSheet._socketSlots = {
@@ -2682,9 +2224,7 @@ function CharacterSheet:EnsureSocketStrip()
       if not socket or InCombatLockdown() then
         return
       end
-      if _G.C_ItemSocketInfo and _G.C_ItemSocketInfo.SocketInventoryItem then
-        _G.C_ItemSocketInfo.SocketInventoryItem(socket.slot)
-      end
+      _G.SocketInventoryItem(socket.slot)
     end)
     strip.icons[i] = button
   end
@@ -2737,9 +2277,9 @@ function CharacterSheet:RefreshSocketStrip()
       sockets[#sockets + 1] = {
         slot = slot,
         index = index,
-        link = gem and gem.link,
+        link = gem.link,
       }
-      if gem and gem.pendingID and not strip.requestedItemIDs[gem.pendingID] then
+      if gem.pendingID and not strip.requestedItemIDs[gem.pendingID] then
         strip.requestedItemIDs[gem.pendingID] = true
         strip.pendingItemIDs[gem.pendingID] = true
         C_Item.RequestLoadItemDataByID(gem.pendingID)
@@ -2800,7 +2340,7 @@ end
 
 function CharacterSheet:SetSocketStripActive(active)
   local strip = CharacterSheet._socketStrip
-  active = active and CharacterSheet:GetShowSocketStrip() and PaperDollFrame and PaperDollFrame:IsShown()
+  active = active and CharacterSheet:GetShowSocketStrip() and PaperDollFrame:IsShown()
   if not active then
     if strip then
       strip.active = false
@@ -2827,14 +2367,14 @@ function CharacterSheet:SetSocketStripActive(active)
 end
 
 function CharacterSheet:SetShowSocketStrip(v)
-  _CS_GetDB().showSocketStrip = not not v
+  _CS_GetDB().showSocketStrip = v
   self:SetSocketStripActive(v)
 end
 
 local function CS_RefreshSlotDisplaySettings()
   CS_RefreshPlayerSlots()
 
-  if not (InspectFrame and InspectFrame.IsShown and InspectFrame:IsShown()) then
+  if not (InspectFrame and InspectFrame:IsShown()) then
     return
   end
 
@@ -2857,11 +2397,7 @@ local function CS_SettingsButtonHandlesGlobalMouseEvent(button, buttonName, even
 end
 
 local function CS_ToggleCharacterSettingsMenu()
-  local button = CharacterFrame and CharacterFrame._puiSettingsButton
-  if not button then
-    return
-  end
-
+  local button = CharacterFrame._puiSettingsButton
   local menuManager = Menu.GetManager()
   local openMenu = menuManager:GetOpenMenu()
   if openMenu and openMenu.ownerRegion == button then
@@ -2932,13 +2468,7 @@ local function CS_ToggleCharacterSettingsMenu()
 end
 
 local function CS_UpdateCharacterSettingsButtonVisibility()
-  local button = CharacterFrame and CharacterFrame._puiSettingsButton
-  if not button then
-    return
-  end
-
-  local show = PaperDollFrame and PaperDollFrame.IsShown and PaperDollFrame:IsShown()
-  button:SetShown(show == true)
+  CharacterFrame._puiSettingsButton:SetShown(PaperDollFrame:IsShown())
 end
 
 local function CS_AfterCharacterSubFrameShown(_, frameName)
@@ -2954,172 +2484,44 @@ local function CS_AfterCharacterSubFrameShown(_, frameName)
 end
 
 -- Title manager pane
-local function RefreshTitleEntryTheme(button)
-  if not button then
-    return
-  end
-
-  local bg = EnsureBackdropFrame(button)
-  if bg then
-    local r, g, b, a = CS_CONTROL()
-    local br, bgG, bB, bA = CS_B()
-    bg:SetBackdropColor(r, g, b, a)
-    bg:SetBackdropBorderColor(br, bgG, bB, bA)
-  end
-
-  local tr, tg, tb, ta = GetTextColor()
-
-  if button.Text then
-    ns.Theme.ApplyFont(button.Text, "body")
-    button.Text:SetTextColor(tr, tg, tb, ta)
-  end
-
-  if button.Check and button.Check.SetVertexColor then
-    local ar, ag, ab, aa = CS_ACCENT()
-    button.Check:SetVertexColor(ar, ag, ab, aa)
-  end
-
-  if button.SelectedBar and button.SelectedBar.SetColorTexture then
-    local ar, ag, ab, aa = CS_ACCENT()
-    button.SelectedBar:SetColorTexture(ar, ag, ab, aa * 0.3)
-  end
-
-  if button.Highlight and button.Highlight.SetColorTexture then
-    local ar, ag, ab, aa = CS_ACCENT()
-    button.Highlight:SetColorTexture(ar, ag, ab, aa * 0.15)
-  end
-end
-
 local function SkinTitleEntry(button)
-  if not button then
-    return
-  end
-
   if not button._puiCharSkinned then
-    StripTextures(button, true)
-
-    local bg = EnsureBackdropFrame(button)
-    if bg and bg.SetBackdrop then
-      bg:SetBackdrop({
-        bgFile   = "Interface\\Buttons\\WHITE8x8",
-        edgeFile = "Interface\\Buttons\\WHITE8x8",
-        edgeSize = Theme.GetEdgeSize(),
-      })
-    end
-
+    StripTextures(button)
     button._puiCharSkinned = true
   end
 
-  RefreshTitleEntryTheme(button)
+  CS_ApplyBackdrop(button, CS_CONTROL)
+
+  local ar, ag, ab, aa = CS_ACCENT()
+  button.Check:SetVertexColor(ar, ag, ab, aa)
+  button.SelectedBar:SetColorTexture(ar, ag, ab, aa * 0.3)
 end
 
 local function SkinTitleManagerPane()
+  local pane = PaperDollFrame.TitleManagerPane
+  CS_ApplyBackdrop(pane, CS_BG)
 
-  local pane = _G.PaperDollFrame and _G.PaperDollFrame.TitleManagerPane
-  if not pane then
-    return
-  end
-
-  local container = pane
-
-  -- Pane backdrop
-  local bg = EnsureBackdropFrame(container)
-  if bg and bg.SetBackdrop then
-    local edgeSize = Theme.GetEdgeSize()
-
-    bg:SetBackdrop({
-      bgFile   = "Interface\\Buttons\\WHITE8x8",
-      edgeFile = "Interface\\Buttons\\WHITE8x8",
-      edgeSize = edgeSize,
-    })
-
-    local r, g, b, a        = CS_BG()
-    local br, bgG, bB, bA   = CS_B()
-
-    bg:SetBackdropColor(r, g, b, a)
-    bg:SetBackdropBorderColor(br, bgG, bB, bA)
-  end
-
-  if container.title then
-    ns.Theme.ApplyFont(container.title, "header")
-    local tr, tg, tb, ta = GetTextColor()
-    container.title:SetTextColor(tr, tg, tb, ta)
-  end
-
-  if pane.ScrollBox and not pane.ScrollBox._puiCharHooked then
+  if not pane.ScrollBox._puiCharHooked then
     hooksecurefunc(pane.ScrollBox, "Update", function(scrollBox)
-
       scrollBox:ForEachFrame(SkinTitleEntry)
     end)
     pane.ScrollBox._puiCharHooked = true
   end
 
-  if pane.ScrollBox and pane.ScrollBox.ForEachFrame then
-    pane.ScrollBox:ForEachFrame(SkinTitleEntry)
-  end
+  pane.ScrollBox:ForEachFrame(SkinTitleEntry)
 
   ns.BlizzardSkins.ScrollBar(pane.ScrollBar)
 end
 
 local function CS_SuppressCoreBlizzardArt()
-  if not CharacterFrame then
-    return
-  end
+  CharacterFrame.NineSlice:Hide()
+  CharacterFrame.Background:SetAlpha(0)
+  CharacterFrameBg:SetAlpha(0)
+  CharacterFramePortrait:SetAlpha(0)
 
-  if CharacterFrame.NineSlice then
-    CharacterFrame.NineSlice:Hide()
-  end
-  if CharacterFrame.Inset and CharacterFrame.Inset.NineSlice then
-    CharacterFrame.Inset.NineSlice:Hide()
-  end
-  if CharacterFramePortrait then
-    CharacterFramePortrait:SetAlpha(0)
-  end
-  if CharacterFrameBg then
-    CharacterFrameBg:SetAlpha(0)
-  end
-  if CharacterFrame.Background then
-    CharacterFrame.Background:SetAlpha(0)
-  end
-  if CharacterFrame.TitleBg then
-    CharacterFrame.TitleBg:SetAlpha(0)
-  end
-
-  if CharacterStatsPane then
-    if CharacterStatsPane.NineSlice then
-      CharacterStatsPane.NineSlice:Hide()
-    end
-    if CharacterStatsPane.Background then
-      CharacterStatsPane.Background:SetAlpha(0)
-    end
-  end
-
-  if PaperDollItemsFrame then
-    if PaperDollItemsFrame.NineSlice then
-      PaperDollItemsFrame.NineSlice:Hide()
-    end
-    if PaperDollItemsFrame.BorderFrame then
-      PaperDollItemsFrame.BorderFrame:SetAlpha(0)
-    end
-  end
-
-  if CharacterFrameInset then
-    if CharacterFrameInset.NineSlice then CharacterFrameInset.NineSlice:Hide() end
-    if CharacterFrameInset.BorderFrame then CharacterFrameInset.BorderFrame:SetAlpha(0) end
-    if CharacterFrameInset.Bg and CharacterFrameInset.Bg.SetAlpha then CharacterFrameInset.Bg:SetAlpha(0) end
-    if CharacterFrameInset.Background and CharacterFrameInset.Background.SetAlpha then CharacterFrameInset.Background:SetAlpha(0) end
-  end
-
-  if CharacterFrameInsetRight then
-    if CharacterFrameInsetRight.NineSlice then CharacterFrameInsetRight.NineSlice:Hide() end
-    if CharacterFrameInsetRight.BorderFrame then CharacterFrameInsetRight.BorderFrame:SetAlpha(0) end
-    if CharacterFrameInsetRight.Bg and CharacterFrameInsetRight.Bg.SetAlpha then CharacterFrameInsetRight.Bg:SetAlpha(0) end
-    if CharacterFrameInsetRight.Background and CharacterFrameInsetRight.Background.SetAlpha then CharacterFrameInsetRight.Background:SetAlpha(0) end
-  end
-
-  if PaperDollSidebarTabs then
-    if PaperDollSidebarTabs.NineSlice then PaperDollSidebarTabs.NineSlice:Hide() end
-    if PaperDollSidebarTabs.BorderFrame then PaperDollSidebarTabs.BorderFrame:SetAlpha(0) end
+  for _, inset in ipairs({ CharacterFrame.Inset, CharacterFrame.InsetRight }) do
+    inset.NineSlice:Hide()
+    inset.Bg:SetAlpha(0)
   end
 end
 
@@ -3132,144 +2534,31 @@ local function SetupCharacterFrameSkinning(frame)
   EnsureShellHost()
   CS_SetupPaperDollValueHooks()
 
-  -- Core frame: hide Blizzard art we replace with our shell.
-  -- Blizzard can re-show some regions on RefreshDisplay/UpdateSize, so we re-apply after those paths.
-  local function ApplyCoreDecorations()
-    if not CharacterFrame then
-      return
-    end
+  CS_SuppressCoreBlizzardArt()
+  ns.BlizzardSkins.WindowTitle(CharacterFrame, nil, CharacterSheet._shellHost._puiBg)
 
-    if CharacterFrame.NineSlice then
-      CharacterFrame.NineSlice:Hide()
-    end
-    if CharacterFrame.Inset and CharacterFrame.Inset.NineSlice then
-      CharacterFrame.Inset.NineSlice:Hide()
-    end
-
-  if CharacterFramePortrait then
-    CharacterFramePortrait:SetAlpha(0)
+  for _, artFrame in ipairs({
+    CharacterModelScene,
+    CharacterStatsPane,
+    CharacterStatsPane.ItemLevelFrame,
+    PaperDollFrame,
+    PaperDollItemsFrame,
+    CharacterFrame.Inset,
+    CharacterFrame.InsetRight,
+    PaperDollSidebarTabs,
+  }) do
+    StripTextures(artFrame)
   end
 
-  if CharacterFramePortraitFrame then
-    StripTextures(CharacterFramePortraitFrame, true)
+  ns.BlizzardSkins.Panel(CharacterStatsPane)
+  CharacterStatsPane.ItemLevelFrame:SetHeight(15)
+  CS_RefreshStatCategory(CharacterStatsPane.ItemLevelCategory)
+  CS_RefreshStatCategory(CharacterStatsPane.AttributesCategory)
+  CS_RefreshStatCategory(CharacterStatsPane.EnhancementsCategory)
 
-    local bg = EnsureBackdropFrame(CharacterFramePortraitFrame)
-    if bg and bg.SetBackdrop then
-      local edgeSize = Theme.GetEdgeSize()
-      bg:SetBackdrop({
-        bgFile   = "Interface\\Buttons\\WHITE8x8",
-        edgeFile = "Interface\\Buttons\\WHITE8x8",
-        edgeSize = edgeSize,
-      })
+  ns.Theme.WidgetSkins.CloseButton(CharacterFrameCloseButton)
 
-      local r, g, b, a      = CS_BG()
-      local br, bgG, bB, bA = CS_B()
-
-      bg:SetBackdropColor(r, g, b, a)
-      bg:SetBackdropBorderColor(br, bgG, bB, bA)
-    end
-  end
-    if CharacterFrameBg then
-      CharacterFrameBg:SetAlpha(0)
-    end
-    if CharacterFrame.Background then
-      CharacterFrame.Background:SetAlpha(0)
-    end
-    if CharacterFrame.TitleBg then
-      CharacterFrame.TitleBg:SetAlpha(0)
-    end
-
-    ns.BlizzardSkins.WindowTitle(CharacterFrame, CharacterFrame.TitleText, CharacterSheet._shellHost._puiBg)
-
-    if CharacterModelScene then
-      StripTextures(CharacterModelScene, true)
-    end
-  if CharacterStatsPane then
-    StripTextures(CharacterStatsPane, true)
-
-    -- Remove Blizzard chrome around the whole stats group.
-    if CharacterStatsPane.NineSlice then
-      CharacterStatsPane.NineSlice:Hide()
-    end
-    if CharacterStatsPane.Background then
-      CharacterStatsPane.Background:SetAlpha(0)
-    end
-
-    ns.BlizzardSkins.Panel(CharacterStatsPane)
-
-
-
-    local function SkinStatsFrame(frame)
-      if not frame or frame._puiCharStatsSkinned then
-        return
-      end
-      StripTextures(frame, true)
-      if frame.NineSlice then frame.NineSlice:Hide() end
-      if frame.BorderFrame then frame.BorderFrame:SetAlpha(0) end
-      if frame.Background then frame.Background:SetAlpha(0) end
-      if frame.Bg then frame.Bg:SetAlpha(0) end
-      if frame.Inset and frame.Inset.NineSlice then frame.Inset.NineSlice:Hide() end
-      if frame._puiBg then frame._puiBg:SetBackdrop(nil) end
-      frame._puiCharStatsSkinned = true
-    end
-
-    CS_RefreshStatCategory(CharacterStatsPane.ItemLevelCategory)
-    CS_RefreshStatCategory(CharacterStatsPane.AttributesCategory)
-    CS_RefreshStatCategory(CharacterStatsPane.EnhancementsCategory)
-
-    -- Keep item level clean: the category header and value are enough.
-    if CharacterStatsPane.ItemLevelFrame then
-      CharacterStatsPane.ItemLevelFrame:SetHeight(15)
-      StripTextures(CharacterStatsPane.ItemLevelFrame, true)
-      local itemLevelBackdrop = CharacterStatsPane.ItemLevelFrame._puiBg
-      if itemLevelBackdrop and itemLevelBackdrop.SetBackdrop then
-        itemLevelBackdrop:SetBackdrop(nil)
-      end
-    end
-
-    SkinStatsFrame(CharacterStatsPane.EnhancementsFrame)
-    SkinStatsFrame(CharacterStatsPane.AttributesFrame)
-  end
-    if PaperDollFrame then
-      StripTextures(PaperDollFrame, true)
-    end
-    if PaperDollItemsFrame then
-      StripTextures(PaperDollItemsFrame, true)
-      if PaperDollItemsFrame.NineSlice then PaperDollItemsFrame.NineSlice:Hide() end
-      if PaperDollItemsFrame.BorderFrame then PaperDollItemsFrame.BorderFrame:SetAlpha(0) end
-    end
-    if CharacterFrameInset then
-      StripTextures(CharacterFrameInset, true)
-      if CharacterFrameInset.NineSlice then CharacterFrameInset.NineSlice:Hide() end
-      if CharacterFrameInset.BorderFrame then CharacterFrameInset.BorderFrame:SetAlpha(0) end
-      if CharacterFrameInset.Bg and CharacterFrameInset.Bg.SetAlpha then CharacterFrameInset.Bg:SetAlpha(0) end
-      if CharacterFrameInset.Background and CharacterFrameInset.Background.SetAlpha then CharacterFrameInset.Background:SetAlpha(0) end
-    end
-    if CharacterFrameInsetRight then
-      StripTextures(CharacterFrameInsetRight, true)
-      if CharacterFrameInsetRight.NineSlice then CharacterFrameInsetRight.NineSlice:Hide() end
-      if CharacterFrameInsetRight.BorderFrame then CharacterFrameInsetRight.BorderFrame:SetAlpha(0) end
-      if CharacterFrameInsetRight.Bg and CharacterFrameInsetRight.Bg.SetAlpha then CharacterFrameInsetRight.Bg:SetAlpha(0) end
-      if CharacterFrameInsetRight.Background and CharacterFrameInsetRight.Background.SetAlpha then CharacterFrameInsetRight.Background:SetAlpha(0) end
-    end
-    if PaperDollSidebarTabs then
-      StripTextures(PaperDollSidebarTabs, true)
-      if PaperDollSidebarTabs.NineSlice then PaperDollSidebarTabs.NineSlice:Hide() end
-      if PaperDollSidebarTabs.BorderFrame then PaperDollSidebarTabs.BorderFrame:SetAlpha(0) end
-    end
-    if CharacterFrameCloseButton then
-      ns.Theme.WidgetSkins.CloseButton(CharacterFrameCloseButton)
-    end
-
-    local talentsBtn = CharacterFrame and CharacterFrame.TalentsButton
-    if talentsBtn then
-      StripTextures(talentsBtn, true)
-      ns.Theme.WidgetSkins.Button(talentsBtn)
-    end
-  end
-
-  ApplyCoreDecorations()
-
+  -- Blizzard can show these regions again in both paths.
   if not CharacterFrame._puiCharCoreDecorHooked then
     hooksecurefunc(CharacterFrame, "RefreshDisplay", CS_SuppressCoreBlizzardArt)
     hooksecurefunc(CharacterFrame, "UpdateSize", CS_SuppressCoreBlizzardArt)
@@ -3349,31 +2638,21 @@ local function SetupCharacterFrameSkinning(frame)
     CS_AfterCharacterSubFrameShown(CharacterFrame, CharacterFrame.activeSubframe)
   end
 
-  CS_SkinModelControlButtons(CharacterModelScene and CharacterModelScene.ControlFrame)
+  CS_SkinModelControlButtons(CharacterModelScene.ControlFrame)
   CS_SkinSidebarTabs()
   CS_SkinEquipmentFlyout()
 
-  local titleManagerPane = PaperDollFrame and PaperDollFrame.TitleManagerPane
-  if titleManagerPane then
-    if not titleManagerPane._puiCharShowHooked then
-      titleManagerPane:HookScript("OnShow", SkinTitleManagerPane)
-      titleManagerPane._puiCharShowHooked = true
+  for pane, skin in pairs({
+    [PaperDollFrame.TitleManagerPane] = SkinTitleManagerPane,
+    [PaperDollFrame.EquipmentManagerPane] = CS_SkinEquipmentManagerPane,
+  }) do
+    if not pane._puiCharShowHooked then
+      pane:HookScript("OnShow", skin)
+      pane._puiCharShowHooked = true
     end
 
-    if titleManagerPane:IsShown() then
-      SkinTitleManagerPane()
-    end
-  end
-
-  local equipmentManagerPane = PaperDollFrame and PaperDollFrame.EquipmentManagerPane
-  if equipmentManagerPane then
-    if not equipmentManagerPane._puiCharShowHooked then
-      equipmentManagerPane:HookScript("OnShow", CS_SkinEquipmentManagerPane)
-      equipmentManagerPane._puiCharShowHooked = true
-    end
-
-    if equipmentManagerPane:IsShown() then
-      CS_SkinEquipmentManagerPane()
+    if pane:IsShown() then
+      skin()
     end
   end
 
@@ -3385,7 +2664,7 @@ local function SetupCharacterFrameSkinning(frame)
 end
 
 function CharacterSheet:RefreshTheme()
-  if CharacterFrame and self._initialized then
+  if self._initialized then
     EnsureShellHost()
     ns.BlizzardWindowControls.Install(CharacterFrame, CharacterSheet._shellHost)
     UpdateCharacterAverageItemLevelText()
@@ -3395,9 +2674,8 @@ function CharacterSheet:RefreshTheme()
     CS_LayoutStatGroups()
     CS_RefreshSlotDisplaySettings()
 
-    ns.BlizzardSkins.WindowTitle(CharacterFrame, CharacterFrame.TitleText, CharacterSheet._shellHost._puiBg)
+    ns.BlizzardSkins.WindowTitle(CharacterFrame, nil, CharacterSheet._shellHost._puiBg)
 
-    CS_ApplyBackdrop(CharacterFramePortraitFrame, CS_BG)
     ns.BlizzardSkins.Panel(CharacterStatsPane)
 
     CS_RefreshStatCategory(CharacterStatsPane.ItemLevelCategory)
@@ -3406,18 +2684,12 @@ function CharacterSheet:RefreshTheme()
     CharacterSheet:RefreshSocketStrip()
 
     CS_SkinCloseButton(CharacterFrameCloseButton)
-    CS_SkinButton(CharacterFrame.TalentsButton)
-    CS_SkinModelControlButtons(CharacterModelScene and CharacterModelScene.ControlFrame)
+    CS_SkinModelControlButtons(CharacterModelScene.ControlFrame)
     CS_SkinSidebarTabs()
     SkinTitleManagerPane()
     CS_SkinEquipmentManagerPane()
     CS_SkinEquipmentFlyout()
-    local paperDollItems = _G.PaperDollItemsFrame
-    if paperDollItems and paperDollItems.GetChildren then
-      for _, button in ipairs({ paperDollItems:GetChildren() }) do
-        RefreshItemSlotOverlayTheme(button)
-      end
-    end
+    CS_ForEachSlotButton(PaperDollItemsFrame, RefreshItemSlotOverlayTheme)
   end
 
 end
@@ -3425,28 +2697,14 @@ end
 
 local ApplyCharacterSkin
 
-local function ApplyLoadedCharacterSkin()
-  if not ns.Client.IsForever then ApplyCharacterSkin(CharacterFrame) end
-end
-
 -- Module lifecycle
 do
   -- Standalone event driver; independent of Ace module state.
   local driver = CreateFrame("Frame")
   CS_EventDriver = driver
   driver:RegisterEvent("PLAYER_LOGIN")
-  if not ns.Client.IsForever then driver:RegisterEvent("ADDON_LOADED") end
 
   driver:SetScript("OnEvent", function(self, event, arg1)
-
-    if event == "ADDON_LOADED" then
-      if arg1 == "Blizzard_UIPanels_Game" and not ns.Client.IsForever and ns.BlizzardSkinOptions.IsEnabled("CharacterFrame") then
-        C_Timer.After(0.1, ApplyLoadedCharacterSkin)
-      end
-
-      return
-    end
-
     if event == "PLAYER_LOGIN" then
       if not ns.Client.IsForever then CS_EnsureEquipmentFlyoutPagingControls() end
       local character = not ns.Client.IsForever and ns.BlizzardSkinOptions.IsEnabled("CharacterFrame")
@@ -3456,14 +2714,10 @@ do
         self:RegisterEvent("PLAYER_LEVEL_UP")
         self:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
         self:RegisterEvent("PLAYER_REGEN_DISABLED")
-      elseif not ns.Client.IsForever then
-        self:UnregisterEvent("ADDON_LOADED")
+        C_Timer.After(0.1, function() ApplyCharacterSkin(CharacterFrame) end)
       end
       if inspect then self:RegisterEvent("INSPECT_READY") end
       if character or inspect then self:RegisterEvent("PLAYER_REGEN_ENABLED") end
-      if character and CharacterFrame then
-        C_Timer.After(0.1, ApplyLoadedCharacterSkin)
-      end
       self:UnregisterEvent("PLAYER_LOGIN")
       return
     end
@@ -3495,8 +2749,7 @@ do
       if not ns.Client.IsForever and ns.BlizzardSkinOptions.IsEnabled("CharacterFrame") then
         CS_RefreshPlayerItemStatPresence()
         CS_RefreshSecondaryStatRatingTexts()
-        local popup = _G.GearManagerPopupFrame
-        if popup and popup:IsVisible() then
+        if _G.GearManagerPopupFrame:IsVisible() then
           CharacterSheet:ConfigureGearManagerPopup()
         end
       end
@@ -3596,7 +2849,6 @@ end
   CS_ClearItemStatHighlights = P:Def("CS_ClearItemStatHighlights", CS_ClearItemStatHighlights)
   CS_ShowItemStatHighlights = P:Def("CS_ShowItemStatHighlights", CS_ShowItemStatHighlights)
   CS_SetupPaperDollValueHooks = P:Def("CS_SetupPaperDollValueHooks", CS_SetupPaperDollValueHooks)
-  ColorFromTheme = P:Def("ColorFromTheme", ColorFromTheme)
   GetTextColor = P:Def("GetTextColor", GetTextColor)
   CS_BG = P:Def("CS_BG", CS_BG)
   CS_CONTROL = P:Def("CS_CONTROL", CS_CONTROL)
@@ -3646,7 +2898,6 @@ end
   CS_UpdateCharacterSettingsButtonVisibility = P:Def("CS_UpdateCharacterSettingsButtonVisibility", CS_UpdateCharacterSettingsButtonVisibility)
   CS_AfterCharacterSubFrameShown = P:Def("CS_AfterCharacterSubFrameShown", CS_AfterCharacterSubFrameShown)
   RefreshItemSlotOverlayTheme = P:Def("RefreshItemSlotOverlayTheme", RefreshItemSlotOverlayTheme)
-  RefreshTitleEntryTheme = P:Def("RefreshTitleEntryTheme", RefreshTitleEntryTheme)
   SkinTitleEntry = P:Def("SkinTitleEntry", SkinTitleEntry)
   SkinTitleManagerPane = P:Def("SkinTitleManagerPane", SkinTitleManagerPane)
   CS_SuppressCoreBlizzardArt = P:Def("CS_SuppressCoreBlizzardArt", CS_SuppressCoreBlizzardArt)
@@ -3660,9 +2911,7 @@ CharacterSheet.InspectSkinHelpers = {
   GetTextColor = GetTextColor,
   StripTextures = StripTextures,
   CS_BG = CS_BG,
-  CS_B = CS_B,
   CS_CONTROL = CS_CONTROL,
-  EnsureBackdropFrame = EnsureBackdropFrame,
   CS_ApplyBackdrop = CS_ApplyBackdrop,
   CS_SkinButton = CS_SkinButton,
   CS_SkinCloseButton = CS_SkinCloseButton,

@@ -30,10 +30,7 @@ end
 
 local function ComputeProgress(unit, maxOverride)
   local full = UnitPower(unit, ESSENCE_POWER_TYPE, false)
-  local maximum = tonumber(maxOverride)
-  if not maximum then
-    maximum = UnitPowerMax(unit, ESSENCE_POWER_TYPE, false)
-  end
+  local maximum = maxOverride or UnitPowerMax(unit, ESSENCE_POWER_TYPE, false)
   if maximum <= 0 then maximum = full end
   if maximum < full then maximum = full end
 
@@ -244,16 +241,11 @@ local function ApplyVisuals(owner, full, maximum, partialFraction, r, g, b, a)
   partialFraction = Clamp(partialFraction, 0, 1)
   local config = owner.secondaryResourceConfig
   local behavior = config.behavior
-  local direction = behavior.rechargeDirection or "LTR"
+  local direction = behavior.rechargeDirection
   local showGlow = behavior.showReadyGlow ~= false
-  local animationMode = behavior.completionAnimation or "FADE"
+  local animationMode = behavior.completionAnimation
   local inactiveAlpha = Secondary.GetInactiveAlpha(owner)
   owner._puiEssShowCooldownCount = behavior.showRechargeTime ~= false
-
-  r = tonumber(r) or 1
-  g = tonumber(g) or 1
-  b = tonumber(b) or 1
-  a = tonumber(a) or 1
 
   local activeIndex = full < maximum and full + 1 or nil
 
@@ -448,16 +440,11 @@ local function Update(owner, bar, text, unit)
   )
 
   local behavior = resourceConfig.behavior
-  local fillMode = behavior.rechargeDirection or "LTR"
+  local fillMode = behavior.rechargeDirection
   local showGlow = behavior.showReadyGlow ~= false and 1 or 0
   local showCount = behavior.showRechargeTime ~= false and 1 or 0
-  local animation = behavior.completionAnimation or "FADE"
-  local colorKey = table.concat({
-    math.floor((tonumber(r) or 1) * 1000 + 0.5),
-    math.floor((tonumber(g) or 1) * 1000 + 0.5),
-    math.floor((tonumber(b) or 1) * 1000 + 0.5),
-    math.floor((tonumber(a) or 1) * 1000 + 0.5),
-  }, ":")
+  local animation = behavior.completionAnimation
+  local colorKey = Secondary.PackResourceColor(r, g, b, a)
   local segmentCount = owner._puiSecondaryActiveSegmentCount or 0
 
   local state = owner._puiEssState

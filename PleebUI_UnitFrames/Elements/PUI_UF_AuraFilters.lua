@@ -7,7 +7,6 @@ local C_CVar = _G.C_CVar
 local UnitClassBase = _G.UnitClassBase
 local math_floor = _G.math.floor
 local math_huge = _G.math.huge
-local math_max = _G.math.max
 local pairs = _G.pairs
 local sort = _G.table.sort
 local table_concat = _G.table.concat
@@ -142,98 +141,22 @@ local function MergeMap(target, source)
   return target
 end
 
-function AuraFilters.NormalizeAuraDB(auraDB)
-  auraDB = auraDB or {}
-
+local function NormalizeAuraDB(auraDB)
   auraDB.enabled = auraDB.enabled ~= false
-  auraDB.showBuffs = auraDB.showBuffs ~= false
-  auraDB.showDebuffs = auraDB.showDebuffs ~= false
-  auraDB.onlyPlayerBuffs = auraDB.onlyPlayerBuffs == true
-  auraDB.onlyPlayerDebuffs = auraDB.onlyPlayerDebuffs == true
-  auraDB.hidePermanentBuffs = auraDB.hidePermanentBuffs == true
-  auraDB.hidePermanentDebuffs = auraDB.hidePermanentDebuffs == true
-  auraDB.debuffHideSated = auraDB.debuffHideSated == true
-  auraDB.buffFilterMode = auraDB.buffFilterMode or "BLIZZARD"
-  auraDB.debuffFilterMode = auraDB.debuffFilterMode or "BLIZZARD"
-  auraDB.maxDuration = tonumber(auraDB.maxDuration) or 0
-
-  auraDB.tooltips = auraDB.tooltips ~= false
-  auraDB.buffTooltips = auraDB.buffTooltips ~= false
-  auraDB.debuffTooltips = auraDB.debuffTooltips ~= false
-  auraDB.clickThrough = auraDB.clickThrough == true
-  auraDB.disableSwipe = auraDB.disableSwipe == true
-  auraDB.disableCountdownText = auraDB.disableCountdownText == true
-
-  auraDB.spacing = tonumber(auraDB.spacing) or 2
-  auraDB.iconSize = tonumber(auraDB.iconSize) or 18
-  auraDB.buffIconSize = tonumber(auraDB.buffIconSize) or auraDB.iconSize
-  auraDB.debuffIconSize = tonumber(auraDB.debuffIconSize) or auraDB.iconSize
-  auraDB.durationTextSize = tonumber(auraDB.durationTextSize) or 11
-  auraDB.stackTextSize = tonumber(auraDB.stackTextSize) or 11
-  auraDB.buffDurationTextSize = tonumber(auraDB.buffDurationTextSize) or auraDB.durationTextSize
-  auraDB.buffDurationOutline = auraDB.buffDurationOutline or "OUTLINE"
-  auraDB.buffDurationAnchor = auraDB.buffDurationAnchor or "TOPLEFT"
-  auraDB.buffDurationXOffset = tonumber(auraDB.buffDurationXOffset) or 1
-  auraDB.buffDurationYOffset = tonumber(auraDB.buffDurationYOffset) or -1
-  auraDB.buffStackTextSize = tonumber(auraDB.buffStackTextSize) or auraDB.stackTextSize
-  auraDB.buffStackOutline = auraDB.buffStackOutline or "OUTLINE"
-  auraDB.buffStackAnchor = auraDB.buffStackAnchor or "BOTTOMRIGHT"
-  auraDB.buffStackXOffset = tonumber(auraDB.buffStackXOffset) or -1
-  auraDB.buffStackYOffset = tonumber(auraDB.buffStackYOffset) or 1
-  auraDB.debuffDurationTextSize = tonumber(auraDB.debuffDurationTextSize) or auraDB.durationTextSize
-  auraDB.debuffDurationOutline = auraDB.debuffDurationOutline or "OUTLINE"
-  auraDB.debuffDurationAnchor = auraDB.debuffDurationAnchor or "TOPLEFT"
-  auraDB.debuffDurationXOffset = tonumber(auraDB.debuffDurationXOffset) or 1
-  auraDB.debuffDurationYOffset = tonumber(auraDB.debuffDurationYOffset) or -1
-  auraDB.debuffStackTextSize = tonumber(auraDB.debuffStackTextSize) or auraDB.stackTextSize
-  auraDB.debuffStackOutline = auraDB.debuffStackOutline or "OUTLINE"
-  auraDB.debuffStackAnchor = auraDB.debuffStackAnchor or "BOTTOMRIGHT"
-  auraDB.debuffStackXOffset = tonumber(auraDB.debuffStackXOffset) or -1
-  auraDB.debuffStackYOffset = tonumber(auraDB.debuffStackYOffset) or 1
-
-  auraDB.buffBorderSize = tonumber(auraDB.buffBorderSize) or 0
-  auraDB.debuffBorderSize = tonumber(auraDB.debuffBorderSize) or 1
-  auraDB.dispelBorderSize = tonumber(auraDB.dispelBorderSize) or 2
-  auraDB.buffBorderColor = auraDB.buffBorderColor or { 0, 0, 0, 1 }
-  auraDB.debuffBorderColor = auraDB.debuffBorderColor or { 0, 0, 0, 1 }
-
-  auraDB.buffsPerRow = math_max(1, math_floor(tonumber(auraDB.buffsPerRow) or tonumber(auraDB.maxIcons) or 8))
-  auraDB.buffsNumRows = math_max(1, math_floor(tonumber(auraDB.buffsNumRows) or 1))
-  auraDB.buffsAttachTo = auraDB.buffsAttachTo or "FRAME"
-  auraDB.buffsAnchorPoint = auraDB.buffsAnchorPoint or "TOPRIGHT"
-  auraDB.buffsGrowthX = auraDB.buffsGrowthX or "LEFT"
-  auraDB.buffsGrowthY = auraDB.buffsGrowthY or "DOWN"
-  auraDB.buffsSortMethod = auraDB.buffsSortMethod or "INDEX"
-  auraDB.buffsSortDirection = auraDB.buffsSortDirection or "ASCENDING"
-  auraDB.buffsXOffset = tonumber(auraDB.buffsXOffset) or 0
-  auraDB.buffsYOffset = tonumber(auraDB.buffsYOffset) or -6
-
-  auraDB.debuffsPerRow = math_max(1, math_floor(tonumber(auraDB.debuffsPerRow) or tonumber(auraDB.maxIcons) or 8))
-  auraDB.debuffsNumRows = math_max(1, math_floor(tonumber(auraDB.debuffsNumRows) or 1))
-  auraDB.debuffsAttachTo = auraDB.debuffsAttachTo or "FRAME"
-  auraDB.debuffsAnchorPoint = auraDB.debuffsAnchorPoint or "BOTTOMLEFT"
-  auraDB.debuffsGrowthX = auraDB.debuffsGrowthX or "RIGHT"
-  auraDB.debuffsGrowthY = auraDB.debuffsGrowthY or "UP"
-  auraDB.debuffsSortMethod = auraDB.debuffsSortMethod or "INDEX"
-  auraDB.debuffsSortDirection = auraDB.debuffsSortDirection or "ASCENDING"
-  auraDB.debuffsXOffset = tonumber(auraDB.debuffsXOffset) or 0
-  auraDB.debuffsYOffset = tonumber(auraDB.debuffsYOffset) or 6
-
   AuraFilters.NormalizeDisplays(auraDB)
   return auraDB
 end
 
 function AuraFilters.BuildFrameAuraDB(frame, unit)
   local unitFrames = ns.UnitFrames
-  local profile = unitFrames.db.profile
-  local globalAuras = profile.auras
+  local globalAuras = unitFrames.db.profile.auras
 
-  if not globalAuras or globalAuras.enabled == false then
-    return AuraFilters.NormalizeAuraDB({ enabled = false })
+  if globalAuras.enabled == false then
+    return NormalizeAuraDB({ enabled = false })
   end
 
   if frame.__puiAuraDBBuilder then
-    return AuraFilters.NormalizeAuraDB(CopyTable(frame.__puiAuraDBBuilder(unit)))
+    return NormalizeAuraDB(CopyTable(frame.__puiAuraDBBuilder(unit)))
   end
 
   local output = CopyTable(globalAuras)
@@ -248,35 +171,32 @@ function AuraFilters.BuildFrameAuraDB(frame, unit)
     end
   end
 
-  return AuraFilters.NormalizeAuraDB(output)
+  return NormalizeAuraDB(output)
 end
 
 local function IsPartyPet(kind, unit)
-  return kind == "party" and type(unit) == "string" and unit:find("partypet", 1, true) ~= nil
+  return kind == "party" and unit:find("partypet", 1, true) ~= nil
 end
 
 function AuraFilters.BuildGroupedAuraDB(kind, db, unit)
-  if IsPartyPet(kind, unit) then
-    local petDB = db and db.partyPets
-    if not petDB or petDB.trackAuras ~= true then
-      return AuraFilters.NormalizeAuraDB({
-        enabled = false,
-        showBuffs = false,
-        showDebuffs = false,
-        kind = kind,
-        unit = unit,
-      })
-    end
+  if IsPartyPet(kind, unit) and db.partyPets.trackAuras ~= true then
+    return NormalizeAuraDB({
+      enabled = false,
+      showBuffs = false,
+      showDebuffs = false,
+      kind = kind,
+      unit = unit,
+    })
   end
 
-  local auraDB = db and db.auras or {}
+  local auraDB = db.auras
   auraDB.kind = kind
   AuraFilters.NormalizeDisplays(auraDB)
 
   local output = CopyTable(auraDB)
   local activeLayout
 
-  if db and db.orientation == "HORIZONTAL" then
+  if db.orientation == "HORIZONTAL" then
     activeLayout = auraDB.horizontalLayout
   else
     activeLayout = auraDB.verticalLayout
@@ -292,7 +212,7 @@ function AuraFilters.BuildGroupedAuraDB(kind, db, unit)
 
   output.kind = kind
   output.unit = unit
-  return AuraFilters.NormalizeAuraDB(output)
+  return NormalizeAuraDB(output)
 end
 
 function AuraFilters.NormalizeSpellIDs(value)
@@ -397,8 +317,6 @@ function AuraFilters.CreateDisplay(id)
 end
 
 function AuraFilters.BuildLegacyAppearance(auraDB, auraType)
-  auraDB = auraDB or {}
-
   local harmful = auraType == "HARMFUL"
   local prefix = harmful and "debuff" or "buff"
 
@@ -621,10 +539,6 @@ local function CreateDefaultDebuffDisplay(auraDB)
 end
 
 function AuraFilters.ResetBuiltInDisplay(auraDB, builtInKey, defaultAuraDB)
-  if type(auraDB) ~= "table" or type(defaultAuraDB) ~= "table" then
-    return false
-  end
-
   local source = CopyTable(defaultAuraDB)
   source.kind = auraDB.kind or source.kind
 
@@ -891,8 +805,6 @@ function AuraFilters.GetSortedDisplays(normalizedDisplays)
 end
 
 function AuraFilters.NormalizeDisplays(auraDB)
-  auraDB = auraDB or {}
-
   local displays = type(auraDB.customDisplays) == "table" and auraDB.customDisplays or {}
   local output = {}
   local highestUserID = 0
@@ -991,7 +903,7 @@ function AuraFilters.BuildEffectiveAppearance(auraDB, display)
   local defaultID = display.auraType == "HARMFUL"
     and BUILT_IN_DISPLAY_IDS.DEFAULT_DEBUFF
     or BUILT_IN_DISPLAY_IDS.DEFAULT_BUFF
-  local defaultDisplay = auraDB.customDisplays and auraDB.customDisplays[defaultID]
+  local defaultDisplay = auraDB.customDisplays[defaultID]
   local fallback = AuraFilters.BuildLegacyAppearance(auraDB, display.auraType)
   local base = defaultDisplay and defaultDisplay.appearance
     and MergeAppearance(fallback, defaultDisplay.appearance)
@@ -1013,7 +925,7 @@ function AuraFilters.BuildEffectiveAppearance(auraDB, display)
 end
 
 function AuraFilters.BuildFilterString(display)
-  display = AuraFilters.NormalizeDisplay(display, display and display.id)
+  display = AuraFilters.NormalizeDisplay(display, display.id)
 
   if display.builtInKey == "DEFENSIVES_EXTERNALS" then
     if display.showDefensives == false then
@@ -1045,7 +957,7 @@ end
 local function AppendMapSignature(parts, prefix, source)
   local keys = {}
 
-  for key, enabled in pairs(source or {}) do
+  for key, enabled in pairs(source) do
     if enabled == true then
       keys[#keys + 1] = key
     end
@@ -1061,7 +973,7 @@ local function AppendMapSignature(parts, prefix, source)
 end
 
 function AuraFilters.BuildCandidateFilterSignature(display)
-  display = AuraFilters.NormalizeDisplay(display, display and display.id)
+  display = AuraFilters.NormalizeDisplay(display, display.id)
 
   local parts = {
     tostring(display.spellFilterMode),
@@ -1087,7 +999,7 @@ function AuraFilters.BuildCandidateFilterSignature(display)
 end
 
 function AuraFilters.BuildCandidateFilters(display)
-  display = AuraFilters.NormalizeDisplay(display, display and display.id)
+  display = AuraFilters.NormalizeDisplay(display, display.id)
 
   local filters = {}
   local mode = display.spellFilterMode
@@ -1143,7 +1055,7 @@ end
 
 
 local P = select(1, ns.Pleebug:DropIn(AuraFilters, { name = "UnitFrames.AuraFilters" }))
-AuraFilters.NormalizeAuraDB = P:Def("AuraFilters.NormalizeAuraDB", AuraFilters.NormalizeAuraDB)
+NormalizeAuraDB = P:Def("AuraFilters.NormalizeAuraDB", NormalizeAuraDB)
 AuraFilters.BuildFrameAuraDB = P:Def("AuraFilters.BuildFrameAuraDB", AuraFilters.BuildFrameAuraDB)
 AuraFilters.BuildGroupedAuraDB = P:Def("AuraFilters.BuildGroupedAuraDB", AuraFilters.BuildGroupedAuraDB)
 AuraFilters.NormalizeSpellIDs = P:Def("AuraFilters.NormalizeSpellIDs", AuraFilters.NormalizeSpellIDs)

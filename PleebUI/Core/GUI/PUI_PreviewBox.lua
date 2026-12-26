@@ -17,7 +17,6 @@ local math_abs = _G.math.abs
 local math_floor = _G.math.floor
 local math_max = _G.math.max
 local math_min = _G.math.min
-local tonumber = _G.tonumber
 local tostring = _G.tostring
 local type = _G.type
 local Theme = ns.Theme
@@ -54,7 +53,7 @@ PUI_PreviewBox_SetInteractionHighlight = PUI_OptionsProfiler:Def("PUI_PreviewBox
 
 
 local function PUI_PreviewBox_ShowInteractionTooltip(button)
-  local options = button.__puiPreviewInteractionOptions or {}
+  local options = button.__puiPreviewInteractionOptions
   local title = PUI_PreviewBox_ResolveInteractionValue(options.title, button)
   local description = PUI_PreviewBox_ResolveInteractionValue(options.description, button)
 
@@ -87,7 +86,7 @@ PUI_PreviewBox_HideInteractionTooltip = PUI_OptionsProfiler:Def("PUI_PreviewBox_
 
 local function PUI_PreviewBox_ActivateInteraction(button, mouseButton)
   local interaction = button.__puiPreviewInteractionOptions
-  if type(interaction.onClick) == "function" then
+  if interaction.onClick then
     interaction.onClick(button, mouseButton or "LeftButton")
   end
 end
@@ -107,8 +106,6 @@ local INTERACTION_FOCUS_ACTIONS = {
 }
 
 function PreviewBox.CreateInteraction(parent, anchor, options)
-  options = options or {}
-
   local colors = Theme.GetColors()
   local hoverColor = options.hoverColor or colors.accent
   local button = CreateFrame("Button", nil, parent)
@@ -123,9 +120,9 @@ function PreviewBox.CreateInteraction(parent, anchor, options)
 
   Pixel.AllPoints(fill, button)
   Pixel.SetColorTexture(fill,
-    hoverColor[1] or 1,
-    hoverColor[2] or 1,
-    hoverColor[3] or 1,
+    hoverColor[1],
+    hoverColor[2],
+    hoverColor[3],
     options.hoverAlpha or 0.10
   )
   fill:Hide()
@@ -133,10 +130,10 @@ function PreviewBox.CreateInteraction(parent, anchor, options)
   for index = 1, 4 do
     local edge = button:CreateTexture(nil, "OVERLAY", nil, 7)
     Pixel.SetColorTexture(edge,
-      hoverColor[1] or 1,
-      hoverColor[2] or 1,
-      hoverColor[3] or 1,
-      hoverColor[4] or 1
+      hoverColor[1],
+      hoverColor[2],
+      hoverColor[3],
+      hoverColor[4]
     )
     edge:Hide()
     edges[index] = edge
@@ -164,14 +161,14 @@ function PreviewBox.CreateInteraction(parent, anchor, options)
   button.__puiPreviewInteractionEdges = edges
 
   function button:SetPreviewInteractionOptions(nextOptions)
-    self.__puiPreviewInteractionOptions = nextOptions or {}
+    self.__puiPreviewInteractionOptions = nextOptions
 
     if self.__puiPreviewInteractionOptions.draggable == true then
       self:RegisterForDrag("LeftButton")
     else
       self:RegisterForDrag()
     end
-    if type(self.__puiPreviewInteractionOptions.onClick) == "function" then
+    if self.__puiPreviewInteractionOptions.onClick then
       ns.KeyboardNavigation.RegisterFrame(self, "button", keyboardKey, nil, nil, nil, INTERACTION_FOCUS_ACTIONS)
       if self.__puiPreviewInteractionFocused then PUI_PreviewBox_ShowInteractionTooltip(self) end
     else
@@ -182,14 +179,14 @@ function PreviewBox.CreateInteraction(parent, anchor, options)
 
 
   button:SetScript("OnEnter", PUI_OptionsProfiler:DefCallback("PreviewBox.CreateInteraction > button.SetScript OnEnter", function(self)
-    local interaction = self.__puiPreviewInteractionOptions or {}
+    local interaction = self.__puiPreviewInteractionOptions
 
     self.__puiPreviewInteractionHovered = true
     PUI_PreviewBox_SetInteractionHighlight(self, true)
 
     SetCursor("INTERACT_CURSOR")
 
-    if type(interaction.onEnter) == "function" then
+    if interaction.onEnter then
       interaction.onEnter(self)
     end
 
@@ -197,14 +194,14 @@ function PreviewBox.CreateInteraction(parent, anchor, options)
   end))
 
   button:SetScript("OnLeave", PUI_OptionsProfiler:DefCallback("PreviewBox.CreateInteraction > button.SetScript OnLeave", function(self)
-    local interaction = self.__puiPreviewInteractionOptions or {}
+    local interaction = self.__puiPreviewInteractionOptions
 
     self.__puiPreviewInteractionHovered = nil
     PUI_PreviewBox_SetInteractionHighlight(self, false)
 
     ResetCursor()
 
-    if type(interaction.onLeave) == "function" then
+    if interaction.onLeave then
       interaction.onLeave(self)
     end
 
@@ -249,19 +246,19 @@ function PreviewBox.CreateInteraction(parent, anchor, options)
   end))
 
   button:SetScript("OnDragStart", PUI_OptionsProfiler:DefCallback("PreviewBox.CreateInteraction > button.SetScript OnDragStart", function(self)
-    local interaction = self.__puiPreviewInteractionOptions or {}
+    local interaction = self.__puiPreviewInteractionOptions
 
     self.__puiPreviewInteractionDragged = true
 
-    if type(interaction.onDragStart) == "function" then
+    if interaction.onDragStart then
       interaction.onDragStart(self)
     end
   end))
 
   button:SetScript("OnDragStop", PUI_OptionsProfiler:DefCallback("PreviewBox.CreateInteraction > button.SetScript OnDragStop", function(self)
-    local interaction = self.__puiPreviewInteractionOptions or {}
+    local interaction = self.__puiPreviewInteractionOptions
 
-    if type(interaction.onDragStop) == "function" then
+    if interaction.onDragStop then
       interaction.onDragStop(self)
     end
   end))
@@ -291,29 +288,27 @@ PreviewBox.CreateInteraction = PUI_OptionsProfiler:Def("PreviewBox.CreateInterac
 
 
 function PreviewBox.CreateZoomControl(parent, options)
-  options = options or {}
-
   local colors = Theme.GetColors()
   local control = CreateFrame("Frame", nil, parent)
   local slider = CreateFrame("Slider", nil, control)
   local label = control:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   local valueText = control:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  local sliderWidth = tonumber(options.sliderWidth) or 110
-  local sliderHeight = tonumber(options.sliderHeight) or 14
-  local gap = tonumber(options.gap) or 8
-  local minimum = tonumber(options.minimum) or 25
-  local maximum = tonumber(options.maximum) or 200
-  local step = tonumber(options.step) or 5
+  local sliderWidth = options.sliderWidth or 110
+  local sliderHeight = options.sliderHeight or 14
+  local gap = options.gap or 8
+  local minimum = options.minimum or 25
+  local maximum = options.maximum or 200
+  local step = options.step or 5
 
   Pixel.Size(control,
-    tonumber(options.width) or (sliderWidth + 92),
-    tonumber(options.height) or sliderHeight
+    options.width or (sliderWidth + 92),
+    options.height or sliderHeight
   )
   control:SetFrameLevel(
-    tonumber(options.frameLevel) or (parent:GetFrameLevel() + 20)
+    options.frameLevel or (parent:GetFrameLevel() + 20)
   )
 
-  Pixel.Point(slider, "CENTER", control, "CENTER", tonumber(options.sliderOffsetX) or 0, 0)
+  Pixel.Point(slider, "CENTER", control, "CENTER", options.sliderOffsetX or 0, 0)
   Pixel.Size(slider, sliderWidth, sliderHeight)
   slider:SetOrientation("HORIZONTAL")
   slider:SetHitRectInsets(0, 0, -8, -8)
@@ -345,18 +340,18 @@ function PreviewBox.CreateZoomControl(parent, options)
   Pixel.Point(label, "RIGHT", slider, "LEFT", -gap, 0)
   label:SetJustifyH("RIGHT")
   label.__puiOptionsFontOwned = true
-  Theme.ApplyFont(label, "body", tonumber(options.fontSize) or 11)
+  Theme.ApplyFont(label, "body", options.fontSize or 11)
   label:SetText(options.label or "Zoom")
   label:SetShown(options.showLabel ~= false)
 
   Pixel.Point(valueText, "LEFT", slider, "RIGHT", gap, 0)
   valueText:SetJustifyH("LEFT")
   valueText.__puiOptionsFontOwned = true
-  Theme.ApplyFont(valueText, "body", tonumber(options.fontSize) or 11)
+  Theme.ApplyFont(valueText, "body", options.fontSize or 11)
 
   function control:SetZoom(zoom)
     local percent = math_floor(
-      math_min(maximum, math_max(minimum, (tonumber(zoom) or 1) * 100))
+      math_min(maximum, math_max(minimum, zoom * 100))
       + 0.5
     )
 
@@ -376,7 +371,7 @@ function PreviewBox.CreateZoomControl(parent, options)
       return
     end
 
-    if type(options.onValueChanged) == "function" then
+    if options.onValueChanged then
       options.onValueChanged(control, percent / 100)
     end
   end))
@@ -386,8 +381,8 @@ function PreviewBox.CreateZoomControl(parent, options)
       return
     end
 
-    if type(options.onValueCommitted) == "function" then
-      local percent = math_floor((tonumber(self:GetValue()) or 100) + 0.5)
+    if options.onValueCommitted then
+      local percent = math_floor((self:GetValue()) + 0.5)
       options.onValueCommitted(control, percent / 100)
     end
   end))
@@ -402,7 +397,7 @@ function PreviewBox.CreateZoomControl(parent, options)
       local value = math_min(maximum, math_max(minimum, previous + direction * step))
       if value == previous then return end
       slider:SetValue(value)
-      if type(options.onValueCommitted) == "function" then
+      if options.onValueCommitted then
         options.onValueCommitted(control, math_floor(slider:GetValue() + 0.5) / 100)
       end
     end),
@@ -414,7 +409,7 @@ PreviewBox.CreateZoomControl = PUI_OptionsProfiler:Def("PreviewBox.CreateZoomCon
 
 
 local function PUI_PreviewBox_OptionsPathMatches(path, targetPath)
-  if type(path) ~= "table" or type(targetPath) ~= "table" then
+  if type(path) ~= "table" then
     return false
   end
 
@@ -476,19 +471,15 @@ local function PUI_PreviewBox_FindOptionWidget(
       scrollWidget = widget
     end
 
-    if widget.GetUserDataTable then
-      local user = widget:GetUserDataTable()
-
-      if PUI_PreviewBox_OptionPathMatches(
-        user.path,
-        targetPath,
-        sectionKey,
-        optionKey
-      ) then
-        targetWidget = widget
-        targetScroll = scrollWidget
-        return true
-      end
+    if PUI_PreviewBox_OptionPathMatches(
+      widget:GetUserDataTable().path,
+      targetPath,
+      sectionKey,
+      optionKey
+    ) then
+      targetWidget = widget
+      targetScroll = scrollWidget
+      return true
     end
 
     for _, child in ipairs(widget.children or {}) do
@@ -572,7 +563,7 @@ PUI_PreviewBox_ShowOptionGlow = PUI_OptionsProfiler:Def("PUI_PreviewBox_ShowOpti
 
 
 function PreviewBox.FocusOption(path, sectionKey, optionKey)
-  if type(path) ~= "table" or optionKey == nil then
+  if optionKey == nil then
     return
   end
 
@@ -628,10 +619,6 @@ PreviewBox.FocusOption = PUI_OptionsProfiler:Def("PreviewBox.FocusOption", Previ
 
 
 function PreviewBox.NavigateToOption(addon, path, sectionKey, optionKey)
-  if not addon or type(path) ~= "table" then
-    return
-  end
-
   if not addon:NavigateOpenOptionsPath(path) then
     addon:OpenOptions(path, false, true)
   end

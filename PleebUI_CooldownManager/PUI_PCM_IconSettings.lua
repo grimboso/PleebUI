@@ -53,6 +53,8 @@ local state = {
   previewState = {},
 }
 
+local EMPTY_OVERRIDE = {}
+local WHITE = { 1, 1, 1, 1 }
 local ownedStyleCache = setmetatable({}, { __mode = "k" })
 
 local function GetSettingsFamily(viewerKey)
@@ -68,12 +70,7 @@ local function GetCurrentSpecializationID()
 end
 
 local function GetProfileRoot(create)
-  local db = Addon.db
-  local profile = db and db.profile
-  if not profile then
-    return nil
-  end
-
+  local profile = Addon.db.profile
   local root = profile.cooldownManager
   if not root and create then
     root = {}
@@ -83,10 +80,7 @@ local function GetProfileRoot(create)
 end
 
 local function GetSpecializationStore(settingsFamily, create)
-  if settingsFamily ~= SETTINGS_FAMILY_COOLDOWN
-    and settingsFamily ~= SETTINGS_FAMILY_BUFF
-    and settingsFamily ~= SETTINGS_FAMILY_BAR
-  then
+  if not settingsFamily then
     return nil
   end
 
@@ -272,7 +266,7 @@ local function ResolveOwnedFont(record, role, viewerOptions, destination)
     return viewerOptions
   end
 
-  destination = destination or { role = role }
+  destination = destination or {}
   destination.role = role
   destination.scope = viewerOptions and viewerOptions.scope
   for index = 1, #FONT_FIELDS do
@@ -294,8 +288,7 @@ local function ResolveOverride(value, inherited)
 end
 
 function IconSettings:ResolveSwipeSettings(override, viewer, isBuff, destination)
-  override = override or {}
-  viewer = viewer or {}
+  override = override or EMPTY_OVERRIDE
   local swipe = destination or {}
   swipe.cooldownEnabled = viewer.cooldownTimerEnabled ~= false
   swipe.showCooldown = swipe.cooldownEnabled and ResolveOverride(override.show, viewer.cooldown ~= false)
@@ -309,13 +302,13 @@ function IconSettings:ResolveSwipeSettings(override, viewer, isBuff, destination
   swipe.durationEdge = ResolveOverride(override.drawEdge, ResolveOverride(viewer.durationEdge, edge))
   swipe.gcdEdge = ResolveOverride(override.drawEdge, ResolveOverride(viewer.gcdEdge, edge))
   swipe.rechargeEdge = ResolveOverride(override.rechargeEdge, swipe.cooldownEdge)
-  local color = override.color or viewer.swipeColor or { 0, 0, 0, 0.8 }
+  local color = override.color or viewer.swipeColor
   swipe.cooldownColor = override.color or viewer.cooldownColor or color
   swipe.durationColor = override.color or viewer.durationColor or color
   swipe.gcdColor = override.color or viewer.gcdColor or color
-  swipe.cooldownEdgeColor = viewer.cooldownEdgeColor or { 1, 1, 1, 1 }
-  swipe.durationEdgeColor = viewer.durationEdgeColor or { 1, 1, 1, 1 }
-  swipe.gcdEdgeColor = viewer.gcdEdgeColor or { 1, 1, 1, 1 }
+  swipe.cooldownEdgeColor = viewer.cooldownEdgeColor or WHITE
+  swipe.durationEdgeColor = viewer.durationEdgeColor or WHITE
+  swipe.gcdEdgeColor = viewer.gcdEdgeColor or WHITE
   swipe.reverse = override.reverse == true
   swipe.durationReverse = ResolveOverride(override.reverse, true)
   swipe.source = override.source
@@ -340,8 +333,6 @@ function IconSettings:ResolveOwnedStyle(entry, viewerKey, viewerStyle)
   cached = cached or {}
   local style = cached.style or {}
   style.size = viewerStyle.iconSize
-  style.manageFrameSize = false
-  style.inset = 0
   style.backgroundColor = viewerStyle.backgroundColor
   style.borderColor = viewerStyle.borderColor
   style.borderSize = viewerStyle.borderThickness
@@ -372,7 +363,7 @@ function IconSettings:ResolveOwnedStyle(entry, viewerKey, viewerStyle)
   style.charge = style.charge or {}
   style.charge.show = self:ResolveCountVisibility(
     entry,
-    viewerStyle.counts == nil or viewerStyle.counts.charge ~= false
+    viewerStyle.counts.charge ~= false
   )
   style.viewerCounts = viewerStyle.counts
   local isBuff = viewerKey == "BuffIconCooldownViewer"
@@ -431,10 +422,6 @@ function IconSettings:HasShownTextOverride(role)
 end
 
 function IconSettings:SetPreviewState(viewerKey, previewState, duration)
-  if not viewerKey then
-    return
-  end
-
   local preview = state.previewState[viewerKey]
   if not preview then
     preview = {}
@@ -443,7 +430,7 @@ function IconSettings:SetPreviewState(viewerKey, previewState, duration)
 
   if duration ~= nil then
     preview.transient = previewState
-    preview.expiresAt = previewState and (GetTime() + (tonumber(duration) or 3)) or nil
+    preview.expiresAt = previewState and GetTime() + duration or nil
   else
     preview.manual = previewState
   end
@@ -454,7 +441,7 @@ function IconSettings:SetPreviewState(viewerKey, previewState, duration)
 end
 
 function IconSettings:GetPreviewState(viewerKey)
-  local preview = viewerKey and state.previewState[viewerKey] or nil
+  local preview = state.previewState[viewerKey]
   if not preview then
     return nil
   end

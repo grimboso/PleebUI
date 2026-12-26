@@ -4,54 +4,21 @@
 
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
-ns.UFThreat = ns.UFThreat or {}
-
-local UFThreat = ns.UFThreat
+local UFThreat = {}
+ns.UFThreat = UFThreat
 local P = select(1, ns.Pleebug:DropIn(UFThreat, { name = "UnitFrames.Threat" }))
 
 local _G = _G
 local CreateFrame = _G.CreateFrame
-local tonumber = _G.tonumber
-local type = _G.type
 
 local UFFrameGlow = ns.UFFrameGlow
 
 local __PUI_SHARED_THREAT_BORDER_SIZE = 3
 local __PUI_SHARED_THREAT_FRAME_GLOW_SIZE = 3
 
-function UFThreat.NormalizeThreatConfig(cfg)
-  cfg = type(cfg) == "table" and cfg or {}
-
-  if cfg.enabled == nil then
-    cfg.enabled = true
-  end
-
-  if cfg.style ~= "BORDER_GLOW" and cfg.style ~= "FRAME_GLOW" and cfg.style ~= "BOTH" then
-    cfg.style = "FRAME_GLOW"
-  end
-
-  cfg.borderSize = tonumber(cfg.borderSize) or __PUI_SHARED_THREAT_FRAME_GLOW_SIZE
-  if cfg.borderSize < 0 then
-    cfg.borderSize = 0
-  elseif cfg.borderSize > 12 then
-    cfg.borderSize = 12
-  end
-
-  return cfg
-end
-
 function UFThreat.GetThreatConfigForFrame(frame)
-  local kind = frame and frame.__puiGroupKind or nil
-
-  if kind == "party" then
-    return UFThreat.NormalizeThreatConfig(ns.Modules.PartyFrames.db.profile.threatIndicator)
-  end
-
-  if kind == "raid" then
-    return UFThreat.NormalizeThreatConfig(ns.Modules.RaidFrames.db.profile.threatIndicator)
-  end
-
-  return nil
+  local module = frame.__puiGroupKind == "party" and ns.Modules.PartyFrames or ns.Modules.RaidFrames
+  return module.db.profile.threatIndicator
 end
 
 function UFThreat.HideThreatHighlight(frame)
@@ -83,7 +50,7 @@ function UFThreat.Configure(frame)
   local threat = frame.ThreatIndicator
   frame.__puiThreatConfig = cfg
 
-  if not cfg or cfg.enabled == false or cfg.borderSize <= 0 then
+  if cfg.enabled == false or cfg.borderSize <= 0 then
     frame.__puiThreatShowBorderGlow = false
     frame.__puiThreatShowFrameGlow = false
 
@@ -150,10 +117,8 @@ end
 function UFThreat.PostUpdate(self, unit, status, color)
   local frame = self.__owner
   local cfg = frame.__puiThreatConfig
-  if not cfg
-    or cfg.enabled == false
-    or not color
-  then
+  -- The element runs once before its first Configure.
+  if not cfg or cfg.enabled == false or not color then
     UFThreat.HideThreatHighlight(frame)
     return
   end
@@ -215,7 +180,6 @@ function UFThreat.Refresh(frame)
   end
 end
 
-UFThreat.NormalizeThreatConfig = P:Def("UFThreat.NormalizeThreatConfig", UFThreat.NormalizeThreatConfig)
 UFThreat.GetThreatConfigForFrame = P:Def("UFThreat.GetThreatConfigForFrame", UFThreat.GetThreatConfigForFrame)
 UFThreat.HideThreatHighlight = P:Def("UFThreat.HideThreatHighlight", UFThreat.HideThreatHighlight)
 UFThreat.Construct = P:Def("UFThreat.Construct", UFThreat.Construct)

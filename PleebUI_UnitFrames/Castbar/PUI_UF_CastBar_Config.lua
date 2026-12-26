@@ -8,16 +8,23 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 local CastBar = ns.Modules.CastBar
 
-local tonumber = tonumber
 local type = type
 local pairs = pairs
 
 
-local function CB_MergeMissing(dst, src)
-  if type(dst) ~= "table" or type(src) ~= "table" then
-    return dst
-  end
+local UNIT_CONFIG_KEYS = {
+  player = "player",
+  pet = "pet",
+  target = "target",
+  focus = "focus",
+  boss1 = "boss",
+  boss2 = "boss",
+  boss3 = "boss",
+  boss4 = "boss",
+  boss5 = "boss",
+}
 
+local function CB_MergeMissing(dst, src)
   for key, value in pairs(src) do
     if type(value) == "table" then
       if type(dst[key]) ~= "table" then
@@ -28,8 +35,6 @@ local function CB_MergeMissing(dst, src)
       dst[key] = value
     end
   end
-
-  return dst
 end
 
 function CastBar:NormalizeConfigProfile()
@@ -46,9 +51,6 @@ function CastBar:NormalizeConfigProfile()
 
   for i = 1, #units do
     local cfg = db[units[i]]
-    cfg.text = cfg.text or {}
-    cfg.timeText = cfg.timeText or {}
-
     if cfg.useCustomColor == nil then
       cfg.useCustomColor = false
     end
@@ -57,47 +59,14 @@ function CastBar:NormalizeConfigProfile()
       cfg.text.showName = true
     end
 
-    if cfg.timeText.showCast == nil then
-      cfg.timeText.showCast = true
-    end
-
     cfg.__puiShowSpellName = cfg.text.showName ~= false
     cfg.__puiShowCastTime = cfg.timeText.showCast ~= false
     cfg.__puiShowDelayText = cfg.showDelayText ~= false
   end
-
-  self.__puiUnitConfigCache = nil
 end
 
 function CastBar:GetUnitConfig(unit)
-  local cache = self.__puiUnitConfigCache
-  if cache and cache[unit] ~= nil then
-    local cached = cache[unit]
-    if cached ~= false then
-      return cached
-    end
-    return nil
-  end
-
-  local db = self.db.profile
-  local cfg = nil
-
-  if unit == "player" then
-    cfg = db.player
-  elseif unit == "pet" then
-    cfg = db.pet
-  elseif unit == "target" then
-    cfg = db.target
-  elseif unit == "focus" then
-    cfg = db.focus
-  elseif type(unit) == "string" and unit:match("^boss%d") then
-    cfg = db.boss
-  end
-
-  self.__puiUnitConfigCache = cache or {}
-  self.__puiUnitConfigCache[unit] = cfg or false
-
-  return cfg
+  return self.db.profile[UNIT_CONFIG_KEYS[unit]]
 end
 
 

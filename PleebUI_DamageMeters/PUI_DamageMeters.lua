@@ -240,9 +240,7 @@ local function IsGroupInCombat()
 end
 
 function DamageMeters:CancelCombatRefresh()
-  if self.combatRefreshGroup then
-    self.combatRefreshGroup:Stop()
-  end
+  self.combatRefreshGroup:Stop()
   self.combatRefreshPending = nil
   self.combatRefreshWindowIndex = nil
   self.combatRefreshSlotsRemaining = nil
@@ -257,22 +255,13 @@ function DamageMeters:CancelCombatRefresh()
 
   self.sessionReconcilePending = nil
   self.breakdownNeedsCombatRefresh = nil
-  if self.windows then
-    for index = 1, MAX_WINDOWS do
-      local window = self.windows[index]
-      if window then
-        window.needsCombatRefresh = nil
-      end
-    end
+  for _, window in ipairs(self.windows) do
+    window.needsCombatRefresh = nil
   end
 end
 
 local function GetFirstDirtyCombatRefreshWindowIndex()
   local windows = DamageMeters.combatRefreshWindows
-  if not windows then
-    return nil
-  end
-
   local selection = DamageMeters.breakdownSelection
   local breakdownOwner = DamageMeters.breakdownNeedsCombatRefresh
     and selection
@@ -290,8 +279,7 @@ local function GetFirstDirtyCombatRefreshWindowIndex()
 end
 
 local function StartCombatRefreshCycle()
-  local windows = DamageMeters.combatRefreshWindows
-  local windowCount = windows and #windows or 0
+  local windowCount = #DamageMeters.combatRefreshWindows
 
   if DamageMeters.breakdownNeedsCombatRefresh
     and not DamageMeters.breakdownSelection
@@ -299,7 +287,7 @@ local function StartCombatRefreshCycle()
     DamageMeters.breakdownNeedsCombatRefresh = nil
   end
 
-  local dirtyIndex = windowCount > 0 and GetFirstDirtyCombatRefreshWindowIndex() or nil
+  local dirtyIndex = GetFirstDirtyCombatRefreshWindowIndex()
 
   if not dirtyIndex and not DamageMeters.sessionReconcilePending then
     DamageMeters.combatRefreshPending = nil
@@ -413,7 +401,7 @@ local function RunScheduledCombatRefresh()
   end
 
   local windows = DamageMeters.combatRefreshWindows
-  local windowCount = windows and #windows or 0
+  local windowCount = #windows
   if DamageMeters.sessionReconcilePending
     and (windowCount == 0 or DamageMeters.combatRefreshSlotsRemaining >= windowCount)
   then
@@ -537,7 +525,7 @@ function DamageMeters:ScheduleHistoryCaptureWork(delay, preserveRetryIndex)
   end
 
   self.historyCaptureWorkTimer = C_Timer.NewTimer(
-    delay or 0.3,
+    delay,
     RunHistoryCaptureWork
   )
 end
@@ -560,7 +548,7 @@ function DamageMeters:ProcessHistoryCaptures()
   if workRemaining then
     self:ScheduleHistoryCaptureWork(0, true)
   elseif retryNeeded then
-    local retryIndex = (self.historyCaptureRetryIndex or 0) + 1
+    local retryIndex = self.historyCaptureRetryIndex + 1
     local retryDelay = HISTORY_CAPTURE_RETRY_DELAYS[retryIndex]
     if retryDelay then
       self.historyCaptureRetryIndex = retryIndex
@@ -616,7 +604,7 @@ end
 
 function DamageMeters:ScheduleEncounterEndRefresh(success)
   self:CancelEncounterEndRefresh()
-  self.pendingEncounterGeneration = self.combatGeneration or 0
+  self.pendingEncounterGeneration = self.combatGeneration
   self.pendingEncounterSuccess = success
   self.encounterEndTimer = C_Timer.NewTimer(0.5, RunScheduledEncounterEndRefresh)
 end
@@ -657,7 +645,7 @@ end
 function DamageMeters:ReconcileRuntimeState()
   Breakdown.InvalidateTargetAnalysisCache()
   Breakdown.InvalidateDeathRecapCache()
-  self.combatGeneration = (self.combatGeneration or 0) + 1
+  self.combatGeneration = self.combatGeneration + 1
   self.playerInCombat = IsPlainUnitInCombat("player")
   self.waitingForGroupCombatEnd = not self.playerInCombat and IsGroupInCombat()
 end
@@ -690,17 +678,12 @@ function DamageMeters:SetRuntimeEnabled(enabled)
     Breakdown.Close()
     SegmentPicker.Hide()
 
-    if self.windows then
-      for index = 1, MAX_WINDOWS do
-        local window = self.windows[index]
-        if window then
-          window.dragState = nil
-          window.resizeState = nil
-          window.dragDriver:Hide()
-          window.resizeDriver:Hide()
-          window.frame:Hide()
-        end
-      end
+    for _, window in ipairs(self.windows) do
+      window.dragState = nil
+      window.resizeState = nil
+      window.dragDriver:Hide()
+      window.resizeDriver:Hide()
+      window.frame:Hide()
     end
 
     return false
@@ -751,7 +734,7 @@ function DamageMeters:PLAYER_REGEN_DISABLED()
   self:CancelEncounterEndRefresh()
   self:UnregisterEvent("UNIT_FLAGS")
   Breakdown.InvalidateTargetAnalysisCache()
-  self.combatGeneration = (self.combatGeneration or 0) + 1
+  self.combatGeneration = self.combatGeneration + 1
   self.playerInCombat = true
   self.waitingForGroupCombatEnd = false
   self:CancelHistoryCaptureWork()
@@ -836,7 +819,7 @@ function DamageMeters:UNIT_FLAGS(_, unit)
     return
   end
 
-  self.combatGeneration = (self.combatGeneration or 0) + 1
+  self.combatGeneration = self.combatGeneration + 1
   self.waitingForGroupCombatEnd = true
   Breakdown.InvalidateTargetAnalysisCache()
   self:CancelHistoryCaptureWork()
@@ -855,7 +838,7 @@ function DamageMeters:ENCOUNTER_START(_, encounterID, encounterName, difficultyI
   History:OnEncounterStart(encounterID, encounterName, difficultyID, groupSize)
   self:CancelEncounterEndRefresh()
   Breakdown.InvalidateTargetAnalysisCache()
-  self.combatGeneration = (self.combatGeneration or 0) + 1
+  self.combatGeneration = self.combatGeneration + 1
   self.playerInCombat = true
   self.waitingForGroupCombatEnd = false
   self:CancelHistoryCaptureWork()
@@ -914,7 +897,7 @@ function DamageMeters:PLAYER_ENTERING_WORLD()
   self:CancelEncounterEndRefresh()
   Breakdown.InvalidateTargetAnalysisCache()
   Breakdown.InvalidateDeathRecapCache()
-  self.combatGeneration = (self.combatGeneration or 0) + 1
+  self.combatGeneration = self.combatGeneration + 1
   self.playerInCombat = IsPlainUnitInCombat("player")
   self.waitingForGroupCombatEnd = not self.playerInCombat and IsGroupInCombat()
   if self.playerInCombat or self.waitingForGroupCombatEnd then
@@ -999,13 +982,8 @@ function DamageMeters:DAMAGE_METER_RESET()
 
   self:ExpireAvailableSessionSelections()
 
-  if self.windows then
-    for index = 1, MAX_WINDOWS do
-      local window = self.windows[index]
-      if window then
-        window.firstSource = 1
-      end
-    end
+  for _, window in ipairs(self.windows) do
+    window.firstSource = 1
   end
   self:RefreshWindows()
 end
@@ -1015,10 +993,6 @@ function DamageMeters:OnDatabaseShutdown()
 end
 
 local function CreateLauncherIcon(button)
-  if not button or button.__puiDamageMeterIcon then
-    return
-  end
-
   button.icon:SetAlpha(0)
 
   local icon = CreateFrame("Frame", nil, button)
@@ -1038,8 +1012,6 @@ local function CreateLauncherIcon(button)
     local color = RAID_CLASS_COLORS[classKeys[index]]
     bar:SetVertexColor(color.r, color.g, color.b, 1)
   end
-
-  button.__puiDamageMeterIcon = icon
 end
 
 local function BuildLauncherMenu(_, rootDescription)
@@ -1194,7 +1166,11 @@ function DamageMeters:OnInitialize()
   self.db = Addon.DamageMetersDB
   self.db.RegisterCallback(self, "OnDatabaseShutdown", "OnDatabaseShutdown")
   Config.SanitizeProfile()
+  self.windows = {}
   self.windowSelections = {}
+  self.combatRefreshWindows = {}
+  self.combatEventWindowsByMeterType = {}
+  self.historyCaptureRetryIndex = 0
   History:Initialize(self, METER_TYPES)
   self.runtimeEnabled = false
   self.runtimeEventsRegistered = false

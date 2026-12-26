@@ -19,20 +19,20 @@ local C_DurationUtil = C_DurationUtil
 local C_Secrets = C_Secrets
 local issecretvalue = issecretvalue
 local math_max = math.max
-local math_floor = math.floor
 local next = next
 local pairs = pairs
-local tonumber = tonumber
 local type = type
 local tostring = tostring
 
 local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8x8"
-local InstanceIndex = 0
 -- Clears the aura timer and its border, which sit up to 11 levels above the icon.
 local OWNED_PROC_GLOW_FRAME_LEVEL_OFFSET = 12
 local ICON_COUNT_FRAME_LEVEL_OFFSET = 13
 
-local CustomBarPresentation = setmetatable({}, { __mode = "k" })
+local DEFAULT_BACKGROUND_COLOR = { 0.12, 0.12, 0.12, 0.95 }
+local DEFAULT_BORDER_COLOR = { 0.20, 0.20, 0.24, 1 }
+local DEFAULT_BAR_COLOR = { 0.28, 0.67, 0.95, 1 }
+local EMPTY = {}
 
 local function ApplyRuntimeRootLayer(frame, parent)
   if parent == UIParent then
@@ -50,149 +50,86 @@ local CHARGE_SLOT_DEFAULT_COLORS = {
 }
 
 local CopyColor = ns.Util.CopyColor
+local UnpackColor = ns.Util.UnpackColor
+local Clamp = ns.Util.Clamp
 
-local function ResolveFont(config, fallbackSize)
-  config = config or {}
-  local isDuration = config.kind == "duration"
-  local key = isDuration and config.durationFont or config.font
-  local path = ns.OptionsUtil.FetchFontPath(key)
-  local size = tonumber(
-    config.size
-      or (isDuration and config.durationFontSize)
-      or config.fontSize
-  ) or fallbackSize or 12
-  local flags = config.flags
-    or (isDuration and config.durationOutline)
-    or config.fontOutline
-    or config.outline
-    or "OUTLINE"
-
-  return path, size, flags
-end
-
-local function ApplyFont(fontString, config, role, fallbackSize, maxSize)
-  if not fontString then
-    return
-  end
-
-  local path, size, flags = ResolveFont(config, fallbackSize)
-  ns.Theme.SetRuntimeFont(fontString, path, maxSize and math.min(size, maxSize) or size, flags)
+local function ApplyFont(fontString, config, fallbackSize, maxSize)
+  config = config or EMPTY
+  local path = ns.OptionsUtil.FetchFontPath(config.font)
+  local size = config.size or fallbackSize
+  Theme.SetRuntimeFont(fontString, path, maxSize and math.min(size, maxSize) or size, config.flags or "OUTLINE")
   fontString:SetShadowColor(0, 0, 0, 1)
   fontString:SetShadowOffset(1, -1)
 
-  local color = config and (
-    config.color
-      or (config.kind == "duration" and config.durationColor)
-      or config.fontColor
-  )
-  if type(color) == "table" then
-    fontString:SetTextColor(
-      color[1] or color.r or 1,
-      color[2] or color.g or 1,
-      color[3] or color.b or 1,
-      color[4] or color.a or 1
-    )
+  if config.color then
+    fontString:SetTextColor(UnpackColor(config.color))
   end
 end
 
 local function SetBackground(texture, color)
-  if not texture then
-    return
-  end
-
-  if type(color) == "table" then
-    texture:SetColorTexture(
-      tonumber(color[1] or color.r) or 1,
-      tonumber(color[2] or color.g) or 1,
-      tonumber(color[3] or color.b) or 1,
-      tonumber(color[4] or color.a) or 1
-    )
-    return
-  end
-
-  texture:SetColorTexture(0.12, 0.12, 0.12, 0.95)
+  texture:SetColorTexture(UnpackColor(color, DEFAULT_BACKGROUND_COLOR))
 end
 
 
 local function ApplyTemplateBorder(borderFrame, thickness, color, edges)
-  if not borderFrame then
-    return
-  end
-
-  thickness = math_max(0, tonumber(thickness) or 0)
   local shown = thickness > 0
-  local c = CopyColor(color, { 0.20, 0.20, 0.24, 1 })
-  edges = edges or {}
+  local c = color
+  edges = edges or EMPTY
 
   local topShown = shown and edges.top ~= false
   local bottomShown = shown and edges.bottom ~= false
   local leftShown = shown and edges.left ~= false
   local rightShown = shown and edges.right ~= false
 
-  local top = borderFrame.top or borderFrame.Top
-  local bottom = borderFrame.bottom or borderFrame.Bottom
-  local left = borderFrame.left or borderFrame.Left
-  local right = borderFrame.right or borderFrame.Right
+  local top, bottom, left, right = borderFrame.top, borderFrame.bottom, borderFrame.left, borderFrame.right
 
-  if top then
-    top:ClearAllPoints()
-    top:SetPoint("TOPLEFT", borderFrame, "TOPLEFT", 0, 0)
-    top:SetPoint("TOPRIGHT", borderFrame, "TOPRIGHT", 0, 0)
-    top:SetHeight(thickness)
-    top:SetColorTexture(c[1], c[2], c[3], c[4])
-    top:SetShown(topShown)
+  top:ClearAllPoints()
+  top:SetPoint("TOPLEFT", borderFrame, "TOPLEFT", 0, 0)
+  top:SetPoint("TOPRIGHT", borderFrame, "TOPRIGHT", 0, 0)
+  top:SetHeight(thickness)
+  top:SetColorTexture(c[1], c[2], c[3], c[4])
+  top:SetShown(topShown)
+
+  bottom:ClearAllPoints()
+  if edges.centerBottom == true then
+    bottom:SetPoint("LEFT", borderFrame, "BOTTOMLEFT", 0, 0)
+    bottom:SetPoint("RIGHT", borderFrame, "BOTTOMRIGHT", 0, 0)
+  else
+    bottom:SetPoint("BOTTOMLEFT", borderFrame, "BOTTOMLEFT", 0, 0)
+    bottom:SetPoint("BOTTOMRIGHT", borderFrame, "BOTTOMRIGHT", 0, 0)
   end
-  if bottom then
-    bottom:ClearAllPoints()
-    if edges.centerBottom == true then
-      bottom:SetPoint("LEFT", borderFrame, "BOTTOMLEFT", 0, 0)
-      bottom:SetPoint("RIGHT", borderFrame, "BOTTOMRIGHT", 0, 0)
-    else
-      bottom:SetPoint("BOTTOMLEFT", borderFrame, "BOTTOMLEFT", 0, 0)
-      bottom:SetPoint("BOTTOMRIGHT", borderFrame, "BOTTOMRIGHT", 0, 0)
-    end
-    bottom:SetHeight(thickness)
-    bottom:SetColorTexture(c[1], c[2], c[3], c[4])
-    bottom:SetShown(bottomShown)
+  bottom:SetHeight(thickness)
+  bottom:SetColorTexture(c[1], c[2], c[3], c[4])
+  bottom:SetShown(bottomShown)
+
+  left:ClearAllPoints()
+  if edges.centerLeft == true then
+    left:SetPoint("TOP", borderFrame, "TOPLEFT", 0, 0)
+    left:SetPoint("BOTTOM", borderFrame, "BOTTOMLEFT", 0, 0)
+  else
+    left:SetPoint("TOPLEFT", borderFrame, "TOPLEFT", 0, 0)
+    left:SetPoint("BOTTOMLEFT", borderFrame, "BOTTOMLEFT", 0, 0)
   end
-  if left then
-    left:ClearAllPoints()
-    if edges.centerLeft == true then
-      left:SetPoint("TOP", borderFrame, "TOPLEFT", 0, 0)
-      left:SetPoint("BOTTOM", borderFrame, "BOTTOMLEFT", 0, 0)
-    else
-      left:SetPoint("TOPLEFT", borderFrame, "TOPLEFT", 0, 0)
-      left:SetPoint("BOTTOMLEFT", borderFrame, "BOTTOMLEFT", 0, 0)
-    end
-    left:SetWidth(thickness)
-    left:SetColorTexture(c[1], c[2], c[3], c[4])
-    left:SetShown(leftShown)
-  end
-  if right then
-    right:ClearAllPoints()
-    right:SetPoint("TOPRIGHT", borderFrame, "TOPRIGHT", 0, 0)
-    right:SetPoint("BOTTOMRIGHT", borderFrame, "BOTTOMRIGHT", 0, 0)
-    right:SetWidth(thickness)
-    right:SetColorTexture(c[1], c[2], c[3], c[4])
-    right:SetShown(rightShown)
-  end
+  left:SetWidth(thickness)
+  left:SetColorTexture(c[1], c[2], c[3], c[4])
+  left:SetShown(leftShown)
+
+  right:ClearAllPoints()
+  right:SetPoint("TOPRIGHT", borderFrame, "TOPRIGHT", 0, 0)
+  right:SetPoint("BOTTOMRIGHT", borderFrame, "BOTTOMRIGHT", 0, 0)
+  right:SetWidth(thickness)
+  right:SetColorTexture(c[1], c[2], c[3], c[4])
+  right:SetShown(rightShown)
 
   borderFrame:SetShown(topShown or bottomShown or leftShown or rightShown)
 end
 
 local function CreateDurationParts(parent, context)
-  InstanceIndex = InstanceIndex + 1
-  local name = context.name
-  if not name and context.named == true then
-    name = "PleebUI_PCMPresentationBar" .. InstanceIndex
-  end
-
-  local owner = parent or UIParent
-  local frame = CreateFrame("Frame", name, owner, "PUI_DurationBarTemplate")
-  ApplyRuntimeRootLayer(frame, owner)
+  local frame = CreateFrame("Frame", context.name, parent, "PUI_DurationBarTemplate")
+  ApplyRuntimeRootLayer(frame, parent)
   local parts = BarWidget.BindDurationBarFrame(frame, {})
 
-  parts.kind = context.kind or "duration"
+  parts.kind = context.kind
   parts.status = parts.cooldownBar
   parts.background = parts.bg
   parts.valueTextFrame = parts.textFrame
@@ -230,15 +167,8 @@ local function CreateDurationParts(parent, context)
 end
 
 local function CreateChargeParts(parent, context)
-  InstanceIndex = InstanceIndex + 1
-  local name = context.name
-  if not name and context.named == true then
-    name = "PleebUI_PCMChargePresentation" .. InstanceIndex
-  end
-
-  local owner = parent or UIParent
-  local frame = CreateFrame("Frame", name, owner, "PUI_ChargeBarTemplate")
-  ApplyRuntimeRootLayer(frame, owner)
+  local frame = CreateFrame("Frame", context.name, parent, "PUI_ChargeBarTemplate")
+  ApplyRuntimeRootLayer(frame, parent)
   local parts = BarWidget.BindChargeBarFrame(frame, {})
 
   parts.kind = "charge"
@@ -267,9 +197,6 @@ local function CreateChargeParts(parent, context)
 end
 
 local function EnsureStackSegments(parts, count)
-  count = math_max(1, math_floor(tonumber(count) or 1))
-  parts.stackSegments = parts.stackSegments or {}
-
   for index = #parts.stackSegments + 1, count do
     local segment = CreateFrame("StatusBar", nil, parts.status)
     segment:SetMinMaxValues(0, 1)
@@ -285,8 +212,8 @@ local function EnsureStackSegments(parts, count)
   return parts.stackSegments
 end
 
-local function BindChargeSlot(frame, state)
-  state = BarWidget.BindChargeSlotFrame(frame, state or {})
+local function BindChargeSlot(frame)
+  local state = BarWidget.BindChargeSlotFrame(frame, {})
   state.rechargeBar:SetMinMaxValues(0, 1)
   state.fullBar:SetMinMaxValues(0, 1)
   state.fullBar:SetValue(1)
@@ -295,10 +222,6 @@ local function BindChargeSlot(frame, state)
 end
 
 local function EnsureChargeSlots(parts, count)
-  count = math_max(1, math_floor(tonumber(count) or 1))
-  parts.chargeSlots = parts.chargeSlots or {}
-  parts.chargeSlotPool = parts.chargeSlotPool or {}
-
   for index = #parts.chargeSlots + 1, count do
     local slot = table.remove(parts.chargeSlotPool)
     if not slot then
@@ -337,37 +260,36 @@ local function EnsureChargeSlots(parts, count)
 end
 
 local function LayoutChargeSlots(parts, state)
-  local cfg = state.config or {}
-  local count = math_max(1, math_floor(tonumber(state.maxCharges or cfg.maxCharges) or 2))
+  local cfg = state.config
+  local count = state.maxCharges
   local vertical = cfg.orientation == "vertical"
-  local scale = math_max(0.01, tonumber(state.scale) or 1)
+  local scale = state.scale or 1
   local totalSize = vertical and parts.slotsContainer:GetHeight() or parts.slotsContainer:GetWidth()
   local thickness = vertical and parts.slotsContainer:GetWidth() or parts.slotsContainer:GetHeight()
-  local spacing = (tonumber(cfg.slotSpacing) or 0) * scale
+  local spacing = cfg.slotSpacing * scale
   local available = math_max(1, totalSize - spacing * (count - 1))
   local span = available / count
   local slots = EnsureChargeSlots(parts, count)
   local texture = BarWidget.ResolveStatusBarTexture(cfg.texture)
-  local background = CopyColor(cfg.slotBackgroundColor, { 0.12, 0.12, 0.12, 0.95 })
-  local opacity = tonumber(cfg.opacity) or 1
-  local barColor = CopyColor(state.color or cfg.barColor, { 1, 1, 1, 1 })
+  local background = CopyColor(cfg.slotBackgroundColor)
+  local opacity = cfg.opacity
+  background[4] = background[4] * opacity
+  local barColor = CopyColor(state.color)
   barColor[4] = barColor[4] * opacity
-  local fullColor = cfg.useDifferentFullColor == true
-    and CopyColor(cfg.fullChargeColor, barColor)
-    or CopyColor(barColor)
-  fullColor[4] = (cfg.useDifferentFullColor == true and fullColor[4] * opacity) or fullColor[4]
-  local borderColor = CopyColor(cfg.slotBorderColor, { 0.20, 0.20, 0.24, 1 })
+  local fullColor = barColor
+  if cfg.useDifferentFullColor == true then
+    fullColor = CopyColor(cfg.fullChargeColor)
+    fullColor[4] = fullColor[4] * opacity
+  end
+  local borderColor = CopyColor(cfg.slotBorderColor)
   borderColor[4] = borderColor[4] * opacity
   local borderSize = cfg.showSlotBorder == true
-    and math_max(0, tonumber(cfg.slotBorderThickness) or 2) * scale
+    and cfg.slotBorderThickness * scale
     or 0
   local inset = borderSize * ns.Pixel.GetOnePixel()
   local joinedSlots = spacing == 0
-  local fillDirection = tostring(
-    cfg.fillDirection or (vertical and "UP" or "RIGHT")
-  ):upper()
-  local reverseFill = vertical and fillDirection == "DOWN"
-    or not vertical and fillDirection == "LEFT"
+  local reverseFill = vertical and cfg.fillDirection == "DOWN"
+    or not vertical and cfg.fillDirection == "LEFT"
   local rotateTexture = cfg.rotateTexture == true or (cfg.rotateTexture ~= false and vertical)
 
   local orientation = vertical and "VERTICAL" or "HORIZONTAL"
@@ -424,9 +346,7 @@ local function LayoutChargeSlots(parts, state)
 
     slot.background:ClearAllPoints()
     slot.background:SetAllPoints(slot.frame)
-    local slotBackground = CopyColor(background)
-    slotBackground[4] = slotBackground[4] * opacity
-    SetBackground(slot.background, slotBackground)
+    SetBackground(slot.background, background)
     slot.background:Show()
 
     slot.rechargeBar:SetParent(slot.frame)
@@ -507,10 +427,6 @@ local function LayoutChargeSlots(parts, state)
 end
 
 function PCMPresentation.ApplyChargeCount(parts, currentCharges)
-  if not parts or not parts.chargeTrackerBar then
-    return
-  end
-
   if not ns.Client.IsRetail122 then
     parts.chargeTrackerBar:SetValue(currentCharges)
   end
@@ -524,20 +440,15 @@ function PCMPresentation.ApplyChargeCount(parts, currentCharges)
 end
 
 function PCMPresentation.AnchorChargeTimerText(parts, cfg, isRecharging, rechargeBar)
-  if not parts or not parts.timerTextContainer or not parts.slotsContainer then
-    return
-  end
-
-  cfg = cfg or {}
   local container = parts.timerTextContainer
-  local slots = parts.chargeSlots or {}
+  local slots = parts.chargeSlots
   local firstSlot = slots[1]
   local lastSlot = slots[#slots]
 
   container:ClearAllPoints()
 
   if ns.Client.IsRetail122 then
-    local timerBar = rechargeBar or (isRecharging and firstSlot and firstSlot.rechargeBar)
+    local timerBar = rechargeBar or (isRecharging and firstSlot.rechargeBar)
     container:SetAllPoints(timerBar or parts.slotsContainer)
     return
   end
@@ -547,27 +458,22 @@ function PCMPresentation.AnchorChargeTimerText(parts, cfg, isRecharging, recharg
     return
   end
 
-  if isRecharging and firstSlot and parts.chargeTrackerTexture then
+  if isRecharging then
     container:SetSize(firstSlot.contentWidth, firstSlot.contentHeight)
     if cfg.orientation == "vertical" then
-      container:SetPoint("BOTTOM", parts.chargeTrackerTexture, "TOP", 0, firstSlot.contentInset or 0)
+      container:SetPoint("BOTTOM", parts.chargeTrackerTexture, "TOP", 0, firstSlot.contentInset)
     else
-      container:SetPoint("LEFT", parts.chargeTrackerTexture, "RIGHT", firstSlot.contentInset or 0, 0)
+      container:SetPoint("LEFT", parts.chargeTrackerTexture, "RIGHT", firstSlot.contentInset, 0)
     end
     return
   end
 
-  if lastSlot and lastSlot.fullBar then
-    container:SetAllPoints(lastSlot.fullBar)
-  else
-    container:SetAllPoints(parts.slotsContainer)
-  end
+  container:SetAllPoints(lastSlot.fullBar)
 end
 
 local PCMBarAdapter = {}
 
 function PCMBarAdapter.Create(parent, context)
-  context = context or {}
   if context.template == "charge" then
     return CreateChargeParts(parent, context)
   end
@@ -579,45 +485,27 @@ function PCMBarAdapter.BindDataProvider(parts, provider)
 end
 
 function PCMBarAdapter.ApplyStyle(parts, state)
-  if state.skipStyle == true then
-    return
-  end
-
-  local cfg = state.config or {}
-
+  ApplyFont(parts.valueText, state.font, 14)
+  IconSkin.MakeIconSquare(parts.icon, { crop = 0.08 })
   if parts.kind == "charge" then
-    ApplyFont(parts.valueText, state.font or cfg, "cooldown", 14)
-    if parts.icon then
-      IconSkin.StripIconMasks(parts.icon)
-      IconSkin.MakeIconSquare(parts.icon, { crop = 0.08 })
-    end
     return
   end
 
-  local color = CopyColor(state.color or cfg.barColor or cfg.durationBarColor, { 0.28, 0.67, 0.95, 1 })
-  local background = CopyColor(state.backgroundColor or cfg.backgroundColor or cfg.borderColor, { 0.12, 0.12, 0.12, 0.95 })
-  local border = CopyColor(state.borderColor or cfg.borderColor, { 0.20, 0.20, 0.24, 1 })
-  local borderSize = tonumber(state.borderSize or cfg.borderSize or cfg.borderThickness) or 2
-  local textureKey = state.texture or cfg.texture or cfg.stackTexture or cfg.durationTexture or "Pleebar"
-
+  local cfg = state.config
   if state.applyBackground ~= false then
-    SetBackground(parts.background, background)
+    SetBackground(parts.background, state.backgroundColor or cfg.backgroundColor)
     parts.background:Show()
   end
-  if parts.status then
-    ns.Pixel.SetStatusBarTexture(parts.status, BarWidget.ResolveStatusBarTexture(textureKey))
-    parts.status:SetStatusBarColor(color[1], color[2], color[3], color[4])
-  end
+  ns.Pixel.SetStatusBarTexture(parts.status, BarWidget.ResolveStatusBarTexture(state.texture))
+  parts.status:SetStatusBarColor(UnpackColor(state.color, DEFAULT_BAR_COLOR))
   if state.applyBorder ~= false then
-    BarWidget.ApplyBorder(parts.barFrame, borderSize, border)
+    BarWidget.ApplyBorder(
+      parts.barFrame,
+      state.borderSize or cfg.borderSize,
+      CopyColor(state.borderColor or cfg.borderColor, DEFAULT_BORDER_COLOR)
+    )
   end
-  ApplyFont(parts.valueText, state.font or cfg, "cooldown", 14)
-  ApplyFont(parts.label, state.labelFont or cfg, "tiny", 10)
-
-  if parts.icon then
-    IconSkin.StripIconMasks(parts.icon)
-    IconSkin.MakeIconSquare(parts.icon, { crop = 0.08 })
-  end
+  ApplyFont(parts.label, state.labelFont or state.font, 10)
 end
 
 function PCMBarAdapter.ApplyGeometry(parts, state)
@@ -625,18 +513,13 @@ function PCMBarAdapter.ApplyGeometry(parts, state)
     return
   end
 
-  local cfg = state.config or {}
+  local cfg = state.config
   local minimumSize = Round(1)
-  local width = math_max(minimumSize, Round(tonumber(state.width or cfg.width) or 240))
-  local height = math_max(minimumSize, Round(tonumber(state.height or cfg.height) or 12))
+  local width = math_max(minimumSize, Round(state.width))
+  local height = math_max(minimumSize, Round(state.height))
   local vertical = cfg.orientation == "vertical"
   local showIcon = state.showIcon
-  if showIcon == nil then
-    showIcon = cfg.showIcon == true
-  end
-  local iconSize = showIcon
-    and math_max(minimumSize, Round(tonumber(state.iconSize) or height))
-    or 0
+  local iconSize = showIcon and math_max(minimumSize, Round(state.iconSize)) or 0
 
   if parts.kind == "charge" then
     if iconSize >= width then
@@ -697,7 +580,7 @@ function PCMBarAdapter.ApplyGeometry(parts, state)
   parts.iconFrame:ClearAllPoints()
 
   if showIcon then
-    local anchor = cfg.iconAnchor or (vertical and "top" or "left")
+    local anchor = cfg.iconAnchor
     parts.iconFrame:SetSize(iconSize, iconSize)
 
     if vertical then
@@ -727,19 +610,14 @@ function PCMBarAdapter.ApplyGeometry(parts, state)
   end
 
   parts.status:ClearAllPoints()
-  local borderSize = math_max(
-    0,
-    tonumber(state.borderSize or cfg.borderSize or cfg.borderThickness) or 2
-  )
-  local borderInset = borderSize * ns.Pixel.GetOnePixel()
+  local borderInset = (state.borderSize or cfg.borderSize) * ns.Pixel.GetOnePixel()
   parts.status:SetPoint("TOPLEFT", parts.barFrame, "TOPLEFT", borderInset, -borderInset)
   parts.status:SetPoint("BOTTOMRIGHT", parts.barFrame, "BOTTOMRIGHT", -borderInset, borderInset)
   parts.status:SetOrientation(vertical and "VERTICAL" or "HORIZONTAL")
 
-  local direction = tostring(
-    cfg.fillDirection or (vertical and "UP" or "RIGHT")
-  ):lower()
-  parts.status:SetReverseFill(vertical and direction ~= "up" or not vertical and direction == "left")
+  parts.status:SetReverseFill(
+    vertical and cfg.fillDirection ~= "UP" or not vertical and cfg.fillDirection == "LEFT"
+  )
 
   parts.valueText:ClearAllPoints()
   parts.valueText:SetPoint("CENTER", parts.barFrame, "CENTER", 0, 0)
@@ -752,38 +630,34 @@ function PCMBarAdapter.ApplyVisibility(parts, state)
     return
   end
 
-  local visible = state.visible ~= false and not (state.config and state.config.enabled == false)
+  local visible = state.visible ~= false and state.config.enabled ~= false
   parts.frame:SetShown(visible)
   if not visible then
     return
   end
 
-  parts.frame:SetAlpha(tonumber(state.alpha) or 1)
+  parts.frame:SetAlpha(1)
 
   local provider = parts.provider
   local iconTexture = Presentation.Read(provider, "icon", nil, parts, state)
-  if iconTexture and parts.icon then
+  if iconTexture then
     parts.icon:SetTexture(iconTexture)
   end
 
-  local minimum = tonumber(Presentation.Read(provider, "minimum", 0, parts, state)) or 0
-  local maximum = tonumber(Presentation.Read(provider, "maximum", 1, parts, state)) or 1
-  local value = tonumber(Presentation.Read(provider, "value", maximum, parts, state)) or maximum
-  if parts.status then
-    parts.status:SetMinMaxValues(minimum, maximum)
-    parts.status:SetValue(value)
+  parts.valueText:SetText(Presentation.Read(provider, "text", "", parts, state))
+  parts.valueText:SetShown(state.showText ~= false)
+
+  if parts.kind == "charge" then
+    return
   end
 
-  if parts.valueText then
-    parts.valueText:SetText(Presentation.Read(provider, "text", "", parts, state) or "")
-    parts.valueText:SetShown(state.showText ~= false)
-  end
+  local maximum = Presentation.Read(provider, "maximum", 1, parts, state)
+  parts.status:SetMinMaxValues(Presentation.Read(provider, "minimum", 0, parts, state), maximum)
+  parts.status:SetValue(Presentation.Read(provider, "value", maximum, parts, state))
 
-  if parts.label then
-    local label = Presentation.Read(provider, "label", nil, parts, state)
-    parts.label:SetText(label or "")
-    parts.label:SetShown(label ~= nil and label ~= "")
-  end
+  local label = Presentation.Read(provider, "label", "", parts, state)
+  parts.label:SetText(label)
+  parts.label:SetShown(label ~= "")
 end
 
 function PCMBarAdapter.Release(parts)
@@ -808,9 +682,9 @@ function PCMIconAdapter.Create(parent)
   local keybindText = keybindHolder:CreateFontString(nil, "OVERLAY")
   local glow = frame:CreateTexture(nil, "OVERLAY", nil, 5)
 
-  ApplyFont(cooldownText, nil, "cooldown", 11)
-  ApplyFont(chargeText, nil, "tiny", 10)
-  ApplyFont(keybindText, nil, "tiny", 8)
+  ApplyFont(cooldownText, nil, 11)
+  ApplyFont(chargeText, nil, 10)
+  ApplyFont(keybindText, nil, 8)
   local qualityHolder = CreateFrame("Frame", nil, frame)
   local qualityTexture = qualityHolder:CreateTexture(nil, "OVERLAY", nil, 7)
 
@@ -870,53 +744,36 @@ function PCMIconAdapter.BindDataProvider(parts, provider)
 end
 
 function PCMIconAdapter.ApplyStyle(parts, state)
-  local size = math_max(Round(1), Round(tonumber(state.size) or 36))
-  local inset = math_max(0, Round(tonumber(state.inset) or 0))
-  local background = CopyColor(state.backgroundColor, { 0.03, 0.03, 0.04, 1 })
-  local border = CopyColor(state.borderColor, { 0.10, 0.10, 0.12, 1 })
-  local borderSize = math_max(0, tonumber(state.borderSize) or 2)
+  local size = math_max(Round(1), Round(state.size))
+  local inset = Round(state.inset or 0)
 
-  if state.manageFrameSize ~= false then
-    parts.frame:SetSize(size, size)
-  end
-  SetBackground(parts.background, background)
-  BarWidget.ApplyBorder(parts.borderFrame or parts.frame, borderSize, border)
+  parts.frame:SetSize(size, size)
+  SetBackground(parts.background, state.backgroundColor)
+  BarWidget.ApplyBorder(parts.frame, state.borderSize, state.borderColor)
 
   parts.icon:ClearAllPoints()
   parts.icon:SetPoint("TOPLEFT", parts.frame, "TOPLEFT", inset, -inset)
   parts.icon:SetPoint("BOTTOMRIGHT", parts.frame, "BOTTOMRIGHT", -inset, inset)
-  IconSkin.StripIconMasks(parts.icon)
   IconSkin.MakeIconSquare(parts.icon, { crop = 0.08 })
 
-  if parts.cooldown then
-    parts.cooldown:ClearAllPoints()
-    parts.cooldown:SetAllPoints(parts.icon)
-    IconSkin.SquareCooldown(parts.cooldown)
-  end
-  if parts.chargeCooldown then
-    parts.chargeCooldown:ClearAllPoints()
-    parts.chargeCooldown:SetAllPoints(parts.icon)
-    IconSkin.SquareCooldown(parts.chargeCooldown)
-  end
+  parts.cooldown:ClearAllPoints()
+  parts.cooldown:SetAllPoints(parts.icon)
+  IconSkin.SquareCooldown(parts.cooldown)
+  parts.chargeCooldown:ClearAllPoints()
+  parts.chargeCooldown:SetAllPoints(parts.icon)
+  IconSkin.SquareCooldown(parts.chargeCooldown)
 
-  ApplyFont(parts.cooldownText, state.cooldownFont, "cooldown", 11)
-  ApplyFont(parts.chargeText, state.chargeFont, "tiny", 10)
-  ApplyFont(parts.keybindText, state.keybindFont, "tiny", 8)
+  ApplyFont(parts.cooldownText, state.cooldownFont, 11)
+  ApplyFont(parts.chargeText, state.chargeFont, 10)
+  ApplyFont(parts.keybindText, state.keybindFont, 8)
 
-  if parts.keybindHolder then
-    parts.keybindHolder:SetFrameLevel(parts.frame:GetFrameLevel() + 12)
-  end
-  if parts.chargeHolder then
-    parts.chargeHolder:SetFrameLevel(parts.frame:GetFrameLevel() + ICON_COUNT_FRAME_LEVEL_OFFSET)
-  end
-
-  if parts.qualityHolder then
-    parts.qualityHolder:SetFrameLevel(parts.frame:GetFrameLevel() + 2)
-    parts.qualityTexture:ClearAllPoints()
-    local qualityOffset = Round(size * 11 / 36)
-    parts.qualityTexture:SetPoint("CENTER", parts.qualityHolder, "TOPLEFT", qualityOffset, -qualityOffset)
-    parts.qualityTexture:SetScale(size / 36)
-  end
+  parts.keybindHolder:SetFrameLevel(parts.frame:GetFrameLevel() + 12)
+  parts.chargeHolder:SetFrameLevel(parts.frame:GetFrameLevel() + ICON_COUNT_FRAME_LEVEL_OFFSET)
+  parts.qualityHolder:SetFrameLevel(parts.frame:GetFrameLevel() + 2)
+  parts.qualityTexture:ClearAllPoints()
+  local qualityOffset = Round(size * 11 / 36)
+  parts.qualityTexture:SetPoint("CENTER", parts.qualityHolder, "TOPLEFT", qualityOffset, -qualityOffset)
+  parts.qualityTexture:SetScale(size / 36)
 end
 
 function PCMIconAdapter.ApplyGeometry() end
@@ -937,26 +794,16 @@ function PCMIconAdapter.ApplyVisibility(parts, state)
   if texture then
     parts.icon:SetTexture(texture)
   end
-  if parts.cooldownText then
-    parts.cooldownText:SetText(Presentation.Read(provider, "cooldownText", "", parts, state) or "")
-  end
-  if parts.chargeText then
-    parts.chargeText:SetText(Presentation.Read(provider, "chargeText", "", parts, state) or "")
-  end
-  if parts.keybindText then
-    parts.keybindText:SetText(Presentation.Read(provider, "keybindText", "", parts, state) or "")
-  end
-  if parts.glow then
-    parts.glow:SetShown(Presentation.Read(provider, "glow", false, parts, state) == true)
-  end
-  if parts.qualityHolder then
-    local qualityAtlas = Presentation.Read(provider, "qualityAtlas", nil, parts, state)
-    if qualityAtlas then
-      parts.qualityTexture:SetAtlas(qualityAtlas, true)
-      parts.qualityHolder:Show()
-    else
-      parts.qualityHolder:Hide()
-    end
+  parts.cooldownText:SetText(Presentation.Read(provider, "cooldownText", "", parts, state))
+  parts.chargeText:SetText(Presentation.Read(provider, "chargeText", "", parts, state))
+  parts.keybindText:SetText(Presentation.Read(provider, "keybindText", "", parts, state))
+  parts.glow:SetShown(Presentation.Read(provider, "glow", false, parts, state) == true)
+  local qualityAtlas = Presentation.Read(provider, "qualityAtlas", nil, parts, state)
+  if qualityAtlas then
+    parts.qualityTexture:SetAtlas(qualityAtlas, true)
+    parts.qualityHolder:Show()
+  else
+    parts.qualityHolder:Hide()
   end
 end
 
@@ -1023,13 +870,8 @@ function PCMPresentation.CreateOwnedAuraIcon(parent)
 end
 
 local function ApplyOwnedTextStyle(fontString, parent, config, role, fallbackSize)
-  ApplyFont(fontString, config, role, fallbackSize)
-  local point, x, y = IconSkin.ResolveTextAnchor(
-    role,
-    config and config.point,
-    config and config.offsetX,
-    config and config.offsetY
-  )
+  ApplyFont(fontString, config, fallbackSize)
+  local point, x, y = IconSkin.ResolveTextAnchor(role, config.point, config.offsetX, config.offsetY)
   fontString:ClearAllPoints()
   fontString:SetPoint(point, parent, point, x, y)
 end
@@ -1056,25 +898,23 @@ local function ApplyOwnedCooldownDisplay(parts, isOnGCD, isTotem)
   end
   parts.cooldown:SetDrawSwipe(show)
   parts.cooldown:SetDrawEdge(show and edge)
-  parts.cooldown:SetEdgeColor(edgeColor[1], edgeColor[2], edgeColor[3], edgeColor[4])
+  parts.cooldown:SetEdgeColor(UnpackColor(edgeColor))
   parts.cooldown:SetReverse(reverse)
-  parts.cooldown:SetSwipeColor(color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a or 1)
+  parts.cooldown:SetSwipeColor(UnpackColor(color))
   parts.cooldown:SetHideCountdownNumbers(not showText)
   parts.chargeCooldown:SetDrawSwipe(not isTotem and swipe.showCooldown)
   parts.chargeCooldown:SetDrawEdge(not isTotem and swipe.showCooldown and swipe.rechargeEdge)
-  local rechargeEdgeColor = swipe.cooldownEdgeColor
-  parts.chargeCooldown:SetEdgeColor(rechargeEdgeColor[1], rechargeEdgeColor[2], rechargeEdgeColor[3], rechargeEdgeColor[4])
+  parts.chargeCooldown:SetEdgeColor(UnpackColor(swipe.cooldownEdgeColor))
   parts.chargeCooldown:SetHideCountdownNumbers(isTotem or not parts.showRechargeText)
 
   parts.appliedCooldownDisplayMode = mode
 end
 
 function PCMPresentation.ApplyOwnedIconStyle(parts, style, isOnGCD)
-  local size = math_max(Round(1), Round(tonumber(style.size) or 36))
-  local borderSize = math_max(0, tonumber(style.borderSize) or 2)
+  local size = math_max(Round(1), Round(style.size))
 
   SetBackground(parts.background, style.backgroundColor)
-  BarWidget.ApplyBorder(parts.frame, borderSize, style.borderColor)
+  BarWidget.ApplyBorder(parts.frame, style.borderSize, style.borderColor)
 
   IconSkin.StyleCooldownText(parts.cooldown, style.cooldownFont)
   IconSkin.StyleCooldownText(parts.chargeCooldown, style.cooldownFont)
@@ -1100,13 +940,11 @@ function PCMPresentation.ApplyOwnedIconStyle(parts, style, isOnGCD)
   parts.resolvedSwipe = swipe
   parts.showDurationText = style.showDurationText
   parts.chargeCooldown:SetReverse(swipe.reverse)
-  local color = swipe.cooldownColor
-  parts.chargeCooldown:SetSwipeColor(color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a or 1)
+  parts.chargeCooldown:SetSwipeColor(UnpackColor(swipe.cooldownColor))
 
-  local counts = style.viewerCounts
   local cooldownCount = style.cooldown and style.cooldown.show
   if cooldownCount == nil then
-    cooldownCount = counts == nil or counts.cooldown ~= false
+    cooldownCount = style.viewerCounts.cooldown ~= false
   end
   parts.showCooldownText = swipe.cooldownEnabled and cooldownCount == true
 
@@ -1120,40 +958,23 @@ function PCMPresentation.ApplyOwnedIconStyle(parts, style, isOnGCD)
   parts.showRechargeText = swipe.cooldownEnabled and rechargeCount == true
   parts.appliedCooldownDisplayMode = nil
   ApplyOwnedCooldownDisplay(parts, isOnGCD == true, parts.totemDisplayActive == true)
-  local appearance = style.appearance or {}
-  parts.readyDesaturation = 1 - math.max(0, math.min(1, tonumber(appearance.readySaturation) or 1))
-  local saturation = tonumber(appearance.cooldownSaturation)
-  if saturation == nil then
-    saturation = swipe.desaturateCooldown and 0 or 1
-  end
-  parts.cooldownDesaturation = 1 - math.max(0, math.min(1, saturation))
-  parts.auraDesaturation = 1 - math.max(0, math.min(1, tonumber(appearance.auraSaturation) or 1))
+  local appearance = style.appearance or EMPTY
+  parts.readyDesaturation = 1 - Clamp(appearance.readySaturation or 1, 0, 1)
+  parts.cooldownDesaturation = 1 - Clamp(
+    appearance.cooldownSaturation or (swipe.desaturateCooldown and 0 or 1), 0, 1
+  )
+  parts.auraDesaturation = 1 - Clamp(appearance.auraSaturation or 1, 0, 1)
 
-  local chargeCount = style.charge and style.charge.show
-  if chargeCount == nil then
-    chargeCount = counts == nil or counts.charge ~= false
-  end
   parts.chargeHolder:SetFrameLevel(parts.frame:GetFrameLevel() + ICON_COUNT_FRAME_LEVEL_OFFSET)
-  parts.chargeText:SetShown(chargeCount == true)
+  parts.chargeText:SetShown(style.charge.show == true)
 
-  parts.customTexture = style.appearance and style.appearance.texture or nil
+  parts.customTexture = appearance.texture
 end
 
 function PCMPresentation.ApplyOwnedAuraIconStyle(parts, style)
-  local size = math_max(Round(1), Round(tonumber(style.size) or 36))
-  local inset = math_max(0, Round(tonumber(style.inset) or 0))
-  local borderSize = math_max(0, tonumber(style.borderSize) or 2)
-
-  if style.manageFrameSize ~= false then
-    parts.frame:SetSize(size, size)
-  end
   SetBackground(parts.background, style.backgroundColor)
-  BarWidget.ApplyBorder(parts.frame, borderSize, style.borderColor)
+  BarWidget.ApplyBorder(parts.frame, style.borderSize, style.borderColor)
 
-  parts.icon:ClearAllPoints()
-  parts.icon:SetPoint("TOPLEFT", parts.frame, "TOPLEFT", inset, -inset)
-  parts.icon:SetPoint("BOTTOMRIGHT", parts.frame, "BOTTOMRIGHT", -inset, inset)
-  IconSkin.StripIconMasks(parts.icon)
   IconSkin.MakeIconSquare(parts.icon, { crop = 0.08 })
 
   parts.customTexture = style.appearance and style.appearance.texture or nil
@@ -1206,13 +1027,11 @@ function PCMPresentation.ConfigureOwnedAuraLayer(parts, button, unit, style)
   local swipe = style.resolvedSwipe
   auraParts.durationCooldown:SetReverse(swipe.durationReverse)
   auraParts.durationCooldown:SetDrawEdge(swipe.showDuration and swipe.durationEdge)
-  local edgeColor = swipe.durationEdgeColor
-  auraParts.durationCooldown:SetEdgeColor(edgeColor[1], edgeColor[2], edgeColor[3], edgeColor[4])
+  auraParts.durationCooldown:SetEdgeColor(UnpackColor(swipe.durationEdgeColor))
   auraParts.durationCooldown:SetDrawSwipe(swipe.showDuration)
   auraParts.durationCooldown:SetHideCountdownNumbers(style.showDurationText ~= true)
   IconSkin.StyleCooldownText(auraParts.durationCooldown, style.cooldownFont)
-  local color = swipe.durationColor
-  auraParts.durationCooldown:SetSwipeColor(color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a or 1)
+  auraParts.durationCooldown:SetSwipeColor(UnpackColor(swipe.durationColor))
 
   if not auraParts.ownedIconBorder then
     auraParts.ownedIconBorder = CreateFrame("Frame", nil, button)
@@ -1221,12 +1040,6 @@ function PCMPresentation.ConfigureOwnedAuraLayer(parts, button, unit, style)
   auraParts.ownedIconBorder:SetFrameLevel(auraParts.durationCooldown:GetFrameLevel() + 1)
   BarWidget.ApplyBorder(auraParts.ownedIconBorder, style.borderSize, style.borderColor)
 
-  local charge = style.charge or {}
-  local counts = style.viewerCounts or {}
-  local showApplications = charge.show
-  if showApplications == nil then
-    showApplications = counts.charge ~= false
-  end
   auraParts.applicationHolder:ClearAllPoints()
   auraParts.applicationHolder:SetAllPoints(button)
   auraParts.applicationHolder:SetFrameLevel(button:GetFrameLevel() + 5)
@@ -1239,25 +1052,24 @@ function PCMPresentation.ConfigureOwnedAuraLayer(parts, button, unit, style)
   )
   if isTotem then
     auraParts.applicationHolder:Hide()
-  elseif showApplications and not style.resourceCountSpellID then
+  elseif style.charge.show and not style.resourceCountSpellID then
     AuraWidget.ConfigureApplicationCount(auraParts)
   else
     AuraWidget.DisableApplicationCount(auraParts)
   end
 
-  local appearance = style.appearance or {}
-  local auraAlpha = tonumber(appearance.auraAlpha) or 1
+  local appearance = style.appearance or EMPTY
+  local auraAlpha = appearance.auraAlpha or 1
   button:SetAlpha(auraAlpha)
   button:SetMouseClickEnabled(false)
   button:SetMouseMotionEnabled(style.tooltips == true and auraAlpha > 0)
-  local saturation = tonumber(appearance.auraSaturation)
-  local desaturation = saturation and (1 - math.max(0, math.min(1, saturation))) or 0
+  local desaturation = 1 - Clamp(appearance.auraSaturation or 1, 0, 1)
   auraParts.icon:SetDesaturation(desaturation)
   auraParts.ownedCustomTexture:SetDesaturation(desaturation)
 
   local glowStyle = appearance.auraGlowStyle or "NONE"
   local glowColor = CopyColor(appearance.auraGlowColor, { 1, 1, 1, 1 })
-  local auraSize = math_max(1, tonumber(style.size) or 1)
+  local auraSize = style.size
   if auraParts.ownedAuraGlow then
     Glow.Configure(
       auraParts.ownedAuraGlow,
@@ -1328,9 +1140,9 @@ end
 function PCMPresentation.ConfigureOwnedAuraBar(parts, button, style, isTotem)
   local auraParts = AuraWidget.BindApplicationDurationButton(button)
   local vertical = style.orientation == "VERTICAL"
-  local length = math_max(1, tonumber(style.width) or 250)
-  local thickness = math_max(1, tonumber(style.height) or 20)
-  local iconPlacement = style.iconPlacement or (vertical and "TOP" or "LEFT")
+  local length = style.width
+  local thickness = style.height
+  local iconPlacement = style.iconPlacement
   local showIcon = iconPlacement ~= "HIDE"
   local iconSize = showIcon and thickness or 0
   local barLength = showIcon and math_max(1, length - iconSize) or length
@@ -1343,8 +1155,8 @@ function PCMPresentation.ConfigureOwnedAuraBar(parts, button, style, isTotem)
   button:SetFrameLevel(parts.frame:GetFrameLevel() + 1)
   button:EnableMouse(style.tooltips == true)
 
-  ApplyFont(auraParts.durationText, style.durationFont, "body", 12)
-  ApplyFont(auraParts.applicationText, style.applicationFont, "tiny", 10)
+  ApplyFont(auraParts.durationText, style.durationFont, 12)
+  ApplyFont(auraParts.applicationText, style.applicationFont, 10)
 
   if isTotem then
     auraParts.durationBar:Show()
@@ -1374,8 +1186,7 @@ function PCMPresentation.ConfigureOwnedAuraBar(parts, button, style, isTotem)
   auraParts.durationBar:SetStatusBarTexture(
     BarWidget.ResolveStatusBarTexture(style.texture)
   )
-  local color = CopyColor(style.color, { 1, 0.6, 0, 1 })
-  auraParts.durationBar:SetStatusBarColor(color[1], color[2], color[3], color[4])
+  auraParts.durationBar:SetStatusBarColor(UnpackColor(style.color))
 
   if not auraParts.ownedBackground then
     auraParts.ownedBackground = auraParts.durationBar:CreateTexture(nil, "BACKGROUND")
@@ -1390,11 +1201,7 @@ function PCMPresentation.ConfigureOwnedAuraBar(parts, button, style, isTotem)
   auraParts.ownedBarBorder:ClearAllPoints()
   auraParts.ownedBarBorder:SetAllPoints(auraParts.durationBar)
   auraParts.ownedBarBorder:SetFrameLevel(auraParts.durationBar:GetFrameLevel() + 2)
-  BarWidget.ApplyBorder(
-    auraParts.ownedBarBorder,
-    tonumber(style.borderThickness) or 2,
-    CopyColor(style.borderColor, { 0.20, 0.20, 0.24, 1 })
-  )
+  BarWidget.ApplyBorder(auraParts.ownedBarBorder, style.borderThickness, style.borderColor)
 
   auraParts.icon:ClearAllPoints()
   if showIcon then
@@ -1414,7 +1221,6 @@ function PCMPresentation.ConfigureOwnedAuraBar(parts, button, style, isTotem)
       auraParts.icon:SetPoint("LEFT", button, "LEFT", 0, 0)
       auraParts.durationBar:SetPoint("LEFT", auraParts.icon, "RIGHT", 0, 0)
     end
-    IconSkin.StripIconMasks(auraParts.icon)
     IconSkin.MakeIconSquare(auraParts.icon, { crop = 0.08 })
     auraParts.icon:Show()
   else
@@ -1432,11 +1238,7 @@ function PCMPresentation.ConfigureOwnedAuraBar(parts, button, style, isTotem)
   auraParts.ownedIconBorder:ClearAllPoints()
   auraParts.ownedIconBorder:SetAllPoints(auraParts.icon)
   auraParts.ownedIconBorder:SetFrameLevel(button:GetFrameLevel() + 3)
-  BarWidget.ApplyBorder(
-    auraParts.ownedIconBorder,
-    showIcon and (tonumber(style.borderThickness) or 2) or 0,
-    CopyColor(style.borderColor, { 0.20, 0.20, 0.24, 1 })
-  )
+  BarWidget.ApplyBorder(auraParts.ownedIconBorder, showIcon and style.borderThickness or 0, style.borderColor)
   auraParts.ownedIconBorder:SetShown(showIcon)
 
   local nameCreated = auraParts.ownedName == nil
@@ -1444,7 +1246,7 @@ function PCMPresentation.ConfigureOwnedAuraBar(parts, button, style, isTotem)
     auraParts.ownedName = auraParts.durationTextHolder:CreateFontString(nil, "OVERLAY")
     auraParts.ownedName:SetWordWrap(false)
   end
-  ApplyFont(auraParts.ownedName, style.nameFont, "body", 12, math_max(4, math.min(12, thickness - 4)))
+  ApplyFont(auraParts.ownedName, style.nameFont, 12, math_max(4, math.min(12, thickness - 4)))
   if nameCreated and not isTotem then
     button:SetSpellName(auraParts.ownedName)
   end
@@ -1465,10 +1267,9 @@ function PCMPresentation.ConfigureOwnedAuraBar(parts, button, style, isTotem)
 
   auraParts.applicationHolder:ClearAllPoints()
 
-  local counts = style.counts or {}
   if isTotem then
     auraParts.applicationHolder:Hide()
-  elseif showIcon and counts.buff ~= false then
+  elseif showIcon and style.counts.buff ~= false then
     auraParts.applicationHolder:SetAllPoints(auraParts.icon)
     AuraWidget.ConfigureApplicationCount(auraParts)
 
@@ -1729,21 +1530,21 @@ local function SetTotemGlow(parts, appearance)
 end
 
 function PCMPresentation.ApplyOwnedStateAppearance(parts, cooldownID, appearance, stateName, atMaxCharges)
-  appearance = appearance or {}
+  appearance = appearance or EMPTY
   local alpha = 1
   local glowStyle
   local glowColor
   local glowDesign
 
   if stateName == "AURA" then
-    alpha = tonumber(appearance.auraAlpha) or 1
+    alpha = appearance.auraAlpha or 1
   elseif stateName == "COOLDOWN" then
-    alpha = tonumber(appearance.cooldownAlpha) or 1
+    alpha = appearance.cooldownAlpha or 1
     glowStyle = appearance.cooldownGlowStyle
     glowColor = appearance.cooldownGlowColor
     glowDesign = appearance.cooldownGlowDesign
   elseif stateName == "READY" then
-    alpha = tonumber(appearance.readyAlpha) or 1
+    alpha = appearance.readyAlpha or 1
     if atMaxCharges == true and appearance.maxChargeGlowStyle ~= nil then
       glowStyle = appearance.maxChargeGlowStyle
       glowColor = appearance.maxChargeGlowColor
@@ -1775,7 +1576,7 @@ local function CustomBarBuffGlowRestyleLocked()
 end
 
 local function IsCustomBarAuraGlowEnabled(cfg)
-  if not cfg or cfg.presentation ~= "BAR" then
+  if cfg.presentation ~= "BAR" then
     return false
   end
 
@@ -1788,8 +1589,7 @@ end
 
 -- Duration and stack bars show this glow on the aura they track, see CustomBuffBars.
 local function IsCustomBarRefreshGlowEnabled(cfg)
-  return cfg ~= nil
-    and cfg.presentation == "BAR"
+  return cfg.presentation == "BAR"
     and cfg.refreshGlowStyle ~= nil
     and cfg.kind ~= "duration"
     and cfg.kind ~= "stack"
@@ -1804,19 +1604,11 @@ local function ResolveCustomBarAuraGlow(track)
 
   local auraTracker = cfg.kind == "duration" or cfg.kind == "stack"
   local style = cfg.activeGlowStyle
-  if auraTracker and (style == nil or style == "NONE") then
+  if auraTracker and style == "NONE" then
     style = "PIXEL"
   end
 
-  if style == nil or style == "NONE" then
-    return "NONE", { 1, 0.55, 0.1, 1 }
-  end
-
-  if auraTracker then
-    return style, CopyColor(cfg.buffGlowColor, { 0.25, 0.75, 1, 1 })
-  end
-
-  return style, CopyColor(cfg.activeGlowColor, { 1, 0.55, 0.1, 1 })
+  return style, CopyColor(auraTracker and cfg.buffGlowColor or cfg.activeGlowColor)
 end
 
 local function ConfigureCustomBarBuffGlowButton(track, initializing)
@@ -1829,7 +1621,7 @@ local function ConfigureCustomBarBuffGlowButton(track, initializing)
 
   local button = track.button
   local anchorFrame = track.anchorFrame
-  if not button or not anchorFrame then
+  if not button then
     return false
   end
 
@@ -1839,8 +1631,7 @@ local function ConfigureCustomBarBuffGlowButton(track, initializing)
   button:SetFrameLevel(anchorFrame:GetFrameLevel() + 6)
   button:EnableMouse(false)
 
-  track.buttonBaseAlpha = 1
-  button:SetAlpha(track.contextAlpha or 1)
+  button:SetAlpha(track.contextAlpha)
 
   local glowStyle, glowColor = ResolveCustomBarAuraGlow(track)
   local width = math_max(1, anchorFrame:GetWidth())
@@ -1856,7 +1647,7 @@ local function ConfigureCustomBarBuffGlowButton(track, initializing)
       track.config.buffGlowDesign,
       track.config.buffGlowThickness
     )
-  elseif track.auraGlow then
+  else
     Glow.Configure(
       track.auraGlow,
       width,
@@ -1882,13 +1673,8 @@ local function ConfigureCustomBarBuffGlowButton(track, initializing)
 end
 
 local function ResolveCustomBarBuffGlowSpellIDs(track)
-  local cfg = track.config
-  local spellID = tonumber(track.spellID)
-  if not cfg or not spellID or spellID <= 0 then
-    return nil
-  end
-
-  if cfg.buffGlowSource == "CUSTOM" then
+  local spellID = track.spellID
+  if track.config.buffGlowSource == "CUSTOM" then
     return {
       [spellID] = true,
     }
@@ -1902,10 +1688,6 @@ local function CustomBarBuffGlowSpellSetsMatch(left, right)
   if left == right then
     return true
   end
-  if type(left) ~= "table" or type(right) ~= "table" then
-    return false
-  end
-
   for spellID in pairs(left) do
     if right[spellID] ~= true then
       return false
@@ -1920,8 +1702,7 @@ local function CustomBarBuffGlowSpellSetsMatch(left, right)
 end
 
 local function ApplyCustomBarBuffGlowTrack(track)
-  local spellID = tonumber(track.spellID)
-  if track.enabled ~= true or not track.anchorFrame or not spellID or spellID <= 0 then
+  if not track.enabled or not track.spellID then
     track.stylePending = nil
     if track.auraSlot then
       AuraSlotDriver:SetSlotActive(track.auraSlot, false)
@@ -1930,7 +1711,7 @@ local function ApplyCustomBarBuffGlowTrack(track)
   end
 
   local spellIDs = ResolveCustomBarBuffGlowSpellIDs(track)
-  if type(spellIDs) ~= "table" or next(spellIDs) == nil then
+  if not spellIDs or next(spellIDs) == nil then
     if track.auraSlot then
       AuraSlotDriver:SetSlotActive(track.auraSlot, false)
     end
@@ -1996,11 +1777,6 @@ end
 CustomBarBuffGlowEventFrame:SetScript("OnEvent", FlushCustomBarBuffGlows)
 
 function PCMPresentation.ConfigureCustomBarBuffGlow(trackKey, targetFrame, cfg)
-  if trackKey == nil then
-    return
-  end
-
-  trackKey = tostring(trackKey)
   local track = CustomBarBuffGlowTracks[trackKey]
   if not track then
     track = table.remove(CustomBarBuffGlowTrackPool) or {}
@@ -2011,7 +1787,7 @@ function PCMPresentation.ConfigureCustomBarBuffGlow(trackKey, targetFrame, cfg)
   track.config = cfg
   track.contextAlpha = 1
   track.enabled = IsCustomBarAuraGlowEnabled(cfg) or IsCustomBarRefreshGlowEnabled(cfg)
-  track.spellID = track.enabled and tonumber(cfg.buffGlowSpellID or cfg.trackedSpellID) or nil
+  track.spellID = track.enabled and (cfg.buffGlowSpellID or cfg.trackedSpellID) or nil
 
   ApplyCustomBarBuffGlowTrack(track)
 
@@ -2024,19 +1800,12 @@ function PCMPresentation.ConfigureCustomBarBuffGlow(trackKey, targetFrame, cfg)
 end
 
 function PCMPresentation.SetCustomBarBuffGlowContextAlpha(trackKey, alpha)
-  if trackKey == nil then
-    return
-  end
-
-  trackKey = tostring(trackKey)
   local track = CustomBarBuffGlowTracks[trackKey]
   if not track then
     return
   end
 
-  track.contextAlpha = tonumber(alpha) or 1
-  if track.contextAlpha < 0 then track.contextAlpha = 0 end
-  if track.contextAlpha > 1 then track.contextAlpha = 1 end
+  track.contextAlpha = alpha
 
   if not track.button then
     return
@@ -2048,22 +1817,17 @@ function PCMPresentation.SetCustomBarBuffGlowContextAlpha(trackKey, alpha)
     return
   end
 
-  track.button:SetAlpha((track.buttonBaseAlpha or 1) * track.contextAlpha)
+  track.button:SetAlpha(track.contextAlpha)
 end
 
 function PCMPresentation.RefreshCustomBarBuffGlowStyle(trackKey, cfg)
-  if trackKey == nil then
-    return
-  end
-
-  trackKey = tostring(trackKey)
   local track = CustomBarBuffGlowTracks[trackKey]
   if not track then
     return
   end
 
-  track.config = cfg or track.config
-  track.enabled = IsCustomBarAuraGlowEnabled(track.config) or IsCustomBarRefreshGlowEnabled(track.config)
+  track.config = cfg
+  track.enabled = IsCustomBarAuraGlowEnabled(cfg) or IsCustomBarRefreshGlowEnabled(cfg)
   if not track.enabled then
     ApplyCustomBarBuffGlowTrack(track)
     CustomBarBuffGlowPending[trackKey] = nil
@@ -2081,11 +1845,6 @@ function PCMPresentation.RefreshCustomBarBuffGlowStyle(trackKey, cfg)
 end
 
 function PCMPresentation.DisableCustomBarBuffGlow(trackKey)
-  if trackKey == nil then
-    return
-  end
-
-  trackKey = tostring(trackKey)
   local track = CustomBarBuffGlowTracks[trackKey]
   if not track then
     return
@@ -2099,11 +1858,6 @@ function PCMPresentation.DisableCustomBarBuffGlow(trackKey)
 end
 
 function PCMPresentation.ReleaseCustomBarBuffGlow(trackKey)
-  if trackKey == nil then
-    return
-  end
-
-  trackKey = tostring(trackKey)
   local track = CustomBarBuffGlowTracks[trackKey]
   if not track then
     return
@@ -2119,25 +1873,24 @@ function PCMPresentation.ReleaseCustomBarBuffGlow(trackKey)
   track.spellID = nil
   track.candidateSpellIDs = nil
   track.contextAlpha = nil
-  track.buttonBaseAlpha = nil
   CustomBarBuffGlowTracks[trackKey] = nil
   CustomBarBuffGlowTrackPool[#CustomBarBuffGlowTrackPool + 1] = track
   StopCustomBarBuffGlowPendingEvents()
 end
 
 function PCMPresentation.LayoutStackSegments(parts, state)
-  local cfg = state.config or {}
-  local count = math_max(1, math_floor(tonumber(state.maxStacks or cfg.maxStacks) or 3))
+  local cfg = state.config
+  local count = state.maxStacks
   local segments = EnsureStackSegments(parts, count)
   local vertical = cfg.orientation == "vertical"
-  local gap = math_max(0, tonumber(state.gap or cfg.segmentGap) or 1)
+  local gap = state.gap
   local width = math_max(1, parts.status:GetWidth())
   local height = math_max(1, parts.status:GetHeight())
   local totalSize = vertical and height or width
   local usableSize = math_max(count, totalSize - gap * (count - 1))
   local span = usableSize / count
   local texture = BarWidget.ResolveStatusBarTexture(cfg.stackTexture)
-  local color = CopyColor(state.color or cfg.barColor, { 0.74, 0.48, 0.92, 1 })
+  local color = state.color
 
   for index = 1, count do
     local segment = segments[index]
@@ -2164,43 +1917,10 @@ function PCMPresentation.LayoutStackSegments(parts, state)
   parts.status:SetMinMaxValues(0, 1)
   parts.status:SetValue(0)
   parts.maxStacks = count
-  parts.stackReverse = vertical
-      and tostring(cfg.fillDirection or "UP"):upper() == "DOWN"
-    or not vertical
-      and tostring(cfg.fillDirection or "RIGHT"):upper() == "LEFT"
+  parts.stackReverse = vertical and cfg.fillDirection == "DOWN"
+    or not vertical and cfg.fillDirection == "LEFT"
 
   return segments
-end
-
-function PCMPresentation.BindCustomBar(frame)
-  local parts = CustomBarPresentation[frame]
-  if parts then
-    parts.background = frame.bg
-    parts.status = frame.bar
-    parts.valueText = frame.text
-    parts.iconFrame = frame.spellIconFrame
-    parts.icon = frame.spellIconTex
-    parts.stackSegments = frame.stackSegments or parts.stackSegments or {}
-    return parts
-  end
-
-  parts = {
-    frame = frame,
-    barFrame = frame,
-    background = frame.bg,
-    status = frame.bar,
-    valueTextFrame = frame,
-    valueText = frame.text,
-    label = frame.tickText,
-    iconFrame = frame.spellIconFrame,
-    icon = frame.spellIconTex,
-    stackSegments = frame.stackSegments or {},
-    chargeSlots = {},
-    kind = frame.__puiIsDurationOnly and "duration" or "stack",
-  }
-  parts.__puiPresentationKey = "PCMBar"
-  CustomBarPresentation[frame] = parts
-  return parts
 end
 
 Presentation.Register("PCMBar", PCMBarAdapter)
@@ -2230,13 +1950,9 @@ P:SecDef("PCMPresentation.SetOwnedIconSaturation", PCMPresentation, "SetOwnedIco
 P:SecDef("PCMPresentation.SetItemCooldown", PCMPresentation, "SetItemCooldown")
 P:SecDef("PCMPresentation.SetKeybindText", PCMPresentation, "SetKeybindText")
 P:SecDef("PCMPresentation.ApplyOwnedStateAppearance", PCMPresentation, "ApplyOwnedStateAppearance")
-PCMPresentation.EnsureStackSegments = P:Def("PCMPresentation.EnsureStackSegments", EnsureStackSegments)
 PCMPresentation.LayoutStackSegments = P:Def("PCMPresentation.LayoutStackSegments", PCMPresentation.LayoutStackSegments)
-PCMPresentation.EnsureChargeSlots = P:Def("PCMPresentation.EnsureChargeSlots", EnsureChargeSlots)
-PCMPresentation.LayoutChargeSlots = P:Def("PCMPresentation.LayoutChargeSlots", LayoutChargeSlots)
 PCMPresentation.ApplyChargeCount = P:Def("PCMPresentation.ApplyChargeCount", PCMPresentation.ApplyChargeCount)
 PCMPresentation.AnchorChargeTimerText = P:Def("PCMPresentation.AnchorChargeTimerText", PCMPresentation.AnchorChargeTimerText)
-PCMPresentation.BindCustomBar = P:Def("PCMPresentation.BindCustomBar", PCMPresentation.BindCustomBar)
 PCMPresentation.ConfigureCustomBarBuffGlow = P:Def("PCMPresentation.ConfigureCustomBarBuffGlow", PCMPresentation.ConfigureCustomBarBuffGlow)
 PCMPresentation.RefreshCustomBarBuffGlowStyle = P:Def("PCMPresentation.RefreshCustomBarBuffGlowStyle", PCMPresentation.RefreshCustomBarBuffGlowStyle)
 PCMPresentation.DisableCustomBarBuffGlow = P:Def("PCMPresentation.DisableCustomBarBuffGlow", PCMPresentation.DisableCustomBarBuffGlow)

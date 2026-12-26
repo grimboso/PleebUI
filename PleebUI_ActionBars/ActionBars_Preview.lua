@@ -15,7 +15,7 @@ local function StyleSampleText(text, skin, prefix)
     text,
     ns.OptionsUtil.FetchFontPath(skin[prefix .. "FontFace"]),
     Theme.ResolveFontSize(skin[prefix .. "FontSize"], "actionBars"),
-    skin[prefix .. "FontOutline"] or ""
+    skin[prefix .. "FontOutline"]
   )
   text:SetTextColor(unpack(skin[prefix .. "FontColor"]))
 end
@@ -111,7 +111,7 @@ function Preview.Refresh()
   if special then
     skin = Core:GetSpecialSkin(barKey, barKey == "pet" and 17 or 23)
   else
-    skin = Core:GetEffectiveSkin(barKey, 35)
+    skin = Core:GetEffectiveSkin(barKey)
   end
 
   local count = barKey == "pet" and db.bars.pet.buttonCount
@@ -178,8 +178,7 @@ function Preview.Refresh()
         -paddingY - row * (skin.iconSize + skin.iconSpacing))
       ns.IconSkin.ApplyBorder(button, {
         thickness = skin.borderSize,
-        useThemeColor = false,
-        colorOverride = skin.borderColor,
+        color = skin.borderColor,
       })
       StyleSampleText(button.hotkey, skin, "hotkey")
       StyleSampleText(button.macro, skin, "macro")
@@ -205,7 +204,7 @@ function Preview.Refresh()
     ns.IconSkin.StyleCooldownText(cooldown, {
       font = skin.cooldownFontFace,
       size = skin.cooldownFontSize,
-      flags = skin.cooldownFontOutline or "",
+      flags = skin.cooldownFontOutline,
       color = skin.cooldownFontColor,
       scope = "actionBars",
     })
@@ -236,7 +235,7 @@ local function ApplyPreviewText(box, changes)
         if change.font then
           ns.IconSkin.StyleCooldownText(cooldown, {
             font = skin.cooldownFontFace, size = skin.cooldownFontSize,
-            flags = skin.cooldownFontOutline or "", color = skin.cooldownFontColor, scope = "actionBars",
+            flags = skin.cooldownFontOutline, color = skin.cooldownFontColor, scope = "actionBars",
           })
         end
         if change.visibility then cooldown:SetHideCountdownNumbers(not skin.showCooldownText) end
@@ -280,7 +279,7 @@ function Preview.ApplyOptions(flags)
   if flags.text or flags.alpha or selected and (selected.text or selected.alpha) then
     local special = box.barKey == "pet" or box.barKey == "stance"
     box.skin = special and Core:GetSpecialSkin(box.barKey, box.barKey == "pet" and 17 or 23)
-      or Core:GetEffectiveSkin(box.barKey, 35)
+      or Core:GetEffectiveSkin(box.barKey)
     if flags.text then ApplyPreviewText(box, flags.text) end
     if selected and selected.text then ApplyPreviewText(box, selected.text) end
     if flags.alpha or selected and selected.alpha then

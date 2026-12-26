@@ -6,9 +6,6 @@ local Theme = ns.Theme
 local FrameUtil = ns.FrameUtil
 
 local CreateFrame = CreateFrame
-local tonumber = tonumber
-local tostring = tostring
-local type = type
 
 local Round = ns.Pixel.Round
 
@@ -21,47 +18,24 @@ local function CB_RefreshTestMode()
 end
 
 local function CB_SetFont(fs, fontKey, size, flags)
-  ns.Theme.SetRuntimeFont(fs, ns.OptionsUtil.FetchFontPath(fontKey), Theme.ResolveFontSize(tonumber(size) or 14, "unitFrames"), flags or "")
+  ns.Theme.SetRuntimeFont(fs, ns.OptionsUtil.FetchFontPath(fontKey), Theme.ResolveFontSize(size, "unitFrames"), flags)
 end
 
-local function CB_GetBorder(frame, cfg)
-  local logicalThickness = tonumber(
-    (cfg and cfg.borderSize)
-    or frame.__puiLogicalBorderSize
-    or 1
-  ) or 1
-
-  if logicalThickness < 0 then
-    logicalThickness = 0
-  elseif logicalThickness > 32 then
-    logicalThickness = 32
-  end
-
-  local thickness = Round(
-    logicalThickness * ns.Pixel.GetOnePixel()
-  )
+local function CB_ApplyBorder(frame, cfg)
+  local thickness = Round(cfg.borderSize * ns.Pixel.GetOnePixel())
 
   if not frame.border then
     local border = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-    border:SetFrameStrata(frame:GetFrameStrata() or "HIGH")
-    border:SetFrameLevel((frame:GetFrameLevel() or 0) + 50)
+    border:SetFrameStrata(frame:GetFrameStrata())
+    border:SetFrameLevel(frame:GetFrameLevel() + 50)
     frame.border = border
   end
 
   local border = frame.border
-  frame.__puiLogicalBorderSize = logicalThickness
-  frame.__puiBorderSize = thickness
 
   if thickness <= 0 then
-    border.__puiWanted = false
     border:Hide()
-
-    if frame.__puiBorderGlow then
-      frame.__puiBorderGlow.__puiWanted = false
-      frame.__puiBorderGlow:Hide()
-    end
-
-    return border
+    return
   end
 
   border:Show()
@@ -79,17 +53,15 @@ local function CB_GetBorder(frame, cfg)
   end
 
   border:SetBackdrop(border.__puiBackdrop)
-  local color = cfg and cfg.borderColor or CastBar.defaults.profile.player.borderColor
+  local color = cfg.borderColor
   border:SetBackdropBorderColor(color[1], color[2], color[3], color[4])
-
-  return border
 end
 
 local function CB_CreateCastBarFrame(frame, unit, options)
   local holder = CreateFrame("Frame", nil, frame, "BackdropTemplate")
   holder:SetSize(Round(240), Round(20))
   holder:SetFrameStrata(frame:GetFrameStrata())
-  holder:SetFrameLevel((frame:GetFrameLevel() or 1) + 20)
+  holder:SetFrameLevel(frame:GetFrameLevel() + 20)
   holder.__puiIsIdle = true
   holder.__puiUnitFrame = frame
   holder.__puiUnit = unit
@@ -201,17 +173,11 @@ local function CB_CreateCastBarFrame(frame, unit, options)
     CastBar:CreatePlayerCastbarExtras(holder, holder, element, unit)
   end
 
-  CB_GetBorder(holder)
-
   if not (options and options.skipMover == true)
-    and not (type(unit) == "string" and unit:match("^boss%d"))
+    and not unit:match("^boss%d")
   then
     local function SavePosition(mover)
       local cfg = CastBar:GetUnitConfig(unit)
-      if not cfg then
-        return
-      end
-
       local x, y = FrameUtil.GetMoverOffsets(mover)
 
       cfg.offsetX = Round(x)
@@ -220,13 +186,11 @@ local function CB_CreateCastBarFrame(frame, unit, options)
     end
 
     local function IsMoverActive()
-      local cfg = CastBar:GetUnitConfig(unit)
       return CastBar.db.profile.enabled ~= false
-        and cfg
-        and cfg.enabled ~= false
+        and CastBar:GetUnitConfig(unit).enabled ~= false
     end
 
-    FrameUtil:RegisterMover("CastBar_" .. tostring(unit), holder, {
+    FrameUtil:RegisterMover("CastBar_" .. unit, holder, {
       label = "Cast bar: " .. unit,
       moduleKey = "unitFrames",
       moduleLabel = "Unit Frames",
@@ -249,15 +213,10 @@ local function CB_CreateCastBarFrame(frame, unit, options)
           syncWidthMin = 80,
           syncWidthMax = 800,
           getSyncWidth = function()
-            local cfg = CastBar:GetUnitConfig("player")
-            return cfg and cfg.width or nil
+            return CastBar:GetUnitConfig("player").width
           end,
           applySyncWidth = function(width)
-            local cfg = CastBar:GetUnitConfig("player")
-            if not cfg then
-              return
-            end
-            cfg.width = Round(width)
+            CastBar:GetUnitConfig("player").width = Round(width)
             CastBar:UpdateUnitLayout("player")
             CB_RefreshTestMode()
           end,
@@ -296,7 +255,7 @@ local function CB_CreateCastBarFrame(frame, unit, options)
           set = function(value)
             cfg.width = Round(value)
             Refresh()
-            FrameUtil.RefreshSmartSnapState("CastBar_" .. tostring(unit))
+            FrameUtil.RefreshSmartSnapState("CastBar_" .. unit)
           end,
         }
         controls[#controls + 1] = {
@@ -309,7 +268,7 @@ local function CB_CreateCastBarFrame(frame, unit, options)
           set = function(value)
             cfg.height = Round(value)
             Refresh()
-            FrameUtil.RefreshSmartSnapState("CastBar_" .. tostring(unit))
+            FrameUtil.RefreshSmartSnapState("CastBar_" .. unit)
           end,
         }
         controls[#controls + 1] = {
@@ -348,7 +307,7 @@ local function CB_CreateCastBarFrame(frame, unit, options)
         }
 
         return {
-          ownerKey = "CastBar_" .. tostring(unit),
+          ownerKey = "CastBar_" .. unit,
           title = "Cast bar: " .. unit,
           description = "Live cast bar settings.",
           controls = controls,
@@ -361,9 +320,6 @@ local function CB_CreateCastBarFrame(frame, unit, options)
       end,
       resetPosition = function()
         local cfg = CastBar:GetUnitConfig(unit)
-        if not cfg then
-          return
-        end
 
         if unit == "player" then
           cfg.offsetX = 0
@@ -412,10 +368,10 @@ local P = select(1, ns.Pleebug:DropIn(CastBar, { name = "UnitFrames.CastBar.Cons
 
   CB_RefreshTestMode = P:Def("CB_RefreshTestMode", CB_RefreshTestMode)
   CB_SetFont = P:Def("CB_SetFont", CB_SetFont)
-  CB_GetBorder = P:Def("CB_GetBorder", CB_GetBorder)
+  CB_ApplyBorder = P:Def("CB_ApplyBorder", CB_ApplyBorder)
   CB_CreateCastBarFrame = P:Def("CB_CreateCastBarFrame", CB_CreateCastBarFrame)
   CastBar.AttachToUnitFrame = P:Def("CastBar.AttachToUnitFrame", CastBar.AttachToUnitFrame)
 
   CastBar.SetFont = CB_SetFont
-  CastBar.GetBorder = CB_GetBorder
+  CastBar.ApplyBorder = CB_ApplyBorder
   CastBar.CreateCastBarFrame = CB_CreateCastBarFrame

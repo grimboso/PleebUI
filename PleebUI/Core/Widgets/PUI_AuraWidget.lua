@@ -44,10 +44,6 @@ local function NormalizeStackColorThreshold(threshold, index)
 end
 
 function AuraWidget.EnsureStackColorThresholds(config)
-  if type(config) ~= "table" then
-    return nil
-  end
-
   local thresholds = type(config.stackColorThresholds) == "table"
     and config.stackColorThresholds
     or {}
@@ -66,10 +62,6 @@ end
 
 function AuraWidget.AddStackColorThreshold(config, maximum)
   local thresholds = AuraWidget.EnsureStackColorThresholds(config)
-  if not thresholds then
-    return nil
-  end
-
   maximum = math.floor((tonumber(maximum) or AuraWidget.MAX_STACK_COLOR_THRESHOLD) + 0.5)
   maximum = math.max(1, math.min(AuraWidget.MAX_STACK_COLOR_THRESHOLD, maximum))
   if #thresholds >= maximum then
@@ -127,7 +119,7 @@ end
 
 function AuraWidget.RemoveStackColorThreshold(config, index)
   local thresholds = AuraWidget.EnsureStackColorThresholds(config)
-  if not thresholds or not thresholds[index] then
+  if not thresholds[index] then
     return false
   end
 
@@ -388,19 +380,17 @@ function AuraWidget.ConfigureApplicationThresholds(
 
   for thresholdIndex = 1, #active do
     local overlay = EnsureApplicationThresholdOverlay(parts, thresholdIndex)
-    if overlay then
-      overlayCount = thresholdIndex
-      ConfigureApplicationThresholdOverlay(
-        parts,
-        overlay,
-        active[thresholdIndex],
-        thresholdIndex,
-        texturePath,
-        orientation,
-        reverseFill,
-        classColor
-      )
-    end
+    overlayCount = thresholdIndex
+    ConfigureApplicationThresholdOverlay(
+      parts,
+      overlay,
+      active[thresholdIndex],
+      thresholdIndex,
+      texturePath,
+      orientation,
+      reverseFill,
+      classColor
+    )
   end
 
   for index = overlayCount + 1, #overlays do

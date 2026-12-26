@@ -6,8 +6,8 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 
-ns.UFHealth = ns.UFHealth or {}
-local UFHealth = ns.UFHealth
+local UFHealth = {}
+ns.UFHealth = UFHealth
 
 
 local P = select(1, ns.Pleebug:DropIn(UFHealth, { name = "UnitFrames.Health" }))
@@ -130,39 +130,23 @@ local function EnsureFrameColors(frame)
 end
 
 local function ConfigureHealthColors(frame, cfg, colors, forceUpdate)
-  local healthBar = frame and frame.Health
-  if not healthBar then
-    return
-  end
-
+  local healthBar = frame.Health
   local useClassColor = frame.__puiUseClassColor
   if useClassColor == nil then
     useClassColor = true
   end
 
-  local useReactionColor = not colors or colors.useReactionForNPC ~= false
+  local useReactionColor = colors.useReactionForNPC ~= false
   local useCustomHealthColor = useClassColor == false
 
   if useCustomHealthColor then
-    local custom = (cfg and cfg.colors and cfg.colors.healthBar)
-      or (colors and colors.healthBar)
-      or { 0.35, 0.35, 0.35, 1 }
+    local custom = cfg.colors and cfg.colors.healthBar or colors.healthBar
     local healthColor = frame.__puiCustomHealthColor
 
     if healthColor then
-      healthColor:SetRGBA(
-        custom[1] or 0.35,
-        custom[2] or 0.35,
-        custom[3] or 0.35,
-        custom[4] or 1
-      )
+      healthColor:SetRGBA(custom[1], custom[2], custom[3], custom[4] or 1)
     else
-      healthColor = oUF:CreateColor(
-        custom[1] or 0.35,
-        custom[2] or 0.35,
-        custom[3] or 0.35,
-        custom[4] or 1
-      )
+      healthColor = oUF:CreateColor(custom[1], custom[2], custom[3], custom[4] or 1)
       frame.__puiCustomHealthColor = healthColor
     end
 
@@ -202,25 +186,17 @@ end
 function UFHealth.Construct(frame)
   EnsureFrameColors(frame)
 
-  local healthBar = frame.Health
-  if not healthBar then
-    healthBar = CreateFrame("StatusBar", nil, frame, "PleebUI_UnitFrameBarTemplate")
-    healthBar:SetMinMaxValues(0, 1)
-    healthBar:SetValue(1)
-  end
-
+  local healthBar = CreateFrame("StatusBar", nil, frame, "PleebUI_UnitFrameBarTemplate")
+  healthBar:SetMinMaxValues(0, 1)
+  healthBar:SetValue(1)
   healthBar:SetClipsChildren(true)
 
-  if not frame.healthBG then
-    local healthBG = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
-    healthBG:SetAllPoints(healthBar)
-    healthBG:SetTexture("Interface\\Buttons\\WHITE8x8")
-    frame.healthBG = healthBG
-  end
-
+  local healthBG = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+  healthBG:SetAllPoints(healthBar)
+  healthBG:SetTexture("Interface\\Buttons\\WHITE8x8")
+  frame.healthBG = healthBG
   frame.Health = healthBar
 
-  healthBar.PostUpdate = nil
   healthBar.colorDisconnected = true
   healthBar.colorTapping = true
   healthBar.colorClass = true
@@ -233,22 +209,19 @@ end
 
 function UFHealth.ConfigureFrame(frame, unit, cfg, layout, colors)
   local healthBar = frame.Health
-  local showHealth = not cfg or cfg.hideHealth ~= true
+  local showHealth = cfg.hideHealth ~= true
 
   healthBar.PostUpdate = frame.isForced == true and UFHealth.PostUpdateHealth or nil
   healthBar.colorDisconnected = true
   healthBar.colorTapping = true
 
-  local contentLeft = layout.contentLeft or layout.inset or 0
-  local contentRight = layout.contentRight or layout.inset or 0
-
   frame.healthBG:SetShown(showHealth)
 
   local background = frame.__pui_bg
   healthBar:ClearAllPoints()
-  healthBar:SetPoint("TOPLEFT", background, "TOPLEFT", contentLeft, -(layout.inset or 0))
-  healthBar:SetPoint("TOPRIGHT", background, "TOPRIGHT", -contentRight, -(layout.inset or 0))
-  healthBar:SetHeight(layout.healthHeight or 1)
+  healthBar:SetPoint("TOPLEFT", background, "TOPLEFT", layout.contentLeft, -layout.inset)
+  healthBar:SetPoint("TOPRIGHT", background, "TOPRIGHT", -layout.contentRight, -layout.inset)
+  healthBar:SetHeight(layout.healthHeight)
   healthBar:SetClipsChildren(true)
   healthBar:SetShown(showHealth)
 
@@ -279,13 +252,7 @@ function UFHealth.ConfigureFrame(frame, unit, cfg, layout, colors)
 end
 
 function UFHealth.RefreshMissingColor(frame, cfg, colors)
-  if not frame or not frame.healthBG then
-    return
-  end
-
-  local missing = (cfg and cfg.colors and cfg.colors.healthMissing)
-    or (colors and colors.healthMissing)
-    or { 1, 1, 1, 1 }
+  local missing = cfg.colors and cfg.colors.healthMissing or colors.healthMissing
   frame.healthBG:SetVertexColor(missing[1], missing[2], missing[3], missing[4] or 1)
 end
 

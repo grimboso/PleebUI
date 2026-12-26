@@ -1,6 +1,5 @@
 local _, ns = ...
 
-local Addon = ns.Addon
 local Theme = ns.Theme
 local Skins = ns.BlizzardSkins
 local FrameScale = ns.FrameScale
@@ -247,36 +246,19 @@ end
 local ApplyCombinedBagSkin
 
 local function SetupBagSkins()
-  local frame = _G.ContainerFrameCombinedBags
-  local itemButtonMixin = _G.ContainerFrameItemButtonMixin
-  if not frame or not itemButtonMixin then return end
-
-  if Bags.framesHooked then
-    Bags:RefreshTheme()
-    return
-  end
-
-  ApplyCombinedBagSkin(frame)
+  ApplyCombinedBagSkin(_G.ContainerFrameCombinedBags)
   for index = 1, NUM_CONTAINER_FRAMES do
     local name = "ContainerFrame" .. index
-    local bag = _G[name]
-    if bag then
-      local apply = RegisterBag(name)
-      apply(bag)
-    end
+    RegisterBag(name)(_G[name])
   end
   if not next(bagFrameStates) then return end
 
   Bags.framesHooked = true
-  hooksecurefunc(itemButtonMixin, "Initialize", SkinItemButton)
+  hooksecurefunc(_G.ContainerFrameItemButtonMixin, "Initialize", SkinItemButton)
   FrameScale:RegisterScaleListener(function() Bags:RefreshTheme() end)
 end
 
 local function RefreshCurrentItemThemes(frame)
-  if not frame then
-    return
-  end
-
   for _, button in ipairs(frame.Items) do
     if skinnedItemButtons[button] then
       RefreshItemButtonTheme(button)
@@ -309,20 +291,11 @@ end
 
 local driver = CreateFrame("Frame")
 driver:RegisterEvent("PLAYER_LOGIN")
-driver:RegisterEvent("ADDON_LOADED")
-driver:SetScript("OnEvent", function(self, event, arg1)
+driver:SetScript("OnEvent", function(self, event)
   if event == "PLAYER_LOGIN" then
     SetupBagSkins()
     self:UnregisterEvent("PLAYER_LOGIN")
     if Bags.framesHooked then self:RegisterEvent("PLAYER_REGEN_ENABLED") end
-    return
-  end
-
-  if event == "ADDON_LOADED" then
-    if arg1 == "Blizzard_UIPanels_Game" and Addon.db then
-      SetupBagSkins()
-      if Bags.framesHooked then self:RegisterEvent("PLAYER_REGEN_ENABLED") end
-    end
     return
   end
 

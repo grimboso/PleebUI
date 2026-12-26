@@ -29,12 +29,8 @@ function BarWidget.CreateDurationBinding(fontString)
 end
 
 function BarWidget.StopTimerBar(bar)
-  if bar.Clear then
-    bar:Clear()
-  else
-    bar:SetMinMaxValues(0, 1)
-    bar:SetValue(0)
-  end
+  bar:SetMinMaxValues(0, 1)
+  bar:SetValue(0)
 end
 
 function BarWidget.ResolveStatusBarTexture(key, fallback)

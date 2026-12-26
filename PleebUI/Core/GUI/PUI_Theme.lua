@@ -218,7 +218,7 @@ end
 Theme.GetOptionsFontSettings = PUI_OptionsProfiler:Def("Theme.GetOptionsFontSettings", Theme.GetOptionsFontSettings)
 
 
-Theme.DefaultColors = Theme.DefaultColors or {
+Theme.DefaultColors = {
   background = { 0.12, 0.12, 0.16, 0.92 },
   control    = { 0.070, 0.070, 0.090, 0.96 },
   controlBorder = { 1.00, 1.00, 1.00, 0.40 },
@@ -360,9 +360,6 @@ _PUI_StyleExpandCollapseTexture = PUI_OptionsProfiler:Def("_PUI_StyleExpandColla
 
 
 function Theme.ApplyExpandCollapseTexture(texture, expanded)
-  if not texture then
-    return
-  end
   expanded = expanded == true
   Theme._ExpandCollapseTextures[texture] = expanded
   texture:SetAtlas(expanded and PUI_COLLAPSE_ATLAS or PUI_EXPAND_ATLAS, true)
@@ -372,33 +369,24 @@ Theme.ApplyExpandCollapseTexture = PUI_OptionsProfiler:Def("Theme.ApplyExpandCol
 
 
 function Theme.ApplyExpandCollapseButton(button, expanded)
-  if not button then
-    return
-  end
   expanded = expanded == true
   Theme._ExpandCollapseButtons[button] = expanded
   button:SetNormalAtlas(expanded and PUI_COLLAPSE_ATLAS or PUI_EXPAND_ATLAS, true)
   button:SetPushedAtlas(expanded and PUI_COLLAPSE_PRESSED_ATLAS or PUI_EXPAND_PRESSED_ATLAS, true)
   button:SetHighlightTexture("")
   local normal = button:GetNormalTexture()
-  if normal then
-    normal:SetAlpha(1)
-    _PUI_StyleExpandCollapseTexture(normal)
-    if button.__puiExpandIconSize then
-      normal:ClearAllPoints()
-      normal:SetPoint("CENTER", button, "CENTER", 0, 0)
-      normal:SetSize(button.__puiExpandIconSize, button.__puiExpandIconSize)
-    end
-  end
+  normal:SetAlpha(1)
+  _PUI_StyleExpandCollapseTexture(normal)
   local pushed = button:GetPushedTexture()
-  if pushed then
-    pushed:SetAlpha(1)
-    _PUI_StyleExpandCollapseTexture(pushed)
-    if button.__puiExpandIconSize then
-      pushed:ClearAllPoints()
-      pushed:SetPoint("CENTER", button, "CENTER", 0, 0)
-      pushed:SetSize(button.__puiExpandIconSize, button.__puiExpandIconSize)
-    end
+  pushed:SetAlpha(1)
+  _PUI_StyleExpandCollapseTexture(pushed)
+  if button.__puiExpandIconSize then
+    normal:ClearAllPoints()
+    normal:SetPoint("CENTER", button, "CENTER", 0, 0)
+    normal:SetSize(button.__puiExpandIconSize, button.__puiExpandIconSize)
+    pushed:ClearAllPoints()
+    pushed:SetPoint("CENTER", button, "CENTER", 0, 0)
+    pushed:SetSize(button.__puiExpandIconSize, button.__puiExpandIconSize)
   end
 end
 Theme.ApplyExpandCollapseButton = PUI_OptionsProfiler:Def("Theme.ApplyExpandCollapseButton", Theme.ApplyExpandCollapseButton)
@@ -456,7 +444,7 @@ local _PUI_FontSizeScopeEnabled = {
 function Theme.RefreshFontSizeOffsetCache()
   local media = Addon:GetMediaDB()
   local range = Theme.FontSizeOffsetRange
-  local offset = tonumber(media.fontSizeOffset) or 0
+  local offset = media.fontSizeOffset
 
   if offset < range.min then offset = range.min end
   if offset > range.max then offset = range.max end
@@ -538,14 +526,6 @@ _PUI_CopyBackdrop = PUI_OptionsProfiler:Def("_PUI_CopyBackdrop", _PUI_CopyBackdr
 
 
 local function _PUI_CaptureCreatedWidgetObject(lease, object)
-  if not object
-    or not object.GetObjectType
-    or object.__puiCreatedWidgetChrome == true
-    or lease.states[object]
-  then
-    return
-  end
-
   local state = {
     parent = object:GetParent(),
     width = object:GetWidth(),
@@ -569,15 +549,10 @@ local function _PUI_CaptureCreatedWidgetObject(lease, object)
     state.mouseEnabled = object:IsMouseEnabled()
     state.hitRectInsets = { object:GetHitRectInsets() }
 
-    if object.IsClampedToScreen then
-      state.clampedToScreen = object:IsClampedToScreen()
-    end
+    state.clampedToScreen = object:IsClampedToScreen()
+    state.toplevel = object:IsToplevel()
 
-    if object.IsToplevel then
-      state.toplevel = object:IsToplevel()
-    end
-
-    if object.GetBackdrop and object.SetBackdrop then
+    if object.GetBackdrop then
       state.backdrop = _PUI_CopyBackdrop(object:GetBackdrop())
       state.backdropColor = { object:GetBackdropColor() }
       state.backdropBorderColor = { object:GetBackdropBorderColor() }
@@ -594,39 +569,39 @@ local function _PUI_CaptureCreatedWidgetObject(lease, object)
     state.vertTile = object:GetVertTile()
   end
 
-  if object.GetFont and object.SetFont then
+  if object.GetFont then
     state.font = { object:GetFont() }
   end
 
-  if object.GetTextColor and object.SetTextColor then
+  if object.GetTextColor then
     state.textColor = { object:GetTextColor() }
   end
 
-  if object.GetJustifyH and object.SetJustifyH then
+  if object.GetJustifyH then
     state.justifyH = object:GetJustifyH()
   end
 
-  if object.GetJustifyV and object.SetJustifyV then
+  if object.GetJustifyV then
     state.justifyV = object:GetJustifyV()
   end
 
-  if object.CanWordWrap and object.SetWordWrap then
+  if object.CanWordWrap then
     state.wordWrap = object:CanWordWrap()
   end
 
-  if object.CanNonSpaceWrap and object.SetNonSpaceWrap then
+  if object.CanNonSpaceWrap then
     state.nonSpaceWrap = object:CanNonSpaceWrap()
   end
 
-  if object.GetShadowColor and object.SetShadowColor then
+  if object.GetShadowColor then
     state.shadowColor = { object:GetShadowColor() }
   end
 
-  if object.GetShadowOffset and object.SetShadowOffset then
+  if object.GetShadowOffset then
     state.shadowOffset = { object:GetShadowOffset() }
   end
 
-  if object.GetTextInsets and object.SetTextInsets then
+  if object.GetTextInsets then
     state.textInsets = { object:GetTextInsets() }
   end
 
@@ -655,9 +630,7 @@ _PUI_IsOtherAceGUIWidgetFrame = PUI_OptionsProfiler:Def("_PUI_IsOtherAceGUIWidge
 
 
 local function _PUI_CaptureCreatedWidgetTree(lease, object)
-  if not object
-    or not object.GetObjectType
-    or object.__puiCreatedWidgetChrome == true
+  if object.__puiCreatedWidgetChrome == true
     or lease.treeSeen[object]
     or _PUI_IsOtherAceGUIWidgetFrame(lease.widget, object)
   then
@@ -793,15 +766,10 @@ local function _PUI_RestoreCreatedWidgetObject(object, state)
       state.hitRectInsets[4]
     )
 
-    if state.clampedToScreen ~= nil then
-      object:SetClampedToScreen(state.clampedToScreen)
-    end
+    object:SetClampedToScreen(state.clampedToScreen)
+    object:SetToplevel(state.toplevel)
 
-    if state.toplevel ~= nil then
-      object:SetToplevel(state.toplevel)
-    end
-
-    if object.GetBackdrop and object.SetBackdrop then
+    if object.GetBackdrop then
       object:SetBackdrop(_PUI_CopyBackdrop(state.backdrop))
 
       if state.backdrop then
@@ -952,7 +920,7 @@ Theme.ReleaseCreatedWidget = PUI_OptionsProfiler:Def("Theme.ReleaseCreatedWidget
 
 
 local function _PUI_GetOptionsFontSizeDelta()
-  return (tonumber(Addon:GetOptionsDB().puiOptionsFontSize) or 14) - 14
+  return Addon:GetOptionsDB().puiOptionsFontSize - 14
 end
 _PUI_GetOptionsFontSizeDelta = PUI_OptionsProfiler:Def("_PUI_GetOptionsFontSizeDelta", _PUI_GetOptionsFontSizeDelta)
 
@@ -1040,7 +1008,7 @@ local function _PUI_ApplyOwnedWidgetFontString(fs, role)
   fs.__puiOptionsFontOwned = true
 
   local meta = Theme._AppliedFonts[fs]
-  Theme.ApplyFont(fs, meta and meta.role or role or "body", meta and meta.size, meta and meta.outline)
+  Theme.ApplyFont(fs, meta and meta.role or role, meta and meta.size, meta and meta.outline)
 end
 _PUI_ApplyOwnedWidgetFontString = PUI_OptionsProfiler:Def("_PUI_ApplyOwnedWidgetFontString", _PUI_ApplyOwnedWidgetFontString)
 
@@ -1059,9 +1027,9 @@ local function _PUI_ApplyCreatedWidgetFonts(widget)
   end
 
   if widgetType == "CheckBox" then
-    _PUI_ApplyOwnedWidgetFontString(widget.text or widget.label, "checkbox")
+    _PUI_ApplyOwnedWidgetFontString(widget.text, "checkbox")
   elseif widgetType == "Heading" then
-    _PUI_ApplyOwnedWidgetFontString(widget.label or widget.text, "header")
+    _PUI_ApplyOwnedWidgetFontString(widget.label, "header")
   else
     _PUI_ApplyOwnedWidgetFontString(widget.label, defaultRole)
     _PUI_ApplyOwnedWidgetFontString(widget.text, defaultRole)
@@ -1102,7 +1070,7 @@ function Theme.ApplyFont(fs, role, size, outline, scope)
   local roleMeta = role == "label" and Theme.FontRoles.body or Theme.FontRoles[role]
   local font = Theme.GetFont()
   local fontSlug = Addon:GetMediaDB().runtimeFontSlug == true
-  size = size or roleMeta.size or 12
+  size = size or roleMeta.size
   outline = outline or roleMeta.outline or "OUTLINE"
 
   if fs.__puiOptionsFontOwned == true and fs.__puiSkipOptionsGlobalFont ~= true then
@@ -1253,7 +1221,7 @@ Theme.GetIconTextGlobal = PUI_OptionsProfiler:Def("Theme.GetIconTextGlobal", The
 
 
 function Theme.SetIconTextGlobalFont(fontKey)
-  Theme.iconTextGlobal.font = fontKey ~= nil and fontKey ~= "" and fontKey or "FiraSans Heavy"
+  Theme.iconTextGlobal.font = fontKey
 end
 Theme.SetIconTextGlobalFont = PUI_OptionsProfiler:Def("Theme.SetIconTextGlobalFont", Theme.SetIconTextGlobalFont)
 
@@ -1266,17 +1234,10 @@ Theme.SetIconTextGlobalFlags = PUI_OptionsProfiler:Def("Theme.SetIconTextGlobalF
 
 
 function Theme.ResolveIconTextRole(role)
-  if not role then return nil end
-
-  local roleDef = Theme.iconText and Theme.iconText[role]
-  if not roleDef then return nil end
-
-  local gFont, gFlags = Theme.GetIconTextGlobal()
-
+  local roleDef = Theme.iconText[role]
   local out = {}
-  out.font     = (roleDef.font   ~= nil) and roleDef.font   or gFont
+  out.font, out.flags = Theme.GetIconTextGlobal()
   out.size     = roleDef.size
-  out.flags    = (roleDef.flags  ~= nil) and roleDef.flags  or gFlags
   out.color    = roleDef.color
   out.shadow   = roleDef.shadow
   out.justifyH = roleDef.justifyH
@@ -1288,10 +1249,6 @@ Theme.ResolveIconTextRole = PUI_OptionsProfiler:Def("Theme.ResolveIconTextRole",
 
 
 local function SyncBackdropFrame(target, bg)
-  if not target or not bg then
-    return
-  end
-
   if bg:GetParent() ~= target then
     bg:SetParent(target)
     bg:ClearAllPoints()
@@ -1395,7 +1352,7 @@ local PUI_WIDGET_ROW_TYPES = {
   Keybinding = true,
 }
 
-Theme._WidgetRowWidgets = Theme._WidgetRowWidgets or setmetatable({}, { __mode = "k" })
+Theme._WidgetRowWidgets = setmetatable({}, { __mode = "k" })
 
 
 function Theme.GetWidgetRowBackgroundsEnabled()
@@ -1417,8 +1374,6 @@ function Theme.SetWidgetRowBackgroundIndex(widget, index)
   end
 
   local frame = widget.frame
-  index = tonumber(index) or 1
-
   Theme._WidgetRowWidgets[widget] = true
   widget.__puiWidgetRowIndex = index
   widget.__puiWidgetRowStamp = Theme.__puiWidgetRowStamp
@@ -1455,9 +1410,7 @@ Theme.SetWidgetRowBackgroundIndex = PUI_OptionsProfiler:Def("Theme.SetWidgetRowB
 function Theme.ReleaseWidgetRowBackground(widget)
   Theme._WidgetRowWidgets[widget] = nil
 
-  local frame = widget and widget.frame
-  local bg = frame and frame.__puiWidgetRowBackground
-
+  local bg = widget.frame.__puiWidgetRowBackground
   if bg then
     bg:Hide()
   end
@@ -1493,21 +1446,19 @@ end
 Theme.SetWidgetRowBackgroundsEnabled = PUI_OptionsProfiler:Def("Theme.SetWidgetRowBackgroundsEnabled", Theme.SetWidgetRowBackgroundsEnabled)
 
 
-local function _PUI_ApplyCreatedWidgetSizing(widget, opts)
+local function _PUI_ApplyCreatedWidgetSizing(widget)
   if PUI_WIDGET_ROW_TYPES[widget.type] ~= true then
     return
   end
 
-  local metrics = Theme.GetControlMetrics(widget)
-  local height = tonumber(opts and opts.height) or metrics.widgetBoxHeight
+  local height = Theme.GetControlMetrics(widget).widgetBoxHeight
 
   if widget.__puiWrapLabel == true then
     height = math.max(height, widget.frame:GetHeight())
   end
 
   if widget.type == "MultiLineEditBox" or widget.type == "PUI_MultiLineEditBox" then
-    local currentHeight = tonumber(widget.frame:GetHeight()) or 0
-    height = math.max(height, currentHeight, 140)
+    height = math.max(height, widget.frame:GetHeight(), 140)
   end
 
   widget.alignoffset = 0
@@ -1541,8 +1492,7 @@ local function _PUI_ApplyToFontObjectKeepSize(fontObject, fontPath, sizeDelta, f
   local _, curSize, curFlags = fontObject:GetFont()
   local base = _PUI_GetBaseSize(fontObject, curSize)
 
-  local delta = tonumber(sizeDelta) or 0
-  local size = base + delta
+  local size = base + sizeDelta
   if size < 6 then size = 6 end
   if size > 72 then size = 72 end
 
@@ -1557,8 +1507,7 @@ local function _PUI_ApplyToFontStringKeepSize(fs, fontPath, sizeDelta, forcedFla
   if issecretvalue(curSize) or issecretvalue(curFlags) then return end
   local base = _PUI_GetBaseSize(fs, curSize)
 
-  local delta = tonumber(sizeDelta) or 0
-  local size = base + delta
+  local size = base + sizeDelta
   if size < 6 then size = 6 end
   if size > 72 then size = 72 end
 
@@ -1598,14 +1547,9 @@ _PUI_ApplyFrameFontsKeepSize = PUI_OptionsProfiler:Def("_PUI_ApplyFrameFontsKeep
 
 
 function Theme.SeedBlizzardFontsDB(db)
-  if not db then
-    return
-  end
-
-  db.blizzardFonts = db.blizzardFonts or {}
   local bf = db.blizzardFonts
 
-  local function Seed(areaKey, defaultSize)
+  local function Seed(areaKey)
     bf[areaKey] = bf[areaKey] or {}
     local a = bf[areaKey]
     if a.enabled == nil then a.enabled = false end
@@ -1649,29 +1593,18 @@ end
 Theme.SeedBlizzardFontsDB = PUI_OptionsProfiler:Def("Theme.SeedBlizzardFontsDB", Theme.SeedBlizzardFontsDB)
 
 
-local function _PUI_GetAreaDelta(db, area)
-  local areaOff = tonumber(area and area.sizeOffset) or 0
-  return areaOff
-end
-_PUI_GetAreaDelta = PUI_OptionsProfiler:Def("_PUI_GetAreaDelta", _PUI_GetAreaDelta)
-
-
 local function ApplyTooltips(db, area)
   local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
-  local delta = _PUI_GetAreaDelta(db, area)
+  local delta = area.sizeOffset
   local flags = area.flags
 
   _PUI_ApplyToFontObjectKeepSize(GameTooltipHeaderText, fontPath, delta + 2, flags)
   _PUI_ApplyToFontObjectKeepSize(GameTooltipText,       fontPath, delta,     flags)
   _PUI_ApplyToFontObjectKeepSize(GameTooltipTextSmall,  fontPath, delta - 1, flags)
 
-  if Tooltip_Small then
-    _PUI_ApplyToFontObjectKeepSize(Tooltip_Small, fontPath, delta - 1, flags)
-  end
-  if Tooltip_Med then
-    _PUI_ApplyToFontObjectKeepSize(Tooltip_Med, fontPath, delta, flags)
-  end
+  _PUI_ApplyToFontObjectKeepSize(Tooltip_Small, fontPath, delta - 1, flags)
+  _PUI_ApplyToFontObjectKeepSize(Tooltip_Med, fontPath, delta, flags)
 end
 ApplyTooltips = PUI_OptionsProfiler:Def("ApplyTooltips", ApplyTooltips)
 
@@ -1679,20 +1612,8 @@ ApplyTooltips = PUI_OptionsProfiler:Def("ApplyTooltips", ApplyTooltips)
 local function ApplyFriendsList(db, area)
   local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
-  local delta = _PUI_GetAreaDelta(db, area)
-  local flags = area.flags
-
-  if FriendsFontNormal then _PUI_ApplyToFontObjectKeepSize(FriendsFontNormal, fontPath, delta,     flags) end
-  if FriendsFontSmall  then _PUI_ApplyToFontObjectKeepSize(FriendsFontSmall,  fontPath, delta - 1, flags) end
-  if FriendsFontLarge  then _PUI_ApplyToFontObjectKeepSize(FriendsFontLarge,  fontPath, delta + 1, flags) end
-
-  if FriendsFrameStatusText then
-    _PUI_ApplyToFontObjectKeepSize(FriendsFrameStatusText, fontPath, delta - 1, flags)
-  end
-
-  if FriendsFrame then
-    _PUI_ApplyFrameFontsKeepSize(FriendsFrame, fontPath, delta, flags)
-  end
+  local delta = area.sizeOffset
+  _PUI_ApplyFrameFontsKeepSize(FriendsFrame, fontPath, delta, area.flags)
 end
 ApplyFriendsList = PUI_OptionsProfiler:Def("ApplyFriendsList", ApplyFriendsList)
 
@@ -1700,7 +1621,7 @@ ApplyFriendsList = PUI_OptionsProfiler:Def("ApplyFriendsList", ApplyFriendsList)
 local function ApplyChat(db, area)
   local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
-  local delta = _PUI_GetAreaDelta(db, area)
+  local delta = area.sizeOffset
 
   local function NormalizeFlags(f)
     if f == "NONE" then
@@ -1716,34 +1637,20 @@ local function ApplyChat(db, area)
 
   local forcedFlags = NormalizeFlags(area.flags)
 
-  local n = _G.NUM_CHAT_WINDOWS or 0
-  for i = 1, n do
-    local cf = _G["ChatFrame" .. i]
-    if cf and cf.GetFont and cf.SetFont then
-      local curFont, curSize, curFlags = cf:GetFont()
-      local base = _PUI_GetBaseSize(cf, curSize)
+  local function ApplyChatFrame(chatFrame)
+    local _, curSize, curFlags = chatFrame:GetFont()
+    local size = math.max(6, math.min(72, _PUI_GetBaseSize(chatFrame, curSize) + delta))
+    chatFrame:SetFont(fontPath, size, forcedFlags or curFlags)
+  end
+  ApplyChatFrame = PUI_OptionsProfiler:DefCallback("ApplyChat > ApplyChatFrame", ApplyChatFrame)
 
-      local size = base + delta
-      if size < 6 then size = 6 end
-      if size > 72 then size = 72 end
 
-      local flags = forcedFlags or curFlags or ""
-      cf:SetFont(fontPath, size, flags)
-
-    end
+  for i = 1, Constants.ChatFrameConstants.MaxChatWindows do
+    ApplyChatFrame(_G["ChatFrame" .. i])
   end
 
-  if _G.GMChatFrame and GMChatFrame.GetFont and GMChatFrame.SetFont then
-    local curFont, curSize, curFlags = GMChatFrame:GetFont()
-    local base = _PUI_GetBaseSize(GMChatFrame, curSize)
-
-    local size = base + delta
-    if size < 6 then size = 6 end
-    if size > 72 then size = 72 end
-
-    local flags = forcedFlags or curFlags or ""
-    GMChatFrame:SetFont(fontPath, size, flags)
-
+  if GMChatFrame then
+    ApplyChatFrame(GMChatFrame)
   end
 end
 ApplyChat = PUI_OptionsProfiler:Def("ApplyChat", ApplyChat)
@@ -1752,7 +1659,7 @@ ApplyChat = PUI_OptionsProfiler:Def("ApplyChat", ApplyChat)
 local function ApplyQuestText(db, area)
   local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
-  local delta = _PUI_GetAreaDelta(db, area)
+  local delta = area.sizeOffset
   local flags = area.flags
 
   _PUI_ApplyToFontObjectKeepSize(QuestTitleFont,       fontPath, delta + 2, flags)
@@ -1765,174 +1672,47 @@ ApplyQuestText = PUI_OptionsProfiler:Def("ApplyQuestText", ApplyQuestText)
 local function ApplyObjectiveTracker(db, area)
   local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
-  local delta = _PUI_GetAreaDelta(db, area)
+  local delta = area.sizeOffset
   local flags = area.flags
 
   for s = 12, 22 do
     local obj = _G["ObjectiveTrackerFont" .. s]
-    if obj then
-      _PUI_ApplyToFontObjectKeepSize(obj, fontPath, delta, flags)
-    end
+    _PUI_ApplyToFontObjectKeepSize(obj, fontPath, delta, flags)
   end
 end
 ApplyObjectiveTracker = PUI_OptionsProfiler:Def("ApplyObjectiveTracker", ApplyObjectiveTracker)
 
 
-local function ApplyAdventureGuide(db, area)
+local function ApplyWindowFonts(frame, area)
   local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
-  local delta = _PUI_GetAreaDelta(db, area)
-  local flags = area.flags
-
   local function ApplyNow()
-    if _G.EncounterJournal then
-      _PUI_ApplyFrameFontsKeepSize(_G.EncounterJournal, fontPath, delta, flags)
-    end
+    _PUI_ApplyFrameFontsKeepSize(frame, fontPath, area.sizeOffset, area.flags)
   end
-  ApplyNow = PUI_OptionsProfiler:DefCallback("ApplyAdventureGuide > ApplyNow", ApplyNow)
+  ApplyNow = PUI_OptionsProfiler:DefCallback("ApplyWindowFonts > ApplyNow", ApplyNow)
 
 
   ApplyNow()
 
-  if _G.EncounterJournal and _G.EncounterJournal.HookScript and not _G.EncounterJournal.__puiFontHooked then
-    _G.EncounterJournal.__puiFontHooked = true
-    _G.EncounterJournal:HookScript("OnShow", ApplyNow)
+  if not frame.__puiFontHooked then
+    frame.__puiFontHooked = true
+    frame:HookScript("OnShow", ApplyNow)
   end
 end
-ApplyAdventureGuide = PUI_OptionsProfiler:Def("ApplyAdventureGuide", ApplyAdventureGuide)
+ApplyWindowFonts = PUI_OptionsProfiler:Def("ApplyWindowFonts", ApplyWindowFonts)
 
 
-local function ApplyCharacterPanel(db, area)
+local function ApplyReputation(area)
   local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
-
-  local delta = _PUI_GetAreaDelta(db, area)
-  local flags = area.flags
-
-  local function ApplyNow()
-    if _G.CharacterFrame then
-      _PUI_ApplyFrameFontsKeepSize(_G.CharacterFrame, fontPath, delta, flags)
-    end
-  end
-  ApplyNow = PUI_OptionsProfiler:DefCallback("ApplyCharacterPanel > ApplyNow", ApplyNow)
-
-
-  ApplyNow()
-
-  if _G.CharacterFrame and _G.CharacterFrame.HookScript and not _G.CharacterFrame.__puiFontHooked then
-    _G.CharacterFrame.__puiFontHooked = true
-    _G.CharacterFrame:HookScript("OnShow", ApplyNow)
-  end
-end
-ApplyCharacterPanel = PUI_OptionsProfiler:Def("ApplyCharacterPanel", ApplyCharacterPanel)
-
-
-local function ApplyReputation(db, area)
-  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
-
-  local delta = _PUI_GetAreaDelta(db, area)
-  local flags = area.flags
-
-  local function ApplyNow()
-    if _G.ReputationFrame then
-      _PUI_ApplyFrameFontsKeepSize(_G.ReputationFrame, fontPath, delta, flags)
-    elseif _G.CharacterFrame then
-      _PUI_ApplyFrameFontsKeepSize(_G.CharacterFrame, fontPath, delta, flags)
-    end
-  end
-  ApplyNow = PUI_OptionsProfiler:DefCallback("ApplyReputation > ApplyNow", ApplyNow)
-
-
-  ApplyNow()
+  _PUI_ApplyFrameFontsKeepSize(ReputationFrame, fontPath, area.sizeOffset, area.flags)
 end
 ApplyReputation = PUI_OptionsProfiler:Def("ApplyReputation", ApplyReputation)
 
 
-local function ApplySpellbook(db, area)
-  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
-
-  local delta = _PUI_GetAreaDelta(db, area)
-  local flags = area.flags
-
-  local function ApplyNow()
-    if _G.SpellBookFrame then
-      _PUI_ApplyFrameFontsKeepSize(_G.SpellBookFrame, fontPath, delta, flags)
-    end
-  end
-  ApplyNow = PUI_OptionsProfiler:DefCallback("ApplySpellbook > ApplyNow", ApplyNow)
-
-
-  ApplyNow()
-
-  if _G.SpellBookFrame and _G.SpellBookFrame.HookScript and not _G.SpellBookFrame.__puiFontHooked then
-    _G.SpellBookFrame.__puiFontHooked = true
-    _G.SpellBookFrame:HookScript("OnShow", ApplyNow)
-  end
-end
-ApplySpellbook = PUI_OptionsProfiler:Def("ApplySpellbook", ApplySpellbook)
-
-
-
-
-local function ApplyAchievements(db, area)
-  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
-
-  local delta = _PUI_GetAreaDelta(db, area)
-  local flags = area.flags
-
-  local function ApplyNow()
-    if _G.AchievementFrame then
-      _PUI_ApplyFrameFontsKeepSize(_G.AchievementFrame, fontPath, delta, flags)
-    end
-  end
-  ApplyNow = PUI_OptionsProfiler:DefCallback("ApplyAchievements > ApplyNow", ApplyNow)
-
-
-  ApplyNow()
-
-  if _G.AchievementFrame and _G.AchievementFrame.HookScript and not _G.AchievementFrame.__puiFontHooked then
-    _G.AchievementFrame.__puiFontHooked = true
-    _G.AchievementFrame:HookScript("OnShow", ApplyNow)
-  end
-end
-ApplyAchievements = PUI_OptionsProfiler:Def("ApplyAchievements", ApplyAchievements)
-
-
-local function ApplyTalentTree(db, area)
-  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
-
-  local delta = _PUI_GetAreaDelta(db, area)
-  local flags = area.flags
-
-  local function ApplyNow()
-    if _G.PlayerSpellsFrame then
-      _PUI_ApplyFrameFontsKeepSize(_G.PlayerSpellsFrame, fontPath, delta, flags)
-    end
-    if _G.ClassTalentFrame then
-      _PUI_ApplyFrameFontsKeepSize(_G.ClassTalentFrame, fontPath, delta, flags)
-    end
-  end
-  ApplyNow = PUI_OptionsProfiler:DefCallback("ApplyTalentTree > ApplyNow", ApplyNow)
-
-
-  ApplyNow()
-
-  if _G.PlayerSpellsFrame and _G.PlayerSpellsFrame.HookScript and not _G.PlayerSpellsFrame.__puiFontHooked then
-    _G.PlayerSpellsFrame.__puiFontHooked = true
-    _G.PlayerSpellsFrame:HookScript("OnShow", ApplyNow)
-  end
-  if _G.ClassTalentFrame and _G.ClassTalentFrame.HookScript and not _G.ClassTalentFrame.__puiFontHooked then
-    _G.ClassTalentFrame.__puiFontHooked = true
-    _G.ClassTalentFrame:HookScript("OnShow", ApplyNow)
-  end
-end
-ApplyTalentTree = PUI_OptionsProfiler:Def("ApplyTalentTree", ApplyTalentTree)
-
-
 local function _PUI_ApplyFontObjectsByPrefixKeepSize(prefix, fontPath, sizeDelta, forcedFlags)
-  if not prefix or prefix == "" then return end
   for k, v in pairs(_G) do
     if type(k) == "string" and k:sub(1, #prefix) == prefix then
-      if v and type(v) == "table" and v.SetFont and v.GetFont then
+      if type(v) == "table" and v.SetFont and v.GetFont then
         _PUI_ApplyToFontObjectKeepSize(v, fontPath, sizeDelta, forcedFlags)
       end
     end
@@ -1944,7 +1724,7 @@ _PUI_ApplyFontObjectsByPrefixKeepSize = PUI_OptionsProfiler:Def("_PUI_ApplyFontO
 local function ApplySystemFont(db, area)
   local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
-  local delta = _PUI_GetAreaDelta(db, area)
+  local delta = area.sizeOffset
   local flags = area.flags
 
   _PUI_ApplyFontObjectsByPrefixKeepSize("SystemFont_", fontPath, delta, flags)
@@ -1955,7 +1735,7 @@ ApplySystemFont = PUI_OptionsProfiler:Def("ApplySystemFont", ApplySystemFont)
 local function ApplyGameFont(db, area)
   local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
-  local delta = _PUI_GetAreaDelta(db, area)
+  local delta = area.sizeOffset
   local flags = area.flags
 
   _PUI_ApplyFontObjectsByPrefixKeepSize("GameFont", fontPath, delta, flags)
@@ -1966,7 +1746,7 @@ ApplyGameFont = PUI_OptionsProfiler:Def("ApplyGameFont", ApplyGameFont)
 local function ApplyCombatTextFont(db, area)
   local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
-  local delta = _PUI_GetAreaDelta(db, area)
+  local delta = area.sizeOffset
   local flags = area.flags
 
   _PUI_ApplyToFontObjectKeepSize(_G.CombatTextFont, fontPath, delta, flags)
@@ -1978,7 +1758,7 @@ ApplyCombatTextFont = PUI_OptionsProfiler:Def("ApplyCombatTextFont", ApplyCombat
 local function ApplyGameNormalNumberFont(db, area)
   local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
-  local delta = _PUI_GetAreaDelta(db, area)
+  local delta = area.sizeOffset
   local flags = area.flags
 
   _PUI_ApplyToFontObjectKeepSize(_G.GameNormalNumberFont, fontPath, delta, flags)
@@ -2002,13 +1782,14 @@ function Theme.ApplyBlizzardFonts(db)
   if bf.chat.enabled then ApplyChat(db, bf.chat) end
   if bf.questText.enabled then ApplyQuestText(db, bf.questText) end
   if bf.objectives.enabled then ApplyObjectiveTracker(db, bf.objectives) end
-  if bf.adventureGuide.enabled then ApplyAdventureGuide(db, bf.adventureGuide) end
 
-  if bf.characterPanel.enabled then ApplyCharacterPanel(db, bf.characterPanel) end
-  if bf.reputation.enabled then ApplyReputation(db, bf.reputation) end
-  if bf.spellbook.enabled then ApplySpellbook(db, bf.spellbook) end
-  if bf.achievements.enabled then ApplyAchievements(db, bf.achievements) end
-  if bf.talentTree.enabled then ApplyTalentTree(db, bf.talentTree) end
+  if bf.characterPanel.enabled then ApplyWindowFonts(CharacterFrame, bf.characterPanel) end
+  if bf.reputation.enabled then ApplyReputation(bf.reputation) end
+
+  -- Blizzard loads these windows on demand.
+  if bf.adventureGuide.enabled and EncounterJournal then ApplyWindowFonts(EncounterJournal, bf.adventureGuide) end
+  if bf.achievements.enabled and AchievementFrame then ApplyWindowFonts(AchievementFrame, bf.achievements) end
+  if bf.talentTree.enabled and PlayerSpellsFrame then ApplyWindowFonts(PlayerSpellsFrame, bf.talentTree) end
 
   if bf.systemFont.enabled then ApplySystemFont(db, bf.systemFont) end
   if bf.gameFont.enabled then ApplyGameFont(db, bf.gameFont) end
@@ -2019,37 +1800,24 @@ Theme.ApplyBlizzardFonts = PUI_OptionsProfiler:Def("Theme.ApplyBlizzardFonts", T
 
 
 do
-  if not Theme.__puiBlizzFontsEventFrame then
-    local f = CreateFrame("Frame")
-    Theme.__puiBlizzFontsEventFrame = f
+  local f = CreateFrame("Frame")
+  f:RegisterEvent("PLAYER_ENTERING_WORLD")
+  f:RegisterEvent("ADDON_LOADED")
 
-    f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    f:RegisterEvent("ADDON_LOADED")
-
-    f:SetScript("OnEvent", PUI_OptionsProfiler:Def("f.SetScript OnEvent", function(_, event, arg1)
-      if event == "PLAYER_ENTERING_WORLD" then
-        Theme.ApplyBlizzardFonts()
-        return
-      end
-
-      if event == "ADDON_LOADED" then
-        if arg1 == "Blizzard_EncounterJournal"
-          or arg1 == "Blizzard_UIPanels_Game"
-          or arg1 == "Blizzard_AchievementUI"
-          or arg1 == "Blizzard_PlayerSpells"
-          or arg1 == "Blizzard_FriendsFrame"
-        then
-          Theme.ApplyBlizzardFonts()
-        end
-      end
-    end))
-  end
+  f:SetScript("OnEvent", PUI_OptionsProfiler:Def("f.SetScript OnEvent", function(_, event, addonName)
+    if event == "PLAYER_ENTERING_WORLD"
+      or addonName == "Blizzard_EncounterJournal"
+      or addonName == "Blizzard_AchievementUI"
+      or addonName == "Blizzard_PlayerSpells"
+    then
+      Theme.ApplyBlizzardFonts()
+    end
+  end))
 end
 
 
 function Theme:ApplyButton(button, kind)
-  if not button then return end
-  button.__puiKind = kind or button.__puiKind or "primary"
+  button.__puiKind = kind
   return ns.Theme.WidgetSkins.UIButton(button)
 end
 Theme.ApplyButton = PUI_OptionsProfiler:Def("Theme.ApplyButton", Theme.ApplyButton)
@@ -2267,57 +2035,21 @@ end
 Theme.SetOptionsWidgetColumns = PUI_OptionsProfiler:Def("Theme.SetOptionsWidgetColumns", Theme.SetOptionsWidgetColumns)
 
 
-local function StripIconFrameArt(frame)
-  if not frame then return end
-
-  local texFields = {
-    "NormalTexture", "PushedTexture", "HighlightTexture", "CheckedTexture",
-    "Border", "IconBorder", "Shine", "SlotArt", "SlotBackground",
-  }
-
-  for _, key in ipairs(texFields) do
-    local getter = frame["Get" .. key]
-    local setter = frame["Set" .. key]
-    if getter and setter then
-      local tex = getter(frame)
-      if tex and tex.SetTexture then
-        tex:SetTexture(nil)
-      end
-      setter(frame, "")
-    end
-  end
-
-  if frame.Border     and frame.Border.SetTexture     then frame.Border:SetTexture(nil)     end
-  if frame.IconBorder and frame.IconBorder.SetTexture then frame.IconBorder:SetTexture(nil) end
-  if frame.Shine      and frame.Shine.SetTexture      then frame.Shine:SetTexture(nil)      end
-end
-StripIconFrameArt = PUI_OptionsProfiler:Def("StripIconFrameArt", StripIconFrameArt)
-
-
 local function StripStatusBarMasks(bar)
-  if not bar or bar:IsForbidden() then return end
-
-  if bar.SetMask then
-    bar:SetMask(nil)
-  end
-
   if bar.Mask then
     bar.Mask:Hide()
   end
 
-  if bar.GetNumRegions then
-    for i = 1, bar:GetNumRegions() do
-      local r = select(i, bar:GetRegions())
-      if r and r.GetObjectType and r:GetObjectType() == "MaskTexture" then
-        r:Hide()
-      end
+  for _, region in ipairs({ bar:GetRegions() }) do
+    if region:IsObjectType("MaskTexture") then
+      region:Hide()
     end
   end
 end
 StripStatusBarMasks = PUI_OptionsProfiler:Def("StripStatusBarMasks", StripStatusBarMasks)
 
 
-Theme.statusBarRoles = Theme.statusBarRoles or {
+Theme.statusBarRoles = {
   health = {
     border = { enabled = true, thickness = 1, color = {0, 0, 0, 1} },
   },
@@ -2336,8 +2068,7 @@ Theme.statusBarRoles = Theme.statusBarRoles or {
 }
 
 local function EnsureStatusBarBorder(bar)
-  if not bar or not bar.CreateTexture then return nil end
-  if bar._puiStatusBorder and bar._puiStatusBorder.top then
+  if bar._puiStatusBorder then
     return bar._puiStatusBorder
   end
 
@@ -2362,19 +2093,13 @@ EnsureStatusBarBorder = PUI_OptionsProfiler:Def("EnsureStatusBarBorder", EnsureS
 
 
 function Theme.ApplyStatusBarBorder(bar, opts)
-  if not bar then return end
-  opts = opts or {}
-
   local enabled   = (opts.enabled ~= false)
-  local thickness = tonumber(opts.thickness) or 1
+  local thickness = opts.thickness
   if thickness < 0 then thickness = 0 end
   if thickness > 12 then thickness = 12 end
 
-  local col = opts.color or {1, 1, 1, 1}
-  local r, g, b, a = col[1] or 1, col[2] or 1, col[3] or 1, col[4] or 1
-
+  local r, g, b, a = unpack(opts.color)
   local border = EnsureStatusBarBorder(bar)
-  if not border then return end
 
   if not enabled or thickness == 0 then
     border.top:Hide()
@@ -2421,40 +2146,23 @@ end
 Theme.ApplyStatusBarBorder = PUI_OptionsProfiler:Def("Theme.ApplyStatusBarBorder", Theme.ApplyStatusBarBorder)
 
 
-function Theme.SkinStatusBar(bar, opts)
-  if not bar then return end
-  opts = opts or {}
-  local role = opts.role or "primary"
-
+function Theme.SkinStatusBar(bar, role)
   local texPath = ns.Theme.GetBarTexture()
 
   StripStatusBarMasks(bar)
 
-  if bar.SetStatusBarTexture then
-    Pixel.SetStatusBarTexture(bar, texPath)
-  end
-
-  local tex = bar.GetStatusBarTexture and bar:GetStatusBarTexture()
-  if tex and tex.SetHorizTile then
-    tex:SetHorizTile(false)
-  end
+  Pixel.SetStatusBarTexture(bar, texPath)
+  bar:GetStatusBarTexture():SetHorizTile(false)
 
   if bar.bg then
     Pixel.SetTexture(bar.bg, texPath)
     Pixel.SetVertexColor(bar.bg, 0, 0, 0, 0.6)
   end
 
-  local roleDef = Theme.statusBarRoles[role]
-  if roleDef and roleDef.border then
-    Theme.ApplyStatusBarBorder(bar, roleDef.border)
-  else
-    Theme.ApplyStatusBarBorder(bar, { enabled = false })
-  end
+  Theme.ApplyStatusBarBorder(bar, Theme.statusBarRoles[role].border)
 end
 Theme.SkinStatusBar = PUI_OptionsProfiler:Def("Theme.SkinStatusBar", Theme.SkinStatusBar)
 
-
-Theme.StripIcon = StripIconFrameArt
 
 local textureBackdrops = setmetatable({}, { __mode = "k" })
 
@@ -2545,8 +2253,6 @@ Theme.SetTextureBackdrop = PUI_OptionsProfiler:Def("Theme.SetTextureBackdrop", T
 
 
 function Theme.SetSquareBackdrop(frame, preset, edgeSize)
-  if not frame then return end
-
   if not preset then
     local colors = Theme.GetColors()
     preset = {
@@ -2555,7 +2261,7 @@ function Theme.SetSquareBackdrop(frame, preset, edgeSize)
     }
   end
 
-  edgeSize = edgeSize or Theme.GetEdgeSize() or 1
+  edgeSize = edgeSize or Theme.GetEdgeSize()
   local showBorder = edgeSize > 0
 
   if frame.__puiUseTextureBackdrop == true then
@@ -2563,16 +2269,7 @@ function Theme.SetSquareBackdrop(frame, preset, edgeSize)
     return
   end
 
-  local bgFrame
-  if frame.__puiIsBackdropFrame and frame.SetBackdrop then
-    bgFrame = frame
-  else
-    bgFrame = Theme.EnsureBackdropFrame(frame) or frame
-  end
-
-  if not bgFrame or not bgFrame.SetBackdrop then
-    return
-  end
+  local bgFrame = frame.__puiIsBackdropFrame and frame or EnsureBackdropFrame(frame)
 
   -- Include the owner and skinning path in backdrop error locals.
   if not ns.Client.IsForever and bgFrame.__puiCreatedWidgetChrome
@@ -2741,10 +2438,6 @@ _PUI_ApplyAce3Skin = PUI_OptionsProfiler:Def("_PUI_ApplyAce3Skin", _PUI_ApplyAce
   Theme.ApplyAce3Skin = _PUI_ApplyAce3Skin
 
   local function _PUI_InitializeCreatedWidget(widget)
-    if not widget then
-      return
-    end
-
     Theme.ApplyCreatedWidgetSizing(widget)
     widget.__puiCreatedWidgetInitialized = true
     Theme.ApplyAce3Skin(widget)
@@ -2776,14 +2469,13 @@ _PUI_ThemeRegistry_NotifyChange = PUI_OptionsProfiler:Def("_PUI_ThemeRegistry_No
 
 
 function Theme.GetFontSizeOffset()
-  return tonumber(Addon:GetMediaDB().fontSizeOffset) or 0
+  return Addon:GetMediaDB().fontSizeOffset
 end
 Theme.GetFontSizeOffset = PUI_OptionsProfiler:Def("Theme.GetFontSizeOffset", Theme.GetFontSizeOffset)
 
 
 function Theme.SetFontSizeOffset(value)
   local range = Theme.FontSizeOffsetRange
-  value = tonumber(value) or 0
   if value < range.min then value = range.min end
   if value > range.max then value = range.max end
 
@@ -2837,13 +2529,13 @@ end
 Theme.SetAllFontSizeScopes = PUI_OptionsProfiler:Def("Theme.SetAllFontSizeScopes", Theme.SetAllFontSizeScopes)
 
 
-Theme.OptionsFontSizeRange = Theme.OptionsFontSizeRange or {
+Theme.OptionsFontSizeRange = {
   min = 10,
   max = 24,
   step = 1,
 }
 
-Theme.OptionsUIScaleRange = Theme.OptionsUIScaleRange or {
+Theme.OptionsUIScaleRange = {
   min = 0.75,
   max = 2.00,
   step = 0.01,
@@ -2887,15 +2579,13 @@ Theme.SetGlobalUIOutline = PUI_OptionsProfiler:Def("Theme.SetGlobalUIOutline", T
 
 
 function Theme.GetOptionsFontSize()
-  return tonumber(Addon:GetOptionsDB().puiOptionsFontSize) or 14
+  return Addon:GetOptionsDB().puiOptionsFontSize
 end
 Theme.GetOptionsFontSize = PUI_OptionsProfiler:Def("Theme.GetOptionsFontSize", Theme.GetOptionsFontSize)
 
 
 function Theme.SetOptionsFontSize(value)
   local range = Theme.OptionsFontSizeRange
-  value = tonumber(value) or Theme.GetOptionsFontSize()
-
   if value < range.min then value = range.min end
   if value > range.max then value = range.max end
 
@@ -3000,7 +2690,7 @@ OptionsFontGroup = PUI_OptionsProfiler:Def("OptionsFontGroup", OptionsFontGroup)
 
 function Theme.GetOptionsUIScale()
   local range = Theme.OptionsUIScaleRange
-  local value = tonumber(Addon:GetOptionsDB().optionsScale) or 1.0
+  local value = Addon:GetOptionsDB().optionsScale
 
   if value < range.min then
     return range.min
@@ -3017,8 +2707,6 @@ Theme.GetOptionsUIScale = PUI_OptionsProfiler:Def("Theme.GetOptionsUIScale", The
 
 function Theme.SetOptionsUIScale(value)
   local range = Theme.OptionsUIScaleRange
-  value = tonumber(value) or Theme.GetOptionsUIScale()
-
   if value < range.min then
     value = range.min
   elseif value > range.max then
@@ -3122,8 +2810,7 @@ local COLOR_PRESET_DB_KEYS = {
 }
 
 function Theme.GetColorPresetLabel(key)
-  local preset = Theme.ColorPresets[key]
-  return preset and preset.label or nil
+  return Theme.ColorPresets[key].label
 end
 Theme.GetColorPresetLabel = PUI_OptionsProfiler:Def("Theme.GetColorPresetLabel", Theme.GetColorPresetLabel)
 
@@ -3144,12 +2831,7 @@ local COLOR_PRESET_PREVIEW_KEYS = {
 }
 
 function Theme.GetColorPresetPreviewColors(key)
-  local preset = Theme.ColorPresets[key]
-  if not preset then
-    return nil
-  end
-
-  local source = preset.colors or {}
+  local source = Theme.ColorPresets[key].colors or {}
   local colors = _PUI_CopyColors(Theme.DefaultColors)
 
   for dbKey, runtimeKey in pairs(COLOR_PRESET_PREVIEW_KEYS) do
@@ -3163,61 +2845,21 @@ Theme.GetColorPresetPreviewColors = PUI_OptionsProfiler:Def("Theme.GetColorPrese
 
 
 function Theme.ApplyColorPreset(key)
-  local preset = Theme.ColorPresets[key]
-  if not preset then
-    return false
-  end
-
   local skinDB = Addon:GetOptionsDB().skin
 
   for i = 1, #COLOR_PRESET_DB_KEYS do
     skinDB[COLOR_PRESET_DB_KEYS[i]] = nil
   end
 
-  for dbKey, color in pairs(preset.colors or {}) do
+  for dbKey, color in pairs(Theme.ColorPresets[key].colors or {}) do
     skinDB[dbKey] = CopyColor(color)
   end
 
   _PUI_ThemeColorsCache = nil
   _PUI_ThemeColorsCacheSignature = nil
   _PUI_ThemeRegistry_NotifyChange(true, false)
-  return true
 end
 Theme.ApplyColorPreset = PUI_OptionsProfiler:Def("Theme.ApplyColorPreset", Theme.ApplyColorPreset)
-
-
-local function _PUI_ThemeRegistry_GetColorFallback(key)
-  local colors = Theme.GetColors()
-
-  local map = {
-    backgroundColor = "background",
-    controlBgColor = "control",
-    accentColor = "accent",
-    borderColor = "border",
-    controlBorderColor = "controlBorder",
-    textColor = "text",
-  }
-
-  local colorKey = map[key]
-  local color = colorKey and colors[colorKey] or nil
-  if type(color) ~= "table" then
-    return 1, 1, 1, 1
-  end
-
-  return color[1] or 1, color[2] or 1, color[3] or 1, color[4] or 1
-end
-_PUI_ThemeRegistry_GetColorFallback = PUI_OptionsProfiler:Def("_PUI_ThemeRegistry_GetColorFallback", _PUI_ThemeRegistry_GetColorFallback)
-
-
-local function _PUI_ThemeRegistry_GetColorOverride(key)
-  local color = Addon:GetOptionsDB().skin[key]
-  if type(color) == "table" then
-    return color[1] or 1, color[2] or 1, color[3] or 1, color[4] or 1
-  end
-
-  return _PUI_ThemeRegistry_GetColorFallback(key)
-end
-_PUI_ThemeRegistry_GetColorOverride = PUI_OptionsProfiler:Def("_PUI_ThemeRegistry_GetColorOverride", _PUI_ThemeRegistry_GetColorOverride)
 
 
 local function _PUI_ThemeRegistry_SetColorOverride(key, r, g, b, a)
@@ -3236,17 +2878,12 @@ local _PUI_ThemeRegistry_ResolutionScalePresets = {
 }
 
 local function _PUI_ThemeRegistry_GetUIScaleValue()
-  return tonumber(Addon.FrameScale:GetUIScale()) or 0.533333333333333
+  return Addon.FrameScale:GetUIScale()
 end
 _PUI_ThemeRegistry_GetUIScaleValue = PUI_OptionsProfiler:Def("_PUI_ThemeRegistry_GetUIScaleValue", _PUI_ThemeRegistry_GetUIScaleValue)
 
 
 local function _PUI_ThemeRegistry_FindResolutionScalePresetKey(targetScale)
-  targetScale = tonumber(targetScale)
-  if not targetScale then
-    return nil
-  end
-
   for i = 1, #_PUI_ThemeRegistry_ResolutionScalePresets do
     local preset = _PUI_ThemeRegistry_ResolutionScalePresets[i]
     local diff = targetScale - preset.value
@@ -3626,14 +3263,14 @@ local function UIThemeOptionsProvider()
       args = {
         themeColors = {
           type = "group",
-          name = colorOptions.name or "Colors",
+          name = colorOptions.name,
           order = 1,
           inline = true,
           args = _PUI_ThemeRegistry_CopyArgsWithoutHeader(colorOptions.args),
         },
         fonts = {
           type = "group",
-          name = fontOptions.name or "Fonts",
+          name = fontOptions.name,
           order = 2,
           inline = true,
           args = _PUI_ThemeRegistry_CopyArgsWithoutHeader(fontOptions.args),
@@ -3912,7 +3549,7 @@ local function PUI_ThemeColorOption(key, name, description, order)
     order = order,
     hasAlpha = true,
     get = PUI_OptionsProfiler:DefCallback("PUI_ThemeColorOption > get", function()
-      return _PUI_ThemeRegistry_GetColorOverride(key)
+      return unpack(Theme.GetColors()[COLOR_PRESET_PREVIEW_KEYS[key]])
     end),
     set = PUI_OptionsProfiler:DefCallback("PUI_ThemeColorOption > set", function(_, r, g, b, a)
       _PUI_ThemeRegistry_SetColorOverride(key, r, g, b, a)

@@ -19,7 +19,6 @@ local select = _G.select
 local table_sort = _G.table.sort
 local string_format = _G.string.format
 local tostring = _G.tostring
-local tonumber = _G.tonumber
 local type = _G.type
 local math_ceil = _G.math.ceil
 local math_floor = _G.math.floor
@@ -93,7 +92,6 @@ local Clamp = ns.Util.Clamp
 local UnpackColor = ns.Util.UnpackColor
 
 local function PCMPreview_ConfigureGlow(owner, frame, width, height, style, color, design, thickness)
-  style = style or "NONE"
   if style == "NONE" then
     if owner.__puiPCMPreviewGlow then
       owner.__puiPCMPreviewGlow.root:Hide()
@@ -177,78 +175,40 @@ end
 
 local function PCMPreview_UpdateCueGlow(owner, phase)
   if owner.__puiPCMPreviewCueEnabled then
-    local elapsed = (phase + (owner.__puiPCMPreviewPhaseOffset or 0) + 4) % 8
+    local elapsed = (phase + owner.__puiPCMPreviewPhaseOffset + 4) % 8
     owner.__puiPCMPreviewCue.__puiPCMPreviewGlow.root:SetShown(elapsed < 3)
   end
 end
 
 local function PCMPreview_GetDisplayScale(panel)
-  local zoom = Clamp(
-    panel and panel.__puiPCMPreviewZoom or 1,
-    0.25,
-    2
-  )
-
-  return zoom / Theme.GetOptionsUIScale()
+  return panel.__puiPCMPreviewZoom / Theme.GetOptionsUIScale()
 end
 
 local function PCMPreview_GetSafeSpellTexture(spellID)
   local texture = C_Spell.GetSpellTexture(spellID)
-
-  if issecretvalue(texture) then
-    return nil
-  end
-
-  if type(texture) == "number" or type(texture) == "string" then
+  if not issecretvalue(texture) then
     return texture
   end
-
-  return nil
-end
-
-local function PCMPreview_GetFontConfig(root, viewerKey, role)
-  local fonts = type(root) == "table" and root.fonts or nil
-  local global = fonts and fonts.global or nil
-  local viewers = fonts and fonts.viewers or nil
-  local viewer = viewers and viewers[viewerKey] or nil
-  local config = viewer and viewer[role] or nil
-
-  if type(config) ~= "table" then
-    config = global and global[role] or nil
-  end
-
-  return type(config) == "table" and config or {}
 end
 
 local function PCMPreview_ApplyFont(fontString, config, role, fallbackSize, zoom)
-  local size = Clamp(
-    (config and config.size or fallbackSize) * (tonumber(zoom) or 1),
-    4,
-    96
-  )
-  local font = config and config.font
-  local flags = config and config.flags
+  local size = Clamp((config.size or fallbackSize) * zoom, 4, 96)
+  local flags = config.flags or "OUTLINE"
 
-  if type(font) == "string" and font ~= "" then
-    ns.Theme.SetRuntimeFont(fontString, ns.OptionsUtil.FetchFontPath(font), size, flags or "OUTLINE")
+  if config.font then
+    Theme.SetRuntimeFont(fontString, ns.OptionsUtil.FetchFontPath(config.font), size, flags)
   else
-    Theme.ApplyFont(fontString, role, size, flags or "OUTLINE")
+    Theme.ApplyFont(fontString, role, size, flags)
   end
-
-  local r, g, b, a = UnpackColor(
-    config and config.color,
-    { 1, 1, 1, 1 }
-  )
-
-  fontString:SetTextColor(r, g, b, a)
+  fontString:SetTextColor(UnpackColor(config.color))
 end
 
 local function PCMPreview_ApplyTextAnchor(fontString, frame, role, config, displayScale)
   local point, x, y = IconSkin.ResolveTextAnchor(
     role,
-    config and config.point,
-    config and config.offsetX,
-    config and config.offsetY
+    config.point,
+    config.offsetX,
+    config.offsetY
   )
 
   fontString:ClearAllPoints()
@@ -265,7 +225,7 @@ local function PCMPreview_ApplyBackdrop(frame, background, border, thickness)
   Theme.SetSquareBackdrop(frame, {
     bg = background,
     border = border,
-  }, Clamp(thickness or Theme.GetEdgeSize(), 1, 6))
+  }, Clamp(thickness, 1, 6))
 end
 
 local function PCMPreview_GetGroupEntries(viewerKey, groupID)
@@ -586,8 +546,6 @@ end
 
 local function PCMPreview_EnsureIconCount(box, panel, count)
   local icons = panel.__puiPCMPreviewIcons
-  count = math_max(0, math_floor(tonumber(count) or 0))
-
   for index = #icons + 1, count do
     icons[index] = PCMPreview_CreateIcon(
       box,
@@ -705,8 +663,6 @@ end
 
 local function PCMPreview_EnsureBarCount(panel, count)
   local bars = panel.__puiPCMPreviewBars
-  count = math_max(0, math_floor(tonumber(count) or 0))
-
   for index = #bars + 1, count do
     bars[index] = PCMPreview_CreateBar(
       panel.__puiPCMPreviewContent
@@ -723,79 +679,27 @@ local function PCMPreview_EnsureBarCount(panel, count)
   end
 end
 
-local function PCMPreview_GetViewerStyle(root, viewerKey, defaultWidth)
-  local ownedViewer = viewerKey == "EssentialCooldownViewer"
-    or viewerKey == "UtilityCooldownViewer"
-  local style = ownedViewer and DB.GetStyleDB(root) or (type(root) == "table" and root.style or {})
-  local sizes = type(style.viewerSizes) == "table" and style.viewerSizes or {}
-  local spacings = type(style.viewerSpacing) == "table" and style.viewerSpacing or {}
-  local columns = type(style.viewerColumns) == "table" and style.viewerColumns or {}
-  local growth = type(style.viewerGrowth) == "table" and style.viewerGrowth or {}
-  local rowGrowth = type(style.viewerRowGrowth) == "table" and style.viewerRowGrowth or {}
-  local fixedWidths = type(style.viewerFixedWidth) == "table" and style.viewerFixedWidth or {}
-  local columnCount = columns[viewerKey] or 0
-  local growthMode = growth[viewerKey]
-  local rowGrowthMode = rowGrowth[viewerKey] == "UP" and "UP" or "DOWN"
-  local widthMode = ownedViewer and Cooldowns._GetWidthModeForViewer(viewerKey, style) or "icon"
-
-  if growthMode ~= "RIGHT" and growthMode ~= "LEFT" then
-    growthMode = "CENTER"
-  end
-
+local function PCMPreview_GetAbilityViewerStyle(root, viewerKey)
+  local style = DB.GetStyleDB(root)
   return {
-    iconSize = Clamp(
-      sizes[viewerKey] or style.iconSize or 36,
-      ownedViewer and 8 or 12,
-      ownedViewer and 96 or 86
-    ),
-    spacing = Clamp(
-      spacings[viewerKey] or style.iconSpacing or 2,
-      ownedViewer and -20 or 0,
-      ownedViewer and 40 or 8
-    ),
-    columns = Clamp(columnCount, 0, 40),
-    growth = growthMode,
-    rowGrowth = rowGrowthMode,
-    widthMode = widthMode,
-    fixedWidth = Clamp(
-      fixedWidths[viewerKey] or defaultWidth,
-      ownedViewer and 1 or 120,
-      1000
-    ),
+    iconSize = Cooldowns._GetIconSizeForViewer(viewerKey, style),
+    spacing = Cooldowns._GetIconSpacingForViewer(viewerKey, style),
+    columns = Clamp(style.viewerColumns[viewerKey] or 0, 0, 40),
+    rowGrowth = style.viewerRowGrowth[viewerKey] == "UP" and "UP" or "DOWN",
+    widthMode = Cooldowns._GetWidthModeForViewer(viewerKey, style),
+    fixedWidth = Cooldowns._GetFixedWidthForViewer(viewerKey, style),
   }
 end
 
-local function PCMPreview_GetViewerBorder(root, viewerKey)
-  local borders = type(root) == "table" and root.borders or {}
-  local viewerRoot = type(borders.viewer) == "table" and borders.viewer or {}
-  local viewers = type(viewerRoot.viewers) == "table" and viewerRoot.viewers or {}
-  local config = type(viewers[viewerKey]) == "table" and viewers[viewerKey] or {}
-
+local function PCMPreview_GetBuffIconStyle(root, viewerKey)
+  local style = root.style
+  local growth = style.viewerGrowth[viewerKey]
   return {
-    enabled = config.enabled ~= false,
-    thickness = Clamp(config.thickness or 2, 0, 8),
-    color = config.color or { 0.20, 0.20, 0.24, 1 },
+    iconSize = Clamp(style.viewerSizes[viewerKey] or style.iconSize, 8, 96),
+    spacing = Clamp(style.viewerSpacing[viewerKey] or style.iconSpacing, -20, 40),
+    columns = Clamp(style.viewerColumns[viewerKey] or 0, 0, 40),
+    growth = (growth == "RIGHT" or growth == "LEFT") and growth or "CENTER",
   }
-end
-
-local function PCMPreview_GetViewerCounts(root, viewerKey)
-  local counts = type(root) == "table" and root.count or {}
-  local config = type(counts[viewerKey]) == "table" and counts[viewerKey] or {}
-
-  return {
-    cooldown = config.cooldown ~= false,
-    duration = type(root.durationCount) ~= "table"
-      or type(root.durationCount[viewerKey]) ~= "table"
-      or root.durationCount[viewerKey].enabled ~= false,
-    buff = config.buff ~= false,
-    charge = config.charge ~= false,
-    keybind = config.keybind ~= false,
-  }
-end
-
-local function PCMPreview_GetViewerSwipe(root, viewerKey)
-  local swipes = type(root) == "table" and root.viewerSwipes or {}
-  return type(swipes[viewerKey]) == "table" and swipes[viewerKey] or {}
 end
 
 local function PCMPreview_GetEffectiveIconText(entry, role, viewerConfig)
@@ -846,12 +750,8 @@ end
 
 local function PCMPreview_LayoutViewerIcons(panel, icons, config, viewerKey, borderThickness)
   local content = panel.__puiPCMPreviewContent
-  local count = math_min(
-    #icons,
-    math_max(0, panel.__puiPCMPreviewVisibleIconCount or #icons)
-  )
-
-  if count <= 0 then
+  local count = panel.__puiPCMPreviewVisibleIconCount
+  if count == 0 then
     return
   end
 
@@ -863,11 +763,8 @@ local function PCMPreview_LayoutViewerIcons(panel, icons, config, viewerKey, bor
       spacing = config.spacing,
       firstRowLimit = config.columns,
       rowGrowth = config.rowGrowth,
-      borderThickness = borderThickness or 0,
+      borderThickness = borderThickness,
     })
-    if not plan then
-      return
-    end
 
     local displayScale = PCMPreview_GetDisplayScale(panel)
     for index = 1, count do
@@ -903,19 +800,16 @@ end
 
 local function PCMPreview_ConfigureViewerPanel(box, panel, definition, root)
   local viewerKey = definition.key
-  local defaultWidth = viewerKey == "EssentialCooldownViewer" and 400 or 300
-  local style = PCMPreview_GetViewerStyle(root, viewerKey, defaultWidth)
-  local viewerBorder = PCMPreview_GetViewerBorder(root, viewerKey)
+  local style = PCMPreview_GetAbilityViewerStyle(root, viewerKey)
+  local viewerBorder = Cooldowns.GetBorderConfig(viewerKey)
   local iconBorder = viewerBorder.color
-  local counts = PCMPreview_GetViewerCounts(root, viewerKey)
-  local swipe = PCMPreview_GetViewerSwipe(root, viewerKey)
-  local cooldownFont = PCMPreview_GetFontConfig(root, viewerKey, "cooldown")
-  local chargeFont = PCMPreview_GetFontConfig(root, viewerKey, "charge")
-  local keybindFont = PCMPreview_GetFontConfig(root, viewerKey, "keybind")
+  local counts = DB.GetViewerCountDB(viewerKey)
+  local swipe = DB.GetViewerSwipeDB(viewerKey, root)
+  local cooldownFont = Cooldowns._ResolveFontOpts("cooldown", viewerKey)
+  local chargeFont = Cooldowns._ResolveFontOpts("charge", viewerKey)
+  local keybindFont = Cooldowns._ResolveFontOpts("keybind", viewerKey)
   local displayScale = PCMPreview_GetDisplayScale(panel)
-  local background = type(root.style) == "table" and root.style.iconBgColor
-    or { 0, 0, 0, 0.35 }
-  local glowConfig = type(root.glow) == "table" and root.glow or {}
+  local background = root.style.iconBgColor
   local procGlow = DB.RefreshProcGlow()
   local groupID = box.__puiPCMPreviewGroupID
   if groupID == "overview" then groupID = definition.tab end
@@ -973,10 +867,7 @@ local function PCMPreview_ConfigureViewerPanel(box, panel, definition, root)
       background,
       { 0, 0, 0, 0.35 }
     )
-    local borderR, borderG, borderB, borderA = UnpackColor(
-      iconBorder,
-      { 0, 0, 0, 1 }
-    )
+    local borderR, borderG, borderB, borderA = UnpackColor(iconBorder)
     local swipeR, swipeG, swipeB, swipeA = UnpackColor(
       effectiveSwipe.cooldownColor,
       { 0, 0, 0, 0.8 }
@@ -984,7 +875,7 @@ local function PCMPreview_ConfigureViewerPanel(box, panel, definition, root)
 
     local capability = PCMPreview_GetAbilityCapability(entry, index)
     local durationText = record and record.cooldown and record.cooldown.durationShow
-    if durationText == nil then durationText = counts.duration end
+    if durationText == nil then durationText = Cooldowns:GetDurationCountEnabled(viewerKey) end
     local useAuraLayer = entry.hideAura ~= true
       and effectiveSwipe.source ~= "COOLDOWN"
     local previewState = selectedEntry == entry and IconSettings:GetPreviewState(viewerKey) or nil
@@ -1124,7 +1015,7 @@ local function PCMPreview_ConfigureViewerPanel(box, panel, definition, root)
 
 
     local showGlow = (entry.viewerKey or viewerKey) == "EssentialCooldownViewer"
-      and glowConfig.enabled ~= false
+      and (not root.glow or root.glow.enabled ~= false)
       and index == 1
 
     icon.glow:Hide()
@@ -1143,11 +1034,11 @@ end
 
 local function PCMPreview_ConfigureBuffIconPanel(box, panel, root, pcmRoot)
   local viewerKey = "BuffIconCooldownViewer"
-  local path = { "CooldownManager", "buff-icons" }
-  local style = PCMPreview_GetViewerStyle(root, viewerKey, 300)
-  local viewerBorder = PCMPreview_GetViewerBorder(pcmRoot, viewerKey)
-  local countFont = PCMPreview_GetFontConfig(root, viewerKey, "cooldown")
-  local stackFont = PCMPreview_GetFontConfig(root, viewerKey, "charge")
+  local style = PCMPreview_GetBuffIconStyle(root, viewerKey)
+  local viewerBorder = Cooldowns.GetBorderConfig(viewerKey)
+  local fonts = DB.GetProfileBuffsViewerFontDB(viewerKey)
+  local countFont = fonts.cooldown
+  local stackFont = fonts.charge
   local displayScale = PCMPreview_GetDisplayScale(panel)
   local entries, group = PCMPreview_GetGroupEntries(viewerKey, "buff-icons")
   local selectedEntry = IconSettings:GetSelectedEntry(viewerKey)
@@ -1178,8 +1069,8 @@ local function PCMPreview_ConfigureBuffIconPanel(box, panel, root, pcmRoot)
     local effectiveStackFont, stackShown = PCMPreview_GetEffectiveIconText(entry, "charge", stackFont)
     local record = IconSettings:GetRecordForEntry(entry, false)
     local appearance = record and record.appearance or nil
-    local swipe = IconSettings:ResolveSwipeSettings(record and record.swipe, PCMPreview_GetViewerSwipe(pcmRoot, viewerKey), true)
-    local br, bg, bb, ba = UnpackColor(viewerBorder.color, { 0, 0, 0, 1 })
+    local swipe = IconSettings:ResolveSwipeSettings(record and record.swipe, DB.GetViewerSwipeDB(viewerKey, pcmRoot), true)
+    local br, bg, bb, ba = UnpackColor(viewerBorder.color)
 
     local customTexture = appearance and appearance.texture or nil
     icon.icon:SetTexture(customTexture or entry.texture)
@@ -1280,18 +1171,16 @@ local function PCMPreview_ConfigureBuffIconPanel(box, panel, root, pcmRoot)
 end
 
 local function PCMPreview_ConfigureBuffBarPanel(box, panel, style)
-  style = type(style) == "table" and style or {}
-  local config = type(style.buffBar) == "table" and style.buffBar or {}
+  local config = style.buffBar
   local groupID = box.__puiPCMPreviewGroupID
   local entries, group, customGroup = PCMPreview_GetGroupEntries("BuffBarCooldownViewer", groupID)
   panel.__puiPCMPreviewTitle:SetText(customGroup and customGroup.name or "Buff bars")
   if customGroup then
     config = Mixin({}, config, customGroup.layout)
   end
-  local colors = Theme.GetColors()
   local vertical, _, thickness, iconPlacement, showIcon, iconSize, barWidth, barHeight, rowWidth, rowHeight =
     ns.Modules.PCM_BuffBars.GetLayoutGeometry(config)
-  local spacing = Clamp(config.rowSpacing or 1, customGroup and -20 or 0, 40)
+  local spacing = Clamp(config.rowSpacing, customGroup and -20 or 0, 40)
   local content = panel.__puiPCMPreviewContent
   local previewZoom = PCMPreview_GetDisplayScale(panel)
   local displayThickness = math_max(6, Round(thickness * previewZoom))
@@ -1303,10 +1192,9 @@ local function PCMPreview_ConfigureBuffBarPanel(box, panel, style)
   rowHeight = math_max(1, Round(rowHeight * previewZoom))
 
   local texture = BarWidget.ResolveStatusBarTexture(config.texture)
-  local backgroundColor = style.buffBarBgColor or { 0.12, 0.12, 0.12, 0.95 }
-  local fillColor = style.buffBarColor or colors.accent
-  local borderColor = config.borderColor or { 0.20, 0.20, 0.24, 1 }
-  local borderThickness = Clamp(config.borderThickness or 2, 0, 6)
+  local bgR, bgG, bgB, bgA = UnpackColor(style.buffBarBgColor)
+  local borderR, borderG, borderB, borderA = UnpackColor(config.borderColor)
+  local borderThickness = Clamp(config.borderThickness, 0, 6)
   local arranging = group and group.data.arrangeWithPleebUI == true
   local grow = not customGroup and config.layoutMode == "GROW" and not arranging
   local displayCount = 0
@@ -1332,26 +1220,15 @@ local function PCMPreview_ConfigureBuffBarPanel(box, panel, style)
 
   local startX = Round((content:GetWidth() - totalWidth) * 0.5)
   local startY = -Round(math_max(0, (content:GetHeight() - totalHeight) * 0.5))
-  local growthDirection = config.growthDirection or (vertical and "RIGHT" or "DOWN")
+  local growthDirection = config.growthDirection
   local reverseFill = vertical
     and config.drainDirection == "TOP_TO_BOTTOM"
     or (not vertical and config.drainDirection == "LEFT_TO_RIGHT")
   local fillR, fillG, fillB, fillA
-
   if style.buffBarUseClassColor ~= false then
-    local class = select(2, UnitClass("player"))
-    local classColor = class and RAID_CLASS_COLORS[class] or nil
-
-    if classColor then
-      fillR, fillG, fillB, fillA = classColor.r, classColor.g, classColor.b, 1
-    end
-  end
-
-  if not fillR then
-    fillR, fillG, fillB, fillA = UnpackColor(
-      fillColor,
-      colors.accent
-    )
+    fillR, fillG, fillB, fillA = PLAYER_CLASS_COLOR.r, PLAYER_CLASS_COLOR.g, PLAYER_CLASS_COLOR.b, 1
+  else
+    fillR, fillG, fillB, fillA = UnpackColor(style.buffBarColor, { 1, 0.6, 0, 1 })
   end
 
   PCMPreview_EnsureBarCount(panel, #entries)
@@ -1378,15 +1255,6 @@ local function PCMPreview_ConfigureBuffBarPanel(box, panel, style)
       x = startX
       y = startY - growthIndex * (rowHeight + displaySpacing)
     end
-
-    local bgR, bgG, bgB, bgA = UnpackColor(
-      backgroundColor,
-      { 0.12, 0.12, 0.12, 0.95 }
-    )
-    local borderR, borderG, borderB, borderA = UnpackColor(
-      borderColor,
-      { 0.20, 0.20, 0.24, 1 }
-    )
 
     bar.frame:ClearAllPoints()
     bar.frame:SetPoint("TOPLEFT", content, "TOPLEFT", x, y)
@@ -1444,7 +1312,7 @@ local function PCMPreview_ConfigureBuffBarPanel(box, panel, style)
     Theme.ApplyFont(bar.label, "body", math_max(4, math.min(12, thickness - 4)) * previewZoom, "OUTLINE")
     Theme.ApplyFont(bar.valueText, "tiny", math_max(4, displayThickness * 0.42), "OUTLINE")
 
-    bar.label:SetText(entry.name or ("Spell " .. tostring(entry.spellID or index)))
+    bar.label:SetText(entry.name)
     if not bar.orderInteraction then
       bar.orderInteraction = PCMPreview_CreateInteraction(box, bar.frame, bar.frame, bar.frame:GetFrameLevel() + 30)
     end
@@ -1492,19 +1360,15 @@ end
 local function PCMPreview_SortedKeys(root)
   local keys = {}
 
-  for key, value in pairs(root or {}) do
-    if (type(key) == "number" or type(key) == "string")
-      and type(value) == "table"
-    then
-      keys[#keys + 1] = key
-    end
+  for key in pairs(root) do
+    keys[#keys + 1] = key
   end
 
   table_sort(keys, function(left, right)
     local leftConfig = root[left]
     local rightConfig = root[right]
-    local leftLabel = tostring(leftConfig.label or "")
-    local rightLabel = tostring(rightConfig.label or "")
+    local leftLabel = leftConfig.label or ""
+    local rightLabel = rightConfig.label or ""
 
     if leftLabel == rightLabel then
       return tostring(left) < tostring(right)
@@ -1518,34 +1382,19 @@ end
 
 local function PCMPreview_GetClassBarColor(config, fallback)
   if config.useClassColor ~= false then
-    local class = select(2, UnitClass("player"))
-    local classColor = class and RAID_CLASS_COLORS[class] or nil
-
-    if classColor then
-      return classColor.r, classColor.g, classColor.b, 1
-    end
+    return PLAYER_CLASS_COLOR.r, PLAYER_CLASS_COLOR.g, PLAYER_CLASS_COLOR.b, 1
   end
 
   return UnpackColor(config.barColor, fallback)
 end
 
 local function PCMPreview_GetStackSegmentColor(config, stackIndex, r, g, b, a)
-  local thresholds = config and config.stackColorThresholds
-  if type(thresholds) ~= "table" then
-    return r, g, b, a
-  end
-
-  for index = 1, #thresholds do
-    local threshold = thresholds[index]
-    local value = threshold and tonumber(threshold.value)
-
-    if threshold and threshold.enabled == true and value and stackIndex >= value then
+  for _, threshold in ipairs(config.stackColorThresholds) do
+    if threshold.enabled == true and stackIndex >= threshold.value then
       if threshold.colorMode == "CLASS" then
-        if PLAYER_CLASS_COLOR then
-          r, g, b, a = PLAYER_CLASS_COLOR.r, PLAYER_CLASS_COLOR.g, PLAYER_CLASS_COLOR.b, 1
-        end
+        r, g, b, a = PLAYER_CLASS_COLOR.r, PLAYER_CLASS_COLOR.g, PLAYER_CLASS_COLOR.b, 1
       else
-        r, g, b, a = UnpackColor(threshold.color, { r, g, b, a })
+        r, g, b, a = UnpackColor(threshold.color)
       end
     end
   end
@@ -1560,14 +1409,14 @@ local function PCMPreview_GetCustomEntries()
     return entries
   end
 
-  local spellRoot = Cooldowns.GetSpellBarsDB() or {}
+  local spellRoot = Cooldowns.GetSpellBarsDB()
   local spellKeys = PCMPreview_SortedKeys(spellRoot)
 
   for index = 1, #spellKeys do
     local key = spellKeys[index]
     local config = Cooldowns.NormalizeSpellBarEntry(spellRoot[key], key)
     local spellID = config.enabled ~= false
-      and Cooldowns:GetTrackedSpellIDForCurrentSpec(config)
+      and Cooldowns.GetTrackedSpellIDForCurrentSpec(config)
       or nil
 
     if spellID and Cooldowns.IsSpellBarLoaded(config) then
@@ -1577,7 +1426,7 @@ local function PCMPreview_GetCustomEntries()
         entries[#entries + 1] = {
           targetKey = "spell:" .. tostring(key),
           kind = "cooldown",
-          title = Cooldowns:GetCustomBarDisplayName(config),
+          title = Cooldowns.GetCustomBarDisplayName(config),
           spellID = spellID,
           texture = texture,
           config = config,
@@ -1586,14 +1435,14 @@ local function PCMPreview_GetCustomEntries()
     end
   end
 
-  local chargeRoot = Cooldowns.GetCooldownStackBarsDB() or {}
+  local chargeRoot = Cooldowns.GetCooldownStackBarsDB()
   local chargeKeys = PCMPreview_SortedKeys(chargeRoot)
 
   for index = 1, #chargeKeys do
     local key = chargeKeys[index]
     local config = Cooldowns.NormalizeCooldownStackBarEntry(chargeRoot[key], key)
     local spellID = config.enabled ~= false
-      and Cooldowns:GetTrackedSpellIDForCurrentSpec(config)
+      and Cooldowns.GetTrackedSpellIDForCurrentSpec(config)
       or nil
 
     if spellID and Cooldowns.IsChargeCooldownBarLoaded(config) then
@@ -1603,7 +1452,7 @@ local function PCMPreview_GetCustomEntries()
         entries[#entries + 1] = {
           targetKey = "chargeSpell:" .. tostring(key),
           kind = "charge",
-          title = Cooldowns:GetCustomBarDisplayName(config),
+          title = Cooldowns.GetCustomBarDisplayName(config),
           spellID = spellID,
           texture = texture,
           config = config,
@@ -1612,14 +1461,14 @@ local function PCMPreview_GetCustomEntries()
     end
   end
 
-  local buffRoot = BuffBars.GetStackBarsDB() or {}
+  local buffRoot = BuffBars.GetStackBarsDB()
   local buffKeys = PCMPreview_SortedKeys(buffRoot)
 
   for index = 1, #buffKeys do
     local key = buffKeys[index]
     local config = BuffBars.EnsureStackBarDefaults(buffRoot[key], key)
     local spellID = config.enabled ~= false
-      and Cooldowns:GetTrackedSpellIDForCurrentSpec(config)
+      and Cooldowns.GetTrackedSpellIDForCurrentSpec(config)
       or nil
 
     if spellID and Cooldowns.IsBuffBarLoaded(config) then
@@ -1629,7 +1478,7 @@ local function PCMPreview_GetCustomEntries()
         entries[#entries + 1] = {
           targetKey = "bb:" .. tostring(key),
           kind = config.kind == "duration" and "duration" or "stack",
-          title = Cooldowns:GetCustomBarDisplayName(config),
+          title = Cooldowns.GetCustomBarDisplayName(config),
           spellID = spellID,
           texture = texture,
           config = config,
@@ -1701,11 +1550,11 @@ local function PCMPreview_LayoutCustomFrame(
   yOffset,
   zoom
 )
-  local rawWidth = Clamp(config.width or 250, 50, 600)
-  local rawHeight = Clamp(config.height or 25, 5, 80)
+  local rawWidth = config.width
+  local rawHeight = config.height
   local isVertical = config.orientation == "vertical"
-  local gap = Clamp(config.durationGap or 2, 0, 20)
-  local durationAnchor = tostring(config.durationAnchor or "BOTTOM"):upper()
+  local gap = config.durationGap or 0
+  local durationAnchor = config.durationAnchor
   local durationEnabled = entry.kind == "duration"
     or entry.kind == "stack"
       and config.showDuration == true
@@ -1768,11 +1617,7 @@ local function PCMPreview_LayoutCustomFrame(
         leftExtent = durationIconSize + gap
       end
     elseif durationEnabled then
-      local durationHeight = Clamp(
-        config.durationHeight or 10,
-        2,
-        40
-      )
+      local durationHeight = config.durationHeight
 
       if durationAnchor == "TOP" then
         topExtent = durationHeight + gap
@@ -1892,8 +1737,7 @@ local function PCMPreview_LayoutCustomFrame(
       bar.chargeRoot:SetSize(displayBarLength, displayThickness)
     end
   else
-    local borderSize = Clamp(config.borderSize or 2, 0, 12)
-    local inset = math_max(0, Round(borderSize * zoom))
+    local inset = Round(config.borderSize * zoom)
 
     bar.status:SetPoint("TOPLEFT", bar.frame, "TOPLEFT", inset, -inset)
     bar.status:SetPoint("BOTTOMRIGHT", bar.frame, "BOTTOMRIGHT", -inset, inset)
@@ -1925,7 +1769,7 @@ local function PCMPreview_LayoutCustomFrame(
     if entry.kind == "stack" and durationEnabled and not durationUsesIcon then
       local displayDurationHeight = math_max(
         1,
-        Round(Clamp(config.durationHeight or 10, 2, 40) * zoom)
+        Round(config.durationHeight * zoom)
       )
 
       if durationAnchor == "TOP" then
@@ -2010,7 +1854,7 @@ local function PCMPreview_LayoutCustomFrame(
 end
 
 local function PCMPreview_ConfigureStackSegments(bar, config, zoom)
-  local maxStacks = Clamp(config.maxStacks or 3, 1, 60)
+  local maxStacks = config.maxStacks
   local r, g, b, a = PCMPreview_GetClassBarColor(
     config,
     { 0.74, 0.48, 0.92, 1 }
@@ -2025,17 +1869,8 @@ local function PCMPreview_ConfigureStackSegments(bar, config, zoom)
 
   for index = 1, maxStacks do
     local segment = bar.stackSegments[index]
-    if segment then
-      local stackIndex = bar.stackReverse
-        and (maxStacks - index + 1)
-        or index
-      local sr, sg, sb, sa = PCMPreview_GetStackSegmentColor(
-        config,
-        stackIndex,
-        r, g, b, a
-      )
-      segment:SetStatusBarColor(sr, sg, sb, sa)
-    end
+    local stackIndex = bar.stackReverse and (maxStacks - index + 1) or index
+    segment:SetStatusBarColor(PCMPreview_GetStackSegmentColor(config, stackIndex, r, g, b, a))
   end
 
   bar.__puiPCMPreviewMaxStacks = bar.maxStacks
@@ -2044,7 +1879,7 @@ end
 
 local function PCMPreview_GetLiveMaxCharges(spellID)
   local chargeInfo = spellID and C_Spell.GetSpellCharges(spellID) or nil
-  if _G.issecretvalue(chargeInfo) or type(chargeInfo) ~= "table" then
+  if issecretvalue(chargeInfo) or not chargeInfo then
     return 2
   end
 
@@ -2058,8 +1893,8 @@ local function PCMPreview_ConfigureChargeSlots(bar, config, spellID, zoom, textu
     { 0.28, 0.67, 0.95, 1 }
   )
   local charge = bar.chargePresentation
-  local width = (tonumber(config.width) or 250) * zoom
-  local height = (tonumber(config.height) or 25) * zoom
+  local width = config.width * zoom
+  local height = config.height * zoom
 
   charge.frame:Show()
   Presentation.Apply("PCMBar", charge, {
@@ -2073,8 +1908,8 @@ local function PCMPreview_ConfigureChargeSlots(bar, config, spellID, zoom, textu
     color = { r, g, b, a },
     font = {
       font = config.font,
-      size = (config.fontSize or 14) * zoom,
-      flags = config.fontOutline or config.outline or "OUTLINE",
+      size = config.fontSize * zoom,
+      flags = config.fontOutline,
       color = config.fontColor,
     },
     visible = true,
@@ -2103,7 +1938,7 @@ end
 local function PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
   local texture = BarWidget.ResolveStatusBarTexture(config.durationTexture)
   local orientation = config.orientation == "vertical" and "VERTICAL" or "HORIZONTAL"
-  local direction = tostring(config.fillDirection or ""):upper()
+  local direction = config.fillDirection
   local reverseFill = orientation == "VERTICAL" and direction == "DOWN"
     or orientation == "HORIZONTAL" and direction == "LEFT"
   local r, g, b, a = PCMPreview_GetClassBarColor(
@@ -2124,13 +1959,10 @@ local function PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
     borderColor,
     { 0.20, 0.20, 0.24, 1 }
   )
-  local borderSize = Clamp(config.borderSize or 2, 0, 12)
+  local borderSize = config.borderSize
 
-  if type(config.durationBarColor) == "table" then
-    r, g, b, a = UnpackColor(
-      config.durationBarColor,
-      { r, g, b, a }
-    )
+  if config.durationBarColor then
+    r, g, b, a = UnpackColor(config.durationBarColor)
   end
 
   if entry.kind == "duration" then
@@ -2164,15 +1996,15 @@ local function PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
     bar.durationStatus:SetReverseFill(reverseFill)
     bar.durationValueText:SetShown(
       config.showText ~= false
-        and (tonumber(config.durationCountFontSize) or 0) > 0
+        and config.durationCountFontSize > 0
     )
 
     PCMPreview_ApplyFont(
       bar.durationValueText,
       {
         font = config.durationFont,
-        size = config.durationCountFontSize or 14,
-        flags = config.durationOutline or "OUTLINE",
+        size = config.durationCountFontSize,
+        flags = config.durationOutline,
         color = { 1, 1, 1, 1 },
       },
       "tiny",
@@ -2194,18 +2026,10 @@ local function PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
   if bar.__puiPCMPreviewDurationIconEnabled then
     local iconBorderR, iconBorderG, iconBorderB, iconBorderA =
       borderR, borderG, borderB, borderA
-    local iconBorderSize = Clamp(
-      config.durationIconBorderSize or borderSize,
-      0,
-      12
-    )
+    local iconBorderSize = config.durationIconBorderSize > 0 and config.durationIconBorderSize or borderSize
 
-    if type(config.durationIconBorderColor) == "table" then
-      iconBorderR, iconBorderG, iconBorderB, iconBorderA =
-        UnpackColor(
-          config.durationIconBorderColor,
-          { borderR, borderG, borderB, borderA }
-        )
+    if config.durationIconBorderColor then
+      iconBorderR, iconBorderG, iconBorderB, iconBorderA = UnpackColor(config.durationIconBorderColor)
     end
 
     bar.durationIcon:SetTexture(entry.texture)
@@ -2213,14 +2037,14 @@ local function PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
     bar.durationCooldown:Show()
     bar.durationIconText:SetShown(
       config.showText ~= false
-        and (tonumber(config.durationCountFontSize) or 0) > 0
+        and config.durationCountFontSize > 0
     )
     PCMPreview_ApplyFont(
       bar.durationIconText,
       {
         font = config.durationFont,
-        size = config.durationCountFontSize or 14,
-        flags = config.durationOutline or "OUTLINE",
+        size = config.durationCountFontSize,
+        flags = config.durationOutline,
         color = { 1, 1, 1, 1 },
       },
       "tiny",
@@ -2278,19 +2102,13 @@ local function PCMPreview_ConfigureCustomBar(
     borderColor,
     { 0.20, 0.20, 0.24, 1 }
   )
-  local borderSize = Clamp(
-    config.borderSize or config.borderThickness or 2,
-    0,
-    12
-  )
-  local previewWidth = (tonumber(config.width) or 250) * zoom
-  local previewHeight = (tonumber(config.height) or 25) * zoom
+  local borderSize = config.borderSize or 0
+  local previewWidth = config.width * zoom
+  local previewHeight = config.height * zoom
 
-  local textureKey = entry.kind == "stack"
-      and (config.stackTexture or "Pleebar")
-    or entry.kind == "duration"
-      and (config.durationTexture or "Pleebar")
-    or (config.texture or "Pleebar")
+  local textureKey = entry.kind == "stack" and config.stackTexture
+    or entry.kind == "duration" and config.durationTexture
+    or config.texture
 
   Presentation.Apply("PCMBar", bar, {
     config = config,
@@ -2309,14 +2127,14 @@ local function PCMPreview_ConfigureCustomBar(
     applyBorder = entry.kind ~= "charge",
     font = {
       font = config.font,
-      size = (config.fontSize or 14) * zoom,
-      flags = config.fontOutline or config.outline or "OUTLINE",
+      size = config.fontSize * zoom,
+      flags = config.fontOutline or config.outline,
       color = config.fontColor,
     },
     labelFont = {
       font = config.font,
-      size = (config.fontSize or 14) * zoom,
-      flags = config.fontOutline or config.outline or "OUTLINE",
+      size = config.fontSize * zoom,
+      flags = config.fontOutline or config.outline,
       color = config.fontColor,
     },
     visible = true,
@@ -2336,7 +2154,7 @@ local function PCMPreview_ConfigureCustomBar(
 
   local valueFont = {
     font = config.font,
-    size = config.fontSize or 14,
+    size = config.fontSize,
     flags = config.fontOutline or config.outline,
     color = config.fontColor,
   }
@@ -2346,7 +2164,7 @@ local function PCMPreview_ConfigureCustomBar(
     valueFont.color = { 1, 1, 1, 1 }
   elseif entry.kind == "duration" then
     valueFont.font = config.durationFont
-    valueFont.size = config.durationCountFontSize or 14
+    valueFont.size = config.durationCountFontSize
     valueFont.flags = config.durationOutline
     valueFont.color = { 1, 1, 1, 1 }
   end
@@ -2366,17 +2184,17 @@ local function PCMPreview_ConfigureCustomBar(
       "BOTTOM",
       bar.status,
       "TOP",
-      Round((config.fontOffsetX or 0) * zoom),
-      Round((2 + (config.fontOffsetY or 0)) * zoom)
+      Round(config.fontOffsetX * zoom),
+      Round((2 + config.fontOffsetY) * zoom)
     )
-    bar.valueText:SetShown(config.showText ~= false and (tonumber(config.fontSize) or 0) > 0)
+    bar.valueText:SetShown(config.showText ~= false and config.fontSize > 0)
     PCMPreview_ConfigureStackSegments(bar, config, zoom)
     PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
   elseif entry.kind == "charge" then
     PCMPreview_ConfigureChargeSlots(bar, config, entry.spellID, zoom, entry.texture)
   elseif entry.kind == "duration" then
     bar.valueText:SetPoint("CENTER", bar.status, "CENTER", 0, 0)
-    bar.valueText:SetShown(config.showText ~= false and (tonumber(config.durationCountFontSize) or 0) > 0)
+    bar.valueText:SetShown(config.showText ~= false and config.durationCountFontSize > 0)
     PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
   else
     bar.valueText:SetPoint("CENTER", bar.status, "CENTER", 0, 0)
@@ -2389,7 +2207,7 @@ local function PCMPreview_ConfigureCustomBar(
   local glowColor = activeGlow and config.activeGlowColor or config.buffGlowColor
   if auraTracker and glowStyle == "NONE" and config.buffGlowEnabled == true then
     glowStyle = config.activeGlowStyle
-    if glowStyle == nil or glowStyle == "NONE" then
+    if glowStyle == "NONE" then
       glowStyle = "PIXEL"
     end
   end
@@ -2403,7 +2221,7 @@ local function PCMPreview_ConfigureCustomBar(
       glowStyle,
       glowColor,
       config.buffGlowDesign,
-      (tonumber(config.buffGlowThickness) or 2) * zoom
+      config.buffGlowThickness * zoom
     )
     bar.__puiPCMPreviewGlow.root:Hide()
     bar.__puiPCMPreviewCustomGlowEnabled = true
@@ -2525,20 +2343,8 @@ local function PCMPreview_ConfigureCustomPanel(box, panel)
       iconConfig.countTextX * zoom,
       iconConfig.countTextY * zoom
     )
-    local durationColor = iconConfig.durationTextColor
-    icon.cooldownText:SetTextColor(
-      durationColor[1] or durationColor.r or 1,
-      durationColor[2] or durationColor.g or 1,
-      durationColor[3] or durationColor.b or 1,
-      durationColor[4] or durationColor.a or 1
-    )
-    local countColor = iconConfig.countTextColor
-    icon.chargeText:SetTextColor(
-      countColor[1] or countColor.r or 1,
-      countColor[2] or countColor.g or 1,
-      countColor[3] or countColor.b or 1,
-      countColor[4] or countColor.a or 1
-    )
+    icon.cooldownText:SetTextColor(UnpackColor(iconConfig.durationTextColor))
+    icon.chargeText:SetTextColor(UnpackColor(iconConfig.countTextColor))
     if not icon.customBlizzardBorder then
       icon.customBlizzardBorder = icon.frame:CreateTexture(nil, "OVERLAY", nil, 7)
       icon.customBlizzardBorder:SetTexture("Interface\\Buttons\\UI-Quickslot2")
@@ -2548,12 +2354,12 @@ local function PCMPreview_ConfigureCustomPanel(box, panel)
     icon.customBlizzardBorder:SetShown(iconConfig.chromeStyle == "BLIZZARD")
 
     local auraTracker = entry.kind == "duration" or entry.kind == "stack"
-    local auraGlowStyle = iconConfig.activeAuraGlowStyle or "NONE"
+    local auraGlowStyle = iconConfig.activeAuraGlowStyle
     local auraGlowColor = iconConfig.activeAuraGlowColor
     local auraGlowDesign = iconConfig.activeAuraGlowDesign
     if auraTracker and auraGlowStyle == "NONE" and config.buffGlowEnabled == true then
       auraGlowStyle = config.activeGlowStyle
-      if auraGlowStyle == nil or auraGlowStyle == "NONE" then
+      if auraGlowStyle == "NONE" then
         auraGlowStyle = "PIXEL"
       end
       auraGlowColor = config.buffGlowColor
@@ -2652,7 +2458,7 @@ local function PCMPreview_ConfigureCustomPanel(box, panel)
       content,
       "TOP",
       0,
-      -(centerOffset + (bar.__puiPCMPreviewLayoutY or 0))
+      -(centerOffset + bar.__puiPCMPreviewLayoutY)
     )
   end
 
@@ -2664,7 +2470,7 @@ local function PCMPreview_ConfigureCustomPanel(box, panel)
       content,
       "TOP",
       0,
-      -(centerOffset + (icon.__puiPCMPreviewLayoutY or 0))
+      -(centerOffset + icon.__puiPCMPreviewLayoutY)
     )
   end
 end
@@ -2707,16 +2513,16 @@ local function PCMPreview_ConfigureConsumablesPanel(box, panel)
   local count = #visible
   local showCounts = cfg.countVisibility ~= "NEVER"
 
-  if count <= 0 then
+  if count == 0 then
     return
   end
 
   local displayScale = PCMPreview_GetDisplayScale(panel)
-  local spacing = Round(math_max(0, tonumber(cfg.spacing) or 4) * displayScale)
+  local spacing = Round(math_max(0, cfg.spacing) * displayScale)
   local availableWidth = math_max(1, content:GetWidth())
   local availableHeight = math_max(1, content:GetHeight())
-  local configuredSize = Clamp(cfg.iconSize or 36, 16, 86) * displayScale
-  local wrap = math_max(1, math_floor(tonumber(cfg.wrap) or count))
+  local configuredSize = Clamp(cfg.iconSize, 16, 86) * displayScale
+  local wrap = math_max(1, math_floor(cfg.wrap))
   local horizontal = cfg.orientation ~= "VERTICAL"
   local primaryNegative = cfg.growth == "LEFT" or cfg.growth == "DOWN"
   local primaryCount = math_min(wrap, count)
@@ -2862,7 +2668,7 @@ local function PCMPreview_BuildInstallerEntry(draft)
     config = BuffBars.EnsureStackBarDefaults(config, nil)
   end
 
-  local spellID = tonumber(draft.spellID)
+  local spellID = draft.spellID
   local texture = spellID and PCMPreview_GetSafeSpellTexture(spellID) or nil
 
   return {
@@ -2906,11 +2712,6 @@ end
 
 local function PCMPreview_ConfigureInstallerPips(icon, count, current)
   PCMPreview_HideInstallerPips(icon)
-  count = math_max(0, math_floor(tonumber(count) or 0))
-  if count == 0 then
-    return
-  end
-
   local width = math_max(1, icon.frame:GetWidth())
   local gap = 1
   local pipWidth = math_max(1, (width - ((count - 1) * gap)) / count)
@@ -2941,7 +2742,7 @@ local function PCMPreview_ConfigureInstallerStackStrip(icon, config, count)
     icon.stackStrip = strip
   end
 
-  local maximum = math_max(1, math_floor(tonumber(config.maxStacks) or 1))
+  local maximum = config.maxStacks
   local baseR, baseG, baseB, baseA = PCMPreview_GetClassBarColor(
     config,
     { 0.74, 0.48, 0.92, 1 }
@@ -3009,7 +2810,7 @@ local function PCMPreview_GetInstallerState(draft, state)
     glowStyle = "NONE"
   end
 
-  return shown, (tonumber(alpha) or 0) / 100, desaturated, glowStyle or "NONE", glowColor, active
+  return shown, alpha / 100, desaturated, glowStyle, glowColor, active
 end
 
 local function PCMPreview_RenderInstallerIcon(host, entry, draft, state, still)
@@ -3020,7 +2821,7 @@ local function PCMPreview_RenderInstallerIcon(host, entry, draft, state, still)
   local maximum = entry.kind == "charge"
       and PCMPreview_GetLiveMaxCharges(entry.spellID)
     or entry.kind == "stack"
-      and math_max(1, math_floor(tonumber(config.maxStacks) or 3))
+      and config.maxStacks
     or 1
   local count = entry.kind == "charge"
       and (state == "READY" and maximum or state == "EMPTY" and 0 or math_max(0, maximum - 1))
@@ -3028,7 +2829,7 @@ local function PCMPreview_RenderInstallerIcon(host, entry, draft, state, still)
       and math_max(1, math_floor(maximum * 0.6 + 0.5))
     or 0
   local cooldownActive = state == "COOLDOWN" or state == "RECHARGING" or state == "EMPTY" or state == "ACTIVE"
-  local size = math_max(20, tonumber(iconConfig.size) or 40)
+  local size = iconConfig.size
 
   Presentation.Apply("PCMIcon", icon, {
     size = size,
@@ -3102,23 +2903,12 @@ local function PCMPreview_RenderInstallerIcon(host, entry, draft, state, still)
 end
 
 local function PCMPreview_SetInstallerBarDesaturated(bar, desaturated)
-  if bar.status and bar.status:GetStatusBarTexture() then
-    bar.status:GetStatusBarTexture():SetDesaturated(desaturated)
-  end
-  if bar.icon then
-    bar.icon:SetDesaturated(desaturated)
-  end
-  if bar.durationStatus and bar.durationStatus:GetStatusBarTexture() then
-    bar.durationStatus:GetStatusBarTexture():SetDesaturated(desaturated)
-  end
-  if bar.durationIcon then
-    bar.durationIcon:SetDesaturated(desaturated)
-  end
-  for index = 1, #(bar.chargeSlots or {}) do
-    local slot = bar.chargeSlots[index]
-    if slot and slot.fullBar and slot.fullBar:GetStatusBarTexture() then
-      slot.fullBar:GetStatusBarTexture():SetDesaturated(desaturated)
-    end
+  bar.status:GetStatusBarTexture():SetDesaturated(desaturated)
+  bar.icon:SetDesaturated(desaturated)
+  bar.durationStatus:GetStatusBarTexture():SetDesaturated(desaturated)
+  bar.durationIcon:SetDesaturated(desaturated)
+  for _, slot in ipairs(bar.chargeSlots) do
+    slot.fullBar:GetStatusBarTexture():SetDesaturated(desaturated)
   end
 end
 
@@ -3165,18 +2955,16 @@ local function PCMPreview_RenderInstallerBar(host, entry, draft, state, still)
   PCMPreview_SetInstallerBarDesaturated(bar, desaturated)
 
   if entry.kind == "charge" then
-    local maximum = bar.__puiPCMPreviewMaxCharges or PCMPreview_GetLiveMaxCharges(entry.spellID)
+    local maximum = bar.__puiPCMPreviewMaxCharges
     local count = state == "READY" and maximum or state == "EMPTY" and 0 or math_max(0, maximum - 1)
     PCMPresentation.ApplyChargeCount(bar.chargePresentation, count)
     for index = 1, maximum do
       local slot = bar.chargeSlots[index]
-      if slot then
-        local recharging = (state == "RECHARGING" or state == "EMPTY") and index == count + 1
-        slot.rechargeBar:SetShown(recharging)
-        if recharging then
-          slot.rechargeBar:SetMinMaxValues(0, 1)
-          slot.rechargeBar:SetValue(config.durationBarFillMode == "drain" and 0.35 or 0.65)
-        end
+      local recharging = (state == "RECHARGING" or state == "EMPTY") and index == count + 1
+      slot.rechargeBar:SetShown(recharging)
+      if recharging then
+        slot.rechargeBar:SetMinMaxValues(0, 1)
+        slot.rechargeBar:SetValue(config.durationBarFillMode == "drain" and 0.35 or 0.65)
       end
     end
     local rechargingSlot = state ~= "READY" and bar.chargeSlots[count + 1]
@@ -3189,14 +2977,11 @@ local function PCMPreview_RenderInstallerBar(host, entry, draft, state, still)
     bar.chargePresentation.timerText:SetText(state == "READY" and "" or "3")
     bar.chargePresentation.timerText:SetShown(config.showText ~= false and state ~= "READY")
   elseif entry.kind == "stack" then
-    local maximum = bar.__puiPCMPreviewMaxStacks or math_max(1, tonumber(config.maxStacks) or 3)
+    local maximum = bar.__puiPCMPreviewMaxStacks
     local count = state == "ACTIVE" and math_max(1, math_floor(maximum * 0.6 + 0.5)) or 0
     for index = 1, maximum do
-      local segment = bar.stackSegments[index]
-      if segment then
-        local fillIndex = bar.__puiPCMPreviewStackReverse and (maximum - index + 1) or index
-        segment:SetValue(fillIndex <= count and 1 or 0)
-      end
+      local fillIndex = bar.__puiPCMPreviewStackReverse and (maximum - index + 1) or index
+      bar.stackSegments[index]:SetValue(fillIndex <= count and 1 or 0)
     end
     if bar.valueText:IsShown() then
       bar.valueText:SetText(tostring(count))
@@ -3232,10 +3017,6 @@ local function PCMPreview_RenderInstallerBar(host, entry, draft, state, still)
 end
 
 function PCMPreview.RenderInstallerDraft(host, draft, state)
-  if not host or not draft then
-    return
-  end
-
   local entry = PCMPreview_BuildInstallerEntry(draft)
   PCMPreview.HideInstallerDraft(host)
   local still = not ns.OptionsMotion.IsEnabled()
@@ -3248,10 +3029,6 @@ function PCMPreview.RenderInstallerDraft(host, draft, state)
 end
 
 function PCMPreview.HideInstallerDraft(host)
-  if not host then
-    return
-  end
-
   local icon = host.__puiPCMInstallerIcon
   if icon then
     PCMPreview_HideGlow(icon)
@@ -3270,10 +3047,6 @@ function PCMPreview.HideInstallerDraft(host)
 end
 
 local function PCMPreview_EnsureContents(box)
-  if box.__puiPCMPreviewContentsReady then
-    return
-  end
-
   local canvas = box:GetCanvas()
   local panels = {
     essential = PCMPreview_CreatePanel(
@@ -3324,7 +3097,6 @@ local function PCMPreview_EnsureContents(box)
 
   box.__puiPCMPreviewPanels = panels
   box.__puiPCMPreviewPanelKey = "essential"
-  box.__puiPCMPreviewContentsReady = true
 end
 
 local function PCMPreview_Layout(box)
@@ -3376,11 +3148,11 @@ local function PCMPreview_UpdateIcon(icon, phase)
     previewState = IconSettings:GetPreviewState(icon.__puiPCMPreviewStateViewerKey)
   end
   local gcdActive = previewState == "GCD"
-  local duration = gcdActive and 1.5 or icon.__puiPCMPreviewDuration or 10
-  local elapsed = (phase + (icon.__puiPCMPreviewPhaseOffset or 0)) % duration
+  local duration = gcdActive and 1.5 or icon.__puiPCMPreviewDuration
+  local elapsed = (phase + icon.__puiPCMPreviewPhaseOffset) % duration
   local remaining = math_max(0, duration - elapsed)
   local autoCooldownActive = elapsed < duration * 0.8
-  local auraElapsed = (phase + (icon.__puiPCMPreviewPhaseOffset or 0)) % 12
+  local auraElapsed = (phase + icon.__puiPCMPreviewPhaseOffset) % 12
   local autoAuraActive = previewState == nil
     and icon.__puiPCMPreviewAutoAura == true
     and auraElapsed >= 8
@@ -3453,12 +3225,12 @@ local function PCMPreview_UpdateIcon(icon, phase)
   end
   icon.frame:SetAlpha(alpha)
   icon.icon:SetDesaturation(
-    saturation == nil and 0 or 1 - math_max(0, math_min(1, tonumber(saturation) or 1))
+    saturation == nil and 0 or 1 - Clamp(saturation, 0, 1)
   )
 
   if icon.__puiPCMPreviewCooldownEnabled then
     local cycle = math_floor(
-      (phase + (icon.__puiPCMPreviewPhaseOffset or 0)) / duration
+      (phase + icon.__puiPCMPreviewPhaseOffset) / duration
     )
 
     if cycle ~= icon.__puiPCMPreviewCooldownCycle then
@@ -3543,7 +3315,7 @@ local function PCMPreview_UpdateDurationVisuals(bar, phase, duration, elapsed)
 
   if bar.__puiPCMPreviewDurationIcon then
     local cycle = math_floor(
-      (phase + (bar.__puiPCMPreviewPhaseOffset or 0)) / duration
+      (phase + bar.__puiPCMPreviewPhaseOffset) / duration
     )
 
     if cycle ~= bar.__puiPCMPreviewDurationCycle then
@@ -3567,7 +3339,7 @@ local function PCMPreview_UpdateBar(bar, phase)
   PCMPreview_UpdateCueGlow(bar, phase)
   if bar.__puiPCMPreviewCustomGlowEnabled or bar.__puiPCMPreviewRefreshGlowEnabled then
     local glowElapsed = (
-      phase + (bar.__puiPCMPreviewPhaseOffset or 0)
+      phase + bar.__puiPCMPreviewPhaseOffset
     ) % 8
     if bar.__puiPCMPreviewCustomGlowEnabled then
       bar.__puiPCMPreviewGlow.root:SetShown(glowElapsed < 3)
@@ -3580,13 +3352,13 @@ local function PCMPreview_UpdateBar(bar, phase)
   end
 
   if mode == "charge" then
-    local maxCharges = bar.__puiPCMPreviewMaxCharges or 2
-    local rechargeDuration = bar.__puiPCMPreviewChargeDuration or 5
-    local spendDuration = bar.__puiPCMPreviewChargeSpendDuration or 0.75
+    local maxCharges = bar.__puiPCMPreviewMaxCharges
+    local rechargeDuration = bar.__puiPCMPreviewChargeDuration
+    local spendDuration = bar.__puiPCMPreviewChargeSpendDuration
     local spendPhase = (maxCharges + 1) * spendDuration
     local cycleDuration = spendPhase + maxCharges * rechargeDuration
     local cycleElapsed = (
-      phase + (bar.__puiPCMPreviewPhaseOffset or 0)
+      phase + bar.__puiPCMPreviewPhaseOffset
     ) % cycleDuration
     local currentCharges
     local activeSlot
@@ -3619,19 +3391,16 @@ local function PCMPreview_UpdateBar(bar, phase)
 
     for index = 1, maxCharges do
       local slot = bar.chargeSlots[index]
+      local isRecharging = index == activeSlot
+      slot.rechargeBar:SetShown(isRecharging)
 
-      if slot then
-        local isRecharging = index == activeSlot
-        slot.rechargeBar:SetShown(isRecharging)
-
-        if isRecharging then
-          slot.rechargeBar:SetMinMaxValues(0, 1)
-          slot.rechargeBar:SetValue(
-            bar.__puiPCMPreviewChargeDrain
-              and (1 - rechargeProgress)
-              or rechargeProgress
-          )
-        end
+      if isRecharging then
+        slot.rechargeBar:SetMinMaxValues(0, 1)
+        slot.rechargeBar:SetValue(
+          bar.__puiPCMPreviewChargeDrain
+            and (1 - rechargeProgress)
+            or rechargeProgress
+        )
       end
     end
 
@@ -3644,9 +3413,7 @@ local function PCMPreview_UpdateBar(bar, phase)
     )
 
     local chargeText = bar.chargePresentation.timerText
-    local showText = bar.__puiPCMPreviewChargeConfig
-      and bar.__puiPCMPreviewChargeConfig.showText ~= false
-    if showText and activeSlot then
+    if bar.__puiPCMPreviewChargeConfig.showText ~= false and activeSlot then
       local remaining = rechargeDuration * (1 - rechargeProgress)
       chargeText:SetText(string_format("%.0f", remaining))
       chargeText:Show()
@@ -3658,8 +3425,8 @@ local function PCMPreview_UpdateBar(bar, phase)
     return
   end
 
-  local duration = bar.__puiPCMPreviewDuration or 15
-  local elapsed = (phase + (bar.__puiPCMPreviewPhaseOffset or 0)) % duration
+  local duration = bar.__puiPCMPreviewDuration
+  local elapsed = (phase + bar.__puiPCMPreviewPhaseOffset) % duration
   local progress = elapsed / duration
   local remaining = math_max(0, duration - elapsed)
 
@@ -3672,10 +3439,10 @@ local function PCMPreview_UpdateBar(bar, phase)
     )
     bar.valueText:SetText(string_format("%.0f", remaining))
   elseif mode == "stack" then
-    local maxStacks = bar.__puiPCMPreviewMaxStacks or 3
+    local maxStacks = bar.__puiPCMPreviewMaxStacks
     local stepDuration = 0.6
     local step = math_floor(
-      (phase + (bar.__puiPCMPreviewPhaseOffset or 0)) / stepDuration
+      (phase + bar.__puiPCMPreviewPhaseOffset) / stepDuration
     )
     local cycleLength = math_max(1, maxStacks * 2)
     local cycleStep = step % cycleLength
@@ -3684,15 +3451,8 @@ local function PCMPreview_UpdateBar(bar, phase)
       or cycleLength - cycleStep
 
     for index = 1, maxStacks do
-      local segment = bar.stackSegments[index]
-
-      if segment then
-        local fillIndex = bar.__puiPCMPreviewStackReverse
-          and (maxStacks - index + 1)
-          or index
-
-        segment:SetValue(fillIndex <= stacks and 1 or 0)
-      end
+      local fillIndex = bar.__puiPCMPreviewStackReverse and (maxStacks - index + 1) or index
+      bar.stackSegments[index]:SetValue(fillIndex <= stacks and 1 or 0)
     end
 
     if bar.valueText:IsShown() then
@@ -3715,7 +3475,7 @@ local function PCMPreview_UpdateAnimation(box)
   then
     local panel = panels[panelKey]
     local icons = panel.__puiPCMPreviewIcons
-    local count = panel.__puiPCMPreviewVisibleIconCount or #icons
+    local count = panel.__puiPCMPreviewVisibleIconCount or 0
 
     for index = 1, count do
       PCMPreview_UpdateIcon(icons[index], phase)
@@ -3766,10 +3526,7 @@ local function PCMPreview_OnUpdate(box, elapsed)
 end
 
 function PCMPreview.RefreshBox(box)
-  if not box
-    or not box:IsVisible()
-    or not box.__puiPCMPreviewContentsReady
-  then
+  if not box:IsVisible() then
     return
   end
 
@@ -3897,7 +3654,7 @@ end
 
 PCMPreview_GetDisplayScale = P:Def("GetDisplayScale", PCMPreview_GetDisplayScale)
 PCMPreview_GetSafeSpellTexture = P:Def("GetSafeSpellTexture", PCMPreview_GetSafeSpellTexture)
-PCMPreview_GetFontConfig = P:Def("GetFontConfig", PCMPreview_GetFontConfig)
+
 PCMPreview_ApplyFont = P:Def("ApplyFont", PCMPreview_ApplyFont)
 PCMPreview_ApplyBackdrop = P:Def("ApplyBackdrop", PCMPreview_ApplyBackdrop)
 PCMPreview_GetGroupEntries = P:Def("GetGroupEntries", PCMPreview_GetGroupEntries)
@@ -3910,10 +3667,8 @@ PCMPreview_CreateIcon = P:Def("CreateIcon", PCMPreview_CreateIcon)
 PCMPreview_CreateBar = P:Def("CreateBar", PCMPreview_CreateBar)
 PCMPreview_EnsureIconCount = P:Def("EnsureIconCount", PCMPreview_EnsureIconCount)
 PCMPreview_EnsureBarCount = P:Def("EnsureBarCount", PCMPreview_EnsureBarCount)
-PCMPreview_GetViewerStyle = P:Def("GetViewerStyle", PCMPreview_GetViewerStyle)
-PCMPreview_GetViewerBorder = P:Def("GetViewerBorder", PCMPreview_GetViewerBorder)
-PCMPreview_GetViewerCounts = P:Def("GetViewerCounts", PCMPreview_GetViewerCounts)
-PCMPreview_GetViewerSwipe = P:Def("GetViewerSwipe", PCMPreview_GetViewerSwipe)
+PCMPreview_GetAbilityViewerStyle = P:Def("GetAbilityViewerStyle", PCMPreview_GetAbilityViewerStyle)
+PCMPreview_GetBuffIconStyle = P:Def("GetBuffIconStyle", PCMPreview_GetBuffIconStyle)
 PCMPreview_GetEffectiveIconText = P:Def("GetEffectiveIconText", PCMPreview_GetEffectiveIconText)
 PCMPreview_LayoutViewerIcons = P:Def("LayoutViewerIcons", PCMPreview_LayoutViewerIcons)
 PCMPreview_ConfigureViewerPanel = P:Def("ConfigureViewerPanel", PCMPreview_ConfigureViewerPanel)

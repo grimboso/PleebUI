@@ -716,7 +716,7 @@ function Skins.Bar(bar)
   if not bar then return end
   Skins.Hide(bar.border)
   Skins.Hide(bar.Border)
-  Theme.SkinStatusBar(bar)
+  Theme.SkinStatusBar(bar, "primary")
 end
 
 local function PaintProgressFill(bar)

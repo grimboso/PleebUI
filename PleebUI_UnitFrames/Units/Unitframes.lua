@@ -302,10 +302,6 @@ local function FlushDeferredRefreshes(owner, refreshGlobal, refreshUnit)
 end
 
 local function MergeMissing(dst, src)
-  if type(dst) ~= "table" or type(src) ~= "table" then
-    return dst
-  end
-
   for key, value in pairs(src) do
     if type(value) == "table" then
       if type(dst[key]) ~= "table" then
@@ -316,8 +312,6 @@ local function MergeMissing(dst, src)
       dst[key] = value
     end
   end
-
-  return dst
 end
 
 
@@ -390,17 +384,17 @@ function UF:ApplyActivePositionHolders(unitKey)
   end
 
   for _, unit in ipairs({ "target", "focus" }) do
-    local frame = (not unitKey or unitKey == unit) and self.frames and self.frames[unit]
+    local frame = (not unitKey or unitKey == unit) and self.frames[unit]
     if frame then
       local config = self:ResolveUnitConfig(unit)
-      if config and config.enabled ~= false then
+      if config.enabled ~= false then
         EnsureSingleUnitPositionHolder(frame, unit, config)
       end
     end
   end
 
   local boss = self.db.profile.units.boss1
-  if (not unitKey or unitKey == "boss1") and boss and boss.enabled ~= false then
+  if (not unitKey or unitKey == "boss1") and boss.enabled ~= false then
     ConfigureBossHeader()
   end
 end
@@ -549,25 +543,20 @@ end
 local function ResolveRelativeToObject(cfg, frame, unit)
   if ROOT_SINGLE_UNIT_ANCHORS[unit] then
     cfg.relativeTo = "UIParent"
-    cfg.relativePoint = cfg.relativePoint or cfg.point or "CENTER"
   end
 
-  local relTo = cfg and cfg.relativeTo
+  local relTo = cfg.relativeTo
   local parent = UIParent
 
-  if type(relTo) == "table" then
-    parent = relTo
-  elseif type(relTo) == "string" and relTo ~= "" and relTo ~= "UIParent" then
+  if relTo and relTo ~= "" and relTo ~= "UIParent" then
     parent = _G[relTo] or UIParent
   end
 
-  local parentName = parent.GetName and parent:GetName() or nil
+  local parentName = parent:GetName()
   if parent == frame
-    or (type(parentName) == "string" and parentName:match("^PleebUI_UnitFrame_"))
-    or (type(parentName) == "string" and parentName:match("^PleebUI_UF_Ghost_"))
+    or (parentName and (parentName:match("^PleebUI_UnitFrame_") or parentName:match("^PleebUI_UF_Ghost_")))
   then
     cfg.relativeTo = "UIParent"
-    cfg.relativePoint = cfg.relativePoint or cfg.point or "CENTER"
     return UIParent
   end
 
@@ -575,11 +564,10 @@ local function ResolveRelativeToObject(cfg, frame, unit)
   while check do
     if check == frame then
       cfg.relativeTo = "UIParent"
-      cfg.relativePoint = cfg.relativePoint or cfg.point or "CENTER"
       return UIParent
     end
 
-    check = check.GetParent and check:GetParent() or nil
+    check = check:GetParent()
   end
 
   return parent
@@ -594,15 +582,15 @@ local function GetSingleUnitHolder(unit)
 end
 
 local function IsBossUnit(unit)
-  return type(unit) == "string" and unit:match("^boss%d+$") ~= nil
+  return unit:match("^boss%d+$") ~= nil
 end
 
 local function GetBossIndex(unit)
-  return tonumber(type(unit) == "string" and unit:match("^boss(%d+)$")) or nil
+  return tonumber(unit:match("^boss(%d+)$"))
 end
 
 local function GetBossGrowthDirection(cfg)
-  local growthDirection = cfg and cfg.growthDirection or "DOWN"
+  local growthDirection = cfg.growthDirection
 
   if growthDirection == "UP" or growthDirection == "LEFT" or growthDirection == "RIGHT" then
     return growthDirection
@@ -614,7 +602,7 @@ end
 local function GetBossHeaderSize()
   local shared = UF.db.profile.units.boss
   local width, height = UFStyle.ResolveFrameSize(shared)
-  local spacing = Round(shared and shared.spacing or 30)
+  local spacing = Round(shared.spacing)
   local growthDirection = GetBossGrowthDirection(shared)
 
   if growthDirection == "UP" or growthDirection == "DOWN" then
@@ -630,21 +618,15 @@ ConfigureBossHeader = function()
 
   BossHeader:SetSize(width, height)
 
-  if anchor then
-    local parent = ResolveRelativeToObject(anchor, BossHeader, "boss1")
-    local point = anchor.point or "CENTER"
-    BossHeader:ClearAllPoints()
-    BossHeader:SetPoint(point, parent, anchor.relativePoint or point, Round(anchor.x or 0), Round(anchor.y or 0))
-  end
-
+  local parent = ResolveRelativeToObject(anchor, BossHeader, "boss1")
+  BossHeader:ClearAllPoints()
+  BossHeader:SetPoint(anchor.point, parent, anchor.relativePoint, Round(anchor.x), Round(anchor.y))
   BossHeader:Show()
 
   return BossHeader, growthDirection, spacing
 end
 
 local function GetAnchorCoordinate(width, height, point)
-  point = point or "CENTER"
-
   local x = width * 0.5
   if point:find("LEFT", 1, true) then
     x = 0
@@ -663,8 +645,6 @@ local function GetAnchorCoordinate(width, height, point)
 end
 
 local function GetAnchoredIconBounds(anchorX, anchorY, anchorPoint, size)
-  anchorPoint = anchorPoint or "CENTER"
-
   local left = anchorX - (size * 0.5)
   if anchorPoint:find("LEFT", 1, true) then
     left = anchorX
@@ -693,10 +673,10 @@ local function GetAuraDisplayBounds(frameWidth, frameHeight, healthHeight, displ
   local anchorX, anchorY = GetAnchorCoordinate(
     frameWidth,
     frameHeight,
-    display.relativePoint or display.anchorPoint
+    display.relativePoint
   )
-  anchorX = anchorX + Round(display.xOffset or 0)
-  anchorY = anchorY + Round(display.yOffset or 0)
+  anchorX = anchorX + Round(display.xOffset)
+  anchorY = anchorY + Round(display.yOffset)
 
   local left
   local right
@@ -726,23 +706,23 @@ local function GetUnitFrameAuraSnapInsets(unitKey, owner)
     return 0, 0, 0, 0
   end
 
-  local unit = unitKey == "boss1" and "boss1" or unitKey
-  local frame = owner.frames and owner.frames[unit]
-  local cfg = owner:ResolveUnitConfig(unit)
-  if not frame or not cfg then
+  local frame = owner.frames[unitKey]
+  if not frame then
     return 0, 0, 0, 0
   end
 
+  local cfg = owner:ResolveUnitConfig(unitKey)
+
   local frameWidth, frameHeight = UFStyle.ResolveFrameSize(cfg)
-  local healthHeight = frame.Health and frame.Health:GetHeight()
-  if not healthHeight or healthHeight <= 0 then
+  local healthHeight = frame.Health:GetHeight()
+  if healthHeight <= 0 then
     local layout = UFStyle.CalculateFrameLayout(cfg, owner.db.profile, {
-      forceNoPower = FORCE_NO_POWER[unit] == true,
+      forceNoPower = FORCE_NO_POWER[unitKey] == true,
     })
     healthHeight = layout.healthHeight
   end
 
-  local auraDB = ns.UFAuraFilters.BuildFrameAuraDB(frame, unit)
+  local auraDB = ns.UFAuraFilters.BuildFrameAuraDB(frame, unitKey)
   if auraDB.enabled == false then
     return 0, 0, 0, 0
   end
@@ -776,7 +756,7 @@ end
 
 local function PositionBossHolder(holder, unit, cfg)
   local header, growthDirection, spacing = ConfigureBossHeader()
-  local index = GetBossIndex(unit) or 1
+  local index = GetBossIndex(unit)
   local width, height = UFStyle.ResolveFrameSize(cfg)
 
   holder:SetParent(UIParent)
@@ -813,7 +793,7 @@ end
 local function ResolveSingleUnitHolderParent(cfg, frame, unit)
   local parentUnit = CHILD_SINGLE_UNIT_ANCHORS[unit]
   if parentUnit then
-    local relativeTo = cfg and cfg.relativeTo
+    local relativeTo = cfg.relativeTo
     local defaultRelativeTo = "PleebUI_UnitFrame_" .. parentUnit
     local defaultHolderName = GetSingleUnitHolderName(parentUnit)
 
@@ -841,14 +821,12 @@ EnsureSingleUnitPositionHolder = function(frame, unit, cfg)
   end
 
   local parent = ResolveSingleUnitHolderParent(position, frame, unit)
-  local point = position.point or "CENTER"
-  local relativePoint = position.relativePoint or point
   local width, height = UFStyle.ResolveFrameSize(cfg)
 
   holder:SetParent(UIParent)
   holder:SetSize(width, height)
   holder:ClearAllPoints()
-  holder:SetPoint(point, parent, relativePoint, Round(position.x or 0), Round(position.y or 0))
+  holder:SetPoint(position.point, parent, position.relativePoint, Round(position.x), Round(position.y))
   holder:Show()
 
   return holder
@@ -872,8 +850,8 @@ local function ApplySingleUnitFlags(frame, unit)
 end
 
 local function NormalizeTextOverrideOwnership(config)
-  local text = type(config) == "table" and config.text or nil
-  if type(text) ~= "table" then
+  local text = config.text
+  if not text then
     return
   end
 
@@ -905,11 +883,7 @@ local function NormalizeTextOverrideOwnership(config)
 end
 
 function UF:EnsureConfigDefaults(db)
-  db = db or self.db.profile
-
   MergeMissing(db, UFDefaults.Profile)
-  db.units = db.units or {}
-  db.units.player = db.units.player or {}
 
   for unit, defaults in pairs(UFDefaults.Player) do
     db.units[unit] = db.units[unit] or {}
@@ -940,22 +914,14 @@ function UF:EnsureConfigDefaults(db)
   for _, config in pairs(db.units) do
     NormalizeTextOverrideOwnership(config)
 
-    if type(config) == "table" and type(config.auras) == "table" then
+    if config.auras then
       ns.UFAuraFilters.NormalizeDisplays(config.auras)
     end
   end
-
-  return db
 end
 
 function UF:GetConfigUnit(unit)
-  local db = self.db.profile
-
-  if unit == "boss" then
-    return db.units.boss
-  end
-
-  return self:ResolveUnitConfig(unit, db)
+  return self:ResolveUnitConfig(unit)
 end
 
 function UF:GetDefaultUnitConfig(unit)
@@ -978,15 +944,11 @@ function UF:GetBaseTextSizesForUnit(unit)
 end
 
 function UF:ResolveUnitConfig(unit, db)
-  db = db or self.db.profile
-
-  if not unit or not db or not db.units then
+  if not unit then
     return nil
   end
 
-  if unit == "boss" then
-    return db.units.boss
-  end
+  db = db or self.db.profile
 
   if IsBossUnit(unit) then
     self._bossConfigProxy = self._bossConfigProxy or {}
@@ -1002,14 +964,14 @@ function UF:ResolveUnitConfig(unit, db)
           local shared = rawget(t, "__shared")
 
           if key == "enabled" or key == "point" or key == "relativeTo" or key == "relativePoint" or key == "x" or key == "y" then
-            return per and per[key]
-          end
-
-          if per and per[key] ~= nil then
             return per[key]
           end
 
-          return shared and shared[key]
+          if per[key] ~= nil then
+            return per[key]
+          end
+
+          return shared[key]
         end,
       })
     end
@@ -1035,10 +997,6 @@ function UF:LayoutTestFrame(frame, unit)
   end
 
   local cfg = self:ResolveUnitConfig(unit)
-  if not frame or not cfg then
-    return false
-  end
-
   if IsBossUnit(unit) then
     local index = GetBossIndex(unit)
     local mover = self.ghosts and self.ghosts.boss1
@@ -1083,7 +1041,7 @@ function UF:LayoutTestFrame(frame, unit)
 end
 
 function UF:RefreshFrameColors(frame, flags)
-  if not frame or not frame.config or not frame.__puiFrameLayout then
+  if not frame.__puiFrameLayout then
     return
   end
 
@@ -1120,10 +1078,6 @@ function UF:RefreshFrameColors(frame, flags)
 end
 
 function UF:RefreshFramePowerLayout(frame, cfg, opts)
-  if not frame or not cfg then
-    return
-  end
-
   local unit = frame.__puiConfigUnit
   if not unit then
     return
@@ -1157,10 +1111,8 @@ function UF:RefreshFramePowerLayout(frame, cfg, opts)
     },
   })
 
-  local power = frame.Power:IsShown() and frame.Power or nil
-
-  if power and not powerWasEnabled then
-    power:ForceUpdate()
+  if frame.Power:IsShown() and not powerWasEnabled then
+    frame.Power:ForceUpdate()
   end
 end
 
@@ -1190,15 +1142,7 @@ function UF:ConstructUnitFrame(frame, unit, cfg, opts)
   UFMouseover.ApplyScripts(frame)
 
   if opts.groupKind == "party" or opts.groupKind == "raid" then
-    UFIndicators.EnsureSharedUnitIndicators(
-      frame,
-      frame.TextureParent,
-      opts.roleConfigProvider,
-      opts.roleDefaults,
-      {
-        leader = frame.RaisedElementParent,
-      }
-    )
+    UFIndicators.ConstructSharedUnitIndicators(frame)
     UFThreat.Construct(frame)
   end
 
@@ -1335,7 +1279,7 @@ function UF:ApplyFrameVisibilityAndRange(frame, state)
 end
 
 function UF:SuspendFrameElements(frame)
-  if not frame or frame.__puiElementsPaused == true then
+  if frame.__puiElementsPaused == true then
     return
   end
 
@@ -1344,15 +1288,12 @@ function UF:SuspendFrameElements(frame)
   frame:PauseAllElements()
 
   for index = 1, #TAG_TEXT_FIELDS do
-    local fontString = frame[TAG_TEXT_FIELDS[index]]
-    if fontString then
-      UFText.TagOrClearFrame(frame, fontString, "")
-    end
+    UFText.TagOrClearFrame(frame, frame[TAG_TEXT_FIELDS[index]], "")
   end
 end
 
 function UF:RestoreFrameElements(frame, unit)
-  if not frame or frame.__puiElementsPaused ~= true or type(unit) ~= "string" then
+  if frame.__puiElementsPaused ~= true or not unit then
     return
   end
 
@@ -1363,18 +1304,8 @@ function UF:RestoreFrameElements(frame, unit)
   UFAuraContainers.RestoreConfiguredState(frame)
 end
 
-function UF:ForceUnitData(frame, event)
-  if not frame then
-    return
-  end
-
-  frame:UpdateAllElements(event or "PUI_UNITFRAME_DATA")
-end
-
 function UF:RefreshUnitFrame(frame, unit, cfg, opts, mode)
-  mode = mode or "all"
-
-  if not frame or not unit then
+  if not unit then
     return
   end
 
@@ -1382,7 +1313,7 @@ function UF:RefreshUnitFrame(frame, unit, cfg, opts, mode)
     local activeUnit = frame.__unit
     frame.config = cfg
     self:RestoreFrameElements(frame, activeUnit)
-    self:ForceUnitData(frame, "PUI_UNITFRAME_DATA")
+    frame:UpdateAllElements("PUI_UNITFRAME_DATA")
     return
   elseif mode == "text" then
     frame.config = cfg
@@ -1440,15 +1371,11 @@ function UF:RefreshUnitFrame(frame, unit, cfg, opts, mode)
   self:ApplyFrameVisibilityAndRange(frame, state)
 
   if mode == "all" then
-    self:ForceUnitData(frame, "PUI_UNITFRAME_UPDATE")
+    frame:UpdateAllElements("PUI_UNITFRAME_UPDATE")
   end
 end
 
 function UF:DisableFrameRuntime(frame)
-  if not frame then
-    return
-  end
-
   Range.Detach(frame)
   self:SuspendFrameElements(frame)
 
@@ -1487,7 +1414,7 @@ function UF:SpawnUnit(unit)
     return nil
   end
 
-  if not cfg or cfg.enabled == false then
+  if cfg.enabled == false then
     if self.db.profile.hideBlizzard == true then
       DisableBlizzardUnit(unit)
     end
@@ -1549,10 +1476,6 @@ function UF:IterateSingleFrames(callback)
 end
 
 function UF:IterateHeaderChildren(header, callback)
-  if not header then
-    return
-  end
-
   local index = 1
   local frame = header:GetAttribute("child1")
 
@@ -1569,8 +1492,6 @@ end
 
 
 function UF:RefreshNameTags()
-  UFTags.RefreshNameTags(self)
-
   self:IterateSingleFrames(function(frame)
     UFText.RefreshTextForFrame(frame, self._fontRev)
   end)
@@ -1590,13 +1511,13 @@ local function RefreshAuraSnapMovers(unit)
     return
   end
 
-  if unit == "target" or unit == "focus" then
-    FrameUtil:RefreshGhostMover("UF_" .. unit)
-  elseif unit == "boss" or IsBossUnit(unit) then
-    FrameUtil:RefreshGhostMover("UF_boss1")
-  elseif unit == nil then
+  if unit == nil then
     FrameUtil:RefreshGhostMover("UF_target")
     FrameUtil:RefreshGhostMover("UF_focus")
+    FrameUtil:RefreshGhostMover("UF_boss1")
+  elseif unit == "target" or unit == "focus" then
+    FrameUtil:RefreshGhostMover("UF_" .. unit)
+  elseif unit == "boss" or IsBossUnit(unit) then
     FrameUtil:RefreshGhostMover("UF_boss1")
   end
 end
@@ -1654,9 +1575,6 @@ end
 function UF:EnsureMovers()
   local function SavePosition(unitKey, owner, mover)
     local cfg = owner:GetPositionConfig(unitKey, true)
-    if not cfg then
-      return
-    end
     if CONTEXT_ROOT_UNITS[unitKey]
       and owner:GetPositionEditContext(unitKey) ~= "Shared"
       and cfg == owner.db.profile.units[unitKey]
@@ -1670,8 +1588,8 @@ function UF:EnsureMovers()
     cfg.point = "CENTER"
     cfg.relativeTo = "UIParent"
     cfg.relativePoint = "CENTER"
-    cfg.x = Round(xOfs or 0)
-    cfg.y = Round(yOfs or 0)
+    cfg.x = Round(xOfs)
+    cfg.y = Round(yOfs)
 
     if InCombatLockdown() then
       return
@@ -1709,11 +1627,8 @@ function UF:EnsureMovers()
     end,
     smartSnap = function(unitKey, owner)
       local function IsActive()
-        local db = owner.db.profile
-        local cfg = owner:ResolveUnitConfig(unitKey)
-        return db.enabled ~= false
-          and cfg
-          and cfg.enabled ~= false
+        return owner.db.profile.enabled ~= false
+          and owner:ResolveUnitConfig(unitKey).enabled ~= false
       end
 
       if unitKey == "player" then
@@ -1725,16 +1640,10 @@ function UF:EnsureMovers()
           syncWidthMin = 120,
           syncWidthMax = 600,
           getSyncWidth = function()
-            local cfg = owner:ResolveUnitConfig("player")
-            return cfg and cfg.width or nil
+            return owner:ResolveUnitConfig("player").width
           end,
           applySyncWidth = function(width)
-            local cfg = owner:ResolveUnitConfig("player")
-            if not cfg then
-              return
-            end
-
-            cfg.width = Round(width)
+            owner:ResolveUnitConfig("player").width = Round(width)
             FrameUtil:RefreshGhostMover("UF_player")
             owner:RefreshSingleUnit("player", "resize")
 
@@ -1789,13 +1698,13 @@ function UF:EnsureMovers()
         return BossHeader
       end
 
-      return owner.frames and owner.frames[unitKey]
+      return owner.frames[unitKey]
     end,
     getConfig = function(unitKey, owner)
       return owner:ResolveUnitConfig(unitKey)
     end,
     getSize = function(unitKey, owner, cfg)
-      if not cfg or cfg.enabled == false then
+      if cfg.enabled == false then
         return nil, nil
       end
 
@@ -1807,20 +1716,12 @@ function UF:EnsureMovers()
       return UFStyle.ResolveFrameSize(cfg)
     end,
     getPoint = function(unitKey, owner, cfg)
-      if not cfg then
-        return nil
-      end
-
       local position = owner:GetPositionConfig(unitKey, true)
-      local frame = owner.frames and owner.frames[unitKey]
-      local relTo = ResolveSingleUnitHolderParent(position, frame, unitKey)
-      return position.point or "CENTER", relTo, position.relativePoint or position.point or "CENTER", Round(position.x or 0), Round(position.y or 0)
+      local relTo = ResolveSingleUnitHolderParent(position, owner.frames[unitKey], unitKey)
+      return position.point, relTo, position.relativePoint, Round(position.x), Round(position.y)
     end,
     shouldShow = function(unitKey, owner, cfg)
-      local db = owner.db and owner.db.profile
-      return db
-        and db.enabled ~= false
-        and cfg
+      return owner.db.profile.enabled ~= false
         and cfg.enabled ~= false
         and ns.Flags.IsEditing == true
     end,
@@ -1828,9 +1729,6 @@ function UF:EnsureMovers()
     onGhostResetPosition = function(unitKey, owner)
       local cfg = owner:GetPositionConfig(unitKey, true)
       local defaults = owner:GetDefaultUnitConfig(unitKey)
-      if not cfg or not defaults then
-        return
-      end
 
       cfg.point = defaults.point
       cfg.relativeTo = defaults.relativeTo
@@ -1859,14 +1757,14 @@ end
 function UF:SetMoversVisible(show)
   if show then
     self:EnsureMovers()
-  elseif self.frames and self.frames.player then
+  elseif self.frames.player then
     UFIndicators.RefreshPlayerRaidTargetIndicator(self.frames.player)
   end
 
   FrameUtil.SetGhostMoversVisible(self, show, {
     keyPrefix = "UF_",
     isEnabled = function(owner)
-      return owner and owner.db and owner.db.profile and owner.db.profile.enabled ~= false
+      return owner.db.profile.enabled ~= false
     end,
   })
 end
@@ -1904,9 +1802,9 @@ function UF:RefreshSingleUnit(unit, mode)
 
   local function RefreshUnit(unitToken)
     local cfg = self:ResolveUnitConfig(unitToken, db)
-    local frame = self.frames and self.frames[unitToken]
+    local frame = self.frames[unitToken]
 
-    if not cfg or cfg.enabled == false then
+    if cfg.enabled == false then
       self:HideSingleUnitFrame(unitToken)
 
       if db.hideBlizzard == true then
@@ -2059,7 +1957,7 @@ function UF.AfterStyleCallback(frame)
     end
   end
 
-  if frame.config and frame.config.hideHealth == true then
+  if frame.config.hideHealth == true then
     frame:DisableElement("Health")
   end
 
@@ -2115,7 +2013,6 @@ function UF:OnInitialize()
 
   self.frames = {}
   self.units = {}
-  self.headers = self.headers or {}
 
   self:EnsureConfigDefaults(self.db.profile)
   UFStyle.ResolveMedia(self)
@@ -2249,7 +2146,6 @@ local P = select(1, ns.Pleebug:DropIn(UF, { name = "UnitFrames.Core", trackEmbed
   UF.ApplyFrameVisibilityAndRange = P:Def("UF.ApplyFrameVisibilityAndRange", UF.ApplyFrameVisibilityAndRange)
   UF.SuspendFrameElements = P:Def("UF.SuspendFrameElements", UF.SuspendFrameElements)
   UF.RestoreFrameElements = P:Def("UF.RestoreFrameElements", UF.RestoreFrameElements)
-  UF.ForceUnitData = P:Def("UF.ForceUnitData", UF.ForceUnitData)
   UF.RefreshUnitFrame = P:Def("UF.RefreshUnitFrame", UF.RefreshUnitFrame)
   UF.DisableFrameRuntime = P:Def("UF.DisableFrameRuntime", UF.DisableFrameRuntime)
   UF.RegisterSingleStyle = P:Def("UF.RegisterSingleStyle", UF.RegisterSingleStyle)

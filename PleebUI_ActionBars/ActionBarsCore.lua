@@ -43,12 +43,10 @@ local ipairs = ipairs
 local next = next
 local select = select
 local type = type
-local tonumber = tonumber
 local tostring = tostring
 local math_floor = math.floor
 local math_max = math.max
 local unpack = unpack
-local wipe = wipe
 
 local Round = Pixel.Round
 
@@ -138,10 +136,10 @@ end
 local CopyColor = ns.Util.CopyColor
 
 local function PickField(useCustom, customSkin, baseSkin, field)
-  if useCustom and customSkin and customSkin[field] ~= nil then
+  if useCustom and customSkin[field] ~= nil then
     return customSkin[field]
   end
-  return baseSkin and baseSkin[field]
+  return baseSkin[field]
 end
 
 local function PickFontFace(useCustom, customSkin, baseSkin, prefix)
@@ -166,22 +164,15 @@ end
 function Core:PrepareProfile()
   local db = self:GetDB()
 
-  db.movers = db.movers or {}
-  db.bars = db.bars or {}
-  db.overrides = db.overrides or {}
   for barNumber = 1, 12 do
-    local barKey = tostring(barNumber)
-    local barDB = db.bars[barKey] or {}
-    db.bars[barKey] = barDB
+    local barDB = db.bars[tostring(barNumber)]
     barDB.buttonOffset = math_floor(Clamp(barDB.buttonOffset, 0, 11))
     barDB.flyoutDirection = NormalizeFlyoutDirection(barDB.flyoutDirection)
     if type(barDB.visibility) ~= "table" then
       barDB.visibility = {}
     end
   end
-  db.bars.pet = db.bars.pet or {}
-  db.bars.pet.buttonCount = Clamp(db.bars.pet.buttonCount or 10, 1, 10)
-  db.skin = db.skin or {}
+  db.bars.pet.buttonCount = Clamp(db.bars.pet.buttonCount, 1, 10)
   db.tooltipMode = NormalizeTooltipMode(db.tooltipMode)
 
   self:RefreshRuntimeSettings()
@@ -194,13 +185,11 @@ function Core:RefreshRuntimeSettings()
   self.alwaysShowGrid = db.alwaysShowGrid ~= false
   self.countdownForCooldowns = db.countdownForCooldowns ~= false
   self.spellUIForceAlpha = db.spellUIForceAlpha == true
-  self.tooltipMode = NormalizeTooltipMode(db.tooltipMode)
+  self.tooltipMode = db.tooltipMode
   self.useBlizzardVehicleUI = db.useBlizzardVehicleUI == true
 end
 
 function Core:InvalidateCaches(flags)
-  flags = type(flags) == "table" and flags or { full = true }
-
   if flags.full or flags.layout or flags.skin or flags.fonts or flags.alpha or flags.text or flags.backdrop then
     self.skinCache = {}
   end
@@ -211,8 +200,6 @@ function Core:InvalidateCaches(flags)
 end
 
 function Core:InvalidateBarCache(barKey, flags)
-  flags = type(flags) == "table" and flags or { full = true }
-
   if flags.full or flags.layout or flags.skin or flags.fonts or flags.alpha or flags.text or flags.backdrop then
     self.skinCache[barKey] = nil
   end
@@ -222,7 +209,7 @@ function Core:InvalidateBarCache(barKey, flags)
   end
 end
 
-function Core:GetEffectiveSkin(barKey, defaultSize)
+function Core:GetEffectiveSkin(barKey)
   local cached = self.skinCache[barKey]
   if cached then
     return cached
@@ -231,44 +218,44 @@ function Core:GetEffectiveSkin(barKey, defaultSize)
   local db = self:GetDB()
   local base = db.skin
   local override = db.overrides[barKey]
-  local custom = override and override.skin or nil
-  local useCustom = override and override.useCustom == true or false
+  local custom = override and override.skin
+  local useCustom = custom and override.useCustom == true
   local skin = {}
 
-  skin.iconSize = Round(PickField(useCustom, custom, base, "iconSize") or defaultSize or 35)
-  skin.iconSpacing = Round(PickField(useCustom, custom, base, "iconSpacing") or 2)
-  skin.iconsPerRow = Clamp(PickField(useCustom, custom, base, "iconsPerRow") or 12, 1, 12)
-  skin.iconsPerBar = math_floor(Clamp(PickField(useCustom, custom, base, "iconsPerBar") or 12, 1, 12) + 0.5)
+  skin.iconSize = Round(PickField(useCustom, custom, base, "iconSize"))
+  skin.iconSpacing = Round(PickField(useCustom, custom, base, "iconSpacing"))
+  skin.iconsPerRow = Clamp(PickField(useCustom, custom, base, "iconsPerRow"), 1, 12)
+  skin.iconsPerBar = math_floor(Clamp(PickField(useCustom, custom, base, "iconsPerBar"), 1, 12) + 0.5)
 
-  skin.borderSize = tonumber(PickField(useCustom, custom, base, "borderSize")) or 0
-  skin.borderColor = CopyColor(PickField(useCustom, custom, base, "borderColor"), { 0.20, 0.20, 0.24, 1 })
+  skin.borderSize = PickField(useCustom, custom, base, "borderSize")
+  skin.borderColor = CopyColor(PickField(useCustom, custom, base, "borderColor"))
 
-  skin.frameBorderSize = tonumber(PickField(useCustom, custom, base, "frameBorderSize") or db.frameBorderSize) or 0
-  skin.frameBorderColor = CopyColor(PickField(useCustom, custom, base, "frameBorderColor") or db.frameBorderColor, { 0.20, 0.20, 0.24, 1 })
-  skin.frameBgColor = CopyColor(PickField(useCustom, custom, base, "frameBgColor") or db.frameBgColor, { 0, 0, 0, 0.7 })
+  skin.frameBorderSize = PickField(useCustom, custom, base, "frameBorderSize")
+  skin.frameBorderColor = CopyColor(PickField(useCustom, custom, base, "frameBorderColor"))
+  skin.frameBgColor = CopyColor(PickField(useCustom, custom, base, "frameBgColor"))
   skin.showBarBackground = PickField(useCustom, custom, base, "showBarBackground") ~= false
 
-  skin.fontSize = tonumber(PickField(useCustom, custom, base, "fontSize")) or 12
-  skin.fontOutline = PickField(useCustom, custom, base, "fontOutline") or "OUTLINE"
-  skin.fontColor = CopyColor(PickField(useCustom, custom, base, "fontColor"), { 1, 1, 1, 1 })
+  skin.fontSize = PickField(useCustom, custom, base, "fontSize")
+  skin.fontOutline = PickField(useCustom, custom, base, "fontOutline")
+  skin.fontColor = CopyColor(PickField(useCustom, custom, base, "fontColor"))
 
   skin.hotkeyFontFace = PickFontFace(useCustom, custom, base, "hotkey")
-  skin.hotkeyFontSize = tonumber(PickField(useCustom, custom, base, "hotkeyFontSize")) or skin.fontSize
+  skin.hotkeyFontSize = PickField(useCustom, custom, base, "hotkeyFontSize")
   skin.hotkeyFontOutline = PickField(useCustom, custom, base, "hotkeyFontOutline") or skin.fontOutline
   skin.hotkeyFontColor = CopyColor(PickField(useCustom, custom, base, "hotkeyFontColor"), skin.fontColor)
 
   skin.macroFontFace = PickFontFace(useCustom, custom, base, "macro")
-  skin.macroFontSize = tonumber(PickField(useCustom, custom, base, "macroFontSize")) or skin.fontSize
+  skin.macroFontSize = PickField(useCustom, custom, base, "macroFontSize")
   skin.macroFontOutline = PickField(useCustom, custom, base, "macroFontOutline") or skin.fontOutline
   skin.macroFontColor = CopyColor(PickField(useCustom, custom, base, "macroFontColor"), skin.fontColor)
 
   skin.chargeFontFace = PickFontFace(useCustom, custom, base, "charge")
-  skin.chargeFontSize = tonumber(PickField(useCustom, custom, base, "chargeFontSize")) or skin.fontSize
+  skin.chargeFontSize = PickField(useCustom, custom, base, "chargeFontSize")
   skin.chargeFontOutline = PickField(useCustom, custom, base, "chargeFontOutline") or skin.fontOutline
   skin.chargeFontColor = CopyColor(PickField(useCustom, custom, base, "chargeFontColor"), skin.fontColor)
 
   skin.cooldownFontFace = PickFontFace(useCustom, custom, base, "cooldown")
-  skin.cooldownFontSize = tonumber(PickField(useCustom, custom, base, "cooldownFontSize")) or skin.fontSize
+  skin.cooldownFontSize = PickField(useCustom, custom, base, "cooldownFontSize")
   skin.cooldownFontOutline = PickField(useCustom, custom, base, "cooldownFontOutline") or skin.fontOutline
   skin.cooldownFontColor = CopyColor(PickField(useCustom, custom, base, "cooldownFontColor"), skin.fontColor)
 
@@ -277,10 +264,10 @@ function Core:GetEffectiveSkin(barKey, defaultSize)
   skin.showMacroText = PickField(useCustom, custom, base, "showMacroText") ~= false
   skin.showChargeText = PickField(useCustom, custom, base, "showChargeText") ~= false
 
-  skin.alpha = Clamp(PickField(useCustom, custom, base, "alpha") or 1, 0, 1)
-  skin.fadeOutAlpha = Clamp(PickField(useCustom, custom, base, "fadeOutAlpha") or 0, 0, 1)
+  skin.alpha = Clamp(PickField(useCustom, custom, base, "alpha"), 0, 1)
+  skin.fadeOutAlpha = Clamp(PickField(useCustom, custom, base, "fadeOutAlpha"), 0, 1)
   skin.fadeOutEnabled = PickField(useCustom, custom, base, "fadeOutEnabled") == true
-  skin.fadeOutDuration = Clamp(PickField(useCustom, custom, base, "fadeOutDuration") or 0, 0, 10)
+  skin.fadeOutDuration = Clamp(PickField(useCustom, custom, base, "fadeOutDuration"), 0, 10)
   skin.version = self.skinVersion
 
   self.skinCache[barKey] = skin
@@ -288,15 +275,10 @@ function Core:GetEffectiveSkin(barKey, defaultSize)
 end
 
 function Core:GetSpecialSkin(barKey, defaultSize)
-  local skin = self:GetEffectiveSkin(barKey, defaultSize)
-  local db = self:GetDB()
-  local override = db.overrides and db.overrides[barKey]
-  local customSize
-  if override and override.useCustom == true and override.skin then
-    customSize = override.skin.iconSize
-  end
+  local skin = self:GetEffectiveSkin(barKey)
+  local override = self:GetDB().overrides[barKey]
 
-  if customSize == nil then
+  if not (override and override.useCustom == true and override.skin and override.skin.iconSize) then
     skin.iconSize = Round(defaultSize)
   end
 
@@ -310,7 +292,7 @@ local function HideRegion(region)
 end
 
 local function StyleButtonStateTexture(texture, icon, red, green, blue, alpha)
-  if not texture or not icon then return end
+  if not texture then return end
 
   texture:SetColorTexture(red, green, blue, alpha)
   texture:ClearAllPoints()
@@ -325,17 +307,11 @@ local function StyleButtonStateTextures(button, icon)
 
   button.__puiActionBarStateTexturesStyled = true
 
-  local pushed = button.GetPushedTexture and button:GetPushedTexture()
-  local highlight = button.GetHighlightTexture and button:GetHighlightTexture()
-  local checked = button.GetCheckedTexture and button:GetCheckedTexture()
-
-  StyleButtonStateTexture(pushed, icon, 0.9, 0.8, 0.1, 0.3)
-  StyleButtonStateTexture(highlight, icon, 1, 1, 1, 0.3)
+  StyleButtonStateTexture(button:GetPushedTexture(), icon, 0.9, 0.8, 0.1, 0.3)
+  StyleButtonStateTexture(button:GetHighlightTexture(), icon, 1, 1, 1, 0.3)
   if button.__puiActionBarManaged then
     StyleButtonStateTexture(button.Flash, icon, 1, 0.08, 0.08, 0.55)
-  end
-  if button.__puiActionBarManaged then
-    HideRegion(checked)
+    HideRegion(button:GetCheckedTexture())
     local border = CreateFrame("Frame", nil, button, "BackdropTemplate")
     border:SetFrameLevel(button:GetFrameLevel() + 11)
     border:SetAllPoints(icon)
@@ -343,8 +319,8 @@ local function StyleButtonStateTextures(button, icon)
     border:SetBackdropBorderColor(1, 0.78, 0.15, 1)
     border:SetShown(button:GetChecked())
     button.__puiCheckedBorder = border
-  else
-    StyleButtonStateTexture(checked, icon, 1, 1, 1, 0.3)
+  elseif button:IsObjectType("CheckButton") then
+    StyleButtonStateTexture(button:GetCheckedTexture(), icon, 1, 1, 1, 0.3)
   end
 end
 
@@ -387,7 +363,7 @@ local function EnsureEquippedBorderVisual(button, icon)
   local frame = CreateFrame("Frame", nil, button)
   frame:SetFrameLevel(button:GetFrameLevel() + 10)
   frame:EnableMouse(false)
-  frame:SetAllPoints(icon or button)
+  frame:SetAllPoints(icon)
   frame:Hide()
 
   visual = {
@@ -427,21 +403,15 @@ local function LayoutEquippedBorderVisual(button)
 end
 
 local function ManagedEquippedBorderShown(border)
-  local button = Core.equippedBorderButtons[border]
-  if not button then
-    return
-  end
-
   border:SetAlpha(0)
-  local visual = button.__puiActionBarEquippedBorder
+  local visual = Core.equippedBorderButtons[border].__puiActionBarEquippedBorder
   if visual then
     visual.frame:Show()
   end
 end
 
 local function ManagedEquippedBorderHidden(border)
-  local button = Core.equippedBorderButtons[border]
-  local visual = button and button.__puiActionBarEquippedBorder
+  local visual = Core.equippedBorderButtons[border].__puiActionBarEquippedBorder
   if visual then
     visual.frame:Hide()
   end
@@ -449,9 +419,6 @@ end
 
 local function StyleManagedEquippedBorder(button, icon)
   local border = button.Border
-  if not border then
-    return
-  end
 
   if not button.__puiActionBarEquippedBorderStyled then
     Core.equippedBorderButtons[border] = button
@@ -474,33 +441,6 @@ local function StyleManagedEquippedBorder(button, icon)
   end
 end
 
-function Core:NormalizeButtonRegions(button)
-  local name = button:GetName()
-  local icon = button.icon or button.Icon or (name and _G[name .. "Icon"])
-  local cooldown = button.cooldown or button.Cooldown or (name and _G[name .. "Cooldown"])
-  local hotkey = button.HotKey or button.hotkey or (name and _G[name .. "HotKey"])
-  local count = button.Count or button.count or (name and _G[name .. "Count"])
-  local macro = button.Name or button.nameText or (name and _G[name .. "Name"])
-
-  if not button.icon and icon then
-    button.icon = icon
-  end
-  if not button.cooldown and cooldown then
-    button.cooldown = cooldown
-  end
-  if not button.HotKey and hotkey then
-    button.HotKey = hotkey
-  end
-  if not button.Count and count then
-    button.Count = count
-  end
-  if not button.Name and macro then
-    button.Name = macro
-  end
-
-  return icon
-end
-
 local TEXT_REGIONS = {
   hotkey = { region = "HotKey", visible = "showHotkeyText", point = "TOPRIGHT", x = -2, y = -2 },
   charge = { region = "Count", visible = "showChargeText", point = "BOTTOMRIGHT", x = -2, y = 2 },
@@ -514,7 +454,7 @@ function Core:ApplyAuxiliaryFonts(button, skin, changes)
     if text and (not changes or change) then
       if not changes or change.font then
         Theme.SetRuntimeFont(text, ns.OptionsUtil.FetchFontPath(skin[role .. "FontFace"]),
-          Theme.ResolveFontSize(Clamp(skin[role .. "FontSize"], 6, 72), "actionBars"), skin[role .. "FontOutline"] or "")
+          Theme.ResolveFontSize(Clamp(skin[role .. "FontSize"], 6, 72), "actionBars"), skin[role .. "FontOutline"])
         text:SetTextColor(unpack(skin[role .. "FontColor"]))
       end
       if not changes or change.visibility then
@@ -533,8 +473,8 @@ function Core:QueueCooldownFont(cooldown, skin)
     IconSkin.QueueCooldownText(cooldown, {
       font = skin.cooldownFontFace,
       size = Clamp(skin.cooldownFontSize, 6, 72),
-      flags = skin.cooldownFontOutline or "",
-      color = CopyColor(skin.cooldownFontColor, skin.fontColor),
+      flags = skin.cooldownFontOutline,
+      color = skin.cooldownFontColor,
       scope = "actionBars",
     })
   end
@@ -544,7 +484,7 @@ function Core:RefreshOptionState(flags, barKey)
   for _, bar in pairs(self.bars) do
     local key = bar.dbKey
     if (not barKey or key == barKey) and (STANDARD_BAR_KEYS[key] or key == "pet" or key == "stance") then
-      local skin = STANDARD_BAR_KEYS[key] and self:GetEffectiveSkin(key, bar.defaultSize)
+      local skin = STANDARD_BAR_KEYS[key] and self:GetEffectiveSkin(key)
         or self:GetSpecialSkin(key, bar.defaultSize)
       if flags.backdrop then
         if STANDARD_BAR_KEYS[key] then self.subsystems.standard:RefreshLayout(key)
@@ -566,17 +506,17 @@ function Core:RefreshOptionState(flags, barKey)
           button.__puiActionBarSkin = skin
         end
         if STANDARD_BAR_KEYS[key] then
-          if flags.buttonLock then button:SetAttribute("buttonlock", self.lockActionBars ~= false) end
-          if flags.keyDown then button:SetAttribute("pui-cast-on-down", self.castOnKeyDown ~= false) end
+          if flags.buttonLock then button:SetAttribute("buttonlock", self.lockActionBars) end
+          if flags.keyDown then button:SetAttribute("pui-cast-on-down", self.castOnKeyDown) end
           if flags.grid and button.__puiActionActive and button.__puiHasAction ~= true then
-            button:SetAlpha((self.alwaysShowGrid ~= false or self.actionGridShown == true) and 1 or 0)
+            button:SetAlpha((self.alwaysShowGrid or self.actionGridShown) and 1 or 0)
           end
         end
       end
     end
   end
   if flags.text and (not barKey or barKey == "1") then
-    local skin = self:GetEffectiveSkin("1", 35)
+    local skin = self:GetEffectiveSkin("1")
     for button in pairs(self.subsystems.standard.skinnedFlyoutButtons) do
       self:ApplyAuxiliaryFonts(button, skin, flags.text)
       if flags.text.cooldown then
@@ -602,7 +542,7 @@ function Core:ApplyCooldownAppearance(cooldown, skin, hideNumbers, swipeColor)
     return
   end
 
-  local version = skin.version or 0
+  local version = skin.version
   local needsStyle = cooldown.__puiActionBarStyleVersion ~= version
   local needsDrawSwipe = cooldown.__puiActionBarDrawSwipe ~= true
   local needsSwipeColor = swipeColor
@@ -618,12 +558,7 @@ function Core:ApplyCooldownAppearance(cooldown, skin, hideNumbers, swipeColor)
     return
   end
 
-  local parent = cooldown:GetParent()
-  local protected = cooldown.IsProtected and cooldown:IsProtected()
-  if not protected and parent and parent.IsProtected then
-    protected = parent:IsProtected()
-  end
-  if InCombatLockdown() and protected then
+  if InCombatLockdown() and (cooldown:IsProtected() or cooldown:GetParent():IsProtected()) then
     self:QueueCooldownStyle(cooldown, skin, hideNumbers, swipeColor)
     return
   end
@@ -652,23 +587,14 @@ function Core:ApplyCooldownAppearance(cooldown, skin, hideNumbers, swipeColor)
 end
 
 function Core:ApplyButtonCooldownAppearance(button, skin)
-  if not button or not skin then return end
-
-  local showNumbers = skin.showCooldownText ~= false
-  self:ApplyCooldownAppearance(button.cooldown, skin, not showNumbers)
-  self:ApplyCooldownAppearance(button.chargeCooldown, skin, not showNumbers, CHARGE_SWIPE_COLOR)
-
-  local lossOfControl = button.lossOfControlCooldown
-  if lossOfControl then
-    self:ApplyCooldownAppearance(lossOfControl, skin, true)
-  end
-
+  local hideNumbers = not skin.showCooldownText
+  self:ApplyCooldownAppearance(button.cooldown, skin, hideNumbers)
+  self:ApplyCooldownAppearance(button.chargeCooldown, skin, hideNumbers, CHARGE_SWIPE_COLOR)
+  self:ApplyCooldownAppearance(button.lossOfControlCooldown, skin, true)
 end
 
 function Core:ApplyButtonAppearance(button, skin)
-  if not button or not skin then return end
-
-  local icon = self:NormalizeButtonRegions(button)
+  local icon = button.icon
 
   if not button.__puiActionBarStripped then
     button.__puiActionBarStripped = true
@@ -682,23 +608,20 @@ function Core:ApplyButtonAppearance(button, skin)
     IconSkin.MakeIconSquare(button, { crop = 0.08 })
   end
 
-  local visualVersion = skin.version or 0
+  local visualVersion = skin.version
   if button.__puiActionBarVisualVersion ~= visualVersion then
     button.__puiActionBarVisualVersion = visualVersion
 
     IconSkin.ApplyBorder(button, {
-      thickness = math_max(0, tonumber(skin.borderSize) or 0),
-      useThemeColor = false,
-      colorOverride = skin.borderColor,
+      thickness = skin.borderSize,
+      color = skin.borderColor,
     })
 
-    if icon then
-      StyleButtonStateTextures(button, icon)
-    end
+    StyleButtonStateTextures(button, icon)
 
     if button.__puiActionBarManaged then
       StyleManagedEquippedBorder(button, icon)
-    elseif button.Border then
+    else
       HideRegion(button.Border)
     end
 
@@ -749,12 +672,12 @@ end
 function Core:LayoutButtons(bar, skin, buttonCount, perRow)
   local frame = bar.frame
   local buttons = bar.buttons
-  local size = math_max(1, Round(skin.iconSize))
-  local spacing = math_max(0, Round(skin.iconSpacing))
-  local paddingX = skin.showBarBackground and math_max(0, Round(PADDING_X)) or 0
-  local paddingY = skin.showBarBackground and math_max(0, Round(PADDING_Y)) or 0
-  local count = Clamp(buttonCount or skin.iconsPerBar or #buttons, 1, #buttons > 0 and #buttons or 1)
-  local columns = Clamp(perRow or skin.iconsPerRow or count, 1, count)
+  local size = skin.iconSize
+  local spacing = skin.iconSpacing
+  local paddingX = skin.showBarBackground and Round(PADDING_X) or 0
+  local paddingY = skin.showBarBackground and Round(PADDING_Y) or 0
+  local count = Clamp(buttonCount, 1, #buttons)
+  local columns = Clamp(perRow, 1, count)
   local rows = math_floor((count - 1) / columns) + 1
   local width = (columns * size) + ((columns - 1) * spacing) + (paddingX * 2)
   local height = (rows * size) + ((rows - 1) * spacing) + (paddingY * 2)
@@ -810,8 +733,8 @@ function Core:ApplyBackdrop(bar, skin)
   local bg = skin.frameBgColor
   backdrop.background:SetColorTexture(bg[1], bg[2], bg[3], bg[4])
   IconSkin.ApplyBorder(backdrop, {
-    thickness = math_max(0, tonumber(skin.frameBorderSize) or 0),
-    colorOverride = skin.frameBorderColor,
+    thickness = skin.frameBorderSize,
+    color = skin.frameBorderColor,
   })
   backdrop:Show()
 end
@@ -832,10 +755,7 @@ end
 
 function Core:GetDataBarLift()
   local dataBar = _G.PleebUI_DataBar
-  if not (dataBar and dataBar.IsObjectType and dataBar:IsObjectType("Frame")) then
-    return 0
-  end
-  return (tonumber(dataBar:GetHeight()) or 0) * (tonumber(dataBar:GetScale()) or 1)
+  return dataBar and dataBar:GetHeight() * dataBar:GetScale() or 0
 end
 
 function Core:ResolveDefaultPoint(defaultPoint)
@@ -843,17 +763,16 @@ function Core:ResolveDefaultPoint(defaultPoint)
     defaultPoint = defaultPoint()
   end
 
-  local point, relativeTo, relativePoint, x, y = unpack(defaultPoint or {})
+  local point, relativeTo, relativePoint, x, y = unpack(defaultPoint)
   if type(relativeTo) == "string" then
     relativeTo = _G[relativeTo]
   end
-  relativeTo = relativeTo or UIParent
 
   if relativeTo == UIParent and relativePoint == "BOTTOM" then
-    y = (tonumber(y) or 0) + self:GetDataBarLift()
+    y = y + self:GetDataBarLift()
   end
 
-  return point or "CENTER", relativeTo, relativePoint or "CENTER", tonumber(x) or 0, tonumber(y) or 0
+  return point, relativeTo, relativePoint, x, y
 end
 
 function Core:GetSavedPoint(bar)
@@ -882,9 +801,9 @@ local VERTICAL_CENTER_POINTS = {
 
 local function SnapActionBarAnchorOffset(value, frameSize, frameCentered, relativeSize, relativeCentered)
   local onePixel = Pixel.GetOnePixel()
-  local valuePixels = (tonumber(value) or 0) / onePixel
-  local framePixels = math_floor(((tonumber(frameSize) or 0) / onePixel) + 0.5)
-  local relativePixels = math_floor(((tonumber(relativeSize) or 0) / onePixel) + 0.5)
+  local valuePixels = value / onePixel
+  local framePixels = math_floor((frameSize / onePixel) + 0.5)
+  local relativePixels = math_floor((relativeSize / onePixel) + 0.5)
   local frameHalfPixel = frameCentered and (framePixels % 2 == 1)
   local relativeHalfPixel = relativeCentered and (relativePixels % 2 == 1)
 
@@ -953,10 +872,6 @@ function Core:SaveMoverPosition(bar, moverFrame)
 end
 
 function Core:RegisterMover(bar)
-  if not bar.moverKey then
-    return
-  end
-
   if bar.mover then
     FrameUtil:RefreshGhostMover(bar.moverKey)
     return
@@ -980,7 +895,6 @@ function Core:RegisterMover(bar)
     if STANDARD_BAR_KEYS[barKey]
       or barKey == "pet"
       or barKey == "stance"
-      or barKey == "possess"
     then
       self:RefreshBar(barKey, flags)
     else
@@ -990,7 +904,7 @@ function Core:RegisterMover(bar)
 
   local function BuildQuickSettings()
     local db = self:GetDB()
-    local skin = self:GetEffectiveSkin(barKey, bar.defaultSize)
+    local skin = self:GetEffectiveSkin(barKey)
 
     local controls = {
       {
@@ -1117,11 +1031,7 @@ function Core:RegisterMover(bar)
           if barKey == "pet" then
             return db.bars.pet.buttonCount
           end
-
-          local value = tonumber(skin.iconsPerBar) or 12
-          if value < 1 then value = 1 end
-          if value > 12 then value = 12 end
-          return value
+          return skin.iconsPerBar
         end,
         set = function(value)
           if barKey == "pet" then
@@ -1130,10 +1040,7 @@ function Core:RegisterMover(bar)
             return
           end
 
-          local val = tonumber(value) or 12
-          if val < 1 then val = 1 end
-          if val > 12 then val = 12 end
-          GetCustomSkin().iconsPerBar = val
+          GetCustomSkin().iconsPerBar = value
           Addon:ApplyOptionsChange("ActionBars", {
             bars = {
               [barKey] = { layout = true },
@@ -1169,7 +1076,7 @@ function Core:RegisterMover(bar)
 
     return {
       ownerKey = bar.moverKey,
-      title = bar.label or "Action Bar",
+      title = bar.label,
       description = "Live Action Bar settings.",
       controls = controls,
     }
@@ -1177,7 +1084,7 @@ function Core:RegisterMover(bar)
 
   bar.mover = FrameUtil:EnsureGhostMover(bar.moverKey, {
     frameName = bar.frame:GetName() .. "Mover",
-    label = bar.label or bar.moverKey,
+    label = bar.label,
     moduleKey = "actionBars",
     moduleLabel = "Action Bars",
     ghost = false,
@@ -1212,29 +1119,26 @@ function Core:RegisterMover(bar)
         return ActionBar:IsEnabled() and self:IsBarEnabled(bar)
       end,
       getSizeState = function()
-        local effective = self:GetEffectiveSkin(barKey, bar.defaultSize)
+        local effective = self:GetEffectiveSkin(barKey)
         return {
           iconSize = effective.iconSize,
           iconSpacing = effective.iconSpacing,
         }
       end,
       copySizeFrom = function(sourceEntry)
-        local sourceOptions = sourceEntry and sourceEntry.opts and sourceEntry.opts.smartSnap
-        local sourceState = sourceOptions and type(sourceOptions.getSizeState) == "function"
-          and sourceOptions.getSizeState(sourceEntry.frame, sourceEntry.key)
-          or nil
-        if not sourceState then
+        local getSizeState = sourceEntry.opts.smartSnap.getSizeState
+        if not getSizeState then
           return
         end
 
-        local effective = self:GetEffectiveSkin(barKey, bar.defaultSize)
+        local sourceState = getSizeState(sourceEntry.frame, sourceEntry.key)
         local custom = GetCustomSkin()
-        custom.iconSize = Round(sourceState.iconSize or effective.iconSize)
-        custom.iconSpacing = Round(sourceState.iconSpacing or effective.iconSpacing)
+        custom.iconSize = Round(sourceState.iconSize)
+        custom.iconSpacing = Round(sourceState.iconSpacing)
         Refresh({ layout = true, skin = true })
       end,
       getDesign = function()
-        local effective = self:GetEffectiveSkin(barKey, bar.defaultSize)
+        local effective = self:GetEffectiveSkin(barKey)
         return {
           borderSize = effective.borderSize,
           borderColor = CopyColor(effective.borderColor),
@@ -1257,10 +1161,6 @@ function Core:RegisterMover(bar)
         }
       end,
       applyDesign = function(design)
-        if type(design) ~= "table" then
-          return
-        end
-
         local custom = GetCustomSkin()
         custom.borderSize = design.borderSize
         custom.borderColor = CopyColor(design.borderColor)
@@ -1398,14 +1298,11 @@ function Core:AttachAuxiliaryBindings(button, bindingAction)
 end
 
 function Core:ReassignBarBindings(bar, mapping)
-  if InCombatLockdown() or not bar or not bar.frame then
+  if InCombatLockdown() then
     return
   end
 
   ClearOverrideBindings(bar.frame)
-  if not mapping or not self:IsBarEnabled(bar) then
-    return
-  end
 
   for index, button in ipairs(bar.buttons) do
     self:BindButtonKeys(bar, button, mapping:format(index), "PUI_Keybind")
@@ -1413,19 +1310,14 @@ function Core:ReassignBarBindings(bar, mapping)
 end
 
 function Core:RegisterSubsystem(key, subsystem)
-  if not key or not subsystem then return end
-
-  if not self.subsystems[key] then
-    self.subsystemOrder[#self.subsystemOrder + 1] = key
-  end
-
+  self.subsystemOrder[#self.subsystemOrder + 1] = key
   self.subsystems[key] = subsystem
 end
 
 function Core:ForEachSubsystem(method, ...)
   for _, key in ipairs(self.subsystemOrder) do
     local subsystem = self.subsystems[key]
-    local callback = subsystem and subsystem[method]
+    local callback = subsystem[method]
     if callback then
       callback(subsystem, ...)
     end
@@ -1439,43 +1331,30 @@ local function SetCVarIfChanged(name, value)
 end
 
 function Core:SyncCVars(flags)
-  local all = not flags or flags.full or flags.cvars
-  if all or flags.buttonLock then SetCVarIfChanged("lockActionBars", self.lockActionBars ~= false and "1" or "0") end
-  if all or flags.keyDown then SetCVarIfChanged("ActionButtonUseKeyDown", self.castOnKeyDown ~= false and "1" or "0") end
-  if all or flags.grid then SetCVarIfChanged("alwaysShowActionBars", self.alwaysShowGrid ~= false and "1" or "0") end
-  if all or flags.countdown then SetCVarIfChanged("countdownForCooldowns", self.countdownForCooldowns ~= false and "1" or "0") end
+  local all = flags.full or flags.cvars
+  if all or flags.buttonLock then SetCVarIfChanged("lockActionBars", self.lockActionBars and "1" or "0") end
+  if all or flags.keyDown then SetCVarIfChanged("ActionButtonUseKeyDown", self.castOnKeyDown and "1" or "0") end
+  if all or flags.grid then SetCVarIfChanged("alwaysShowActionBars", self.alwaysShowGrid and "1" or "0") end
+  if all or flags.countdown then SetCVarIfChanged("countdownForCooldowns", self.countdownForCooldowns and "1" or "0") end
 end
 
 
 local function HideBlizzardActionFrame(frame, clearEvents)
-  if not frame then
-    return
-  end
-
   if clearEvents then
     frame:UnregisterAllEvents()
   end
 
-  if frame.HideBase then
-    frame:HideBase()
-  else
-    frame:Hide()
-  end
-
+  frame:HideBase()
   frame:SetParent(BLIZZARD_ACTION_BAR_HIDER)
 end
 
 local function HideBlizzardActionButton(button)
-  if not button then
-    return
-  end
-
   button:Hide()
   button:UnregisterAllEvents()
-  if not ns.Client.IsForever and button.SetAttributeNoHandler then
-    button:SetAttributeNoHandler("statehidden", true)
-  else
+  if ns.Client.IsForever then
     button:SetAttribute("statehidden", true)
+  else
+    button:SetAttributeNoHandler("statehidden", true)
   end
   button.bar = nil
 end
@@ -1505,32 +1384,23 @@ function Core:HideBlizzardBars()
   local replacedButtons = {}
   for index = 1, 12 do
     for _, prefix in ipairs(BLIZZARD_ACTION_BUTTON_PREFIXES) do
-      local button = _G[prefix .. index]
-      if button then
-        replacedButtons[button] = true
-      end
+      replacedButtons[_G[prefix .. index]] = true
     end
   end
 
   if not ns.Client.IsForever then
     -- These buttons are replaced for the rest of the session. UnregisterAllEvents
     -- alone leaves them in Blizzard's shared dispatchers alongside the override buttons.
-    local buttonEvents = _G.ActionBarButtonEventsFrame
-    local frames = buttonEvents and buttonEvents.frames
-    if frames then
-      for key, button in pairs(frames) do
-        if replacedButtons[button] then
-          -- Keep the remaining entries in place to avoid rewriting live button references.
-          frames[key] = nil
-        end
+    local frames = _G.ActionBarButtonEventsFrame.frames
+    for key, button in pairs(frames) do
+      if replacedButtons[button] then
+        -- Keep the remaining entries in place to avoid rewriting live button references.
+        frames[key] = nil
       end
     end
 
-    local actionEvents = _G.ActionBarActionEventsFrame
-    if actionEvents and actionEvents.UnregisterFrame then
-      for button in pairs(replacedButtons) do
-        actionEvents:UnregisterFrame(button)
-      end
+    for button in pairs(replacedButtons) do
+      _G.ActionBarActionEventsFrame:UnregisterFrame(button)
     end
   end
 
@@ -1579,12 +1449,9 @@ function Core:SetActionGridShown(shown)
   self.actionGridShown = shown
 
   for _, bar in pairs(self.bars) do
-    local buttons = bar.buttons
-    if buttons then
-      for _, button in ipairs(buttons) do
-        if button.__puiActionActive and button.__puiHasAction ~= true then
-          button:SetAlpha((self.alwaysShowGrid ~= false or shown) and 1 or 0)
-        end
+    for _, button in ipairs(bar.buttons) do
+      if button.__puiActionActive and button.__puiHasAction ~= true then
+        button:SetAlpha((self.alwaysShowGrid or shown) and 1 or 0)
       end
     end
   end
@@ -1595,7 +1462,7 @@ function Core:SetActionGridShown(shown)
 end
 
 function Core:RefreshBarAlpha(bar, useFade)
-  local skin = self:GetEffectiveSkin(bar.dbKey, bar.defaultSize)
+  local skin = self:GetEffectiveSkin(bar.dbKey)
 
   bar.alpha = skin.alpha
   bar.fadeOutAlpha = skin.fadeOutAlpha
@@ -1665,7 +1532,7 @@ function Core:AttachAlphaHandlers(bar)
     bar.frame:SetMouseClickEnabled(false)
   end
 
-  for _, button in ipairs(bar.buttons or {}) do
+  for _, button in ipairs(bar.buttons) do
     if not button.__puiActionBarMouseMotionPropagates then
       button.__puiActionBarMouseMotionPropagates = true
       button:SetPropagateMouseMotion(true)
@@ -1692,12 +1559,10 @@ function Core:RegisterSpellUICallbacks()
 end
 
 local function MergeRefreshFlags(target, flags)
-  flags = type(flags) == "table" and flags or { full = true }
-
   for key, value in pairs(flags) do
     if type(value) == "table" then
       local child = target[key]
-      if type(child) ~= "table" then
+      if not child then
         child = {}
         target[key] = child
       end
@@ -1709,12 +1574,12 @@ local function MergeRefreshFlags(target, flags)
 end
 
 local function HasBarStyleRefresh(barRequests)
-  if type(barRequests) ~= "table" then
+  if not barRequests then
     return false
   end
 
   for _, flags in pairs(barRequests) do
-    if type(flags) == "table" and (flags.full or flags.skin or flags.fonts) then
+    if flags.full or flags.skin or flags.fonts then
       return true
     end
   end
@@ -1777,7 +1642,7 @@ function Core:QueueSubsystemRefresh(subsystemKey, refreshKey)
 end
 
 function Core:QueueCooldownStyle(cooldown, skin, hideNumbers, swipeColor)
-  local version = skin.version or 0
+  local version = skin.version
   local request = self.pendingCooldownStyles[cooldown]
 
   if request then
@@ -1852,7 +1717,6 @@ function Core:FlushCombatWork()
 end
 
 function Core:RefreshBar(barKey, flags)
-  flags = type(flags) == "table" and flags or { full = true }
   if InCombatLockdown() then
     self:QueueRefresh({ bars = { [barKey] = flags } })
     return
@@ -1887,7 +1751,6 @@ function Core:RefreshBar(barKey, flags)
 end
 
 function Core:RefreshAll(flags)
-  flags = type(flags) == "table" and flags or { full = true }
   if ns.Client.IsForever and flags.profile then
     self:ApplySpellRankUpgrades(ActionBar:IsEnabled() and self:GetDB().upgradeSpellRanks)
   end
@@ -1945,7 +1808,7 @@ function Core:RefreshAll(flags)
       if barFlags.text and barFlags.text.cooldown then cooldownTextChanged = true; break end
     end
   end
-  if not flags.full and type(barRequests) == "table" then
+  if not flags.full and barRequests then
     for barKey, barFlags in pairs(barRequests) do
       self:RefreshBar(barKey, barFlags)
     end
@@ -2095,7 +1958,6 @@ Core.InvalidateCaches = P:Def("Core:InvalidateCaches", Core.InvalidateCaches)
 Core.InvalidateBarCache = P:Def("Core:InvalidateBarCache", Core.InvalidateBarCache)
 Core.GetEffectiveSkin = P:Def("Core:GetEffectiveSkin", Core.GetEffectiveSkin)
 Core.GetSpecialSkin = P:Def("Core:GetSpecialSkin", Core.GetSpecialSkin)
-Core.NormalizeButtonRegions = P:Def("Core:NormalizeButtonRegions", Core.NormalizeButtonRegions)
 Core.ApplyAuxiliaryFonts = P:Def("Core:ApplyAuxiliaryFonts", Core.ApplyAuxiliaryFonts)
 Core.QueueCooldownFont = P:Def("Core:QueueCooldownFont", Core.QueueCooldownFont)
 Core.RefreshOptionState = P:Def("Core:RefreshOptionState", Core.RefreshOptionState)

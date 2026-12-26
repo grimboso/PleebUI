@@ -1,8 +1,8 @@
 
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
-ns.UFPreview = ns.UFPreview or {}
-local Preview = ns.UFPreview
+local Preview = {}
+ns.UFPreview = Preview
 
 local P = select(1, ns.Pleebug:DropIn(Preview))
 
@@ -27,7 +27,6 @@ local pairs = _G.pairs
 local sort = _G.table.sort
 local tonumber = _G.tonumber
 local tostring = _G.tostring
-local type = _G.type
 
 local Theme = ns.Theme
 local Presentation = ns.Presentation
@@ -193,7 +192,7 @@ local BuildRaidAuraPreviewPositions
 local function CopyPreviewPath(path)
   local output = {}
 
-  for index = 1, #(path or {}) do
+  for index = 1, #path do
     output[index] = path[index]
   end
 
@@ -221,10 +220,10 @@ local function ResolveAuraPreviewHealthColor(context, frameColors, themeColors)
       classToken = playerClassToken
     end
 
-    local classColor = classToken and RAID_CLASS_COLORS[classToken]
+    local classColor = RAID_CLASS_COLORS[classToken]
 
     if classColor then
-      return CopyColor(classColor, { 1, 1, 1, 1 })
+      return CopyColor(classColor)
     end
   end
 
@@ -246,10 +245,10 @@ local function ResolveAuraPreviewNameColor(context, frameColors, themeColors)
       classToken = playerClassToken
     end
 
-    local classColor = classToken and RAID_CLASS_COLORS[classToken]
+    local classColor = RAID_CLASS_COLORS[classToken]
 
     if classColor then
-      return CopyColor(classColor, { 1, 1, 1, 1 })
+      return CopyColor(classColor)
     end
   end
 
@@ -287,7 +286,7 @@ end
 
 local function SetPreviewBorder(frame, color, thickness)
   local border = frame.__puiPreviewBorder
-  thickness = math_max(0, ns.Pixel.Round((tonumber(thickness) or 0) * ns.Pixel.GetOnePixel()))
+  thickness = math_max(0, ns.Pixel.Round(thickness * ns.Pixel.GetOnePixel()))
 
   border[1]:SetHeight(thickness)
   border[2]:SetHeight(thickness)
@@ -335,7 +334,7 @@ local function EnsureDispelPreviewVisuals(frame)
 end
 
 local function HideDispelPreviewVisuals(frame)
-  local visuals = frame and frame.__puiDispelPreviewVisuals
+  local visuals = frame.__puiDispelPreviewVisuals
   if not visuals then
     return
   end
@@ -347,7 +346,7 @@ end
 
 local function ConfigureDispelPreviewBorder(visuals, health, bottom, thickness, color)
   local border = visuals.border
-  local edge = math_max(0, ns.Pixel.Round(tonumber(thickness) or 3))
+  local edge = math_max(0, ns.Pixel.Round(thickness))
 
   border.top:ClearAllPoints()
   border.top:SetPoint("BOTTOMLEFT", health, "TOPLEFT", -edge, 0)
@@ -378,21 +377,17 @@ end
 
 local function ApplyDispelPreviewVisuals(frame, context, dispelType)
   local profile = context.styleDB
-  local highlight = profile and profile.debuffHighlight or nil
-  local mode = profile and profile.debuffHighlighting or "NONE"
+  local highlight = profile.debuffHighlight
+  local mode = profile.debuffHighlighting
   local visuals = EnsureDispelPreviewVisuals(frame)
 
   HideDispelPreviewVisuals(frame)
-
-  if not highlight then
-    return
-  end
 
   local color = AuraUtil.GetAuraBorderColor(dispelType)
   local health = frame.Health
   local healthTexture = health:GetStatusBarTexture()
   local power = frame.Power
-  local bottom = power and power:IsShown() and power or health
+  local bottom = power:IsShown() and power or health
 
   visuals.borderHost:SetFrameStrata(frame:GetFrameStrata())
   visuals.borderHost:SetFrameLevel(frame:GetFrameLevel() + 5)
@@ -410,10 +405,10 @@ local function ApplyDispelPreviewVisuals(frame, context, dispelType)
   end
 
   if highlight.blizzardIndicator == true then
-    local size = math_max(8, ns.Pixel.Round(tonumber(highlight.blizzardIndicatorSize) or 18))
-    local position = highlight.blizzardIndicatorPosition or "TOPRIGHT"
-    local xOffset = ns.Pixel.Round(tonumber(highlight.blizzardIndicatorXOffset) or 0)
-    local yOffset = ns.Pixel.Round(tonumber(highlight.blizzardIndicatorYOffset) or 0)
+    local size = math_max(8, ns.Pixel.Round(highlight.blizzardIndicatorSize))
+    local position = highlight.blizzardIndicatorPosition
+    local xOffset = ns.Pixel.Round(highlight.blizzardIndicatorXOffset)
+    local yOffset = ns.Pixel.Round(highlight.blizzardIndicatorYOffset)
 
     visuals.icon:ClearAllPoints()
     visuals.icon:SetPoint(position, frame, position, xOffset, yOffset)
@@ -603,40 +598,37 @@ local function EnableAuraPreviewDurationUpdates(box)
 end
 
 local function IsUnitFrameOverviewPath(path)
-  return type(path) == "table"
-    and path[1] == "unitframes"
-    and path[2] == "general"
+  return path[1] == "unitframes" and path[2] == "general"
 end
 
 local function GetAuraManagerUnitKey(path)
-  local nestedUnitKey = type(path) == "table" and path[3] or nil
+  local nestedUnitKey = path[3]
   if NESTED_UNIT_FRAME_PREVIEW_UNITS[nestedUnitKey] then
     return nestedUnitKey
   end
 
-  local unitKey = type(path) == "table" and path[2] or nil
+  local unitKey = path[2]
   return AURA_MANAGER_UNITS[unitKey] and unitKey or "player"
 end
 
 function Preview.IsUnitFramesOptionsPath(path)
-  return type(path) == "table" and path[1] == "unitframes"
+  return path ~= nil and path[1] == "unitframes"
 end
 
 local function IsDispelPreviewOptionsPath(path)
-  return type(path) == "table"
+  return path ~= nil
     and path[1] == "unitframes"
     and (path[2] == "party" or path[2] == "raid")
     and path[3] == "dispels"
 end
 
 local function GetAuraManagerPathSelection(path)
-  local categoryIndex = type(path) == "table"
-    and path[2] == "player"
+  local categoryIndex = path[2] == "player"
     and path[3] == "pet"
     and 6
     or 5
-  local categoryKey = type(path) == "table" and path[categoryIndex] or nil
-  local selectedID = type(categoryKey) == "string"
+  local categoryKey = path[categoryIndex]
+  local selectedID = categoryKey
     and tonumber(categoryKey:match("^display_(%d+)$")) or nil
   local auraType
   local builtInIDs = ns.UFAuraFilters.BUILT_IN_DISPLAY_IDS
@@ -664,7 +656,6 @@ local function GetAuraManagerPreviewContext(path)
   local dispelPreview = IsDispelPreviewOptionsPath(path)
   local partyPetPreview = grouped
     and unitKey == "party"
-    and type(path) == "table"
     and path[3] == "partypets"
   local frameDB
   local styleDB
@@ -705,7 +696,7 @@ local function GetAuraManagerPreviewContext(path)
       selectedID = nil
 
       if not selectedAuraType then
-        selectedID = tonumber(selectionDB.selectedCustomDisplayID)
+        selectedID = selectionDB.selectedCustomDisplayID
       end
     end
   end
@@ -721,14 +712,12 @@ local function GetAuraManagerPreviewContext(path)
     selectionDB = selectionDB,
     displays = displays,
     selectedID = selectedID,
-    previewZoom = math_min(2, math_max(0.25, tonumber(selectionDB.auraPreviewZoom) or 1)),
+    previewZoom = math_min(2, math_max(0.25, selectionDB.auraPreviewZoom or 1)),
     previewHintSeen = selectionDB.auraPreviewHintSeen == true,
     previewName = partyPetPreview and "Party pet" or nil,
     optionsPath = CopyPreviewPath(path),
     partyPetPreview = partyPetPreview == true,
-    nestedPreview = NESTED_UNIT_FRAME_PREVIEW_UNITS[
-      type(path) == "table" and path[3] or nil
-    ] == true,
+    nestedPreview = NESTED_UNIT_FRAME_PREVIEW_UNITS[path[3]] == true,
     managerPath = unitKey == "pet" and {
       "unitframes",
       "player",
@@ -756,11 +745,8 @@ local function GetPreviewAuraSample(display, index)
 
   local spellIDs = {}
 
-  for spellID in pairs(display.includeSpellIDs or {}) do
-    spellID = tonumber(spellID)
-    if spellID then
-      spellIDs[#spellIDs + 1] = spellID
-    end
+  for spellID in pairs(display.includeSpellIDs) do
+    spellIDs[#spellIDs + 1] = spellID
   end
 
   if #spellIDs > 0 then
@@ -838,7 +824,7 @@ local function NavigateUnitFramePreviewElement(
   optionKey
 )
   ns.PreviewBox.NavigateToOption(
-    context.addon or ns.Addon,
+    context.addon,
     BuildUnitFramePreviewOptionsPath(context, leafKey),
     sectionKey,
     optionKey
@@ -1165,7 +1151,7 @@ local function AcquireAuraPreviewFrame(box, canvas)
 end
 
 local function GetPreviewScale(zoom)
-  return (tonumber(zoom) or 1) / Theme.GetOptionsUIScale()
+  return zoom / Theme.GetOptionsUIScale()
 end
 
 local function BuildAuraPreviewFrame(box, canvas, context)
@@ -1176,12 +1162,12 @@ local function BuildAuraPreviewFrame(box, canvas, context)
   local scale = GetPreviewScale(context.previewZoom)
   local forceNoPower = context.forceNoPower == true
   local themeColors = ns.UFStyle.GetUFThemeColors()
-  local frameColors = type(frameDB.colors) == "table" and frameDB.colors or themeColors
+  local frameColors = frameDB.colors or themeColors
   local healthColor = ResolveAuraPreviewHealthColor(context, frameColors, themeColors)
   local nameColor = ResolveAuraPreviewNameColor(context, frameColors, themeColors)
   local missingColor = CopyColor(frameColors.healthMissing, themeColors.healthMissing)
   local borderColor = CopyColor(frameColors.borderColor or frameColors.border, themeColors.border)
-  local powerColor = CopyColor(Theme.GetColors().accent, { 0.20, 0.65, 1.00, 1 })
+  local powerColor = CopyColor(Theme.GetColors().accent)
   local layout = ns.UFStyle.CalculateFrameLayout(frameDB, context.styleDB, {
     forceNoPower = forceNoPower,
   })
@@ -1216,13 +1202,7 @@ local function BuildAuraPreviewFrame(box, canvas, context)
       ns.Pixel.Round(context.previewY / scale)
     )
   else
-    frame:SetPoint(
-      "CENTER",
-      canvas,
-      "CENTER",
-      0,
-      ns.Pixel.Round((tonumber(context.previewCenterYOffset) or -4) / scale)
-    )
+    frame:SetPoint("CENTER", canvas, "CENTER", 0, 0)
   end
 
   Presentation.Apply("UnitFrame", frame, {
@@ -1240,16 +1220,16 @@ local function BuildAuraPreviewFrame(box, canvas, context)
       useConfigText = context.grouped == true,
     },
   }, {
-    health = tonumber(context.previewHealth) or 73,
+    health = context.previewHealth or 73,
     healthMax = 100,
-    power = tonumber(context.previewPower) or 62,
+    power = context.previewPower or 62,
     powerMin = 0,
     powerMax = 100,
     name = context.previewName
       or (context.grouped and (context.unitKey == "raid" and "Raid member" or "Party member") or "Preview unit"),
     surname = ns.Client.IsForever and context.grouped and not context.partyPetPreview and "Stormwind" or nil,
-    healthText = tostring(tonumber(context.previewHealth) or 73) .. "%",
-    powerText = tostring(tonumber(context.previewPower) or 62) .. "%",
+    healthText = (context.previewHealth or 73) .. "%",
+    powerText = (context.previewPower or 62) .. "%",
     healthColor = healthColor,
     powerColor = powerColor,
     healthMissingColor = missingColor,
@@ -1270,22 +1250,17 @@ local function BuildAuraPreviewFrame(box, canvas, context)
   if showGroupedIndicators and frameDB.showRoleIcon ~= false then
     local roleSize = math_max(
       ns.Pixel.Round(8),
-      ns.Pixel.Round((tonumber(frameDB.roleIconSize) or 17))
+      ns.Pixel.Round(frameDB.roleIconSize)
     )
     local rolePoint = frameDB.roleIconPosition
-      or (context.unitKey == "raid" and "TOPLEFT" or "BOTTOM")
 
     roleIndicator:ClearAllPoints()
     roleIndicator:SetPoint(
       rolePoint,
       frame,
       rolePoint,
-      ns.Pixel.Round(
-        (tonumber(frameDB.roleIconXOffset) or 0)
-      ),
-      ns.Pixel.Round(
-        (tonumber(frameDB.roleIconYOffset) or 0)
-      )
+      ns.Pixel.Round(frameDB.roleIconXOffset),
+      ns.Pixel.Round(frameDB.roleIconYOffset)
     )
     roleIndicator:SetSize(roleSize, roleSize)
     Theme.ApplyFont(
@@ -1311,7 +1286,7 @@ local function BuildAuraPreviewFrame(box, canvas, context)
   if showStatusIndicator then
     local statusSize = math_max(
       ns.Pixel.Round(8),
-      ns.Pixel.Round((tonumber(frameDB.statusIconSize) or 18))
+      ns.Pixel.Round(frameDB.statusIconSize)
     )
 
     statusIndicator:ClearAllPoints()
@@ -1384,9 +1359,9 @@ local function GetInlineGroupedPreviewInsets(box, context)
 
   if context.supportsAuraManager then
     topInset = topInset
-      + (tonumber(box.__puiAuraCreateToolbarHeight) or 0)
+      + box.__puiAuraCreateToolbarHeight
       + 38
-      + (tonumber(box.__puiAuraInteractionHintHeight) or 0)
+      + box.__puiAuraInteractionHintHeight
   end
 
   local bottomInset = context.unitKey == "raid" and 86 or 64
@@ -1398,19 +1373,13 @@ local function GetInlineGroupedPreviewInsets(box, context)
   }
 end
 
-local function GetInlineGroupedPreviewScale(box, context)
-  local zoom = math_max(0.25, math_min(2, tonumber(context.previewZoom) or 1))
-  return GetPreviewScale(zoom), GetInlineGroupedPreviewInsets(box, context)
-end
-
 local function RenderInlineGroupedPreview(box, addon, context)
   local density = GetInlineGroupedPreviewDensity(box)
   local positions
-  local effectiveScale
-  local insets
+  local effectiveScale = GetPreviewScale(context.previewZoom)
+  local insets = GetInlineGroupedPreviewInsets(box, context)
 
   if context.unitKey == "raid" then
-    effectiveScale, insets = GetInlineGroupedPreviewScale(box, context)
     positions = BuildRaidAuraPreviewPositions(
       box,
       context.frameDB,
@@ -1420,7 +1389,6 @@ local function RenderInlineGroupedPreview(box, addon, context)
       insets
     )
   else
-    effectiveScale, insets = GetInlineGroupedPreviewScale(box, context)
     positions = BuildPartyAuraPreviewPositions(
       box,
       context.frameDB,
@@ -1495,7 +1463,7 @@ local function RenderInlineGroupedPreview(box, addon, context)
     end
   end
 
-  return primaryContext or context
+  return primaryContext
 end
 
 local function BeginUnitFrameOverviewCardPool(box)
@@ -1602,7 +1570,7 @@ end
 local function HideAuraManagerPreviewControls(box)
   box.__puiAuraCreateToolbar:Hide()
 
-  for _, button in ipairs(box.__puiAuraCreateButtons or {}) do
+  for _, button in ipairs(box.__puiAuraCreateButtons) do
     button:Hide()
   end
 
@@ -1611,15 +1579,15 @@ local function HideAuraManagerPreviewControls(box)
   box.__puiAuraInteractionHint:Hide()
   box.__puiAuraPreviewZoomControl:Hide()
 
-  for _, control in pairs(box.__puiInlineDensityControls or {}) do
+  for _, control in pairs(box.__puiInlineDensityControls) do
     control:Hide()
   end
 end
 
 local function RenderUnitFrameOverviewGallery(box, addon)
   local canvas = box:GetCanvas()
-  local canvasWidth = math_floor((tonumber(canvas:GetWidth()) or 0) + 0.5)
-  local canvasHeight = math_floor((tonumber(canvas:GetHeight()) or 0) + 0.5)
+  local canvasWidth = math_floor(canvas:GetWidth() + 0.5)
+  local canvasHeight = math_floor(canvas:GetHeight() + 0.5)
 
   if canvasWidth < 1 then
     canvasWidth = 300
@@ -1711,10 +1679,6 @@ local function RenderUnitFrameOverviewGallery(box, addon)
   end
 end
 
-local function GetAuraPreviewAttachTarget(context)
-  return context.frame
-end
-
 BuildAuraManagerDisplayPath = function(context, display)
   local path = CopyPreviewPath(context.managerPath)
 
@@ -1739,10 +1703,7 @@ local function ShowAuraPreviewTooltip(owner, title, description)
   GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
   GameTooltip:SetText(title, 1, 1, 1)
 
-  if description and description ~= "" then
-    GameTooltip:AddLine(description, 0.82, 0.82, 0.82, true)
-  end
-
+  GameTooltip:AddLine(description, 0.82, 0.82, 0.82, true)
   GameTooltip:Show()
 end
 
@@ -1758,13 +1719,11 @@ local function DismissAuraPreviewHint(context)
   context.previewHintSeen = true
   context.selectionDB.auraPreviewHintSeen = true
 
-  if context.box then
-    UpdateAuraPreviewHint(context.box, context)
-  end
+  UpdateAuraPreviewHint(context.box, context)
 end
 
 local function AuraManagerOptionPathMatches(path, sectionKey, optionKey)
-  if type(path) ~= "table" then
+  if not path then
     return false
   end
 
@@ -1786,14 +1745,10 @@ local function FindAuraManagerOptionWidget(root, sectionKey, optionKey)
       scrollWidget = widget
     end
 
-    if widget.GetUserDataTable then
-      local user = widget:GetUserDataTable()
-
-      if AuraManagerOptionPathMatches(user.path, sectionKey, optionKey) then
-        targetWidget = widget
-        targetScroll = scrollWidget
-        return true
-      end
+    if AuraManagerOptionPathMatches(widget:GetUserDataTable().path, sectionKey, optionKey) then
+      targetWidget = widget
+      targetScroll = scrollWidget
+      return true
     end
 
     for _, child in ipairs(widget.children or {}) do
@@ -1922,7 +1877,7 @@ NavigateAuraPreviewElement = function(previewDisplay, sectionKey, optionKey)
 end
 
 local function GetPreviewAuraState(display, displayIndex, iconIndex, sample)
-  local seed = (tonumber(display.id) or 0) * 17 + displayIndex * 11 + iconIndex * 7
+  local seed = display.id * 17 + displayIndex * 11 + iconIndex * 7
   local durations = {
     12,
     18,
@@ -1935,9 +1890,9 @@ local function GetPreviewAuraState(display, displayIndex, iconIndex, sample)
   local applications = iconIndex % 3 == 1 and 2 or iconIndex % 3 == 0 and 3 or 0
 
   return {
-    duration = sample and sample.duration or duration,
-    applications = sample and sample.applications or applications,
-    dispelColor = sample and sample.dispelColor or nil,
+    duration = sample.duration or duration,
+    applications = sample.applications or applications,
+    dispelColor = sample.dispelColor,
     elapsedFraction = 0.18 + ((seed % 5) * 0.12),
   }
 end
@@ -1970,7 +1925,7 @@ local function CreateAuraPreviewIcon(box, context, display, appearance, spellID,
   if state.dispelColor then
     AuraButtons.ApplyPreviewDispelBorder(
       icon,
-      (tonumber(appearance.dispelBorderSize) or 0) * context.scale,
+      appearance.dispelBorderSize * context.scale,
       state.dispelColor
     )
   else
@@ -2012,16 +1967,14 @@ local function AcquireAuraPreviewDisplayControl(box, parent)
       frameLevel = parent:GetFrameLevel() + 70,
       title = function(button)
         local previewDisplay = button.__puiAuraPreviewDisplay
-        return previewDisplay
-          and (previewDisplay.display.name or "Aura display")
-          or "Aura display"
+        return previewDisplay.display.name
       end,
       description = "Click to configure this exact aura display. Drag to reposition it.",
       onClick = function(button)
         local previewDisplay = button.__puiAuraPreviewDisplay
-        local context = previewDisplay and previewDisplay.context
+        local context = previewDisplay.context
 
-        if not context or context.supportsAuraManager == false then
+        if context.supportsAuraManager == false then
           return
         end
 
@@ -2199,8 +2152,6 @@ local function PositionAuraPreviewDisplay(previewDisplay, xOffset, yOffset, anch
   local display = previewDisplay.display
   local target = previewDisplay.target
 
-  anchorPoint = anchorPoint or display.anchorPoint or "TOPLEFT"
-  relativePoint = relativePoint or display.relativePoint or anchorPoint
   previewDisplay.previewXOffset = xOffset
   previewDisplay.previewYOffset = yOffset
   previewDisplay.previewAnchorPoint = anchorPoint
@@ -2306,7 +2257,7 @@ local function EnsureAuraPreviewDragAnchors(box, parent)
 end
 
 local function HideAuraPreviewDragAnchors(box)
-  for _, anchor in ipairs(box.__puiAuraPreviewDragAnchors or {}) do
+  for _, anchor in ipairs(box.__puiAuraPreviewDragAnchors) do
     anchor:Hide()
   end
 end
@@ -2431,7 +2382,8 @@ StartAuraPreviewDrag = function(control)
 end
 
 StopAuraPreviewDrag = function(control, commit)
-  local previewDisplay = control and control.__puiAuraPreviewDisplay
+  -- Redrawing the preview during a drag clears the display from its control.
+  local previewDisplay = control.__puiAuraPreviewDisplay
   local box = previewDisplay and previewDisplay.box
   local state = box and box.__puiAuraPreviewDragState
 
@@ -2490,7 +2442,7 @@ BuildAuraPreviewDisplay = function(box, context, display, displayIndex)
     return nil
   end
 
-  local target = GetAuraPreviewAttachTarget(context)
+  local target = context.frame
   local metrics = AuraLayout.ResolveDisplayMetrics(
     context.rawWidth,
     context.healthRawHeight,
@@ -2503,10 +2455,10 @@ BuildAuraPreviewDisplay = function(box, context, display, displayIndex)
     return nil
   end
 
-  local xOffset = math_floor((tonumber(display.xOffset) or 0) * context.scale + 0.5)
-  local yOffset = math_floor((tonumber(display.yOffset) or 0) * context.scale + 0.5)
-  local anchorPoint = display.anchorPoint or "TOPLEFT"
-  local relativePoint = display.relativePoint or anchorPoint
+  local xOffset = math_floor(display.xOffset * context.scale + 0.5)
+  local yOffset = math_floor(display.yOffset * context.scale + 0.5)
+  local anchorPoint = display.anchorPoint
+  local relativePoint = display.relativePoint
   local appearance = ns.UFAuraFilters.BuildEffectiveAppearance(context.auraDB, display)
   local output = {
     box = box,
@@ -2521,7 +2473,7 @@ BuildAuraPreviewDisplay = function(box, context, display, displayIndex)
     local iconX, iconY = AuraLayout.GetIconOffset(metrics, index)
     local sample = GetPreviewAuraSample(
       display,
-      displayIndex + (tonumber(context.sampleIndex) or 0) * 3 + index - 1
+      displayIndex + (context.sampleIndex or 0) * 3 + index - 1
     )
     local icon = CreateAuraPreviewIcon(
       box,
@@ -2532,7 +2484,7 @@ BuildAuraPreviewDisplay = function(box, context, display, displayIndex)
       metrics.size,
       GetPreviewAuraState(
         display,
-        displayIndex + (tonumber(context.sampleIndex) or 0) * 3,
+        displayIndex + (context.sampleIndex or 0) * 3,
         index,
         sample
       )
@@ -2554,7 +2506,7 @@ BuildAuraPreviewDisplay = function(box, context, display, displayIndex)
     output.control = control
     control.__puiAuraPreviewDisplay = output
   end
-  PositionAuraPreviewDisplay(output, xOffset, yOffset, anchorPoint)
+  PositionAuraPreviewDisplay(output, xOffset, yOffset, anchorPoint, relativePoint)
   ConfigureAuraPreviewElementNavigation(output)
 
   if metrics.maxIcons > shown then
@@ -2576,23 +2528,21 @@ end
 local function ApplyAuraManagerPreviewSelection(box, selectedID)
   box.__puiAuraPreviewSelectedID = selectedID
 
-  for displayID, previewDisplay in pairs(box.__puiAuraPreviewDisplays or {}) do
+  for displayID, previewDisplay in pairs(box.__puiAuraPreviewDisplays) do
     SetAuraPreviewSelected(previewDisplay.control, displayID == selectedID)
   end
 
   local context = box.__puiAuraPreviewContext
-  if context then
-    SetAuraPreviewSelected(context.frame, false)
-    SetAuraPreviewSelected(context.health, false)
-    SetAuraPreviewSelected(context.power, false)
+  SetAuraPreviewSelected(context.frame, false)
+  SetAuraPreviewSelected(context.health, false)
+  SetAuraPreviewSelected(context.power, false)
 
-    local selectedDisplay = selectedID and box.__puiAuraPreviewDisplays[selectedID]
-    if selectedDisplay then
-      SetAuraPreviewSelected(selectedDisplay.target, true)
-    end
-
-    UpdateAuraPreviewSelectionUI(box, context)
+  local selectedDisplay = selectedID and box.__puiAuraPreviewDisplays[selectedID]
+  if selectedDisplay then
+    SetAuraPreviewSelected(selectedDisplay.target, true)
   end
+
+  UpdateAuraPreviewSelectionUI(box, context)
 end
 
 local function UpdateUnitFramePreviewMode(box, path)
@@ -2613,15 +2563,9 @@ local function UpdateUnitFramePreviewMode(box, path)
 end
 
 local function ApplyCurrentDispelPreview(box)
-  local entries = box.__puiDispelPreviewEntries
-  if type(entries) ~= "table" then
-    return
-  end
+  local dispelType = DISPEL_PREVIEW_TYPES[box.__puiDispelPreviewTypeIndex]
 
-  local index = tonumber(box.__puiDispelPreviewTypeIndex) or 1
-  local dispelType = DISPEL_PREVIEW_TYPES[index] or DISPEL_PREVIEW_TYPES[1]
-
-  for _, entry in ipairs(entries) do
+  for _, entry in ipairs(box.__puiDispelPreviewEntries) do
     ApplyDispelPreviewVisuals(entry.frame, entry.context, dispelType)
   end
 end
@@ -2642,7 +2586,7 @@ local function StartDispelPreviewCycle(box)
     box.__puiDispelPreviewHideHooked = true
   end
 
-  box.__puiDispelPreviewTypeIndex = tonumber(box.__puiDispelPreviewTypeIndex) or 1
+  box.__puiDispelPreviewTypeIndex = box.__puiDispelPreviewTypeIndex or 1
   ApplyCurrentDispelPreview(box)
 
   box.__puiDispelPreviewTicker = C_Timer.NewTicker(DISPEL_PREVIEW_INTERVAL, function()
@@ -2651,7 +2595,7 @@ local function StartDispelPreviewCycle(box)
       return
     end
 
-    local index = (tonumber(box.__puiDispelPreviewTypeIndex) or 1) + 1
+    local index = box.__puiDispelPreviewTypeIndex + 1
     if index > #DISPEL_PREVIEW_TYPES then
       index = 1
     end
@@ -2664,13 +2608,6 @@ end
 local CASTBAR_PREVIEW_SPELL = "An Exceptionally Long Spell Name"
 local CASTBAR_PREVIEW_TARGET = "Training Target"
 local CASTBAR_PREVIEW_ICON = "Interface\\Icons\\Spell_Fire_Fireball02"
-local CASTBAR_PREVIEW_COLORS = {
-  player = { 1.0, 0.7, 0.0, 1.0 },
-  pet = { 0.7, 0.9, 1.0, 1.0 },
-  target = { 0.2, 0.8, 1.0, 1.0 },
-  focus = { 0.6, 1.0, 0.4, 1.0 },
-  boss = { 1.0, 0.6, 0.2, 1.0 },
-}
 
 local function RenderCastbarSettingsPreview(box, context)
   local path = context.optionsPath
@@ -2693,7 +2630,7 @@ local function RenderCastbarSettingsPreview(box, context)
   local unit = context.unitKey == "boss" and "boss1" or context.unitKey
   local cfg = CastBar:GetUnitConfig(unit)
 
-  if not cfg or CastBar.db.profile.enabled == false or cfg.enabled == false then
+  if CastBar.db.profile.enabled == false or cfg.enabled == false then
     return true
   end
 
@@ -2717,12 +2654,12 @@ local function RenderCastbarSettingsPreview(box, context)
 
   bar.__puiTestTargetName = CASTBAR_PREVIEW_TARGET
   if cfg.useClassColor == true then
-    local color = RAID_CLASS_COLORS[context.previewClassToken or "MAGE"]
+    local color = RAID_CLASS_COLORS.MAGE
     bar.__puiTestColor = { color.r, color.g, color.b, 1 }
   elseif cfg.useCustomColor == true then
     bar.__puiTestColor = cfg.customColor
   else
-    bar.__puiTestColor = cfg.color or CASTBAR_PREVIEW_COLORS[context.unitKey]
+    bar.__puiTestColor = cfg.color
   end
 
   CastBar:UpdateUnitLayout(unit, cfg, bar, true)
@@ -2735,8 +2672,8 @@ local function RenderCastbarSettingsPreview(box, context)
 
   if cfg.displayTarget == true then
     local target = cfg.targetText
-    local x = tonumber(target.offX) or 0
-    local y = tonumber(target.offY) or 0
+    local x = target.offX
+    local y = target.offY
     local targetWidth = bar.targetText:GetWidth()
     local targetHeight = bar.targetText:GetHeight()
 
@@ -2765,7 +2702,7 @@ local function RenderCastbarSettingsPreview(box, context)
 
   local canvas = box:GetCanvas()
   local scale = math_max(0.01, math_min(
-    (tonumber(context.previewZoom) or 1) / Theme.GetOptionsUIScale(),
+    GetPreviewScale(context.previewZoom),
     (canvas:GetWidth() - 32) / (right - left),
     (canvas:GetHeight() - 32) / (top - bottom)
   ))
@@ -2838,7 +2775,6 @@ RenderAuraManagerPreview = function(box, addon, path)
   if context.grouped and not context.partyPetPreview then
     renderContext = RenderInlineGroupedPreview(box, addon, context)
   else
-    context.previewCenterYOffset = 0
     BuildAuraPreviewFrame(box, canvas, context)
 
     for index, display in ipairs(ns.UFAuraFilters.GetSortedDisplays(context.displays)) do
@@ -2906,7 +2842,7 @@ function Preview.RefreshAuraManagerPreview()
     end
 
     if Preview.IsUnitFramesOptionsPath(path) then
-      RenderAuraManagerPreview(box, box.__puiAuraPreviewAddon or ns.Addon, path)
+      RenderAuraManagerPreview(box, box.__puiAuraPreviewAddon, path)
     end
   end)
 end
@@ -2950,12 +2886,12 @@ CenterGroupedAuraPreviewPositions = function(
   end
 
   local canvas = host:GetCanvas()
-  local canvasWidth = math_max(1, tonumber(canvas:GetWidth()) or 884)
-  local canvasHeight = math_max(1, tonumber(canvas:GetHeight()) or 500)
-  local leftInset = tonumber(insets and insets.left) or 0
-  local rightInset = tonumber(insets and insets.right) or 0
-  local topInset = tonumber(insets and insets.top) or 0
-  local bottomInset = tonumber(insets and insets.bottom) or 0
+  local canvasWidth = math_max(1, canvas:GetWidth())
+  local canvasHeight = math_max(1, canvas:GetHeight())
+  local leftInset = insets.left
+  local rightInset = insets.right
+  local topInset = insets.top
+  local bottomInset = insets.bottom
   local availableWidth = math_max(1, canvasWidth - leftInset - rightInset)
   local availableHeight = math_max(1, canvasHeight - topInset - bottomInset)
   local totalWidth = math_max(1, maxRight - minLeft)
@@ -2984,9 +2920,6 @@ BuildPartyAuraPreviewPositions = function(
   zoom,
   insets
 )
-  zoom = tonumber(zoom) or 1
-  memberCount = math_max(1, math_min(5, tonumber(memberCount) or 1))
-
   local resolvedWidth, resolvedHeight = ns.UFStyle.ResolveFrameSize(frameDB)
   local frameWidth = math_max(
     1,
@@ -2998,7 +2931,7 @@ BuildPartyAuraPreviewPositions = function(
   )
   local spacing = math_max(
     0,
-    math_floor((tonumber(frameDB.spacing) or 8) * zoom + 0.5)
+    math_floor(frameDB.spacing * zoom + 0.5)
   )
   local horizontal = frameDB.orientation == "HORIZONTAL"
   local growsUp = not horizontal and frameDB.growthY == "UP"
@@ -3034,51 +2967,40 @@ BuildRaidAuraPreviewPositions = function(
   zoom,
   insets
 )
-  zoom = tonumber(zoom) or 1
-  groupCount = math_max(1, math_min(8, tonumber(groupCount) or 1))
-  membersPerGroup = math_max(
-    1,
-    math_min(5, tonumber(membersPerGroup) or 1)
-  )
-
   local frameWidth = math_max(
     1,
-    math_floor((tonumber(frameDB.width) or 85) * zoom + 0.5)
+    math_floor(frameDB.width * zoom + 0.5)
   )
   local frameHeight = math_max(
     1,
-    math_floor((tonumber(frameDB.height) or 54) * zoom + 0.5)
+    math_floor(frameDB.height * zoom + 0.5)
   )
   local rowSpacing = math_max(
     0,
-    math_floor((tonumber(frameDB.rowSpacing) or 3) * zoom + 0.5)
+    math_floor(frameDB.rowSpacing * zoom + 0.5)
   )
   local columnSpacing = math_max(
     0,
-    math_floor((tonumber(frameDB.columnSpacing) or 3) * zoom + 0.5)
+    math_floor(frameDB.columnSpacing * zoom + 0.5)
   )
   local orientation = ns.UFLayout.GetGroupSortOrientation(frameDB)
-  local growthDirection = frameDB.growthDirection or "RIGHT_DOWN"
+  local growthDirection = frameDB.growthDirection
   local xMultiplier = growthDirection:find("LEFT", 1, true) and -1 or 1
   local yMultiplier = growthDirection:find("UP", 1, true) and 1 or -1
   local lockedGroups = frameDB.lockMembersToGroup ~= false
   local positions = {}
 
   if lockedGroups then
-    local rawGroupSpacing = tonumber(frameDB.groupSpacing)
-      or (
-        orientation == "VERTICAL"
-          and tonumber(frameDB.columnSpacing)
-          or tonumber(frameDB.rowSpacing)
-      )
-      or 3
+    local rawGroupSpacing = frameDB.groupSpacing
+      or orientation == "VERTICAL" and frameDB.columnSpacing
+      or frameDB.rowSpacing
     local groupSpacing = math_max(
       0,
       math_floor(rawGroupSpacing * zoom + 0.5)
     )
     local groupsPerRowCol = math_max(
       1,
-      math_min(groupCount, math_floor(tonumber(frameDB.groupsPerRowCol) or 1))
+      math_min(groupCount, math_floor(frameDB.groupsPerRowCol or 1))
     )
 
     for groupIndex = 1, groupCount do
@@ -3204,7 +3126,7 @@ end
 
 local function LayoutAuraPreviewCreateButtons(box)
   local toolbar = box.__puiAuraCreateToolbar
-  local buttons = box.__puiAuraCreateButtons or {}
+  local buttons = box.__puiAuraCreateButtons
   local availableWidth = math_max(80, box:GetCanvas():GetWidth() - 16)
 
   local offsetY = 0
@@ -3274,7 +3196,7 @@ UpdateAuraPreviewHint = function(box, context, dragDisplay)
   if dragDisplay then
     hint:SetText(
       "Dragging "
-        .. tostring(dragDisplay.name or "aura display")
+        .. dragDisplay.name
         .. ": release near an anchor point to snap."
     )
     hint:SetTextColor(1, 1, 1, 0.85)
@@ -3299,7 +3221,7 @@ UpdateAuraPreviewSelectionUI = function(box, context)
 
   if display then
     local typeLabel = display.displayType == "slot" and "Aura Slot" or "Aura Group"
-    label:SetText("Editing: " .. tostring(display.name or typeLabel) .. "  -  " .. typeLabel)
+    label:SetText("Editing: " .. display.name .. "  -  " .. typeLabel)
   elseif context.supportsAuraManager then
     label:SetText("Select an aura display in the preview.")
   else
@@ -3373,7 +3295,7 @@ local function CreateInlineDensityControl(
       minimum,
       math_min(
         maximum,
-        math_floor((tonumber(value) or minimum) + 0.5)
+        math_floor(value + 0.5)
       )
     )
     slider.__puiSyncingValue = true
@@ -3415,7 +3337,7 @@ local function RefreshInlineGroupedPreview(box)
 
   RenderAuraManagerPreview(
     box,
-    box.__puiAuraPreviewAddon or ns.Addon,
+    box.__puiAuraPreviewAddon,
     box.__puiAuraPreviewPath
   )
 end
@@ -3633,7 +3555,7 @@ local function EnsureAuraManagerPreviewControls(box)
       onValueCommitted = function()
         RenderAuraManagerPreview(
           box,
-          box.__puiAuraPreviewAddon or ns.Addon,
+          box.__puiAuraPreviewAddon,
           box.__puiAuraPreviewPath
         )
       end,
@@ -3652,7 +3574,7 @@ SyncAuraPreviewControls = function(box, context)
 
   toolbar:SetShown(showCreateButtons)
 
-  for _, button in ipairs(box.__puiAuraCreateButtons or {}) do
+  for _, button in ipairs(box.__puiAuraCreateButtons) do
     button:SetShown(showCreateButtons)
   end
 
@@ -3772,7 +3694,6 @@ function Preview.BuildInstallerPreview(host, owner, path)
   for index, position in ipairs(positions) do
     local sample = CopyAuraPreviewContext(context)
     sample.previewX, sample.previewY = position.x, position.y
-    sample.previewCenterYOffset = 0
     sample.previewName = context.grouped and ("Member " .. index) or "Sample unit"
     sample.previewHealth = 73 - (index - 1) * 7
     if context.grouped then sample.previewClassToken = UNIT_FRAME_PREVIEW_CLASS_TOKENS[index] end
@@ -3829,7 +3750,6 @@ BeginUnitFrameOverviewCardPool = P:Def("BeginUnitFrameOverviewCardPool", BeginUn
 AcquireUnitFrameOverviewCard = P:Def("AcquireUnitFrameOverviewCard", AcquireUnitFrameOverviewCard)
 HideAuraManagerPreviewControls = P:Def("HideAuraManagerPreviewControls", HideAuraManagerPreviewControls)
 RenderUnitFrameOverviewGallery = P:Def("RenderUnitFrameOverviewGallery", RenderUnitFrameOverviewGallery)
-GetAuraPreviewAttachTarget = P:Def("GetAuraPreviewAttachTarget", GetAuraPreviewAttachTarget)
 BuildAuraManagerDisplayPath = P:Def("BuildAuraManagerDisplayPath", BuildAuraManagerDisplayPath)
 ShowAuraPreviewTooltip = P:Def("ShowAuraPreviewTooltip", ShowAuraPreviewTooltip)
 HideAuraPreviewTooltip = P:Def("HideAuraPreviewTooltip", HideAuraPreviewTooltip)
@@ -3869,7 +3789,6 @@ Preview.RegisterAuraManagerPositionCommitter = P:Def("Preview:RegisterAuraManage
 CopyAuraPreviewContext = P:Def("CopyAuraPreviewContext", CopyAuraPreviewContext)
 GetInlineGroupedPreviewDensity = P:Def("GetInlineGroupedPreviewDensity", GetInlineGroupedPreviewDensity)
 GetInlineGroupedPreviewInsets = P:Def("GetInlineGroupedPreviewInsets", GetInlineGroupedPreviewInsets)
-GetInlineGroupedPreviewScale = P:Def("GetInlineGroupedPreviewScale", GetInlineGroupedPreviewScale)
 RenderInlineGroupedPreview = P:Def("RenderInlineGroupedPreview", RenderInlineGroupedPreview)
 CenterGroupedAuraPreviewPositions = P:Def("CenterGroupedAuraPreviewPositions", CenterGroupedAuraPreviewPositions)
 BuildPartyAuraPreviewPositions = P:Def("BuildPartyAuraPreviewPositions", BuildPartyAuraPreviewPositions)

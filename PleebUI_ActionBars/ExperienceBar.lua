@@ -49,10 +49,7 @@ end
 
 function StatusBars:IsEnabled()
   -- enabled has no default, so an explicit choice is always saved. Unset styles only the experience bar.
-  local settings = GetSettings()
-  return not shuttingDown
-    and settings ~= nil
-    and settings.enabled ~= false
+  return not shuttingDown and GetSettings().enabled ~= false
 end
 
 function StatusBars:AreOtherBarsEnabled()
@@ -91,11 +88,8 @@ local function ApplyFill(slot)
 end
 
 local function ApplyText(slot)
-  local settings = GetSettings()
-  if not settings then return end
-
   local bar = slot.bar
-  local mode = settings.text
+  local mode = GetSettings().text
   if mode ~= "blizzard" then
     bar.OverlayFrame.Text:SetShown(mode == "always")
   end
@@ -161,8 +155,6 @@ local function ApplyGeometry(slot)
 
   local bar = slot.bar
   local settings = GetSettings()
-  if not settings then return end
-
   UpdateTicks(slot, settings)
   bar:SetSize(settings.width, settings.height)
   bar.StatusBar:SetSize(settings.width, settings.height)
@@ -293,7 +285,7 @@ local function StyleSlot(slot)
 end
 
 local function SyncContainer(record, refresh)
-  if shuttingDown or not GetSettings() then return end
+  if shuttingDown then return end
 
   local active = record.active
   local shown = record.slots[record.container:GetShownBar()]
@@ -367,26 +359,21 @@ local function AttachContainer(container)
   end
 
   hooksecurefunc(container, "UpdateShownState", PreserveChrome)
-  if container.UpdateDividers then
-    hooksecurefunc(container, "UpdateDividers", PreserveChrome)
-  end
-
-  if container.ResizeContainerBars then
-    hooksecurefunc(container, "ResizeContainerBars", function()
-      local active = record.active
-      if not active then return end
-      local bar, original = active.bar, active.original
-      original.size[1], original.size[2] = bar:GetSize()
-      original.statusSize[1], original.statusSize[2] = bar.StatusBar:GetSize()
-      if container:GetShownBar() == bar then
-        if InCombatLockdown() then
-          combatEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
-        else
-          ApplyGeometry(active)
-        end
+  hooksecurefunc(container, "UpdateDividers", PreserveChrome)
+  hooksecurefunc(container, "ResizeContainerBars", function()
+    local active = record.active
+    if not active then return end
+    local bar, original = active.bar, active.original
+    original.size[1], original.size[2] = bar:GetSize()
+    original.statusSize[1], original.statusSize[2] = bar.StatusBar:GetSize()
+    if container:GetShownBar() == bar then
+      if InCombatLockdown() then
+        combatEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+      else
+        ApplyGeometry(active)
       end
-    end)
-  end
+    end
+  end)
 end
 
 local function ApplyMoverPosition(position)
@@ -405,7 +392,7 @@ local function ApplyMoverPosition(position)
 end
 
 function StatusBars:Update()
-  if shuttingDown or not GetSettings() then return end
+  if shuttingDown then return end
 
   for _, record in ipairs(containers) do
     SyncContainer(record, true)
@@ -425,7 +412,6 @@ end)
 function StatusBars:Refresh()
   running = true
   local manager = StatusTrackingBarManager
-  if not manager then return end
 
   if ns.Client.IsForever then
     atMaxLevel = GameRulesUtil.IsPlayerAtEffectiveMaxLevel()

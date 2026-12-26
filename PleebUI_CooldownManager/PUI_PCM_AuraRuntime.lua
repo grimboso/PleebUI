@@ -1026,7 +1026,7 @@ function AuraRuntime:Flush()
           local alpha = 1
           if record.viewerKey == BUFF_ICON_VIEWER then
             local style = GetIconStyle(record)
-            alpha = tonumber(style.appearance and style.appearance.auraAlpha) or 1
+            alpha = style.appearance and style.appearance.auraAlpha or 1
           end
           local restored = true
           for unit, button in pairs(record.buttons) do

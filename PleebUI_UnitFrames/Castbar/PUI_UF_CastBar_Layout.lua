@@ -11,8 +11,6 @@ local BarWidget = ns.BarWidget
 
 local _G = _G
 local UIParent = UIParent
-local tonumber = tonumber
-local type = type
 local math_max = math.max
 
 local Round = ns.Pixel.Round
@@ -29,9 +27,9 @@ end
 
 function CastBar.SetTimeTextAnchors(bar, cfg)
   local timeConfig = cfg.timeText
-  local anchor = timeConfig.anchor or "RIGHT"
+  local anchor = timeConfig.anchor
   local align = anchor:find("LEFT") and "LEFT" or "RIGHT"
-  local x, y = Round(timeConfig.offX or -6), Round(timeConfig.offY or 0)
+  local x, y = Round(timeConfig.offX), Round(timeConfig.offY)
   local timeText = bar.timeText
   timeText:ClearAllPoints()
   timeText:SetJustifyH(align)
@@ -60,9 +58,6 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
   end
 
   local cfg = resolvedConfig or self:GetUnitConfig(unit)
-  if not cfg then
-    return
-  end
 
   bar.__puiState.cfg = cfg
   bar.__puiState.unit = unit
@@ -79,17 +74,17 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
     CB_SetCastbarElementEnabled(bar, true)
   end
 
-  local isBoss = type(unit) == "string" and unit:match("^boss%d") ~= nil
+  local isBoss = unit:match("^boss%d") ~= nil
 
   local Empower = ns.PUICastBarEmpower
   Empower:ApplyConfig(bar, bar.status, cfg)
   Empower:UpdatePipColors(bar.status)
 
-  local width = math_max(Round(1), Round(cfg.width or 240))
-  local height = math_max(Round(1), Round(cfg.height or 20))
+  local width = math_max(Round(1), Round(cfg.width))
+  local height = math_max(Round(1), Round(cfg.height))
   local showIcon = (cfg.showIcon ~= false)
   local iconGap = showIcon and Round(6) or 0
-  local iconSize = showIcon and math_max(Round(1), Round(tonumber(cfg.iconSize or height))) or 0
+  local iconSize = showIcon and math_max(Round(1), Round(cfg.iconSize or height)) or 0
   local statusHost = bar.status
 
   bar:SetSize(width, height)
@@ -110,43 +105,20 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
     bar.icon:SetPoint("LEFT", bar, "LEFT", 0, 0)
   end
 
-  if bar.border and bar.border ~= (statusHost and statusHost.border) then
-    bar.border:Hide()
-  end
+  CastBar.ApplyBorder(statusHost, cfg)
 
-  CastBar.GetBorder(statusHost, cfg)
-  bar.border = statusHost.border
-
-  local offsetX = Round(cfg.offsetX or 0)
-  local offsetY = Round(cfg.offsetY or -12)
-  local moved = cfg.userMoved and true or false
-
-  if isBoss then
-    offsetX = Round(cfg.offsetX or 0)
-    offsetY = Round(cfg.offsetY or -6)
-    moved = false
-  end
+  local offsetX = Round(cfg.offsetX)
+  local offsetY = Round(cfg.offsetY)
 
   bar:ClearAllPoints()
 
-  if moved then
-    bar:SetPoint("CENTER", UIParent, "CENTER", offsetX or 0, offsetY or 0)
+  if cfg.userMoved and not isBoss then
+    bar:SetPoint("CENTER", UIParent, "CENTER", offsetX, offsetY)
   else
-    local relFrame = type(cfg.relativeTo) == "string" and _G[cfg.relativeTo] or nil
-
-    if relFrame then
-      local point = cfg.point or "CENTER"
-      local relativePoint = cfg.relativePoint or "CENTER"
-      bar:SetPoint(point, relFrame, relativePoint, offsetX or 0, offsetY or -12)
-    elseif cfg.attachToUF ~= false then
-      local point = cfg.point or "TOP"
-      local relativePoint = cfg.relativePoint or "BOTTOM"
-      bar:SetPoint(point, bar.__puiUnitFrame, relativePoint, offsetX or 0, offsetY or -10)
-    else
-      local point = cfg.point or "CENTER"
-      local relativePoint = cfg.relativePoint or "CENTER"
-      bar:SetPoint(point, UIParent, relativePoint, offsetX or 0, offsetY or -12)
-    end
+    local anchorFrame = cfg.relativeTo and _G[cfg.relativeTo]
+      or cfg.attachToUF ~= false and bar.__puiUnitFrame
+      or UIParent
+    bar:SetPoint(cfg.point, anchorFrame, cfg.relativePoint, offsetX, offsetY)
   end
 
   local texture = BarWidget.ResolveStatusBarTexture(cfg.texture)
@@ -178,24 +150,20 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
   ns.Pixel.SetStatusBarTexture(bar.status, texture)
   bar.status:SetReverseFill(cfg.reverseFill == true)
 
-  local hold = tonumber(cfg.timeToHold) or 0.20
-  if hold < 0 then
-    hold = 0
-  end
-  bar.status.timeToHold = hold
+  bar.status.timeToHold = cfg.timeToHold
 
   if cfg.showSpark == false then
     bar.spark:Hide()
   else
     local tex = bar.status:GetStatusBarTexture()
     bar.spark:SetWidth(Round(16))
-    bar.spark:SetHeight(Round((bar:GetHeight() or 20) * 2))
+    bar.spark:SetHeight(Round(bar:GetHeight() * 2))
     bar.spark:ClearAllPoints()
     bar.spark:SetPoint("CENTER", tex, "RIGHT", 0, 0)
     bar.spark:Show()
   end
 
-  local bgR, bgG, bgB, bgA = ns.Util.UnpackColor(cfg.bgColor, { 0, 0, 0, 0.40 })
+  local bgR, bgG, bgB, bgA = ns.Util.UnpackColor(cfg.bgColor)
   bar.bg:SetColorTexture(bgR, bgG, bgB, bgA)
 
   local testColor = presentation == true and bar.__puiTestColor or nil
@@ -207,7 +175,7 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
     statusR, statusG, statusB, statusA = CastBar.GetBaseCastColor(unit, cfg)
   end
 
-  bar.status:SetStatusBarColor(statusR, statusG, statusB, statusA or 1)
+  bar.status:SetStatusBarColor(statusR, statusG, statusB, statusA)
 
   if unit ~= "player" and bar.status.__puiActiveUnit then
     CastBar.UpdateInterruptShield(bar, unit, cfg)
@@ -226,12 +194,12 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
 
     CastBar.SetFont(bar.spellName, fontKey, cfg.text.size, cfg.text.flags)
 
-    local r, g, b, a = ns.Util.UnpackColor(cfg.text.color, { 1, 1, 1, 1 })
+    local r, g, b, a = ns.Util.UnpackColor(cfg.text.color)
     bar.spellName:SetTextColor(r, g, b, a)
 
     bar.spellName:ClearAllPoints()
-    local anchor = cfg.text.anchor or "LEFT"
-    local maxNameWidth = math_max(Round(1), Round(cfg.nameMaxWidth or 180))
+    local anchor = cfg.text.anchor
+    local maxNameWidth = math_max(Round(1), Round(cfg.nameMaxWidth))
     bar.spellName:SetWidth(maxNameWidth)
     bar.spellName:SetPoint(anchor, bar.spellNameClip, anchor, 0, 0)
 
@@ -247,8 +215,8 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
         anchor,
         bar.instantStatus,
         anchor,
-        Round(cfg.text.offX or 6),
-        Round(cfg.text.offY or 0)
+        Round(cfg.text.offX),
+        Round(cfg.text.offY)
       )
     end
 
@@ -279,7 +247,7 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
 
     CastBar.SetFont(bar.timeText, fontKey, cfg.timeText.size, cfg.timeText.flags)
 
-    local r, g, b, a = ns.Util.UnpackColor(cfg.timeText.color, { 1, 1, 1, 1 })
+    local r, g, b, a = ns.Util.UnpackColor(cfg.timeText.color)
     bar.timeText:SetTextColor(r, g, b, a)
 
     if unit == "player" then
@@ -303,19 +271,19 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
   end
 
   local nameConfig = cfg.text
-  local nameAnchor = nameConfig.anchor or "LEFT"
-  local nameX = Round(nameConfig.offX or 6)
-  local nameY = Round(nameConfig.offY or 0)
+  local nameAnchor = nameConfig.anchor
+  local nameX = Round(nameConfig.offX)
+  local nameY = Round(nameConfig.offY)
   local nameClip = bar.spellNameClip
 
   nameClip:ClearAllPoints()
-  nameClip:SetHeight(math_max(Round(1), Round((nameConfig.size or 14) * 1.6)))
+  nameClip:SetHeight(math_max(Round(1), Round(nameConfig.size * 1.6)))
 
   local showTime = CastBar.ShouldShowCastTime(cfg)
     and (cfg.showRemainingTime ~= false or cfg.showTotal ~= false)
 
   if nameAnchor == "LEFT"
-    and (cfg.timeText.anchor or "RIGHT") == "RIGHT"
+    and cfg.timeText.anchor == "RIGHT"
     and showTime
   then
     nameClip:SetPoint("LEFT", statusHost, "LEFT", nameX, nameY)
@@ -324,21 +292,21 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
       bar.timeText,
       "LEFT",
       -Round(8),
-      nameY - Round(cfg.timeText.offY or 0)
+      nameY - Round(cfg.timeText.offY)
     )
   else
-    nameClip:SetWidth(math_max(Round(1), Round(cfg.nameMaxWidth or 180)))
+    nameClip:SetWidth(math_max(Round(1), Round(cfg.nameMaxWidth)))
     nameClip:SetPoint(nameAnchor, statusHost, nameAnchor, nameX, nameY)
   end
 
   local targetConfig = cfg.targetText
-  local targetAnchor = targetConfig.anchor or "RIGHT"
-  local targetX = Round(targetConfig.offX or 0)
-  local targetY = Round(targetConfig.offY or 0)
+  local targetAnchor = targetConfig.anchor
+  local targetX = Round(targetConfig.offX)
+  local targetY = Round(targetConfig.offY)
   local targetText = bar.targetText
 
   targetText:ClearAllPoints()
-  targetText:SetWidth(math_max(Round(1), Round(targetConfig.maxWidth or 160)))
+  targetText:SetWidth(math_max(Round(1), Round(targetConfig.maxWidth)))
 
   if targetAnchor == "LEFT" then
     targetText:SetPoint("RIGHT", bar, "LEFT", targetX - Round(6), targetY)
@@ -362,8 +330,6 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
 
   if unit == "player" then
     self:LayoutPlayerCastbar(bar, unit, cfg, statusHost)
-  elseif bar.clipWarningText then
-    bar.clipWarningText:Hide()
   end
 
   bar.uninterruptRight:SetSize(Round(16), Round(16))
@@ -392,17 +358,7 @@ end
 function CastBar:UpdateAllLayouts()
   for i = 1, #self.Units do
     local unit = self.Units[i]
-    local cfg = self:GetUnitConfig(unit)
-
-    if cfg then
-      self:UpdateUnitLayout(unit, cfg)
-    else
-      local bar = self:GetBar(unit)
-      if bar then
-        CB_SetCastbarElementEnabled(bar, false)
-        bar:Hide()
-      end
-    end
+    self:UpdateUnitLayout(unit)
   end
 end
 

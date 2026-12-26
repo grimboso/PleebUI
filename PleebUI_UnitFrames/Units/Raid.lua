@@ -24,8 +24,6 @@ local InCombatLockdown = _G.InCombatLockdown
 local UnregisterAttributeDriver = _G.UnregisterAttributeDriver
 local hooksecurefunc = _G.hooksecurefunc
 local tostring = _G.tostring
-local tonumber = _G.tonumber
-local type = _G.type
 local ipairs = _G.ipairs
 local pairs = _G.pairs
 local setmetatable = _G.setmetatable
@@ -135,17 +133,8 @@ end
 local RaidFrameConfig = setmetatable({}, { __index = ReadRaidProfile })
 local RaidBoundsConfig = setmetatable({}, { __index = ReadRaidProfile })
 
-local function EnsureRaidDesignDefaults(db)
-  UFLayout.EnsureRaidLayoutConfig(db)
-
-  db.width = Round(db.width or 80)
-  db.height = Round(db.height or 44)
-  db.rowSpacing = Round(db.rowSpacing or 3)
-  db.columnSpacing = Round(db.columnSpacing or 3)
-end
-
 local function IsRaidGroupAllowed(db, groupIndex)
-  local enabledGroups = type(db and db.enabledGroups) == "table" and db.enabledGroups or nil
+  local enabledGroups = db.enabledGroups
 
   if enabledGroups then
     local shown = enabledGroups[groupIndex]
@@ -192,7 +181,7 @@ local function GetActiveHeaderCount(db)
 end
 
 local function GetGroupsPerRowCol(db, numGroups)
-  local groupsPerRowCol = tonumber(db.groupsPerRowCol) or 1
+  local groupsPerRowCol = db.groupsPerRowCol or 1
 
   if groupsPerRowCol < 1 then
     groupsPerRowCol = 1
@@ -206,9 +195,6 @@ end
 local function GetRaidGrowthParts(db)
   local orientation = UFLayout.GetGroupSortOrientation(db)
   local xDirection, yDirection = FrameUtil.GetGroupedLayoutDirectionParts(db)
-
-  xDirection = (xDirection == "LEFT") and "LEFT" or "RIGHT"
-  yDirection = (yDirection == "UP") and "UP" or "DOWN"
 
   return orientation, xDirection, yDirection
 end
@@ -239,8 +225,8 @@ local function GetHeaderChildLayout(db)
     end
   end
 
-  local rowSpacing = Round(db.rowSpacing or 3)
-  local columnSpacing = Round(db.columnSpacing or 3)
+  local rowSpacing = Round(db.rowSpacing)
+  local columnSpacing = Round(db.columnSpacing)
   local xOffset = 0
   local yOffset = 0
   local columnSpacingAttr
@@ -282,10 +268,10 @@ local function GetHeaderSize(db, raidWideSorting)
   end
 
   local point = GetHeaderChildLayout(db)
-  local width = Round(db.width or 80)
-  local height = Round(db.height or 44)
-  local rowSpacing = Round(db.rowSpacing or 3)
-  local columnSpacing = Round(db.columnSpacing or 3)
+  local width = Round(db.width)
+  local height = Round(db.height)
+  local rowSpacing = Round(db.rowSpacing)
+  local columnSpacing = Round(db.columnSpacing)
 
   if point == "LEFT" or point == "RIGHT" then
     return (width * 5) + (columnSpacing * 4), height
@@ -304,10 +290,10 @@ local function GetHeaderPlacement(db, headerIndex)
   local point, _, _, _, _, xMultiplier, yMultiplier = GetHeaderChildLayout(db)
   local anchorPoint = GetGroupAnchorPoint(db)
   local groupsPerRowCol = GetGroupsPerRowCol(db, numGroups)
-  local unitWidth = Round(db.width or 80)
-  local unitHeight = Round(db.height or 44)
-  local rowSpacing = Round(db.rowSpacing or 3)
-  local columnSpacing = Round(db.columnSpacing or 3)
+  local unitWidth = Round(db.width)
+  local unitHeight = Round(db.height)
+  local rowSpacing = Round(db.rowSpacing)
+  local columnSpacing = Round(db.columnSpacing)
   local orientation = UFLayout.GetGroupSortOrientation(db)
   local groupSpacing = Round(db.groupSpacing or ((orientation == "VERTICAL") and columnSpacing or rowSpacing))
   local widthStep = unitWidth + columnSpacing
@@ -374,8 +360,6 @@ local function GetHeaderPlacement(db, headerIndex)
 end
 
 local function BuildHeaderAttributes(db, groupIndex)
-  EnsureRaidDesignDefaults(db)
-
   local point, xOffset, yOffset, columnSpacingAttr, columnAnchorPoint = GetHeaderChildLayout(db)
   local activeHeaders, activeGroups, numGroups = GetActiveHeaderCount(db)
   local raidWideSorting = db.lockMembersToGroup == false
@@ -397,10 +381,10 @@ local function BuildHeaderAttributes(db, groupIndex)
     showSolo = false,
     showPlayer = db.showPlayer == true,
     groupFilter = groupFilter,
-    groupBy = db.sortOrder == "ROLE" and "ASSIGNEDROLE" or (raidWideSorting and (db.groupBy or "GROUP") or "GROUP"),
-    groupingOrder = db.sortOrder == "ROLE" and (db.roleSortOrder or UFDefaults.DefaultRoleSortOrder) or "1,2,3,4,5,6,7,8",
+    groupBy = db.sortOrder == "ROLE" and "ASSIGNEDROLE" or (raidWideSorting and db.groupBy or "GROUP"),
+    groupingOrder = db.sortOrder == "ROLE" and db.roleSortOrder or "1,2,3,4,5,6,7,8",
     sortMethod = (db.sortOrder == "NAME") and "NAME" or "INDEX",
-    sortDir = db.sortOrder == "ROLE" and "ASC" or (db.sortDir or "ASC"),
+    sortDir = db.sortOrder == "ROLE" and "ASC" or db.sortDir,
     point = point,
     xOffset = xOffset,
     yOffset = yOffset,
@@ -409,7 +393,7 @@ local function BuildHeaderAttributes(db, groupIndex)
     columnSpacing = columnSpacingAttr,
     columnAnchorPoint = columnAnchorPoint,
     precreateCount = precreateCount,
-    ["oUF-initialConfigFunction"] = "self:SetWidth(" .. Round(db.width or 80) .. "); self:SetHeight(" .. Round(db.height or 44) .. ");",
+    ["oUF-initialConfigFunction"] = "self:SetWidth(" .. Round(db.width) .. "); self:SetHeight(" .. Round(db.height) .. ");",
     activeHeaders = activeHeaders,
   }
 end
@@ -512,12 +496,10 @@ local function RF_ResetHeader(header)
 end
 
 local function BuildRaidFrameConfig(db)
-  EnsureRaidDesignDefaults(db)
-
-  RaidFrameConfig.width = Round(db.width or 80)
-  RaidFrameConfig.height = Round(db.height or 44)
-  RaidFrameConfig.showPower = db.showPower == true and (tonumber(db.powerHeight) or 0) > 0
-  RaidFrameConfig.powerHeight = RaidFrameConfig.showPower and Round(db.powerHeight or 0) or 0
+  RaidFrameConfig.width = Round(db.width)
+  RaidFrameConfig.height = Round(db.height)
+  RaidFrameConfig.showPower = db.showPower == true and db.powerHeight > 0
+  RaidFrameConfig.powerHeight = RaidFrameConfig.showPower and Round(db.powerHeight) or 0
 
   return RaidFrameConfig
 end
@@ -543,14 +525,14 @@ function RaidFrames:LayoutTestFrames(frames, groupFrames, groupCount, membersPer
   local anchor = self:EnsureAnchor()
   local orientation = GetRaidGrowthParts(db)
   local childPoint, _, _, _, _, xMultiplier, yMultiplier = GetHeaderChildLayout(db)
-  local width = Round(db.width or 80)
-  local height = Round(db.height or 44)
-  local rowSpacing = Round(db.rowSpacing or 3)
-  local columnSpacing = Round(db.columnSpacing or 3)
+  local width = Round(db.width)
+  local height = Round(db.height)
+  local rowSpacing = Round(db.rowSpacing)
+  local columnSpacing = Round(db.columnSpacing)
   local lockedGroups = db.lockMembersToGroup ~= false
 
-  groupCount = math_min(8, math_max(1, tonumber(groupCount) or 1))
-  membersPerGroup = math_min(5, math_max(1, tonumber(membersPerGroup) or 1))
+  groupCount = math_min(8, math_max(1, groupCount))
+  membersPerGroup = math_min(5, math_max(1, membersPerGroup))
 
   self:ApplyAnchor()
 
@@ -609,7 +591,7 @@ function RaidFrames:LayoutTestFrames(frames, groupFrames, groupCount, membersPer
       and ((height * layoutMembersPerGroup) + (rowSpacing * (layoutMembersPerGroup - 1)))
       or height
 
-    for groupIndex, groupFrame in ipairs(groupFrames or {}) do
+    for groupIndex, groupFrame in ipairs(groupFrames) do
       groupFrame:SetParent(UIParent)
       groupFrame:ClearAllPoints()
 
@@ -640,7 +622,7 @@ function RaidFrames:LayoutTestFrames(frames, groupFrames, groupCount, membersPer
       end
     end
 
-    for index, frame in ipairs(frames or {}) do
+    for index, frame in ipairs(frames) do
       frame:SetParent(UIParent)
       frame:ClearAllPoints()
 
@@ -648,7 +630,7 @@ function RaidFrames:LayoutTestFrames(frames, groupFrames, groupCount, membersPer
         local position = positions[frame] or index
         local groupIndex = math_floor((position - 1) / membersPerGroup) + 1
         local memberIndex = ((position - 1) % membersPerGroup) + 1
-        local groupFrame = groupFrames and groupFrames[groupIndex]
+        local groupFrame = groupFrames[groupIndex]
 
         if groupFrame then
           if childPoint == "LEFT" or childPoint == "RIGHT" then
@@ -681,7 +663,7 @@ function RaidFrames:LayoutTestFrames(frames, groupFrames, groupCount, membersPer
   else
     local anchorPoint = FrameUtil.GetGroupedMoverAnchorPoint(db)
 
-    for _, groupFrame in ipairs(groupFrames or {}) do
+    for _, groupFrame in ipairs(groupFrames) do
       groupFrame:Hide()
       groupFrame:ClearAllPoints()
     end
@@ -697,7 +679,7 @@ function RaidFrames:LayoutTestFrames(frames, groupFrames, groupCount, membersPer
       end
     end
 
-    for index, frame in ipairs(frames or {}) do
+    for index, frame in ipairs(frames) do
       frame:SetParent(UIParent)
       frame:ClearAllPoints()
 
@@ -767,8 +749,6 @@ local function ConstructRaidStyledFrame(frame, unit, cfg)
     skipPosition = true,
     useClassColor = db.useClassColor ~= false,
     forceNoPower = cfg.showPower ~= true,
-    roleConfigProvider = GetRaidProfile,
-    roleDefaults = UFDefaults.RaidRoleIcon,
     auraDBBuilder = BuildRaidAuraDB,
   })
 
@@ -845,22 +825,18 @@ end
 
 function RaidFrames:ApplyAnchor()
   local db = RaidFrames.db.profile
-  local width, height
-
-  EnsureRaidDesignDefaults(db)
-
   local _, _, layoutGroups = GetActiveHeaderCount(db)
   RaidBoundsConfig.numGroups = layoutGroups
 
-  width, height = UFLayout.GetRaidConfiguredHeaderBounds(RaidBoundsConfig, RAID_GROUP_LABEL_DIMENSIONS)
+  local width, height = UFLayout.GetRaidConfiguredHeaderBounds(RaidBoundsConfig, RAID_GROUP_LABEL_DIMENSIONS)
 
   self.anchor:ClearAllPoints()
-  Pixel.Point(self.anchor, db.point or "BOTTOMLEFT", _G[db.relativeTo or "UIParent"] or UIParent, db.relativePoint or db.point or "BOTTOMLEFT", db.x or 0, db.y or 0)
-  Pixel.Size(self.anchor, width or 1, height or 1)
+  Pixel.Point(self.anchor, db.point, _G[db.relativeTo] or UIParent, db.relativePoint, db.x, db.y)
+  Pixel.Size(self.anchor, width, height)
 
   FrameUtil.EnsureHeaderMover(self, "RaidFrames", "PleebUI_RaidFramesMover", self.anchor, db, {
-    defaultPoint = db.point or "BOTTOMLEFT",
-    defaultRelativePoint = db.relativePoint or db.point or "BOTTOMLEFT",
+    defaultPoint = db.point,
+    defaultRelativePoint = db.relativePoint,
     getMoverAnchorPoint = function(_, current)
       return FrameUtil.GetGroupedMoverAnchorPoint(current)
     end,
@@ -931,8 +907,6 @@ function RaidFrames:ConfigureHeaders()
   local db = RaidFrames.db.profile
   local count = GetActiveHeaderCount(db)
 
-  EnsureRaidDesignDefaults(db)
-
   for index = 1, count do
     ApplyHeaderAttributes(self.headers[index], db, index)
   end
@@ -947,8 +921,6 @@ function RaidFrames:LayoutHeaders()
   local activeHeaders, activeGroups = GetActiveHeaderCount(db)
   local raidWideSorting = db.lockMembersToGroup == false
 
-  EnsureRaidDesignDefaults(db)
-
   for index = 1, activeHeaders do
     local header = self.headers[index]
     local width, height = GetHeaderSize(db, raidWideSorting)
@@ -958,8 +930,8 @@ function RaidFrames:LayoutHeaders()
     header:ClearAllPoints()
     RF_ClearHeaderChildPoints(header)
 
-    Pixel.Size(header, width or 1, height or 1)
-    Pixel.Point(header, point, self.anchor, point, x or 0, y or 0)
+    Pixel.Size(header, width, height)
+    Pixel.Point(header, point, self.anchor, point, x, y)
     -- Rebuild the cleared child anchors even when the header is already shown.
     SetHeaderAttribute(header, "puiLayoutRevision", (header:GetAttribute("puiLayoutRevision") or 0) + 1)
   end
@@ -973,13 +945,14 @@ function RaidFrames:LayoutHeaders()
 end
 
 local function IterateActiveRaidHeaderChildren(owner, callback)
+  if not owner.headers then
+    return
+  end
+
   local activeHeaders = GetActiveHeaderCount(RaidFrames.db.profile)
 
   for index = 1, activeHeaders do
-    local header = owner.headers and owner.headers[index]
-    if header then
-      UF:IterateHeaderChildren(header, callback)
-    end
+    UF:IterateHeaderChildren(owner.headers[index], callback)
   end
 end
 
@@ -1137,10 +1110,6 @@ function RaidFrames:RefreshPowerLayout()
   local db = RaidFrames.db.profile
 
   local function RefreshFrame(frame)
-    if not frame then
-      return
-    end
-
     local unit = frame:GetAttribute("unit")
     if not unit then
       return
@@ -1190,7 +1159,7 @@ function RaidFrames:RefreshResizeGeometry()
   end
 
   local activeHeaders = GetActiveHeaderCount(db)
-  local initialConfig = "self:SetWidth(" .. Round(db.width or 80) .. "); self:SetHeight(" .. Round(db.height or 44) .. ");"
+  local initialConfig = "self:SetWidth(" .. Round(db.width) .. "); self:SetHeight(" .. Round(db.height) .. ");"
 
   self:ApplyAnchor()
 
@@ -1532,7 +1501,6 @@ local P = select(1, ns.Pleebug:DropIn(RaidFrames, { name = "UnitFrames.Raid", tr
   DisableBlizzardRaidUnitFrame = P:Def("DisableBlizzardRaidUnitFrame", DisableBlizzardRaidUnitFrame)
   SuppressBlizzardRaidGroup = P:Def("SuppressBlizzardRaidGroup", SuppressBlizzardRaidGroup)
   ReadRaidProfile = P:Def("ReadRaidProfile", ReadRaidProfile)
-  EnsureRaidDesignDefaults = P:Def("EnsureRaidDesignDefaults", EnsureRaidDesignDefaults)
   IsRaidGroupAllowed = P:Def("IsRaidGroupAllowed", IsRaidGroupAllowed)
   GetConfiguredRaidGroups = P:Def("GetConfiguredRaidGroups", GetConfiguredRaidGroups)
   GetShownRaidGroups = P:Def("GetShownRaidGroups", GetShownRaidGroups)

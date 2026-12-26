@@ -8,17 +8,14 @@ local math_ceil = _G.math.ceil
 local math_floor = _G.math.floor
 local math_max = _G.math.max
 local math_min = _G.math.min
-local tonumber = _G.tonumber
 
-local function Round(value)
-  return ns.Pixel.Round(tonumber(value) or 0)
-end
+local Round = ns.Pixel.Round
 
 function AuraLayout.ResolveAttachTarget(frame, attachTo)
   if attachTo == "HEALTH" then
-    return frame.Health or frame
+    return frame.Health
   elseif attachTo == "POWER" then
-    return frame.Power and frame.Power:IsShown() and frame.Power or frame
+    return frame.Power:IsShown() and frame.Power or frame
   end
 
   return frame
@@ -26,10 +23,10 @@ end
 
 function AuraLayout.ResolveIconSize(healthHeight, display)
   if not display.autoIconSize then
-    return tonumber(display.iconSize) or 20
+    return display.iconSize
   end
 
-  healthHeight = math_max(1, tonumber(healthHeight) or 1)
+  healthHeight = math_max(1, healthHeight)
 
   if display.autoIconSizeMode == "HEALTH" then
     return healthHeight
@@ -47,21 +44,17 @@ function AuraLayout.ResolveIconSize(healthHeight, display)
 end
 
 function AuraLayout.ResolveDisplayMetrics(frameWidth, healthHeight, scale, grouped, display)
-  scale = tonumber(scale) or 1
-
   local rawSize = math_max(1, AuraLayout.ResolveIconSize(healthHeight, display))
-  local rawSpacing = math_max(0, tonumber(display.spacing) or 0)
+  local rawSpacing = display.spacing
   local size = math_max(Round(1), Round(rawSize * scale))
   local spacing = math_max(0, Round(rawSpacing * scale))
-  local maxIcons = display.displayType == "slot"
-    and 1
-    or math_max(1, math_floor(tonumber(display.maxIcons) or 1))
+  local maxIcons = display.displayType == "slot" and 1 or display.maxIcons
   local iconsPerLine
 
   if grouped then
     iconsPerLine = maxIcons
   else
-    local rawMaximumLineSize = math_max(rawSize, tonumber(frameWidth) or rawSize)
+    local rawMaximumLineSize = math_max(rawSize, frameWidth)
 
     iconsPerLine = math_max(
       1,
@@ -85,8 +78,6 @@ function AuraLayout.ResolveDisplayMetrics(frameWidth, healthHeight, scale, group
 end
 
 function AuraLayout.GetSyntheticDisplayIconCount(display, maximum)
-  maximum = math_max(0, math_floor(tonumber(maximum) or 0))
-
   if display.specialType ~= "DEFENSIVES_EXTERNALS" then
     return maximum
   end
@@ -105,13 +96,10 @@ function AuraLayout.GetSyntheticDisplayIconCount(display, maximum)
 end
 
 function AuraLayout.GetSyntheticDisplayAnchorOffset(metrics, display, anchorPoint, iconCount)
-  anchorPoint = anchorPoint or display.anchorPoint or "TOPLEFT"
-
   if display.specialType ~= "DEFENSIVES_EXTERNALS" or anchorPoint ~= "CENTER" then
     return 0, 0
   end
 
-  iconCount = math_max(0, math_floor(tonumber(iconCount) or 0))
   if iconCount == 0 then
     return 0, 0
   end
@@ -151,4 +139,3 @@ AuraLayout.GetSyntheticDisplayAnchorOffset = P:Def(
   AuraLayout.GetSyntheticDisplayAnchorOffset
 )
 AuraLayout.GetIconOffset = P:Def("AuraLayout.GetIconOffset", AuraLayout.GetIconOffset)
-Round = P:Def("AuraLayout.Round", Round)

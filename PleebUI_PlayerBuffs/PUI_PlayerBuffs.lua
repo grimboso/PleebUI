@@ -28,7 +28,6 @@ local math_max = _G.math.max
 local ipairs = _G.ipairs
 local pairs = _G.pairs
 local setmetatable = _G.setmetatable
-local tonumber = _G.tonumber
 local type = _G.type
 
 local Theme = ns.Theme
@@ -67,9 +66,7 @@ blizzardAuraParent:Hide()
 local function MergeDefaults(dst, src)
   for k, v in pairs(src) do
     if type(v) == "table" then
-      if type(dst[k]) ~= "table" then
-        dst[k] = {}
-      end
+      dst[k] = dst[k] or {}
       MergeDefaults(dst[k], v)
     elseif dst[k] == nil then
       dst[k] = v
@@ -79,14 +76,13 @@ end
 
 local Clamp = ns.Util.Clamp
 
-local function Round(value)
-  return ns.Pixel.Round(tonumber(value) or 0)
-end
+local Round = ns.Pixel.Round
+local UnpackColor = ns.Util.UnpackColor
 
 local function GetProfileDB()
   local profile = Addon.db.profile
 
-  if type(profile.playerBuffs) ~= "table" then
+  if not profile.playerBuffs then
     profile.playerBuffs = CopyTable(DEFAULTS)
   end
 
@@ -94,7 +90,7 @@ local function GetProfileDB()
 
   if db.__puiDefaultsVersion ~= PLAYER_BUFFS_DEFAULTS_VERSION then
     for _, kind in ipairs({ "buffs", "debuffs" }) do
-      if type(db[kind]) ~= "table" then db[kind] = {} end
+      db[kind] = db[kind] or {}
       for _, key in ipairs({ "textSize", "fontOutline", "borderSize" }) do
         if db[kind][key] == nil then db[kind][key] = db[key] end
       end
@@ -104,36 +100,11 @@ local function GetProfileDB()
     db.__puiDefaultsVersion = PLAYER_BUFFS_DEFAULTS_VERSION
   end
 
+  -- Forever removes the anchors, so a profile imported from there has none.
+  db.buffs.anchor = db.buffs.anchor or CopyTable(DEFAULTS.buffs.anchor)
+  db.debuffs.anchor = db.debuffs.anchor or CopyTable(DEFAULTS.debuffs.anchor)
+
   return db
-end
-
-local function GetAuraFrameDB(db, kind)
-  kind = kind == "debuffs" and "debuffs" or "buffs"
-
-  local frameDB = db[kind]
-  if type(frameDB) ~= "table" then
-    frameDB = CopyTable(DEFAULTS[kind])
-    db[kind] = frameDB
-  end
-
-  frameDB.iconSize = tonumber(frameDB.iconSize) or DEFAULTS[kind].iconSize
-
-  if type(frameDB.anchor) ~= "table" then
-    frameDB.anchor = CopyTable(DEFAULTS[kind].anchor)
-  end
-
-  return frameDB
-end
-
-local function GetAnchorDB(db, kind)
-  local frameDB = GetAuraFrameDB(db, kind)
-  local anchor = frameDB.anchor
-
-  anchor.moved = anchor.moved == true
-  anchor.x = tonumber(anchor.x) or 0
-  anchor.y = tonumber(anchor.y) or 0
-
-  return anchor
 end
 
 local function GetTopRightOffsets(frame)
@@ -175,7 +146,7 @@ local function GetMaximumFrameCount(kind)
 end
 
 local function GetDisplayMetrics(db, kind)
-  local frameDB = GetAuraFrameDB(db, kind)
+  local frameDB = db[kind]
   local iconSize = Round(Clamp(frameDB.iconSize, 24, 64))
   local textHeight = Round(math_max(10, Clamp(frameDB.textSize, 8, 32) + 2))
   local spacing = Round(ICON_SPACING)
@@ -193,33 +164,6 @@ local puiStyleCaches = {
   debuffs = { serial = 0, textColorCurve = _G.C_CurveUtil.CreateColorCurve() },
 }
 
-local function GetFontFlags(db)
-  local flags = db and db.fontOutline or "OUTLINE"
-
-  flags = Theme.NormalizeOutlineFlags(flags)
-
-  if flags == nil then
-    flags = "OUTLINE"
-  end
-
-  return flags
-end
-
-local function GetThemeStyleColors(frameDB)
-  local colors = Theme.GetColors()
-  local text = frameDB.textColor or colors.text
-  local border = colors.border
-
-  return text[1] or 1,
-    text[2] or 1,
-    text[3] or 1,
-    text[4] or 1,
-    border[1] or 1,
-    border[2] or 1,
-    border[3] or 1,
-    border[4] or 1
-end
-
 local function ApplyFontObject(style, kind)
   local playerAuraFont = playerAuraFonts[kind]
   ns.Theme.SetRuntimeFont(playerAuraFont, style.fontPath, style.fontSize, style.fontFlags)
@@ -229,12 +173,14 @@ local function ApplyFontObject(style, kind)
 end
 
 local function RefreshStyleCache(db, kind)
-  local frameDB = GetAuraFrameDB(db, kind)
+  local frameDB = db[kind]
   local puiStyleCache = puiStyleCaches[kind]
   local fontPath = ns.OptionsUtil.FetchFontPath(frameDB.font, frameDB.font == nil)
   local fontSize = Theme.ResolveFontSize(Clamp(frameDB.textSize, 8, 32), "playerBuffs")
-  local fontFlags = GetFontFlags(frameDB)
-  local textR, textG, textB, textA, borderR, borderG, borderB, borderA = GetThemeStyleColors(frameDB)
+  local fontFlags = Theme.NormalizeOutlineFlags(frameDB.fontOutline) or "OUTLINE"
+  local colors = Theme.GetColors()
+  local textR, textG, textB, textA = UnpackColor(frameDB.textColor or colors.text)
+  local borderR, borderG, borderB, borderA = UnpackColor(colors.border)
   local borderSize = Clamp(frameDB.borderSize, 0, 8)
   local borderThickness = math_max(
     0,
@@ -550,10 +496,6 @@ local function UpdateAuraRuntime(runtime)
 end
 
 local function DisableAuraRuntime(runtime)
-  if not runtime then
-    return
-  end
-
   runtime.container:SetEnabled(false)
   runtime.container:Hide()
 end
@@ -737,14 +679,6 @@ local function PreviewAuraTextSize(kind, value)
 end
 
 local function ResolveApplyFlags(flags)
-  if flags == nil then
-    return true, true, true, true
-  end
-
-  if type(flags) ~= "table" then
-    return false, false, false, false
-  end
-
   local applyAll = flags.playerBuffs == true or flags.profile == true
   local applyStyle = applyAll
     or flags.playerBuffsStyle == true
@@ -758,11 +692,6 @@ end
 
 local function MergePendingApplyFlags(pending, flags)
   pending = pending or {}
-
-  if flags == nil then
-    pending.playerBuffs = true
-    return pending
-  end
 
   for key, value in pairs(flags) do
     if value == true then
@@ -780,7 +709,7 @@ function PlayerBuffs:ApplyAnchorPosition(kind)
 
   local function ApplyOne(frameKind)
     local root = GetRoot(frameKind)
-    local anchor = GetAnchorDB(self.db, frameKind)
+    local anchor = self.db[frameKind].anchor
     local defaults = frameKind == "debuffs" and self.defaultDebuffOffsets or self.defaultBuffOffsets
     local x = anchor.moved and anchor.x or defaults.x
     local y = anchor.moved and anchor.y or defaults.y
@@ -801,8 +730,8 @@ end
 
 function PlayerBuffs:SaveAnchorPosition(frame, key)
   local db = GetProfileDB()
-  local kind = FRAME_KIND_BY_KEY[key] or "buffs"
-  local anchor = GetAnchorDB(db, kind)
+  local kind = FRAME_KIND_BY_KEY[key]
+  local anchor = db[kind].anchor
   local x, y = GetTopRightOffsets(frame)
 
   anchor.moved = true
@@ -814,9 +743,9 @@ function PlayerBuffs:SaveAnchorPosition(frame, key)
 end
 
 function PlayerBuffs:ResetAnchorPosition(_, key)
-  local kind = FRAME_KIND_BY_KEY[key] or "buffs"
+  local kind = FRAME_KIND_BY_KEY[key]
   local db = GetProfileDB()
-  local anchor = GetAnchorDB(db, kind)
+  local anchor = db[kind].anchor
 
   anchor.moved = false
   anchor.x = 0
@@ -888,7 +817,7 @@ function PlayerBuffs:EnsureMovers()
       optionsKey = kind,
       quickSettings = function()
         local db = GetProfileDB()
-        local frameDB = GetAuraFrameDB(db, kind)
+        local frameDB = db[kind]
         return {
           ownerKey = key,
           title = label,
@@ -1039,16 +968,8 @@ function PlayerBuffs:UpdateUnit(event, unit)
   end
 
   local activeUnit = GetActiveUnit()
-  local buffRuntime = self.activeRuntimes.buffs
-  local debuffRuntime = self.activeRuntimes.debuffs
-
-  if buffRuntime then
-    buffRuntime.container:SetUnit(activeUnit)
-  end
-
-  if debuffRuntime then
-    debuffRuntime.container:SetUnit(activeUnit)
-  end
+  self.activeRuntimes.buffs.container:SetUnit(activeUnit)
+  self.activeRuntimes.debuffs.container:SetUnit(activeUnit)
 end
 
 function PlayerBuffs:OnRestrictionsChanged()
@@ -1077,10 +998,10 @@ function PlayerBuffs:GetOptions()
 
   local function BuildAuraOptions(kind, name, order)
     local function GetValue(info)
-      return GetAuraFrameDB(GetProfileDB(), kind)[info[#info]]
+      return GetProfileDB()[kind][info[#info]]
     end
     local function SetValue(info, value)
-      GetAuraFrameDB(GetProfileDB(), kind)[info[#info]] = value
+      GetProfileDB()[kind][info[#info]] = value
       self:ApplySettings({ playerBuffsStyle = true })
     end
     return {
@@ -1092,7 +1013,7 @@ function PlayerBuffs:GetOptions()
           min = 24, max = 64, step = 1,
           arg = { puiRefreshOnRelease = true, puiLivePreview = function(value) PreviewAuraIconSize(kind, value) end },
           get = GetValue, set = function(_, value)
-            GetAuraFrameDB(GetProfileDB(), kind).iconSize = value
+            GetProfileDB()[kind].iconSize = value
             self:ApplySettings({ playerBuffsBuffSize = kind == "buffs", playerBuffsDebuffSize = kind == "debuffs" })
           end,
         },
@@ -1110,9 +1031,9 @@ function PlayerBuffs:GetOptions()
         font = {
           type = "select", name = "Font", order = 40, width = "relative", relWidth = 1 / 2, dialogControl = "LSM30_Font",
           values = function() return ns.OptionsUtil.BuildFontValues(true) end,
-          get = function() return GetAuraFrameDB(GetProfileDB(), kind).font or ns.FontDropdown.STANDARD_FONT_KEY end,
+          get = function() return GetProfileDB()[kind].font or ns.FontDropdown.STANDARD_FONT_KEY end,
           set = function(_, value)
-            GetAuraFrameDB(GetProfileDB(), kind).font = value ~= ns.FontDropdown.STANDARD_FONT_KEY and value or nil
+            GetProfileDB()[kind].font = value ~= ns.FontDropdown.STANDARD_FONT_KEY and value or nil
             self:ApplySettings({ playerBuffsStyle = true })
           end,
         },
@@ -1120,10 +1041,10 @@ function PlayerBuffs:GetOptions()
           type = "toggle", name = "Use theme text color", order = 60, width = "relative", relWidth = 1 / 2,
           desc = "Follow the UI theme text color. Turn off to choose a custom color.",
           get = function()
-            return GetAuraFrameDB(GetProfileDB(), kind).textColor == nil
+            return GetProfileDB()[kind].textColor == nil
           end,
           set = function(_, value)
-            local frameDB = GetAuraFrameDB(GetProfileDB(), kind)
+            local frameDB = GetProfileDB()[kind]
             if value then
               frameDB.textColor = nil
             else
@@ -1136,14 +1057,14 @@ function PlayerBuffs:GetOptions()
           type = "color", name = "Text color", order = 70, width = "relative", relWidth = 1 / 2, hasAlpha = true,
           arg = { puiDisabledReason = "Uses the theme text color. Turn off Use theme text color to choose a custom color." },
           disabled = function()
-            return GetAuraFrameDB(GetProfileDB(), kind).textColor == nil
+            return GetProfileDB()[kind].textColor == nil
           end,
           get = function()
-            local color = GetAuraFrameDB(GetProfileDB(), kind).textColor or Theme.GetColors().text
+            local color = GetProfileDB()[kind].textColor or Theme.GetColors().text
             return color[1], color[2], color[3], color[4] or 1
           end,
           set = function(_, r, g, b, a)
-            GetAuraFrameDB(GetProfileDB(), kind).textColor = { r, g, b, a }
+            GetProfileDB()[kind].textColor = { r, g, b, a }
             self:ApplySettings({ playerBuffsStyle = true })
           end,
         },
@@ -1280,17 +1201,12 @@ function PlayerBuffs:OnDisable()
 end
 
   MergeDefaults = P:Def("MergeDefaults", MergeDefaults)
-  Round = P:Def("Round", Round)
   GetProfileDB = P:Def("GetProfileDB", GetProfileDB)
-  GetAuraFrameDB = P:Def("GetAuraFrameDB", GetAuraFrameDB)
-  GetAnchorDB = P:Def("GetAnchorDB", GetAnchorDB)
   GetTopRightOffsets = P:Def("GetTopRightOffsets", GetTopRightOffsets)
   GetActiveUnit = P:Def("GetActiveUnit", GetActiveUnit)
   GetRoot = P:Def("GetRoot", GetRoot)
   GetMaximumFrameCount = P:Def("GetMaximumFrameCount", GetMaximumFrameCount)
   GetDisplayMetrics = P:Def("GetDisplayMetrics", GetDisplayMetrics)
-  GetFontFlags = P:Def("GetFontFlags", GetFontFlags)
-  GetThemeStyleColors = P:Def("GetThemeStyleColors", GetThemeStyleColors)
   ApplyFontObject = P:Def("ApplyFontObject", ApplyFontObject)
   RefreshStyleCache = P:Def("RefreshStyleCache", RefreshStyleCache)
   GetButtonParts = P:Def("GetButtonParts", GetButtonParts)

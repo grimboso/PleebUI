@@ -35,7 +35,7 @@ end
 
 AssignFields("general", "enabled name group auraTrackMode durationSource maxStacks powerInfusion bloodlust customBuffSpellIDs onlyOnUseTrinkets nativeTracking showSwipe swipeShow showTooltips showTooltip")
 AssignFields("layout", "size iconSize width height fixedWidth widthMode iconSpacing spacing columns iconsPerRow growUp growth rowGrowth growthDirection orientation rowSpacing wrap showIcon showSpellIconNextToBar iconPlacement iconAnchor durationHideIconFrame durationHideSpellIcon durationAnchor durationGap durationHeight durationIconSize borderThickness borderColor borderSize viewerBorderSize viewerBorderColor durationIconBorderSize durationIconBorderColor showSlotBorder slotBorderThickness slotBorderColor")
-AssignFields("timer", "forceCooldown cooldownTimerEnabled timerDisplay swipeSource durationSwipe durationText swipeGCD swipeCooldown swipeDuration countCooldown countDuration showCooldownText showDurationSwipe showDurationText rechargeCountdown barMode durationBarFillMode drainDirection fillDirection activeAuraSource activeAuraCDM activeAuraCustom source cdmBuff customBuff showActive hideDurationWhenMissing inheritedTimer swipeEdge swipeReverse swipeColorOverride swipeColor cooldownSwipeColor cooldownSwipeEdge cooldownSwipeEdgeColor durationSwipeColor durationSwipeEdge durationSwipeEdgeColor gcdSwipeColor gcdSwipeEdge gcdSwipeEdgeColor rechargeEdge")
+AssignFields("timer", "forceCooldown cooldownTimerEnabled timerDisplay swipeSource durationSwipe durationText swipeGCD swipeCooldown swipeDuration countCooldown countDuration showCooldownText showDurationSwipe showDurationText rechargeCountdown barMode durationBarFillMode drainDirection fillDirection activeAuraSource activeAuraCDM activeAuraCustom source cdmBuff customBuff showActive inheritedTimer swipeEdge swipeReverse swipeColorOverride swipeColor cooldownSwipeColor cooldownSwipeEdge cooldownSwipeEdgeColor durationSwipeColor durationSwipeEdge durationSwipeEdgeColor gcdSwipeColor gcdSwipeEdge gcdSwipeEdgeColor rechargeEdge")
 AssignFields("visibility", "visibility combatOnly hideOutOfCombat outOfCombatAlpha missingAlpha readyAlpha readyAlphaOverride cooldownAlpha cooldownAlphaOverride onCooldownAlpha activeAlpha activeAuraAlpha auraAlpha auraAlphaOverride alpha opacity showOnlyWhenActive hideWhenInactive hideViewerIcon activeAuraHideViewerIcon")
 AssignFields("layout", "desaturateCooldown")
 AssignFields("layout", "texture barTexture stackTexture durationTexture useClassColor buffBarColor buffBarBgColor backgroundColor durationBarColor desaturateReady activeAuraDesaturate customTextureOverride chromeStyle readySaturationOverride readySaturation cooldownSaturationOverride cooldownSaturation auraSaturationOverride auraSaturation")
@@ -135,7 +135,7 @@ function Options:BuildSections(source, context)
   local function InspectTextRoles(args)
     for key, option in pairs(args) do
       if option.type == "group" and option.hidden ~= true then
-        InspectTextRoles(option.args or {})
+        InspectTextRoles(option.args)
       elseif option.hidden ~= true then
         if key:match("^Stack") then hasStackStyle = true end
         if key == "countCharge" then hasCharges = true end
@@ -161,7 +161,7 @@ function Options:BuildSections(source, context)
           option.order = 20
           sections.general.args[optionKey] = option
         else
-          Collect(option.args or {}, nextCategory, optionKey, option.name, CombineCondition(hidden, option.hidden), CombineCondition(disabled, option.disabled))
+          Collect(option.args, nextCategory, optionKey, option.name, CombineCondition(hidden, option.hidden), CombineCondition(disabled, option.disabled))
         end
       elseif option.type ~= "header" and option.hidden ~= true and hidden ~= true then
         local destination = FIELD_SECTIONS[key] or category
@@ -440,7 +440,7 @@ function Options.ResolvePath(path)
       for id, config in pairs(source[2]) do
         candidates[#candidates + 1] = {
           key = source[1] .. ":" .. tostring(id),
-          name = owner:GetCustomBarDisplayName(config), loaded = source[3](config),
+          name = owner.GetCustomBarDisplayName(config), loaded = source[3](config),
         }
       end
     end
@@ -536,7 +536,7 @@ function Options.GetSearchEntries()
         keywords = keywords .. " " .. tostring(assignment.spellName or "") .. " " .. tostring(assignment.spellID or "")
       end
       for _, words in pairs(settingKeywords) do keywords = keywords .. " " .. words end
-      Add("Custom trackers / " .. owner:GetCustomBarDisplayName(config), path, keywords)
+      Add("Custom trackers / " .. owner.GetCustomBarDisplayName(config), path, keywords)
       local availableSections = Options.GetSearchSections(source[1], id, config)
       for sectionIndex = 1, #SECTIONS do
         local section = SECTIONS[sectionIndex]
@@ -544,7 +544,7 @@ function Options.GetSearchEntries()
           local sectionPath = {}
           for index = 1, #path do sectionPath[index] = path[index] end
           sectionPath[#sectionPath + 1] = section[1]
-          Add("Custom trackers / " .. owner:GetCustomBarDisplayName(config) .. " / " .. availableSections[section[1]].name,
+          Add("Custom trackers / " .. owner.GetCustomBarDisplayName(config) .. " / " .. availableSections[section[1]].name,
             sectionPath, tostring(config.label or "") .. " " .. settingKeywords[section[1]])
         end
       end

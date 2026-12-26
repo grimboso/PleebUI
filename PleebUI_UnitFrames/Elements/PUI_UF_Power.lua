@@ -11,7 +11,6 @@ ns.UFPower = Power
 local P = select(1, ns.Pleebug:DropIn(Power, { name = "UnitFrames.Power" }))
 local _G = _G
 local CreateFrame = _G.CreateFrame
-local tonumber = _G.tonumber
 
 function Power.PostUpdatePower(element, unit, cur, min, max)
   local owner = element.__owner
@@ -67,60 +66,38 @@ local function ConfigurePowerPrediction(power, unit, cfg)
 end
 
 function Power.Construct(frame, unit)
-  local powerBar = frame.Power
-  if not powerBar then
-    powerBar = CreateFrame("StatusBar", "$parent_PowerBar", frame, "PleebUI_UnitFrameBarTemplate")
-    powerBar:SetMinMaxValues(0, 1)
-    powerBar:SetValue(1)
-  end
-
+  local powerBar = CreateFrame("StatusBar", "$parent_PowerBar", frame, "PleebUI_UnitFrameBarTemplate")
+  powerBar:SetMinMaxValues(0, 1)
+  powerBar:SetValue(1)
   frame.Power = powerBar
 
-  powerBar.PostUpdate = nil
   powerBar.colorPower = true
   powerBar.colorDisconnected = false
   powerBar.colorTapping = false
-  powerBar.colorClass = nil
-  powerBar.colorSelection = nil
-  powerBar.colorReaction = nil
   powerBar.displayAltPower = false
   powerBar.frequentUpdates = ns.Client.IsForever and unit == "player"
     and not frame.__puiGroupKind and not frame.__puiPresentationFrame
 
-  if not powerBar.bg then
-    local powerBG = powerBar:CreateTexture(nil, "BORDER")
-    powerBG:SetAllPoints(powerBar)
-    powerBG:SetTexture("Interface\\Buttons\\WHITE8x8")
-    powerBar.bg = powerBG
-  end
+  local powerBG = powerBar:CreateTexture(nil, "BORDER")
+  powerBG:SetAllPoints(powerBar)
+  powerBG:SetTexture("Interface\\Buttons\\WHITE8x8")
+  powerBar.bg = powerBG
 
   ConstructPowerPrediction(powerBar, unit)
 end
 
 function Power.RefreshColors(frame, cfg, colors)
-  local powerBar = frame and frame.Power
-  if not powerBar or not powerBar.bg then
-    return
-  end
-
-  local missing = (cfg and cfg.colors and cfg.colors.powerMissing) or (colors and colors.powerMissing) or { 0.1, 0.1, 0.1, 0.9 }
-  powerBar.bg:SetVertexColor(missing[1], missing[2], missing[3], missing[4] or 1)
+  local missing = cfg.colors and cfg.colors.powerMissing or colors.powerMissing
+  frame.Power.bg:SetVertexColor(missing[1], missing[2], missing[3], missing[4] or 1)
 end
 
 function Power.ConfigureFrame(frame, unit, cfg, layout, colors, opts)
   local powerBar = frame.Power
 
   powerBar.PostUpdate = (frame.isForced == true or powerBar.frequentUpdates) and Power.PostUpdatePower or nil
-  powerBar.colorClass = nil
-  powerBar.colorReaction = nil
-  powerBar.colorSelection = nil
-  powerBar.colorPower = true
-  powerBar.colorDisconnected = false
-  powerBar.colorTapping = false
-  powerBar.displayAltPower = cfg and cfg.displayAltPower == true
+  powerBar.displayAltPower = cfg.displayAltPower == true
 
-
-  local usePower = cfg and cfg.showPower ~= false and opts.forceNoPower ~= true and (tonumber(layout.powerHeight) or 0) > 0
+  local usePower = cfg.showPower ~= false and opts.forceNoPower ~= true and layout.powerHeight > 0
 
   if not usePower then
     if frame:IsElementEnabled("Power") then
@@ -141,11 +118,11 @@ function Power.ConfigureFrame(frame, unit, cfg, layout, colors, opts)
   end
 
   local healthBar = frame.Health
-  local offsetY = -(layout.gap or 0)
+  local offsetY = -layout.gap
   powerBar:ClearAllPoints()
   powerBar:SetPoint("TOPLEFT", healthBar, "BOTTOMLEFT", 0, offsetY)
   powerBar:SetPoint("TOPRIGHT", healthBar, "BOTTOMRIGHT", 0, offsetY)
-  powerBar:SetHeight(layout.powerHeight or 0)
+  powerBar:SetHeight(layout.powerHeight)
 
   powerBar:SetStatusBarTexture(ns.UFStyle.ResolveStatusbarTexture("power", unit, cfg))
   ConfigurePowerPrediction(powerBar, unit, cfg)
@@ -153,8 +130,7 @@ function Power.ConfigureFrame(frame, unit, cfg, layout, colors, opts)
   powerBar.bg:ClearAllPoints()
   powerBar.bg:SetAllPoints(powerBar)
 
-  local pm = (cfg and cfg.colors and cfg.colors.powerMissing) or (colors and colors.powerMissing) or { 0.1, 0.1, 0.1, 0.9 }
-  powerBar.bg:SetVertexColor(pm[1], pm[2], pm[3], pm[4] or 1)
+  Power.RefreshColors(frame, cfg, colors)
   powerBar.bg:Show()
 
   powerBar:Show()

@@ -19,7 +19,6 @@ local UnitChannelInfo = UnitChannelInfo
 local C_SpellBook = C_SpellBook
 local issecretvalue = issecretvalue
 
-local tonumber = tonumber
 local math_max = math.max
 local math_fmod = math.fmod
 local Round = ns.Pixel.Round
@@ -36,6 +35,8 @@ local CB_ETERNITY_SURGE_SPELL_ID = 359073
 local CB_ETERNITY_SURGE_FONT_OF_MAGIC_SPELL_ID = 382411
 
 Module.DISINTEGRATE_SPELL_ID = CB_DISINTEGRATE_SPELL_ID
+CastBar.__puiMassDisintegrateStacks = 0
+CastBar.__puiMassDisintegrateLastGained = 0
 
 function Module:IsMassDisintegrateEmpowerSpell(spellID)
   return spellID == CB_FIRE_BREATH_SPELL_ID
@@ -66,7 +67,6 @@ function Module:RefreshEnabled(owner)
 end
 
 function Module:AddMassDisintegrateStack()
-  CastBar.__puiMassDisintegrateStacks = tonumber(CastBar.__puiMassDisintegrateStacks or 0) or 0
   CastBar.__puiMassDisintegrateStacks = CastBar.__puiMassDisintegrateStacks + 1
   CastBar.__puiMassDisintegrateLastGained = GetTime()
 end
@@ -97,8 +97,8 @@ function Module:UpdateClipWarning(bar, element, spellID)
     return nil
   end
 
-  local stacks = tonumber(CastBar.__puiMassDisintegrateStacks or 0) or 0
-  local gainedAt = tonumber(CastBar.__puiMassDisintegrateLastGained or 0) or 0
+  local stacks = CastBar.__puiMassDisintegrateStacks
+  local gainedAt = CastBar.__puiMassDisintegrateLastGained
   local expired = gainedAt <= 0 or ((GetTime() - gainedAt) > 15)
 
   if expired then
@@ -128,11 +128,6 @@ function Module:GetDisintegrateBaseTickCount()
 end
 
 function Module:GetDisintegrateHastedTickInterval(duration)
-  duration = tonumber(duration)
-  if not duration or duration <= 0 then
-    return nil
-  end
-
   local baseDuration = 3.0
   local baseInterval = 1
 
@@ -145,12 +140,7 @@ function Module:GetDisintegrateHastedTickInterval(duration)
     baseInterval = baseInterval * 0.8
   end
 
-  local haste = baseDuration / duration
-  if haste <= 0 then
-    return nil
-  end
-
-  return baseInterval / haste
+  return baseInterval * duration / baseDuration
 end
 
 function Module:GetTickData(element, spellID)
@@ -180,17 +170,14 @@ function Module:GetTickData(element, spellID)
   end
 
   local hastedTickInterval = self:GetDisintegrateHastedTickInterval(duration)
-  if not hastedTickInterval or hastedTickInterval <= 0 then
-    return nil
-  end
 
   if element.__puiDisintegrateStartTime ~= startTime then
     local firstTick = 0
     local chaining = false
 
-    local prevEndTime = tonumber(element.__puiDisintegratePrevEndTime)
-    local prevTickInterval = tonumber(element.__puiDisintegratePrevHastedTickInterval)
-    if prevEndTime and prevTickInterval and prevTickInterval > 0 and startTime < prevEndTime then
+    local prevEndTime = element.__puiDisintegratePrevEndTime
+    local prevTickInterval = element.__puiDisintegratePrevHastedTickInterval
+    if prevEndTime and startTime < prevEndTime then
       local remaining = prevEndTime - startTime
       firstTick = math_max(0, math_fmod(remaining, prevTickInterval))
       chaining = true
@@ -210,10 +197,10 @@ function Module:GetTickData(element, spellID)
   data.startTime = startTime
   data.endTime = endTime
   data.duration = duration
-  data.firstTick = tonumber(element.__puiDisintegrateFirstTick) or 0
+  data.firstTick = element.__puiDisintegrateFirstTick
   data.hastedTickInterval = hastedTickInterval
   data.maxTicks = self:GetDisintegrateBaseTickCount()
-  data.chaining = element.__puiDisintegrateChaining == true
+  data.chaining = element.__puiDisintegrateChaining
 
   return data
 end

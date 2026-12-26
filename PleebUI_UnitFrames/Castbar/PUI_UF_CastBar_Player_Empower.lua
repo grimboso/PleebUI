@@ -12,77 +12,26 @@ local Module = {}
 ns.PUICastBarEmpower = Module
 
 local CreateFrame = CreateFrame
-local type = type
 local next = next
-local tonumber = tonumber
 local Round = ns.Pixel.Round
 
-local function CB_ReadColor(color)
-  if type(color) ~= "table" then
-    return nil
-  end
+local UnpackColor = ns.Util.UnpackColor
 
-  if color.r ~= nil and color.g ~= nil and color.b ~= nil then
-    return color.r, color.g, color.b, color.a or 1
-  end
-
-  if color[1] ~= nil and color[2] ~= nil and color[3] ~= nil then
-    return color[1], color[2], color[3], color[4] or 1
-  end
-
-  return nil
-end
-
-local DEFAULT_EMPOWER_COLORS = {
-  { 1.00, 0.26, 0.20, 0.5 },
-  { 1.00, 0.80, 0.26, 0.5 },
-  { 1.00, 1.00, 0.26, 0.5 },
-  { 0.66, 1.00, 0.40, 0.5 },
-  { 0.36, 0.90, 0.80, 0.5 },
-}
-
-local function CB_GetColorSet(cfg)
-  return cfg and cfg.empowerSegmentColors
-end
-
-local function CB_GetPlayerStageColor(stage)
-  local playerCfg = CastBar:GetUnitConfig("player")
-  local playerColors = CB_GetColorSet(playerCfg)
-  if playerColors and playerColors[stage] then
-    return playerColors[stage]
-  end
-
-  return DEFAULT_EMPOWER_COLORS[stage]
-end
+local WHITE = { 1, 1, 1, 1 }
+-- The saved colors cover four stages unless the user edited them.
+local FIFTH_STAGE_COLOR = { 0.36, 0.90, 0.80, 0.5 }
 
 local function CB_GetStageColor(element, stage)
-  local bar = element and element.__puiOwnerBar or nil
-  local cfg = (bar and bar.__puiState and bar.__puiState.cfg) or nil
-  local colors = CB_GetColorSet(cfg)
-
-  return (colors and colors[stage]) or CB_GetPlayerStageColor(stage)
-end
-
-local function CB_GetElementConfig(element)
-  local bar = element and element.__puiOwnerBar or nil
-  return (bar and bar.__puiState and bar.__puiState.cfg) or CastBar:GetUnitConfig("player")
-end
-
-local function CB_HideHold(element)
-  local bar = element and element.__puiOwnerBar or nil
-  if bar and bar.empowerHold then
-    bar.empowerHold:Hide()
-  end
+  local colors = element.__puiOwnerBar.__puiState.cfg.empowerSegmentColors
+  return colors and colors[stage]
+    or CastBar:GetUnitConfig("player").empowerSegmentColors[stage]
+    or FIFTH_STAGE_COLOR
 end
 
 local function CB_ApplyHold(element, stages)
-  local bar = element and element.__puiOwnerBar or nil
-  local hold = bar and bar.empowerHold or nil
-  local cfg = CB_GetElementConfig(element)
-
-  if not hold then
-    return
-  end
+  local bar = element.__puiOwnerBar
+  local hold = bar.empowerHold
+  local cfg = bar.__puiState.cfg
 
   if not stages or cfg.showEmpowerHold == false then
     hold:Hide()
@@ -91,7 +40,7 @@ local function CB_ApplyHold(element, stages)
 
   local holdStart = 0
   for _, stageSection in next, stages do
-    holdStart = holdStart + (tonumber(stageSection) or 0)
+    holdStart = holdStart + stageSection
   end
 
   local holdFraction = 1 - holdStart
@@ -109,8 +58,7 @@ local function CB_ApplyHold(element, stages)
     return
   end
 
-  local r, g, b, a = CB_ReadColor(cfg.empowerHoldColor)
-  hold:SetColorTexture(r or 1, g or 1, b or 1, a or 1)
+  hold:SetColorTexture(UnpackColor(cfg.empowerHoldColor, WHITE))
   hold:ClearAllPoints()
 
   if isHorizontal then
@@ -139,18 +87,13 @@ local function CB_ApplyHold(element, stages)
 end
 
 local function CB_OUF_UpdatePips(element, stages)
-  local bar = element and element.__puiOwnerBar or nil
-  if bar then
-    CastBar.HideIndexedWidgets(bar.empowerPips)
-  end
-
+  CastBar.HideIndexedWidgets(element.Pips)
   CB_ApplyHold(element, stages)
 end
 
 local function CB_OUF_CastBarUpdatePip(element, pip, stage)
-  local r, g, b, a = CB_ReadColor(CB_GetStageColor(element, stage))
   pip.texture:SetColorTexture(1, 1, 1, 1)
-  pip.texture:SetVertexColor(r or 1, g or 1, b or 1, a or 1)
+  pip.texture:SetVertexColor(UnpackColor(CB_GetStageColor(element, stage)))
 
   pip.separator:SetColorTexture(1, 1, 1, 0.95)
   pip.separator:Show()
@@ -160,7 +103,7 @@ end
 local function CB_PipFadeOut(pip)
   local texture = pip.texture
 
-  texture:SetAlpha(pip.pipStart or 1)
+  texture:SetAlpha(pip.pipStart)
 
   if not texture.__puiFadeAnim then
     local ag = texture:CreateAnimationGroup()
@@ -168,25 +111,18 @@ local function CB_PipFadeOut(pip)
 
     local fade = ag:CreateAnimation("Alpha")
     fade:SetOrder(1)
-    fade:SetFromAlpha(pip.pipStart or 1)
-    fade:SetToAlpha(pip.pipFaded or 0.6)
-    fade:SetDuration(pip.pipTimer or 0.4)
+    fade:SetFromAlpha(pip.pipStart)
+    fade:SetToAlpha(pip.pipFaded)
+    fade:SetDuration(pip.pipTimer)
 
     texture.__puiFadeAnim = ag
   end
 
-  local ag = texture.__puiFadeAnim
-  if ag then
-    ag:Stop()
-    ag:Play()
-  end
+  texture.__puiFadeAnim:Stop()
+  texture.__puiFadeAnim:Play()
 end
 
 local function CB_OUF_UpdatePipStep(element, stage)
-  if not element or not element.Pips then
-    return
-  end
-
   local pipIndex
   if stage == 4 or (stage == 3 and element.numStages == 3) then
     pipIndex = 1
@@ -205,7 +141,7 @@ end
 local function CB_OUF_PostUpdatePip(element, pip, stage)
   CB_OUF_CastBarUpdatePip(element, pip, stage)
 
-  local followingBoundary = element.Pips and element.Pips[stage + 1] or element
+  local followingBoundary = element.Pips[stage + 1] or element
   local leftBoundary = pip
   local rightBoundary = followingBoundary
 
@@ -250,19 +186,13 @@ local function CB_OUF_EnsurePip(element, stage)
 end
 
 local function CB_OUF_PostUpdatePips(element, stages)
-  if not (element and element.Pips and stages) then
-    return
-  end
-
   local numStages = 0
   for stage in next, stages do
     numStages = numStages + 1
 
     local pip = element.Pips[stage]
-    if pip then
-      CB_OUF_PostUpdatePip(element, pip, stage)
-      pip:Show()
-    end
+    CB_OUF_PostUpdatePip(element, pip, stage)
+    pip:Show()
   end
 
   element.numStages = numStages
@@ -282,8 +212,6 @@ function Module:OnCreate(frame, holder, element, unit)
 end
 
 function Module:OnBindElement(frame, element, unit)
-  frame.empowerPips = frame.empowerPips or {}
-  element.Pips = frame.empowerPips
   element.CreatePip = CB_OUF_EnsurePip
   element.UpdatePips = nil
   element.UpdatePipStep = CB_OUF_UpdatePipStep
@@ -291,26 +219,19 @@ function Module:OnBindElement(frame, element, unit)
   element.PostUpdatePips = CB_OUF_PostUpdatePips
   element.setupPips = true
 
-  Module:ApplyConfig(frame, element, frame.__puiState and frame.__puiState.cfg)
+  Module:ApplyConfig(frame, element, frame.__puiState.cfg)
 end
 
 function Module:ApplyConfig(bar, element, cfg)
-  element = element or (bar and bar.status) or nil
-  if not element then
-    return
-  end
-
-  if cfg and cfg.showEmpowerPips == false then
+  if cfg.showEmpowerPips == false then
     element.UpdatePips = CB_OUF_UpdatePips
-    if bar then
-      CastBar.HideIndexedWidgets(bar.empowerPips)
-    end
+    CastBar.HideIndexedWidgets(bar.empowerPips)
   else
     element.UpdatePips = nil
   end
 
-  if cfg and cfg.showEmpowerHold == false then
-    CB_HideHold(element)
+  if cfg.showEmpowerHold == false then
+    bar.empowerHold:Hide()
   end
 end
 
@@ -320,23 +241,11 @@ function Module:UpdatePipColors(element)
   end
 end
 
-function Module:Hide(bar)
-  CastBar.HideIndexedWidgets(bar.empowerPips)
-  if bar and bar.empowerHold then
-    bar.empowerHold:Hide()
-  end
-end
-
 
 local P = select(1, ns.Pleebug:DropIn(Module, { name = "UnitFrames.CastBar.Empower" }))
 
 
-  CB_ReadColor = P:Def("CB_ReadColor", CB_ReadColor)
-  CB_GetColorSet = P:Def("CB_GetColorSet", CB_GetColorSet)
-  CB_GetPlayerStageColor = P:Def("CB_GetPlayerStageColor", CB_GetPlayerStageColor)
   CB_GetStageColor = P:Def("CB_GetStageColor", CB_GetStageColor)
-  CB_GetElementConfig = P:Def("CB_GetElementConfig", CB_GetElementConfig)
-  CB_HideHold = P:Def("CB_HideHold", CB_HideHold)
   CB_ApplyHold = P:Def("CB_ApplyHold", CB_ApplyHold)
   CB_OUF_UpdatePips = P:Def("CB_OUF_UpdatePips", CB_OUF_UpdatePips)
   CB_OUF_CastBarUpdatePip = P:Def("CB_OUF_CastBarUpdatePip", CB_OUF_CastBarUpdatePip)
@@ -349,4 +258,3 @@ local P = select(1, ns.Pleebug:DropIn(Module, { name = "UnitFrames.CastBar.Empow
   Module.OnBindElement = P:Def("Empower.OnBindElement", Module.OnBindElement)
   Module.ApplyConfig = P:Def("Empower.ApplyConfig", Module.ApplyConfig)
   Module.UpdatePipColors = P:Def("Empower.UpdatePipColors", Module.UpdatePipColors)
-  Module.Hide = P:Def("Empower.Hide", Module.Hide)

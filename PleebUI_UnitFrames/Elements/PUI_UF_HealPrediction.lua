@@ -1,8 +1,7 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
-ns.UFHealPrediction = ns.UFHealPrediction or {}
-
-local UFHealPrediction = ns.UFHealPrediction
+local UFHealPrediction = {}
+ns.UFHealPrediction = UFHealPrediction
 local P = select(1, ns.Pleebug:DropIn(UFHealPrediction, { name = "UnitFrames.HealPrediction" }))
 
 local _G = _G

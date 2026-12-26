@@ -417,23 +417,16 @@ function FrameUtil.SetMoverFrameVisible(frame, show, applyPolicy)
 
   frame:SetShown(show)
   frame:EnableMouse(show and not useOverlayDrag)
-
-  if frame.EnableMouseWheel then
-    frame:EnableMouseWheel(show and not useOverlayDrag)
-  end
+  frame:EnableMouseWheel(show and not useOverlayDrag)
 
   if show and not useOverlayDrag then
-    if frame.RegisterForDrag then
-      frame:RegisterForDrag("LeftButton")
-    end
+    frame:RegisterForDrag("LeftButton")
 
     if frame.RegisterForClicks then
       frame:RegisterForClicks("AnyUp")
     end
 
-    if frame.Raise then
-      frame:Raise()
-    end
+    frame:Raise()
   end
 end
 
@@ -812,12 +805,6 @@ function FrameUtil.SetGhostMoversVisible(owner, show, opts)
 end
 
 function FrameUtil.SetFrameGhosted(frame, enabled, opts)
-  if not frame or (frame.IsForbidden and frame:IsForbidden()) then
-    return
-  end
-
-  opts = type(opts) == "table" and opts or {}
-
   local state = GhostFrameState[frame]
   if not state then
     state = {}
@@ -836,10 +823,6 @@ function FrameUtil.SetFrameGhosted(frame, enabled, opts)
   end
 
   local function ApplyGhost(self, activeOpts)
-    if not self or (self.IsForbidden and self:IsForbidden()) then
-      return
-    end
-
     self:SetMouseClickEnabled(false)
     self:SetMouseMotionEnabled(false)
     self:EnableMouseWheel(false)
@@ -847,10 +830,6 @@ function FrameUtil.SetFrameGhosted(frame, enabled, opts)
   end
 
   local function ClearGhost(self)
-    if not self or (self.IsForbidden and self:IsForbidden()) then
-      return
-    end
-
     self:SetAlpha(state.alpha)
     self:SetMouseClickEnabled(state.mouseClickEnabled)
     self:SetMouseMotionEnabled(state.mouseMotionEnabled)
@@ -869,7 +848,7 @@ function FrameUtil.SetFrameGhosted(frame, enabled, opts)
       frame:HookScript("OnShow", function(self)
         local current = GhostFrameState[self]
         if current and current.enabled then
-          ApplyGhost(self, current.opts or {})
+          ApplyGhost(self, current.opts)
         end
       end)
     end
@@ -3260,12 +3239,8 @@ local function EnsureSmartSnapPreview()
   fill:SetAllPoints(preview)
   fill:SetTexture(LSM:Fetch("statusbar", "PUI Thin Stripes", true) or "Interface\\Buttons\\WHITE8x8")
   fill:SetVertexColor(0.20, 0.72, 1.00, 0.18)
-  if fill.SetHorizTile then
-    fill:SetHorizTile(true)
-  end
-  if fill.SetVertTile then
-    fill:SetVertTile(true)
-  end
+  fill:SetHorizTile(true)
+  fill:SetVertTile(true)
   preview.fill = fill
 
   preview.dashes = {}
@@ -3699,7 +3674,7 @@ function FrameUtil.AugmentSmartSnapQuickSettings(entry, spec)
 
   spec = type(spec) == "table" and spec or {
     ownerKey = entry.key,
-    title = entry.label or entry.key,
+    title = entry.label,
     description = "Mover settings.",
     controls = {},
   }
@@ -3752,7 +3727,7 @@ function FrameUtil.AugmentSmartSnapQuickSettings(entry, spec)
       local peerKey = linkedMover.key
       spec.controls[#spec.controls + 1] = {
         type = "slider",
-        label = "Gap to " .. tostring(linkedMover.label),
+        label = "Gap to " .. linkedMover.label,
         min = -SMART_SNAP_GAP_MAX,
         max = SMART_SNAP_GAP_MAX,
         step = 1,
@@ -3770,7 +3745,7 @@ function FrameUtil.AugmentSmartSnapQuickSettings(entry, spec)
 
       spec.controls[#spec.controls + 1] = {
         type = "slider",
-        label = "Side offset from " .. tostring(linkedMover.label),
+        label = "Side offset from " .. linkedMover.label,
         min = -SMART_SNAP_SIDE_OFFSET_MAX,
         max = SMART_SNAP_SIDE_OFFSET_MAX,
         step = 1,
@@ -4193,7 +4168,7 @@ function FrameUtil.RefreshTheme()
   local textColor = ns.Theme.GetColors().text
 
   for _, entry in ipairs(MoversList) do
-    if entry.overlay and entry.overlay._labelFS then
+    if entry.overlay then
       entry.overlay._labelFS:SetTextColor(
         textColor[1],
         textColor[2],
@@ -4547,28 +4522,6 @@ function FrameUtil.GetEditSessionHiddenMoverCount()
   return count
 end
 
-local function ResolveOverlayLabel(entry)
-  if not entry then
-    return ""
-  end
-
-  local label = entry.label or entry.key or ""
-
-  if type(label) == "table" then
-    if label.GetName then
-      label = label:GetName() or ""
-    else
-      label = tostring(label)
-    end
-  elseif label == nil then
-    label = ""
-  else
-    label = tostring(label)
-  end
-
-  return label
-end
-
 local function GetOverlayInsets(entry)
   local insets = entry and entry.opts and entry.opts.overlayInsets
 
@@ -4594,14 +4547,6 @@ end
 
 local function SyncOverlay(entry, overlay)
   local frame = entry and entry.frame
-  if not overlay
-     or not frame
-     or (frame.IsForbidden and frame:IsForbidden())
-     or not frame.GetObjectType
-     or not frame:IsObjectType("Frame") then
-    return
-  end
-
   local left, right, top, bottom = GetOverlayInsets(entry)
 
   overlay:ClearAllPoints()
@@ -4610,19 +4555,10 @@ local function SyncOverlay(entry, overlay)
 end
 
 local function EnsureOverlay(entry)
-  local frame = entry.frame
-  if not frame
-     or not frame.GetObjectType
-     or not frame:IsObjectType("Frame") then
-    return nil
-  end
-
-  if entry.overlay and entry.overlay:IsObjectType("Frame") then
+  if entry.overlay then
     -- Keep label + font in sync if the entry changed
-    if entry.overlay._labelFS then
-      entry.overlay._labelFS:SetText(ResolveOverlayLabel(entry))
-      FrameUtil.ApplyGlobalEditFont(entry.overlay._labelFS)
-    end
+    entry.overlay._labelFS:SetText(entry.label)
+    FrameUtil.ApplyGlobalEditFont(entry.overlay._labelFS)
     SyncOverlay(entry, entry.overlay)
     if entry.chrome then
       SyncOverlay(entry, entry.chrome)
@@ -4660,12 +4596,10 @@ local function EnsureOverlay(entry)
   labelFS:SetPoint("CENTER", visual, "CENTER", 0, 0)
   labelFS:SetJustifyH("CENTER")
   labelFS:SetJustifyV("MIDDLE")
-  labelFS:SetText(ResolveOverlayLabel(entry))
+  labelFS:SetText(entry.label)
 
-  local font, size, flags = labelFS:GetFont()
-  if font and size then
-    ns.Theme.SetRuntimeFont(labelFS, font, size, "OUTLINE")
-  end
+  local font, size = labelFS:GetFont()
+  ns.Theme.SetRuntimeFont(labelFS, font, size, "OUTLINE")
   local textColor = ns.Theme.GetColors().text
   labelFS:SetTextColor(textColor[1], textColor[2], textColor[3], textColor[4])
   labelFS:SetShadowColor(0, 0, 0, 1)
@@ -4707,7 +4641,6 @@ end
 
 ShowOverlay = function(entry, show)
   local o = EnsureOverlay(entry)
-  if not o then return end
 
   if show then
     SyncOverlay(entry, o)
@@ -5119,10 +5052,6 @@ end
 
 local function AttachDrag(entry)
   local frame = entry.frame
-  if not frame or not frame.SetMovable or not frame.EnableMouse then
-    return
-  end
-
   if entry.ghost or frame._puiMoverInit then
     return
   end
@@ -5133,11 +5062,9 @@ local function AttachDrag(entry)
 
   frame:SetMovable(true)
   frame:EnableMouse(true)
-  if frame.SetClampedToScreen then
-    frame:SetClampedToScreen(true)
-  end
+  frame:SetClampedToScreen(true)
 
-  local dragFrame = entry.overlay or EnsureOverlay(entry) or frame
+  local dragFrame = entry.overlay or EnsureOverlay(entry)
   dragFrame:EnableMouse(true)
   dragFrame:RegisterForDrag("LeftButton")
 
@@ -5183,7 +5110,7 @@ local function AttachDrag(entry)
           local history = FrameUtil.BeginEditHistory("Detach mover")
           FrameUtil.ClearSmartSnapForKey(entry.key)
           FrameUtil.CommitEditHistory(history)
-          Addon:Print("|cffd0ff00[PUI]|r Detached Smart Snap links for '" .. tostring(entry.label or entry.key) .. "'.")
+          Addon:Print("|cffd0ff00[PUI]|r Detached Smart Snap links for '" .. entry.label .. "'.")
         end
         return
       end
@@ -5256,9 +5183,7 @@ local function AttachDrag(entry)
     entry.__puiPendingSelectionAction = nil
     entry.__puiPendingQuickSettings = nil
 
-    if dragFrame.SetScript and entry._puiDragOnUpdate then
-      dragFrame:SetScript("OnUpdate", entry._puiDragOnUpdate)
-    end
+    dragFrame:SetScript("OnUpdate", entry._puiDragOnUpdate)
 
     entry._dragSnapSuppressed = entry.__puiShiftDrag == true or IsShiftKeyDown()
     if entry._dragSnapSuppressed then
@@ -5285,9 +5210,7 @@ local function AttachDrag(entry)
       entry.opts.onDragStart(frame, entry.key)
     end
 
-    if frame.StartMoving then
-      frame:StartMoving()
-    end
+    frame:StartMoving()
   end)
 
   entry._puiDragOnUpdate = function()
@@ -5333,13 +5256,8 @@ local function AttachDrag(entry)
   end
 
   dragFrame:HookScript("OnDragStop", function()
-    if frame.StopMovingOrSizing then
-      frame:StopMovingOrSizing()
-    end
-
-    if dragFrame.SetScript then
-      dragFrame:SetScript("OnUpdate", nil)
-    end
+    frame:StopMovingOrSizing()
+    dragFrame:SetScript("OnUpdate", nil)
 
     local moveGroup = entry._dragMoveGroup or { [entry] = true }
     local peersStart = entry._dragPeersStart
@@ -5423,27 +5341,17 @@ EnableDrag = function(entry, enable)
     return
   end
 
-  local dragOverlay = entry.overlay or EnsureOverlay(entry) or nil
+  local dragOverlay = entry.overlay or EnsureOverlay(entry)
 
   if enable then
     AttachDrag(entry)
     frame:SetMovable(true)
 
-    if dragOverlay and dragOverlay.EnableMouse then
-      frame:EnableMouse(false)
-      dragOverlay:EnableMouse(true)
-    else
-      frame:EnableMouse(true)
-    end
+    frame:EnableMouse(false)
+    dragOverlay:EnableMouse(true)
   else
-    if frame.IsMoving and frame:IsMoving() and frame.StopMovingOrSizing then
-      frame:StopMovingOrSizing()
-    end
-
-    if dragOverlay then
-      dragOverlay:SetScript("OnUpdate", nil)
-      dragOverlay:EnableMouse(false)
-    end
+    dragOverlay:SetScript("OnUpdate", nil)
+    dragOverlay:EnableMouse(false)
     entry._dragMoveGroup = nil
     entry._dragPeersStart = nil
 
@@ -5508,18 +5416,14 @@ local function CreateArrowTextureButton(parent, atlasNormal, atlasPressed, rotat
   local tex = b:CreateTexture(nil, "ARTWORK")
   tex:SetAllPoints()
   tex:SetAtlas(atlasNormal)
-  if rotationRadians and tex.SetRotation then
-    tex:SetRotation(rotationRadians)
-  end
+  tex:SetRotation(rotationRadians)
   b.tex = tex
 
   if atlasPressed then
     local ptex = b:CreateTexture(nil, "ARTWORK")
     ptex:SetAllPoints()
     ptex:SetAtlas(atlasPressed)
-    if rotationRadians and ptex.SetRotation then
-      ptex:SetRotation(rotationRadians)
-    end
+    ptex:SetRotation(rotationRadians)
     b:SetPushedTexture(ptex)
     b.ptex = ptex
   end
@@ -5814,7 +5718,7 @@ function FrameUtil._UpdateNudgeUI(entry)
   if selectedCount > 1 then
     selectedText = "Selected: " .. tostring(selectedCount) .. " movers"
   else
-    local label = entry.label or entry.key or "unnamed"
+    local label = entry.label
     selectedText = "Selected: " .. tostring(label)
   end
 
@@ -5974,10 +5878,6 @@ local function GhostAnchorDependsOnFrame(startFrame, targetFrame)
       return true
     end
 
-    if not current.GetPoint then
-      break
-    end
-
     local _, relativeTo = current:GetPoint(1)
     if type(relativeTo) == "string" then
       relativeTo = _G[relativeTo]
@@ -6040,15 +5940,11 @@ function FrameUtil:RefreshGhostMover(key)
   EnsureSmartSnapLoaded()
 
   local ghost = helper.frame
-  local opts = helper.opts or {}
+  local opts = helper.opts
   local liveFrame = opts.liveFrame
 
   if type(liveFrame) == "function" then
     liveFrame = liveFrame(ghost, key, helper)
-  end
-
-  if not ghost then
-    return nil
   end
 
   local config = type(opts.getConfig) == "function" and opts.getConfig(ghost, liveFrame) or nil
@@ -6111,12 +6007,10 @@ function FrameUtil:RefreshGhostMover(key)
   end
 
   ghost:SetShown(shouldShow)
-  if not shouldShow and ghost.EnableMouse then
+  if not shouldShow then
     ghost:EnableMouse(false)
   end
-  if ghost.EnableMouseWheel then
-    ghost:EnableMouseWheel(false)
-  end
+  ghost:EnableMouseWheel(false)
 
   local entry = MoversByKey[key]
   if entry then
@@ -6143,12 +6037,6 @@ function FrameUtil:RefreshGhostMover(key)
 end
 
 function FrameUtil:EnsureGhostMover(key, opts)
-  if not key then
-    return nil
-  end
-
-  opts = type(opts) == "table" and opts or {}
-
   local helper = GhostMoverHelpers[key]
   if not helper then
     helper = {}
@@ -6175,9 +6063,7 @@ function FrameUtil:EnsureGhostMover(key, opts)
     ghost:SetAlpha(0)
 
     ghost:EnableMouse(false)
-    if ghost.EnableMouseWheel then
-      ghost:EnableMouseWheel(false)
-    end
+    ghost:EnableMouseWheel(false)
     ghost:Hide()
   end
 
@@ -6236,9 +6122,7 @@ function FrameUtil:ReleaseGhostMover(key)
   if ghost then
     ghost:Hide()
     ghost:EnableMouse(false)
-    if ghost.EnableMouseWheel then
-      ghost:EnableMouseWheel(false)
-    end
+    ghost:EnableMouseWheel(false)
     ghost:ClearAllPoints()
   end
 
@@ -6292,12 +6176,6 @@ end
 
 
 function FrameUtil:RegisterMover(key, frame, opts)
-  if not key or not frame then
-    return
-  end
-
-  opts = type(opts) == "table" and opts or {}
-
   local smartSnap = opts.smartSnap
   if type(smartSnap) ~= "table"
     or type(smartSnap.family) ~= "string"
@@ -6308,13 +6186,7 @@ function FrameUtil:RegisterMover(key, frame, opts)
     }
   end
 
-  local label = opts.label
-  if (not label or label == "") and frame and frame.GetName then
-    label = frame:GetName()
-  end
-  if not label or label == "" then
-    label = key
-  end
+  local label = tostring(opts.label or frame:GetName() or key)
 
   local entry = MoversByKey[key]
   local smartSnapRegistrationChanged = not entry or entry.frame ~= frame

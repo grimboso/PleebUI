@@ -4,8 +4,6 @@ local ADDON_NAME, ns = ...
 
 
 local Addon = ns.Addon
-local AceGUI = LibStub("AceGUI-3.0")
-local Round = ns.Pixel.Round
 
 local Quality = {}
 ns.Modules.Quality = Quality
@@ -125,12 +123,7 @@ local function TrustedUnits_GetPartyLeaderGUID()
 end
 
 local function IsQueueStatusActive()
-  local queueButton = _G.QueueStatusButton
-  if not queueButton then
-    return false
-  end
-
-  local shown = queueButton:IsShown()
+  local shown = QueueStatusButton:IsShown()
   return not canaccessvalue(shown) or shown
 end
 
@@ -193,7 +186,6 @@ local function NormalizeRaidUtilityDB(q)
 
   if q.raidUtilityShowOnlyInGroup == nil then q.raidUtilityShowOnlyInGroup = true end
   q.raidUtilityPullTimerSeconds = Clamp(q.raidUtilityPullTimerSeconds or 10, 1, 60)
-  q.raidUtilityExtraPullTimers = q.raidUtilityExtraPullTimers or {}
   if type(q.raidUtilityExtraPullTimers) ~= "table" then
     q.raidUtilityExtraPullTimers = {}
   end
@@ -258,7 +250,6 @@ local function NormalizeDB()
   q.autoSellJunk = NormalizeBool(q.autoSellJunk, true)
   if q.autoKeystone == nil then q.autoKeystone = true end
 
-  if q.autoAcceptInvites == nil then q.autoAcceptInvites = true end
   q.autoAcceptInvites = NormalizeBool(q.autoAcceptInvites, true)
   q.acceptInviteEveryone = NormalizeBool(q.acceptInviteEveryone, false)
 
@@ -289,14 +280,9 @@ local function NormalizeDB()
   end
   q.acceptInviteGuildMembers = NormalizeBool(q.acceptInviteGuildMembers, true)
 
-  if q.acceptInviteCommunityMembers == nil then q.acceptInviteCommunityMembers = false end
   q.acceptInviteCommunityMembers = NormalizeBool(q.acceptInviteCommunityMembers, false)
 
   q.autoAcceptRoleCheck = NormalizeBool(q.autoAcceptRoleCheck, false)
-  if q.acceptRoleCheckFriends == nil then q.acceptRoleCheckFriends = true end
-  if q.acceptRoleCheckBattleNetFriends == nil then q.acceptRoleCheckBattleNetFriends = true end
-  if q.acceptRoleCheckGuildMembers == nil then q.acceptRoleCheckGuildMembers = true end
-  if q.acceptRoleCheckCommunityMembers == nil then q.acceptRoleCheckCommunityMembers = false end
   q.acceptRoleCheckFriends = NormalizeBool(q.acceptRoleCheckFriends, true)
   q.acceptRoleCheckBattleNetFriends = NormalizeBool(q.acceptRoleCheckBattleNetFriends, true)
   q.acceptRoleCheckGuildMembers = NormalizeBool(q.acceptRoleCheckGuildMembers, true)
@@ -349,6 +335,13 @@ local function NormalizeDB()
   q.petDeadWarningColor = q.petDeadWarningColor or { r = 1, g = 0.10, b = 0.10, a = 1 }
   if q.auctionHouseCurrentExpansionOnly == nil then q.auctionHouseCurrentExpansionOnly = false end
   if q.crosshair == nil then q.crosshair = true end
+  q.crosshairLength = Clamp(q.crosshairLength or 10, 2, 100)
+  q.crosshairThickness = Clamp(q.crosshairThickness or 1, 1, 10)
+  q.crosshairColor = q.crosshairColor or { r = 1, g = 1, b = 1, a = 0.35 }
+  q.cursorRingSize = Clamp(q.cursorRingSize or 26, 8, 128)
+  q.cursorRingOutlineSize = Clamp(q.cursorRingOutlineSize or 10, 0, 128)
+  q.cursorRingColor = q.cursorRingColor or { r = 1, g = 1, b = 1, a = 0.55 }
+  q.cursorRingOutlineColor = q.cursorRingOutlineColor or { r = 1, g = 1, b = 1, a = 0.35 }
 
   NormalizeRaidUtilityDB(q)
 
@@ -388,7 +381,7 @@ local function NormalizeDB()
   return q
 end
 
-ns.QualityAPI = ns.QualityAPI or {}
+ns.QualityAPI = {}
 ns.QualityAPI.NormalizeDB = NormalizeDB
 ns.QualityAPI.SeedAnchorDefaults = SeedAnchorDefaults
 ns.QualityAPI.PositionDefaults = QUALITY_POSITION_DEFAULTS
@@ -423,7 +416,7 @@ local function EnsureLootFrame()
     end
 
     local now = GetTime()
-    if (now - (LastLootT or 0)) < 0.30 then
+    if (now - LastLootT) < 0.30 then
       return
     end
 
@@ -604,8 +597,8 @@ local function EnsureInviteDriver()
   InviteFrame = f
 
   local function ClearInvitePopup()
-    if not ns.Client.IsForever and _G.LFGInvitePopup then
-      StaticPopupSpecial_Hide(_G.LFGInvitePopup)
+    if not ns.Client.IsForever then
+      StaticPopupSpecial_Hide(LFGInvitePopup)
     end
     StaticPopup_Hide("PARTY_INVITE")
     InviteHideStatic = false
@@ -830,7 +823,6 @@ local function EnsureEntryCountdownDriver()
   end
 
   local function AttachDisplay(popup, kind)
-    if not popup then return end
     local isPartyInvite = kind == "party"
     local key = isPartyInvite and popup or kind
     if driver.displays[key] then return driver.displays[key] end
@@ -850,7 +842,7 @@ local function EnsureEntryCountdownDriver()
     display:EnableMouse(false)
     display.bg = display:CreateTexture(nil, "BACKGROUND")
     display.bg:SetAllPoints(display)
-    ns.Theme.SkinStatusBar(display)
+    ns.Theme.SkinStatusBar(display, "primary")
     display:SetStatusBarColor(0.85, 0.62, 0.16)
     display.label = display:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     display.label:SetPoint("LEFT", display, "LEFT", 8, 0)
@@ -895,18 +887,14 @@ local function EnsureEntryCountdownDriver()
       end
       RefreshPartyInvite()
 
-      local pvp = AttachDisplay(_G.PVPReadyDialog, "pvp")
-      if pvp then StartDisplay(pvp) end
+      StartDisplay(AttachDisplay(PVPReadyDialog, "pvp"))
       if not ns.Client.IsForever then
-        local dungeon = AttachDisplay(_G.LFGDungeonReadyDialog, "dungeon")
+        local dungeon = AttachDisplay(LFGDungeonReadyDialog, "dungeon")
         self:RegisterEvent("LFG_PROPOSAL_SHOW")
         self:RegisterEvent("LFG_PROPOSAL_DONE")
         self:RegisterEvent("LFG_PROPOSAL_FAILED")
         self:RegisterEvent("LFG_PROPOSAL_SUCCEEDED")
-        if dungeon then StartDisplay(dungeon) end
-      end
-      if not pvp or (not ns.Client.IsForever and not self.displays.dungeon) then
-        self:RegisterEvent("ADDON_LOADED")
+        StartDisplay(dungeon)
       end
     else
       self.dungeonDeadline = nil
@@ -914,112 +902,60 @@ local function EnsureEntryCountdownDriver()
     end
   end
 
-  driver:SetScript("OnEvent", function(self, event, addonName)
-    if event == "ADDON_LOADED" then
-      if addonName == "Blizzard_LFGUtil" or (not ns.Client.IsForever and addonName == "Blizzard_GroupFinder") then
-        self:RefreshState()
-      end
-      return
-    end
-
+  driver:SetScript("OnEvent", function(self, event)
     -- The proposal API has no expiry, so the display uses a 40-second estimate.
     self.dungeonDeadline = event == "LFG_PROPOSAL_SHOW" and GetTime() + 40 or nil
-    if self.displays.dungeon then
-      if self.dungeonDeadline then StartDisplay(self.displays.dungeon) else StopDisplay(self.displays.dungeon) end
-    end
+    if self.dungeonDeadline then StartDisplay(self.displays.dungeon) else StopDisplay(self.displays.dungeon) end
   end)
   return driver
 end
 
-local RoleCheckFrame
+local roleCheckHooked
 
-local function TrustedUnits_HookRoleCheckButton()
-  local button = _G.LFDRoleCheckPopupAcceptButton
-  if not button then
-    return false
-  end
+local function ApplyAutoAcceptRoleCheck()
+  if roleCheckHooked or not GetQ().autoAcceptRoleCheck then return end
 
-  if not button.__puiRoleCheckHooked then
-    button.__puiRoleCheckHooked = true
-    button:HookScript("OnShow", function(self)
-      local q = GetQ()
-      if not q.autoAcceptRoleCheck then
+  roleCheckHooked = true
+  LFDRoleCheckPopupAcceptButton:HookScript("OnShow", function(self)
+    local q = GetQ()
+    if not q.autoAcceptRoleCheck then
+      return
+    end
+
+    if self:IsEnabled() and TrustedUnits_IsTrusted(
+      TrustedUnits_GetPartyLeaderGUID(),
+      q.acceptRoleCheckFriends,
+      q.acceptRoleCheckBattleNetFriends,
+      q.acceptRoleCheckGuildMembers,
+      q.acceptRoleCheckCommunityMembers
+    ) then
+      self:Click()
+    end
+  end)
+end
+
+local easyDestroyHooked
+
+local function ApplyEasyItemDestroy(enabled)
+  if not enabled or easyDestroyHooked then return end
+
+  easyDestroyHooked = true
+  for i = 1, 4 do
+    local popup = _G["StaticPopup" .. i]
+    popup:HookScript("OnShow", function(self)
+      if not GetQ().easyItemDestroy then
         return
       end
 
-      if self:IsEnabled() and TrustedUnits_IsTrusted(
-        TrustedUnits_GetPartyLeaderGUID(),
-        q.acceptRoleCheckFriends,
-        q.acceptRoleCheckBattleNetFriends,
-        q.acceptRoleCheckGuildMembers,
-        q.acceptRoleCheckCommunityMembers
-      ) then
-        self:Click()
+      if self.which ~= "DELETE_GOOD_ITEM" and self.which ~= "DELETE_GOOD_QUEST_ITEM" then
+        return
       end
+
+      local editBox = self:GetEditBox()
+      editBox:SetText(DELETE_ITEM_CONFIRM_STRING)
+      editBox:SetFocus()
     end)
   end
-
-  return true
-end
-
-local function EnsureRoleCheckDriver()
-  if RoleCheckFrame then return RoleCheckFrame end
-
-  local f = CreateFrame("Frame", "PleebUI_QualityRoleCheck")
-  RoleCheckFrame = f
-  f:SetScript("OnEvent", function(self)
-    if TrustedUnits_HookRoleCheckButton() then
-      self:UnregisterAllEvents()
-    end
-  end)
-
-  function f:RefreshState()
-    self:UnregisterAllEvents()
-    if GetQ().autoAcceptRoleCheck and not TrustedUnits_HookRoleCheckButton() then
-      self:RegisterEvent("ADDON_LOADED")
-    end
-  end
-
-  return f
-end
-
-local DestroyFrame
-
-local function EnsureDestroyDriver()
-  if DestroyFrame then return DestroyFrame end
-
-  local f = CreateFrame("Frame", "PleebUI_QualityDestroy")
-  DestroyFrame = f
-
-  for i = 1, 4 do
-    local popup = _G["StaticPopup" .. i]
-    if popup and not popup.__puiEasyDestroyHooked then
-      popup.__puiEasyDestroyHooked = true
-      popup:HookScript("OnShow", function(self)
-        local q = GetQ()
-        if not q.easyItemDestroy then
-          return
-        end
-
-        if self.which ~= "DELETE_GOOD_ITEM" and self.which ~= "DELETE_GOOD_QUEST_ITEM" then
-          return
-        end
-
-        local editBox = self.editBox or (self.GetEditBox and self:GetEditBox())
-        if not editBox then
-          return
-        end
-
-        editBox:SetText(DELETE_ITEM_CONFIRM_STRING)
-        editBox:SetFocus()
-      end)
-    end
-  end
-
-  function f:RefreshState()
-  end
-
-  return f
 end
 
 local function ApplyMovieSkip(enabled)
@@ -1028,7 +964,7 @@ local function ApplyMovieSkip(enabled)
   end
 
   local function HookKeyUp(frame, btn)
-    if not frame or not btn or frame._puiMovieSkipHooked then
+    if frame._puiMovieSkipHooked then
       return
     end
 
@@ -1044,16 +980,13 @@ local function ApplyMovieSkip(enabled)
     end)
   end
 
-  HookKeyUp(CinematicFrame, _G.CinematicFrameCloseDialogConfirmButton)
-  HookKeyUp(MovieFrame, MovieFrame and MovieFrame.CloseDialog.Buttons.ConfirmButton)
+  HookKeyUp(CinematicFrame, CinematicFrameCloseDialogConfirmButton)
+  HookKeyUp(MovieFrame, MovieFrame.CloseDialog.Buttons.ConfirmButton)
 end
 
 
 local function ApplyHideTalkingHead(enabled)
-  local f = TalkingHeadFrame
-  if not f then return end
-
-  ns.FrameUtil.SetFrameGhosted(f, enabled, {
+  ns.FrameUtil.SetFrameGhosted(TalkingHeadFrame, enabled, {
     reapplyOnShow = true,
   })
 end
@@ -1096,7 +1029,7 @@ end
 local guildAchievementFilterInstalled
 
 local function ApplySuppressGuildAchievementToasts(enabled)
-  if not enabled or guildAchievementFilterInstalled or not AchievementAlertSystem then return end
+  if not enabled or guildAchievementFilterInstalled then return end
 
   local addAlert = AchievementAlertSystem.AddAlert
   AchievementAlertSystem.AddAlert = function(system, achievementID, ...)
@@ -1118,7 +1051,7 @@ end
 
 local function ApplyHideElements()
   local q = NormalizeDB()
-  local h = q.hideElements or {}
+  local h = q.hideElements
 
   -- IMPORTANT:
   -- ObjectiveTrackerFrame and ZoneAbilityFrame are UIParent managed.
@@ -1156,17 +1089,13 @@ local auctionHousePreference
 local auctionFilterButton
 
 local function AuctionHouse_ApplyCurrentExpansionOnly()
-  local searchBar = _G.AuctionHouseFrame and _G.AuctionHouseFrame.SearchBar
-  local filterButton = searchBar and searchBar.FilterButton
-  if not filterButton or not filterButton.GetFilters or not filterButton.ToggleFilter then
+  if not AuctionHouseFrame then
     return false
   end
 
+  local filterButton = AuctionHouseFrame.SearchBar.FilterButton
   local filter = Enum.AuctionHouseFilter.CurrentExpansionOnly
   local filters = filterButton:GetFilters()
-  if not filters then
-    return false
-  end
 
   local char = Addon.db.char
   if auctionFilterButton ~= filterButton then
@@ -1234,13 +1163,13 @@ function Quality:ApplyAll()
   EnsureEntryCountdownDriver():RefreshState()
   ApplyAccessibility()
   ApplyAutomaticConfirmations()
-  EnsureDestroyDriver():RefreshState()
+  ApplyEasyItemDestroy(q.easyItemDestroy)
 
   if ns.Client.IsForever then
     ns.ApplyFlightTimer(q.flightTimer)
   else
     EnsureKeystoneDriver():RefreshState()
-    EnsureRoleCheckDriver():RefreshState()
+    ApplyAutoAcceptRoleCheck()
     ApplyHideTalkingHead(not not q.hideTalkingHead)
     if auctionHousePreference ~= (q.auctionHouseCurrentExpansionOnly == true) then
       self:RefreshAuctionHousePreference()
@@ -1273,15 +1202,8 @@ function ns.QualityAPI.BuildOptionsContext(AddonObj)
     end
 
     local q = GetQ()
-    q.cursorRingSize = tonumber(q.cursorRingSize) or 26
-    q.cursorRingOutlineSize = tonumber(q.cursorRingOutlineSize) or 10
-    q.cursorRingColor = q.cursorRingColor or { r = 1, g = 1, b = 1, a = 0.55 }
-    q.cursorRingOutlineColor = q.cursorRingOutlineColor or { r = 1, g = 1, b = 1, a = 0.35 }
     if q.cursorRingShowOutline == nil then q.cursorRingShowOutline = true end
     if q.cursorRingShowInner == nil then q.cursorRingShowInner = true end
-    q.crosshairLength = tonumber(q.crosshairLength) or 10
-    q.crosshairThickness = tonumber(q.crosshairThickness) or 1
-    q.crosshairColor = q.crosshairColor or { r = 1, g = 1, b = 1, a = 0.35 }
 
     local function ToggleOption(label, key, order, onChanged, disabledFunc)
       local opt = {

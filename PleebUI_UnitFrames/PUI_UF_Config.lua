@@ -15,10 +15,7 @@ local UF       = ns.UnitFrames
 local CastBar  = ns.Modules.CastBar
 local FrameUtil = ns.FrameUtil
 local _, PLAYER_CLASS = UnitClass("player")
-local UFConfigDebug = ns.UFConfigDebug or {}
-ns.UFConfigDebug = UFConfigDebug
-
-local P, TrackThis = ns.Pleebug:DropIn(UFConfigDebug, { name = "UnitFrames.Config" })
+local P = ns.Pleebug:DropIn({}, { name = "UnitFrames.Config" })
 
 
 local function GetCBUnitCfg(unit)
@@ -30,6 +27,7 @@ local function GetCBUnitCfg(unit)
 end
 
 local CopyValue = ns.Util.CopyValue
+local UnpackColor = ns.Util.UnpackColor
 
 local lastCombatWarnTime = 0
 
@@ -52,7 +50,6 @@ local TEXT_MODE_VALUES = {
   CUR_PERCENT = "Show current + percent",
   HIDE        = "Hide",
 }
-ns.UnitFrameHealthTextModeValues = TEXT_MODE_VALUES
 
 local TEXT_ANCHOR_VALUES = {
   LEFT         = "Left",
@@ -67,12 +64,6 @@ local TEXT_ANCHOR_VALUES = {
 }
 
 local PARTY_ANCHOR_VALUES = TEXT_ANCHOR_VALUES
-
-local UNIT_AURA_VISIBILITY_VALUES = {
-  ALL = "Show all",
-  PLAYER = "Only player applied",
-  NONE = "Show none",
-}
 
 local PORTRAIT_STYLE_VALUES = {
   ["2D"] = "2D",
@@ -90,10 +81,6 @@ local PORTRAIT_UNIT_KEYS = {
   "focus",
   "boss",
 }
-
-ns.UnitFrameAuraAnchorValues = PARTY_ANCHOR_VALUES
-ns.UnitFrameAuraVisibilityValues = UNIT_AURA_VISIBILITY_VALUES
-
 
 local MOUSEOVER_HIGHLIGHT_MODE_VALUES = {
   FRAME = "Frame glow",
@@ -134,12 +121,8 @@ local function UFCB_RefreshUFTargetHighlight()
 end
 
 local function UFCB_RefreshUFAuras(flags)
-  if type(flags) == "table" then
-    flags.auras = true
-  else
-    flags = { auras = true }
-  end
-
+  flags = flags or {}
+  flags.auras = true
   Addon:ApplyOptionsChange("UnitFrames", flags)
 end
 
@@ -148,14 +131,8 @@ local function UFCB_RefreshUFText()
   UFCB_RefreshPartyAndRaid({ text = true })
 end
 
-local function CB_RefreshUnit(unit, extraFlags)
-  local flags = type(extraFlags) == "table" and extraFlags or {}
-
-  if unit then
-    flags.unit = unit
-  end
-
-  Addon:ApplyOptionsChange("CastBar", flags)
+local function CB_RefreshUnit(unit)
+  Addon:ApplyOptionsChange("CastBar", { unit = unit })
   ns.UFPreview.RefreshAuraManagerPreview()
 end
 
@@ -182,68 +159,24 @@ local function UFCB_IsUsingGlobalFont(fontKey, useGlobalFont)
     return useGlobalFont == true
   end
 
-  local standardKey = ns.FontDropdown.STANDARD_FONT_KEY
-  return not (type(fontKey) == "string" and fontKey ~= "" and fontKey ~= standardKey)
+  return not fontKey or fontKey == "" or fontKey == ns.FontDropdown.STANDARD_FONT_KEY
 end
 
 
 
-local function UFCB_GetValidChoice(values, current, fallback)
-  if type(values) == "table" and values[current] ~= nil then
-    return current
-  end
-
-  return fallback
-end
-
-local function UFCB_GetTextModeChoice(current, fallback)
-  if current == "CUR_PCT" then
-    current = "CUR_PERCENT"
-  end
-
-  return UFCB_GetValidChoice(TEXT_MODE_VALUES, current, fallback or "CUR")
-end
-
-local function UFCB_GetNumberOrDefault(value, default)
-  value = tonumber(value)
-  if type(value) ~= "number" then
-    return default
-  end
-
-  return value
-end
-
-local function UFCB_GetClampedNumber(value, default, minValue, maxValue)
-  value = UFCB_GetNumberOrDefault(value, default)
-
-  if type(minValue) == "number" and value < minValue then
-    value = minValue
-  end
-
-  if type(maxValue) == "number" and value > maxValue then
-    value = maxValue
-  end
-
-  return value
-end
-
-local function UFCB_GetPlayerQuickSetupState()
-  local ufDB = UF.db.profile
-  local cfg = UF:GetConfigUnit("player")
-
-  return ufDB, cfg
+local function UFCB_GetTextModeChoice(value)
+  return value == "CUR_PCT" and "CUR_PERCENT" or value
 end
 
 local function UFCB_AreAllPortraitsEnabled()
   for index = 1, #PORTRAIT_UNIT_KEYS do
     local cfg = UF:GetConfigUnit(PORTRAIT_UNIT_KEYS[index])
-    if not cfg or not cfg.portrait or cfg.portrait.enabled ~= true then
+    if cfg.portrait.enabled ~= true then
       return false
     end
   end
 
-  local partyDB = ns.Modules.PartyFrames.db.profile
-  return partyDB.portrait and partyDB.portrait.enabled == true
+  return ns.Modules.PartyFrames.db.profile.portrait.enabled == true
 end
 
 local function UFCB_SetAllPortraitsEnabled(enabled)
@@ -260,135 +193,39 @@ local function UFCB_SetAllPortraitsEnabled(enabled)
   UFCB_RequestGroupedRefresh("party", false, { resize = true })
 end
 
-local function UFCB_GetQuickAuraDisplay(auras, builtInKey)
-  local displayID = ns.UFAuraFilters.BUILT_IN_DISPLAY_IDS[builtInKey]
-  local displays = type(auras.customDisplays) == "table" and auras.customDisplays or nil
-
-  if not displays or not displays[displayID] then
-    displays = ns.UFAuraFilters.NormalizeDisplays(auras)
-  end
-
-  return displays[displayID]
-end
-
-local function UFCB_GetQuickAuraVisibility(auras, showKey, onlyPlayerKey)
-  if auras[showKey] == false then
-    return "NONE"
-  end
-
-  if auras[onlyPlayerKey] == true then
-    return "PLAYER"
-  end
-
-  return "ALL"
-end
-
-local function UFCB_SetQuickAuraVisibility(auras, showKey, onlyPlayerKey, value)
-  if value == "NONE" then
-    auras[showKey] = false
-    auras[onlyPlayerKey] = false
-  elseif value == "PLAYER" then
-    auras[showKey] = true
-    auras[onlyPlayerKey] = true
-  else
-    auras[showKey] = true
-    auras[onlyPlayerKey] = false
-  end
-end
-
-local function UFCB_GetQuickAuraGrowth(anchor)
-  local growthX = anchor and anchor:find("RIGHT", 1, true) and "LEFT" or "RIGHT"
-  local growthY = anchor and anchor:find("BOTTOM", 1, true) and "DOWN" or "UP"
-
-  if anchor == "LEFT" then
-    growthX = "LEFT"
-  elseif anchor == "RIGHT" then
-    growthX = "RIGHT"
-  elseif anchor == "BOTTOM" then
-    growthY = "DOWN"
-  end
-
-  return growthX, growthY
-end
-
 function UF:GetQuickSetupValue(key)
-  local ufDB, cfg = UFCB_GetPlayerQuickSetupState()
+  local ufDB = UF.db.profile
   if key == "enabled" then
     return ufDB.enabled ~= false
-  elseif key == "texture" or key == "globalHealthTexture" then
-    return ufDB.media.healthTexture or "Pleebar"
+  elseif key == "globalHealthTexture" then
+    return ufDB.media.healthTexture
   elseif key == "globalPowerTexture" then
-    return ufDB.media.powerTexture or ufDB.media.healthTexture or "Pleebar"
+    return ufDB.media.powerTexture
   elseif key == "healthMode" then
-    local defaults = UF:GetDefaultUnitConfig("player")
-    local defaultText = type(defaults.text) == "table" and defaults.text or {}
-    return UFCB_GetTextModeChoice(cfg.text.healthMode or defaultText.healthMode, defaultText.healthMode or "CUR")
+    return UFCB_GetTextModeChoice(UF:GetConfigUnit("player").text.healthMode)
   elseif key == "shortenValues" then
     return ufDB.text.shortenValues == true
-  elseif key == "showPower" then
-    return cfg.showPower ~= false and (tonumber(cfg.powerHeight) or 0) > 0
   elseif key == "playerPowerHeight" then
-    local defaults = UF:GetDefaultUnitConfig("player")
-    return tonumber(cfg.powerHeight or defaults.powerHeight) or 0
-  elseif key == "classColor" then
-    return cfg.useClassColor ~= false
+    return UF:GetConfigUnit("player").powerHeight
   elseif key == "portraitsEnabled" then
     return UFCB_AreAllPortraitsEnabled()
   elseif key == "borderThickness" then
-    return UFCB_GetClampedNumber(ufDB.borderEdgeSize, 1, 0, 6)
+    return ufDB.borderEdgeSize
   elseif key == "borderPlacement" then
-    return ufDB.borderPlacement == "inside" and "inside" or "outside"
+    return ufDB.borderPlacement
   elseif key == "aurasEnabled" then
     return ufDB.auras.enabled ~= false
-  elseif key == "showBuffs" then
-    local display = UFCB_GetQuickAuraDisplay(cfg.auras, "DEFAULT_BUFF")
-    if display then
-      return display.enabled ~= false
-    end
-
-    return cfg.auras.showBuffs ~= false
-  elseif key == "showDebuffs" then
-    local display = UFCB_GetQuickAuraDisplay(cfg.auras, "DEFAULT_DEBUFF")
-    if display then
-      return display.enabled ~= false
-    end
-
-    return cfg.auras.showDebuffs ~= false
-  elseif key == "auraAnchor" then
-    return cfg.auras.debuffsAnchorPoint or ufDB.auras.debuffsAnchorPoint or "TOPLEFT"
-  elseif key == "auraSize" then
-    return UFCB_GetClampedNumber(cfg.auras.buffIconSize or cfg.auras.iconSize or ufDB.auras.iconSize, 18, 10, 64)
-  elseif key == "buffVisibility" then
-    local display = UFCB_GetQuickAuraDisplay(cfg.auras, "DEFAULT_BUFF")
-    if display then
-      return UFCB_GetQuickAuraVisibility(display, "enabled", "onlyPlayer")
-    end
-
-    return UFCB_GetQuickAuraVisibility(cfg.auras, "showBuffs", "onlyPlayerBuffs")
-  elseif key == "debuffVisibility" then
-    local display = UFCB_GetQuickAuraDisplay(cfg.auras, "DEFAULT_DEBUFF")
-    if display then
-      return UFCB_GetQuickAuraVisibility(display, "enabled", "onlyPlayer")
-    end
-
-    return UFCB_GetQuickAuraVisibility(cfg.auras, "showDebuffs", "onlyPlayerDebuffs")
   end
-
-  return nil
 end
 
 function UF:SetQuickSetupValue(key, value)
   if UFCB_BlockCombat() then
-    return false
+    return
   end
 
-  local ufDB, cfg = UFCB_GetPlayerQuickSetupState()
+  local ufDB = UF.db.profile
   if key == "enabled" then
     ufDB.enabled = value and true or false
-  elseif key == "texture" then
-    ufDB.media.healthTexture = value
-    ufDB.media.powerTexture = value
-    UFCB_RefreshUFTextures()
   elseif key == "globalHealthTexture" then
     ufDB.media.healthTexture = value
     UFCB_RefreshUFTextures()
@@ -396,99 +233,26 @@ function UF:SetQuickSetupValue(key, value)
     ufDB.media.powerTexture = value
     UFCB_RefreshUFTextures()
   elseif key == "healthMode" then
-    local defaults = UF:GetDefaultUnitConfig("player")
-    local defaultText = type(defaults.text) == "table" and defaults.text or {}
-    cfg.text.healthMode = UFCB_GetTextModeChoice(value, defaultText.healthMode or "CUR")
+    UF:GetConfigUnit("player").text.healthMode = value
     Addon:ApplyOptionsChange("UnitFrames", { mode = "text", unit = "player" })
   elseif key == "shortenValues" then
     ufDB.text.shortenValues = value and true or false
     UFCB_RefreshUFText()
-  elseif key == "showPower" then
-    cfg.showPower = value and true or false
-    Addon:ApplyOptionsChange("UnitFrames", { mode = "resize", unit = "player" })
   elseif key == "playerPowerHeight" then
-    cfg.powerHeight = UFCB_GetClampedNumber(value, 0, 0, 20)
+    UF:GetConfigUnit("player").powerHeight = value
     Addon:ApplyOptionsChange("UnitFrames", { mode = "resize", unit = "player" })
-  elseif key == "classColor" then
-    cfg.useClassColor = value and true or false
-    Addon:ApplyOptionsChange("UnitFrames", { mode = "appearance", unit = "player" })
   elseif key == "portraitsEnabled" then
     UFCB_SetAllPortraitsEnabled(value)
   elseif key == "borderThickness" then
-    ufDB.borderEdgeSize = UFCB_GetClampedNumber(value, 1, 0, 6)
+    ufDB.borderEdgeSize = value
     Addon:ApplyOptionsChange("UnitFrames", { mode = "appearance" })
   elseif key == "borderPlacement" then
-    ufDB.borderPlacement = value == "inside" and "inside" or "outside"
+    ufDB.borderPlacement = value
     Addon:ApplyOptionsChange("UnitFrames", { mode = "appearance" })
   elseif key == "aurasEnabled" then
     ufDB.auras.enabled = value and true or false
     UFCB_RefreshUFAuras()
-  elseif key == "showBuffs" then
-    local display = UFCB_GetQuickAuraDisplay(cfg.auras, "DEFAULT_BUFF")
-    if display then
-      display.enabled = value and true or false
-    else
-      cfg.auras.showBuffs = value and true or false
-    end
-
-    UFCB_RefreshUFAuras({ unit = "player" })
-  elseif key == "showDebuffs" then
-    local display = UFCB_GetQuickAuraDisplay(cfg.auras, "DEFAULT_DEBUFF")
-    if display then
-      display.enabled = value and true or false
-    else
-      cfg.auras.showDebuffs = value and true or false
-    end
-
-    UFCB_RefreshUFAuras({ unit = "player" })
-  elseif key == "auraAnchor" then
-    local anchor = PARTY_ANCHOR_VALUES[value] and value or "TOPLEFT"
-    local growthX, growthY = UFCB_GetQuickAuraGrowth(anchor)
-
-    cfg.auras.debuffsAttachTo = "FRAME"
-    cfg.auras.debuffsAnchorPoint = anchor
-    cfg.auras.debuffsGrowthX = growthX
-    cfg.auras.debuffsGrowthY = growthY
-    cfg.auras.debuffsXOffset = 0
-    cfg.auras.debuffsYOffset = 0
-
-    cfg.auras.buffsAttachTo = "DEBUFFS"
-    cfg.auras.buffsAnchorPoint = anchor
-    cfg.auras.buffsGrowthX = growthX
-    cfg.auras.buffsGrowthY = growthY
-    cfg.auras.buffsXOffset = 0
-    cfg.auras.buffsYOffset = 0
-
-    UFCB_RefreshUFAuras({ unit = "player" })
-  elseif key == "auraSize" then
-    local size = UFCB_GetClampedNumber(value, 18, 10, 64)
-    cfg.auras.iconSize = size
-    cfg.auras.buffIconSize = size
-    cfg.auras.debuffIconSize = size
-    UFCB_RefreshUFAuras({ unit = "player" })
-  elseif key == "buffVisibility" then
-    local display = UFCB_GetQuickAuraDisplay(cfg.auras, "DEFAULT_BUFF")
-    if display then
-      UFCB_SetQuickAuraVisibility(display, "enabled", "onlyPlayer", value)
-    else
-      UFCB_SetQuickAuraVisibility(cfg.auras, "showBuffs", "onlyPlayerBuffs", value)
-    end
-
-    UFCB_RefreshUFAuras({ unit = "player" })
-  elseif key == "debuffVisibility" then
-    local display = UFCB_GetQuickAuraDisplay(cfg.auras, "DEFAULT_DEBUFF")
-    if display then
-      UFCB_SetQuickAuraVisibility(display, "enabled", "onlyPlayer", value)
-    else
-      UFCB_SetQuickAuraVisibility(cfg.auras, "showDebuffs", "onlyPlayerDebuffs", value)
-    end
-
-    UFCB_RefreshUFAuras({ unit = "player" })
-  else
-    return false
   end
-
-  return true
 end
 
 
@@ -524,17 +288,6 @@ local function UFCB_SetStoredOutline(v)
   return ns.Theme.NormalizeOutlineFlags(v)
 end
 
-
-local function UFCB_BuildUnavailableArgs(msg)
-  return {
-    unavailable = {
-      type = "description",
-      name = msg or "This section is not available.",
-      order = 1,
-      fontSize = "medium",
-    },
-  }
-end
 
 local function UFCB_BuildGeneralAppearanceArgs()
   local ufDB = UF.db.profile
@@ -604,8 +357,8 @@ local function UFCB_BuildGeneralAppearanceArgs()
       name = "Name text",
       order = 5,
       get = function()
-        local c = colors.nameText or { 1, 1, 1 }
-        return c[1] or 1, c[2] or 1, c[3] or 1
+        local c = colors.nameText
+        return c[1], c[2], c[3]
       end,
       set = function(_, r, g, b)
         if UFCB_BlockCombat() then return end
@@ -618,8 +371,8 @@ local function UFCB_BuildGeneralAppearanceArgs()
       name = "Dead / ghost text",
       order = 6,
       get = function()
-        local c = colors.deadText or { 0.7, 0.7, 0.7 }
-        return c[1] or 0.7, c[2] or 0.7, c[3] or 0.7
+        local c = colors.deadText
+        return c[1], c[2], c[3]
       end,
       set = function(_, r, g, b)
         if UFCB_BlockCombat() then return end
@@ -633,8 +386,8 @@ local function UFCB_BuildGeneralAppearanceArgs()
       order = 7,
       hasAlpha = true,
       get = function()
-        local c = colors.healthMissing or { 0.2, 0.2, 0.2, 1 }
-        return c[1] or 0.2, c[2] or 0.2, c[3] or 0.2, c[4] or 1
+        local c = colors.healthMissing
+        return c[1], c[2], c[3], c[4]
       end,
       set = function(_, r, g, b, a)
         if UFCB_BlockCombat() then return end
@@ -665,8 +418,8 @@ local function UFCB_BuildGeneralAppearanceArgs()
           return ufDB.healthPrediction.incomingHeals == false
         end,
         get = function()
-          local c = colors.healthIncomingPlayer or { 0.20, 0.85, 0.35, 0.55 }
-          return c[1] or 0.20, c[2] or 0.85, c[3] or 0.35, c[4] or 0.55
+          local c = colors.healthIncomingPlayer
+          return c[1], c[2], c[3], c[4]
         end,
         set = function(_, r, g, b, a)
           if UFCB_BlockCombat() then return end
@@ -683,8 +436,8 @@ local function UFCB_BuildGeneralAppearanceArgs()
           return ufDB.healthPrediction.incomingHeals == false
         end,
         get = function()
-          local c = colors.healthIncomingOther or { 0.35, 0.65, 1.00, 0.35 }
-          return c[1] or 0.35, c[2] or 0.65, c[3] or 1.00, c[4] or 0.35
+          local c = colors.healthIncomingOther
+          return c[1], c[2], c[3], c[4]
         end,
         set = function(_, r, g, b, a)
           if UFCB_BlockCombat() then return end
@@ -716,8 +469,8 @@ local function UFCB_BuildGeneralAppearanceArgs()
           return ufDB.healthPrediction.damageAbsorbs == false
         end,
         get = function()
-          local c = colors.healthAbsorb or { 0.50196081399918, 0.75294125080109, 1, 0.8 }
-          return c[1] or 0.50196081399918, c[2] or 0.75294125080109, c[3] or 1, c[4] or 0.8
+          local c = colors.healthAbsorb
+          return c[1], c[2], c[3], c[4]
         end,
         set = function(_, r, g, b, a)
           if UFCB_BlockCombat() then return end
@@ -749,8 +502,8 @@ local function UFCB_BuildGeneralAppearanceArgs()
           return ufDB.healthPrediction.healAbsorbs == false
         end,
         get = function()
-          local c = colors.healthHealAbsorb or { 0.50196078431373, 0.25098039215686, 1, 1 }
-          return c[1] or 0.50196078431373, c[2] or 0.25098039215686, c[3] or 1, c[4] or 1
+          local c = colors.healthHealAbsorb
+          return c[1], c[2], c[3], c[4]
         end,
         set = function(_, r, g, b, a)
           if UFCB_BlockCombat() then return end
@@ -812,7 +565,7 @@ local function UFCB_BuildGeneralAppearanceArgs()
         return ufDB.enableMouseoverHighlight == false
       end,
       get = function()
-        return UFCB_GetValidChoice(MOUSEOVER_HIGHLIGHT_MODE_VALUES, ufDB.mouseoverHighlightMode, "BOTH")
+        return ufDB.mouseoverHighlightMode
       end,
       set = function(_, v)
         if UFCB_BlockCombat() then return end
@@ -832,11 +585,11 @@ local function UFCB_BuildGeneralAppearanceArgs()
         return ufDB.enableMouseoverHighlight == false
       end,
       get = function()
-        return UFCB_GetClampedNumber(ufDB.mouseoverHighlightStrength, 0.55, 0, 1)
+        return ufDB.mouseoverHighlightStrength
       end,
       set = function(_, v)
         if UFCB_BlockCombat() then return end
-        ufDB.mouseoverHighlightStrength = UFCB_GetClampedNumber(v, 0.55, 0, 1)
+        ufDB.mouseoverHighlightStrength = v
         UFCB_RefreshUFMouseover()
       end,
     },
@@ -852,11 +605,11 @@ local function UFCB_BuildGeneralAppearanceArgs()
         return ufDB.enableMouseoverHighlight == false
       end,
       get = function()
-        return UFCB_GetClampedNumber(ufDB.mouseoverHighlightBorderSize, 3, 0, 12)
+        return ufDB.mouseoverHighlightBorderSize
       end,
       set = function(_, v)
         if UFCB_BlockCombat() then return end
-        ufDB.mouseoverHighlightBorderSize = UFCB_GetClampedNumber(v, 3, 0, 12)
+        ufDB.mouseoverHighlightBorderSize = v
         UFCB_RefreshUFMouseover()
       end,
     },
@@ -869,11 +622,11 @@ local function UFCB_BuildGeneralAppearanceArgs()
       max = 12,
       step = 1,
       get = function()
-        return UFCB_GetClampedNumber(ufDB.targetHighlightBorderSize, 3, 0, 12)
+        return ufDB.targetHighlightBorderSize
       end,
       set = function(_, v)
         if UFCB_BlockCombat() then return end
-        ufDB.targetHighlightBorderSize = UFCB_GetClampedNumber(v, 3, 0, 12)
+        ufDB.targetHighlightBorderSize = v
         UFCB_RefreshUFTargetHighlight()
       end,
     },
@@ -885,7 +638,6 @@ local function UFCB_BuildGeneralAurasArgs()
 
   local auras = ufDB.auras
   local powerText = ufDB.powerText
-  local cbDB = CastBar.db.profile
 
   local args = {
     enableAuras = {
@@ -962,25 +714,21 @@ local function UFCB_BuildGeneralAurasArgs()
         UFCB_RefreshUFText()
       end,
     },
-  }
-
-  if cbDB then
-    args.enableAllCastBars = {
+    enableAllCastBars = {
       type = "toggle",
       name = "Enable all cast bars",
       order = 4,
-      
       get = function()
-        return cbDB.enabled ~= false
+        return CastBar.db.profile.enabled ~= false
       end,
       set = function(_, v)
         if UFCB_BlockCombat() then return end
-        cbDB.enabled = v and true or false
+        CastBar.db.profile.enabled = v and true or false
         CastBar:RefreshPlayerSpellcastEvents()
         CB_RefreshUnit()
       end,
-    }
-  end
+    },
+  }
 
   return args
 end
@@ -1087,7 +835,7 @@ local function UFCB_BuildGeneralTextFontsArgs()
       max = 32,
       step = 1,
       get = function()
-        return tonumber(textGlobal.sizeName)
+        return textGlobal.sizeName
       end,
       set = function(_, v)
         if UFCB_BlockCombat() then return end
@@ -1103,7 +851,7 @@ local function UFCB_BuildGeneralTextFontsArgs()
       max = 32,
       step = 1,
       get = function()
-        return tonumber(textGlobal.sizeHealth)
+        return textGlobal.sizeHealth
       end,
       set = function(_, v)
         if UFCB_BlockCombat() then return end
@@ -1119,7 +867,7 @@ local function UFCB_BuildGeneralTextFontsArgs()
       max = 32,
       step = 1,
       get = function()
-        return tonumber(textGlobal.sizePower)
+        return textGlobal.sizePower
       end,
       set = function(_, v)
         if UFCB_BlockCombat() then return end
@@ -1135,7 +883,7 @@ local function UFCB_BuildGeneralAnchorsArgs()
 
   local textGlobal = ufDB.text
 
-  local function BuildAnchorArgs(title, orderBase, anchorKey, xKey, yKey, defaultAnchor)
+  local function BuildAnchorArgs(title, orderBase, anchorKey, xKey, yKey)
     return {
       type = "group",
       name = title,
@@ -1148,11 +896,7 @@ local function UFCB_BuildGeneralAnchorsArgs()
           order = 1,
           values = TEXT_ANCHOR_VALUES,
           get = function()
-            local cur = textGlobal[anchorKey] or defaultAnchor
-            if not TEXT_ANCHOR_VALUES[cur] then
-              cur = defaultAnchor
-            end
-            return cur
+            return textGlobal[anchorKey]
           end,
           set = function(_, v)
             if UFCB_BlockCombat() then return end
@@ -1168,7 +912,7 @@ local function UFCB_BuildGeneralAnchorsArgs()
           max = 40,
           step = 1,
           get = function()
-            return tonumber(textGlobal[xKey] or 0)
+            return textGlobal[xKey]
           end,
           set = function(_, v)
             if UFCB_BlockCombat() then return end
@@ -1184,7 +928,7 @@ local function UFCB_BuildGeneralAnchorsArgs()
           max = 40,
           step = 1,
           get = function()
-            return tonumber(textGlobal[yKey] or 0)
+            return textGlobal[yKey]
           end,
           set = function(_, v)
             if UFCB_BlockCombat() then return end
@@ -1197,9 +941,9 @@ local function UFCB_BuildGeneralAnchorsArgs()
   end
 
   local args = {
-    name = BuildAnchorArgs("Name Settings", 1, "anchorName", "offsetNameX", "offsetNameY", "LEFT"),
-    health = BuildAnchorArgs("Health Settings", 2, "anchorHealth", "offsetHealthX", "offsetHealthY", "RIGHT"),
-    power = BuildAnchorArgs("Power Settings", 3, "anchorPower", "offsetPowerX", "offsetPowerY", "RIGHT"),
+    name = BuildAnchorArgs("Name Settings", 1, "anchorName", "offsetNameX", "offsetNameY"),
+    health = BuildAnchorArgs("Health Settings", 2, "anchorHealth", "offsetHealthX", "offsetHealthY"),
+    power = BuildAnchorArgs("Power Settings", 3, "anchorPower", "offsetPowerX", "offsetPowerY"),
   }
 
   args.power.args.mode = {
@@ -1208,7 +952,7 @@ local function UFCB_BuildGeneralAnchorsArgs()
     order = 4,
     values = TEXT_MODE_VALUES,
     get = function()
-      return UFCB_GetTextModeChoice(textGlobal.powerMode or "CUR", "CUR")
+      return UFCB_GetTextModeChoice(textGlobal.powerMode)
     end,
     set = function(_, v)
       if UFCB_BlockCombat() then return end
@@ -1225,8 +969,6 @@ local function UFCB_BuildGeneralTexturesArgs()
 
   local media = ufDB.media
   local range = ufDB.range
-  local mediaDefaults = {}
-  local rangeDefaults = {}
 
   return {
     textures = UFCB_BuildInlineArgsGroup("Textures", 1, {
@@ -1269,7 +1011,7 @@ local function UFCB_BuildGeneralTexturesArgs()
           return OptionsUtil.BuildStatusbarValues(false)
         end,
         get = function()
-          return media.absorbTexture or media.healthTexture or mediaDefaults.absorbTexture or mediaDefaults.healthTexture
+          return media.absorbTexture or media.healthTexture
         end,
         set = function(_, v)
           if UFCB_BlockCombat() then return end
@@ -1291,11 +1033,11 @@ local function UFCB_BuildGeneralTexturesArgs()
           step = 0.05,
           isPercent = true,
           get = function()
-            return UFCB_GetClampedNumber(range.outOfRangeAlpha, tonumber(rangeDefaults.outOfRangeAlpha) or 0.5, 0, 1)
+            return range.outOfRangeAlpha
           end,
           set = function(_, v)
             if UFCB_BlockCombat() then return end
-            range.outOfRangeAlpha = UFCB_GetClampedNumber(v, 0.5, 0, 1)
+            range.outOfRangeAlpha = v
             Addon:ApplyOptionsChange("UnitFrames", { mode = "range" })
           end,
         },
@@ -1307,8 +1049,6 @@ end
 local UFCB_MergeOptionArgs
 
 local function UFCB_BuildSharedFrameGeneralArgs(opts)
-  opts = opts or {}
-
   local function BuildOption(key, defaults)
     local src = opts[key]
     if not src then
@@ -1316,7 +1056,7 @@ local function UFCB_BuildSharedFrameGeneralArgs(opts)
     end
 
     local out = {}
-    for k, v in pairs(defaults or {}) do
+    for k, v in pairs(defaults) do
       out[k] = v
     end
     for k, v in pairs(src) do
@@ -1353,12 +1093,12 @@ local function UFCB_BuildSharedFrameGeneralArgs(opts)
     end
   end
 
-  if opts.note and opts.note.name and opts.note.name ~= "" then
+  if opts.note then
     args.note = {
       type = "description",
       name = opts.note.name,
-      order = opts.note.order or 100,
-      fontSize = opts.note.fontSize or "medium",
+      order = opts.note.order,
+      fontSize = opts.note.fontSize,
     }
   end
 
@@ -1370,18 +1110,11 @@ local function UFCB_BuildUnitGeneralArgs(unitKey, extraNote)
   local cfg = UF:GetConfigUnit(unitKey)
   local ufDB = UF.db.profile
 
-  if not cfg or not ufDB then
-    return UFCB_BuildUnavailableArgs("No configuration found for unit '" .. tostring(unitKey) .. "'.")
-  end
-
   cfg.media = cfg.media or {}
-  cfg.text = cfg.text or {}
 
   local media = cfg.media
   local globalM = ufDB.media
   local unitDefaults = UF:GetDefaultUnitConfig(unitKey)
-  local unitMediaDefaults = type(unitDefaults.media) == "table" and unitDefaults.media or {}
-  local globalMediaDefaults = {}
   local resetScope = "Restore frame size and texture settings to defaults."
   if unitKey == "player" then
     resetScope = "Restore frame size, texture settings, and resting, PvP and combat indicators to defaults."
@@ -1417,10 +1150,6 @@ local function UFCB_BuildUnitGeneralArgs(unitKey, extraNote)
               media[key] = nil
             end
 
-            for key, value in pairs(unitMediaDefaults) do
-              media[key] = CopyValue(value)
-            end
-
             if unitKey == "boss" then
               cfg.growthDirection = unitDefaults.growthDirection
               cfg.spacing = unitDefaults.spacing
@@ -1437,7 +1166,7 @@ local function UFCB_BuildUnitGeneralArgs(unitKey, extraNote)
       min = 120,
       max = unitKey == "player" and 600 or 400,
       get = function()
-        return tonumber(cfg.width or unitDefaults.width)
+        return cfg.width
       end,
       set = function(_, v)
         if UFCB_BlockCombat() then return end
@@ -1450,7 +1179,7 @@ local function UFCB_BuildUnitGeneralArgs(unitKey, extraNote)
       min = 12,
       max = 60,
       get = function()
-        return tonumber(cfg.height or unitDefaults.height)
+        return cfg.height
       end,
       set = function(_, v)
         if UFCB_BlockCombat() then return end
@@ -1467,7 +1196,7 @@ local function UFCB_BuildUnitGeneralArgs(unitKey, extraNote)
           return UF:GetQuickSetupValue("playerPowerHeight")
         end
 
-        return tonumber(cfg.powerHeight or unitDefaults.powerHeight)
+        return cfg.powerHeight
       end,
       set = function(_, v)
         if unitKey == "player" then
@@ -1499,7 +1228,7 @@ local function UFCB_BuildUnitGeneralArgs(unitKey, extraNote)
         return media.useCustomTexture ~= true
       end,
       get = function()
-        return media.healthTexture or unitMediaDefaults.healthTexture or globalM.healthTexture or globalMediaDefaults.healthTexture
+        return media.healthTexture or globalM.healthTexture
       end,
       set = function(_, v)
         if UFCB_BlockCombat() then return end
@@ -1513,7 +1242,7 @@ local function UFCB_BuildUnitGeneralArgs(unitKey, extraNote)
         return media.useCustomTexture ~= true
       end,
       get = function()
-        return media.powerTexture or unitMediaDefaults.powerTexture or globalM.powerTexture or globalMediaDefaults.powerTexture
+        return media.powerTexture or globalM.powerTexture
       end,
       set = function(_, v)
         if UFCB_BlockCombat() then return end
@@ -1529,12 +1258,8 @@ local function UFCB_BuildUnitGeneralArgs(unitKey, extraNote)
       get = function()
         return media.absorbTexture
           or media.healthTexture
-          or unitMediaDefaults.absorbTexture
-          or unitMediaDefaults.healthTexture
           or globalM.absorbTexture
           or globalM.healthTexture
-          or globalMediaDefaults.absorbTexture
-          or globalMediaDefaults.healthTexture
       end,
       set = function(_, v)
         if UFCB_BlockCombat() then return end
@@ -1594,7 +1319,7 @@ local function UFCB_BuildUnitGeneralArgs(unitKey, extraNote)
           RIGHT = "Right",
         },
         get = function()
-          return cfg.growthDirection or unitDefaults.growthDirection or "DOWN"
+          return cfg.growthDirection
         end,
         set = function(_, v)
           if UFCB_BlockCombat() then return end
@@ -1610,7 +1335,7 @@ local function UFCB_BuildUnitGeneralArgs(unitKey, extraNote)
         max = 80,
         step = 1,
         get = function()
-          return tonumber(cfg.spacing or unitDefaults.spacing or 30)
+          return cfg.spacing
         end,
         set = function(_, v)
           if UFCB_BlockCombat() then return end
@@ -1619,7 +1344,7 @@ local function UFCB_BuildUnitGeneralArgs(unitKey, extraNote)
         end,
       },
     } or nil,
-    note = (extraNote and extraNote ~= "") and {
+    note = extraNote and {
       name = extraNote,
       order = 100,
       fontSize = "medium",
@@ -1628,10 +1353,9 @@ local function UFCB_BuildUnitGeneralArgs(unitKey, extraNote)
 end
 
 local function UFCB_BuildSharedTextLeafArgs(opts)
-  opts = opts or {}
   local outlineValues = UFCB_GetOutlineValues()
-  local typographyDisabled = opts.typographyDisabled or opts.disabled
-  local positionDisabled = opts.positionDisabled or opts.disabled
+  local typographyDisabled = opts.typographyDisabled
+  local positionDisabled = opts.positionDisabled
 
   local args = {
     fontSize = {
@@ -1660,9 +1384,7 @@ local function UFCB_BuildSharedTextLeafArgs(opts)
       order = opts.fontOrder or 3,
       values = OptionsUtil.BuildFontValues,
       disabled = function()
-        if type(typographyDisabled) == "function" and typographyDisabled() then
-          return true
-        elseif typographyDisabled == true then
+        if typographyDisabled and typographyDisabled() then
           return true
         end
 
@@ -1738,23 +1460,14 @@ local function UFCB_BuildUnitTextArgs(unitKey, kind)
   local cfg = UF:GetConfigUnit(unitKey)
   local ufDB = UF.db.profile
 
-  if not cfg or not ufDB then
-    return UFCB_BuildUnavailableArgs("No configuration found for unit '" .. tostring(unitKey) .. "'.")
-  end
-
-  cfg.text = cfg.text or {}
 
   local text = cfg.text
   local globalT = ufDB.text
   local unitDefaults = UF:GetDefaultUnitConfig(unitKey)
-  local defaultText = type(unitDefaults.text) == "table" and unitDefaults.text or {}
-  local globalTextDefaults = {}
-
-  local baseName, baseHP, basePower = UF:GetBaseTextSizesForUnit(unitKey)
-  local baseSize = (kind == "name") and baseName or ((kind == "health") and baseHP or basePower)
+  local defaultText = unitDefaults.text
 
   local fontKey, outlineKey, customTypographyKey
-  local anchorKey, offXKey, offYKey, customPositionKey, defaultAnchor
+  local anchorKey, offXKey, offYKey, customPositionKey
   if kind == "name" then
     fontKey = "nameFont"
     outlineKey = "nameOutline"
@@ -1763,7 +1476,6 @@ local function UFCB_BuildUnitTextArgs(unitKey, kind)
     offXKey = "offsetNameX"
     offYKey = "offsetNameY"
     customPositionKey = "nameUseCustomPosition"
-    defaultAnchor = "LEFT"
   elseif kind == "health" then
     fontKey = "healthFont"
     outlineKey = "healthOutline"
@@ -1772,7 +1484,6 @@ local function UFCB_BuildUnitTextArgs(unitKey, kind)
     offXKey = "offsetHealthX"
     offYKey = "offsetHealthY"
     customPositionKey = "healthUseCustomPosition"
-    defaultAnchor = "RIGHT"
   else
     fontKey = "powerFont"
     outlineKey = "powerOutline"
@@ -1781,7 +1492,6 @@ local function UFCB_BuildUnitTextArgs(unitKey, kind)
     offXKey = "offsetPowerX"
     offYKey = "offsetPowerY"
     customPositionKey = "powerUseCustomPosition"
-    defaultAnchor = "RIGHT"
   end
 
   local function UsesCustomTypography()
@@ -1803,10 +1513,9 @@ local function UFCB_BuildUnitTextArgs(unitKey, kind)
 
   local function GetMode()
     if kind == "health" then
-      return UFCB_GetTextModeChoice(text.healthMode or defaultText.healthMode or "CUR", defaultText.healthMode or "CUR")
+      return UFCB_GetTextModeChoice(text.healthMode)
     elseif kind == "power" then
-      local cur = text.powerMode or globalT.powerMode
-      return UFCB_GetTextModeChoice(cur or defaultText.powerMode or globalTextDefaults.powerMode or "CUR", defaultText.powerMode or globalTextDefaults.powerMode or "CUR")
+      return UFCB_GetTextModeChoice(text.powerMode or globalT.powerMode)
     end
     return nil
   end
@@ -1870,7 +1579,7 @@ local function UFCB_BuildUnitTextArgs(unitKey, kind)
       order = 1,
       desc = function()
         local sharedFont = OptionsUtil.ResolveFontKey(globalT.font, globalT.useGlobalFont)
-        local sharedSize = tonumber(globalT[GetSizeKey()]) or baseSize
+        local sharedSize = globalT[GetSizeKey()]
         local sharedOutline = UFCB_GetGlobalOutlineValue(globalT.outline)
 
         return "Shared settings: "
@@ -1893,12 +1602,12 @@ local function UFCB_BuildUnitTextArgs(unitKey, kind)
       name = "Override shared position",
       order = 4.5,
       desc = function()
-        local anchor = globalT[anchorKey] or defaultAnchor
-        local x = tonumber(globalT[offXKey]) or 0
-        local y = tonumber(globalT[offYKey]) or 0
+        local anchor = globalT[anchorKey]
+        local x = globalT[offXKey]
+        local y = globalT[offYKey]
 
         return "Shared position: "
-          .. (TEXT_ANCHOR_VALUES[anchor] or anchor)
+          .. TEXT_ANCHOR_VALUES[anchor]
           .. ", X " .. tostring(x)
           .. ", Y " .. tostring(y)
           .. ". Enable this override to set a separate position."
@@ -2021,10 +1730,8 @@ local function UFCB_BuildUnitTextArgs(unitKey, kind)
         end,
         get = function()
           local themeColors = ns.UFStyle.GetUFThemeColors()
-          local c = (cfg.colors and cfg.colors.healthBar)
-            or themeColors.healthBar
-            or { 0.35, 0.35, 0.35, 1 }
-          return c[1] or 0.35, c[2] or 0.35, c[3] or 0.35
+          local c = cfg.colors and cfg.colors.healthBar or themeColors.healthBar
+          return c[1], c[2], c[3]
         end,
         set = function(_, r, g, b)
           if UFCB_BlockCombat() then return end
@@ -2100,11 +1807,7 @@ local function UFCB_BuildUnitTextArgs(unitKey, kind)
     sizeOrder = 2,
     getSize = function()
       local key = GetSizeKey()
-      local v = UsesCustomTypography() and text[key] or globalT[key]
-      if type(v) ~= "number" then
-        v = baseSize
-      end
-      return v
+      return UsesCustomTypography() and text[key] or globalT[key]
     end,
     setSize = function(_, v)
       if UFCB_BlockCombat() then return end
@@ -2137,11 +1840,7 @@ local function UFCB_BuildUnitTextArgs(unitKey, kind)
     end,
     anchorValues = TEXT_ANCHOR_VALUES,
     getAnchor = function()
-      local cur = UsesCustomPosition() and text[anchorKey] or globalT[anchorKey]
-      if not cur or not TEXT_ANCHOR_VALUES[cur] then
-        cur = defaultAnchor
-      end
-      return cur
+      return UsesCustomPosition() and text[anchorKey] or globalT[anchorKey]
     end,
     setAnchor = function(_, v)
       if UFCB_BlockCombat() then return end
@@ -2150,9 +1849,7 @@ local function UFCB_BuildUnitTextArgs(unitKey, kind)
       UFCB_RefreshUFText()
     end,
     getOffsetX = function()
-      local v = UsesCustomPosition() and text[offXKey] or globalT[offXKey]
-      if type(v) ~= "number" then v = 0 end
-      return v
+      return UsesCustomPosition() and text[offXKey] or globalT[offXKey]
     end,
     setOffsetX = function(_, v)
       if UFCB_BlockCombat() then return end
@@ -2161,9 +1858,7 @@ local function UFCB_BuildUnitTextArgs(unitKey, kind)
       UFCB_RefreshUFText()
     end,
     getOffsetY = function()
-      local v = UsesCustomPosition() and text[offYKey] or globalT[offYKey]
-      if type(v) ~= "number" then v = 0 end
-      return v
+      return UsesCustomPosition() and text[offYKey] or globalT[offYKey]
     end,
     setOffsetY = function(_, v)
       if UFCB_BlockCombat() then return end
@@ -2268,7 +1963,7 @@ UFCB_MergeOptionArgs = function(...)
 
   for i = 1, select("#", ...) do
     local src = select(i, ...)
-    if type(src) == "table" then
+    if src then
       for key, value in pairs(src) do
         out[key] = value
       end
@@ -2278,9 +1973,7 @@ UFCB_MergeOptionArgs = function(...)
   return out
 end
 
-local function UFCB_BuildAuraGeneralCommonArgs(getAuras, refresh, defaults)
-  defaults = defaults or {}
-
+local function UFCB_BuildAuraGeneralCommonArgs(getAuras, refresh)
   return {
     tooltips = {
       type = "toggle",
@@ -2290,9 +1983,6 @@ local function UFCB_BuildAuraGeneralCommonArgs(getAuras, refresh, defaults)
       
       get = function()
         local auras = getAuras()
-        if auras.tooltips == nil then
-          return defaults.tooltips ~= false
-        end
         return auras.tooltips ~= false
       end,
       set = function(_, v)
@@ -2308,8 +1998,7 @@ local function UFCB_BuildAuraGeneralCommonArgs(getAuras, refresh, defaults)
       inline = true,
       order = 3,
       disabled = function()
-        local auras = getAuras()
-        return not auras or auras.tooltips == false
+        return getAuras().tooltips == false
       end,
       args = {
         buffTooltips = {
@@ -2317,9 +2006,6 @@ local function UFCB_BuildAuraGeneralCommonArgs(getAuras, refresh, defaults)
           name = "Buffs",
           get = function()
             local auras = getAuras()
-            if auras.buffTooltips == nil then
-              return defaults.buffTooltips ~= false
-            end
             return auras.buffTooltips ~= false
           end,
           set = function(_, v)
@@ -2334,9 +2020,6 @@ local function UFCB_BuildAuraGeneralCommonArgs(getAuras, refresh, defaults)
           name = "Debuffs",
           get = function()
             local auras = getAuras()
-            if auras.debuffTooltips == nil then
-              return defaults.debuffTooltips ~= false
-            end
             return auras.debuffTooltips ~= false
           end,
           set = function(_, v)
@@ -2375,7 +2058,7 @@ local function UFCB_BuildAuraGeneralCommonArgs(getAuras, refresh, defaults)
       step = 1,
       get = function()
         local auras = getAuras()
-        return tonumber(auras.spacing or defaults.spacing or 2)
+        return auras.spacing or 2
       end,
       set = function(_, v)
         if UFCB_BlockCombat() then return end
@@ -2394,8 +2077,7 @@ local function UFCB_BuildAuraSpellIDTooltipArg(order)
     desc = "PleebUI always shows aura spell IDs while /pui is open. Enable this to keep showing them after the window closes. The non-persistent CVar is reapplied on PLAYER_ENTERING_WORLD.",
     order = order,
     get = function()
-      local profile = Addon.db and Addon.db.profile
-      local quality = profile and profile.quality
+      local quality = Addon.db.profile.quality
       return quality and quality.showAuraSpellIDs == true or false
     end,
     set = function(_, value)
@@ -2427,50 +2109,36 @@ local function UFCB_FocusAuraSlotSpellID(displayID)
   end
 end
 
+local AURA_EDITOR_PARENT_UNITS = {
+  pet = "player",
+  targettarget = "target",
+  focustarget = "focus",
+}
+
 local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, unitKey, defaultAuras)
   local editor = {
-    fixedDisplayID = tonumber(fixedDisplayID),
+    fixedDisplayID = fixedDisplayID,
     unitKey = unitKey,
     defaultAuras = defaultAuras,
   }
 
   function editor:GetDisplays()
-    local auras = getAuras()
-    if not auras then
-      return nil
-    end
-
-    return ns.UFAuraFilters.NormalizeDisplays(auras)
+    return ns.UFAuraFilters.NormalizeDisplays(getAuras())
   end
 
   function editor:GetSelectedID()
     local auras = getAuras()
     local displays = self:GetDisplays()
-    if not auras or not displays then
-      return nil
-    end
-
     if self.fixedDisplayID then
       return displays[self.fixedDisplayID] and self.fixedDisplayID or nil
     end
 
-    local selectedID = tonumber(auras.selectedCustomDisplayID)
+    local selectedID = auras.selectedCustomDisplayID
     if selectedID and displays[selectedID] then
       return selectedID
     end
 
     selectedID = ns.UFAuraFilters.BUILT_IN_DISPLAY_IDS.DEFAULT_BUFF
-
-    if not displays[selectedID] then
-      selectedID = nil
-
-      for id in pairs(displays) do
-        id = tonumber(id)
-        if id and (not selectedID or id < selectedID) then
-          selectedID = id
-        end
-      end
-    end
 
     auras.selectedCustomDisplayID = selectedID
     return selectedID
@@ -2479,60 +2147,21 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
   function editor:GetSelectedDisplay()
     local displays = self:GetDisplays()
     local selectedID = self:GetSelectedID()
-    return displays and selectedID and displays[selectedID] or nil
+    return selectedID and displays[selectedID]
   end
 
   function editor:SyncSelection()
-    local auras = getAuras()
     local display = self:GetSelectedDisplay()
-    if not auras or not display then
-      return
+    if display then
+      getAuras().selectedCustomDisplayID = display.id
     end
-
-    auras.selectedCustomDisplayID = display.id
   end
 
-  function editor:GetManagerRootPath()
-    local activePath = ns._PUIActiveOptionsPath
-    local resolvedUnitKey = self.unitKey
-
-    if not resolvedUnitKey
-      and type(activePath) == "table"
-      and activePath[1] == "unitframes"
-    then
-      resolvedUnitKey = activePath[2]
-    end
-
-    if not resolvedUnitKey then
-      return nil
-    end
-
-    if resolvedUnitKey == "pet" then
-      return {
-        "unitframes",
-        "player",
-        "pet",
-        "auras",
-        "customDisplays",
-      }
-    end
-
-    return {
-      "unitframes",
-      resolvedUnitKey,
-      "auras",
-      "customDisplays",
-    }
-  end
-
-  function editor:GetDisplayPath(displayID, auraType)
-    local path = self:GetManagerRootPath()
-    if type(path) ~= "table" then
-      return nil
-    end
-
-    local displays = self:GetDisplays()
-    local display = displays and displays[tonumber(displayID)]
+  function editor:GetDisplayPath(displayID)
+    local parentKey = AURA_EDITOR_PARENT_UNITS[self.unitKey]
+    local path = parentKey and { "unitframes", parentKey, self.unitKey, "auras", "customDisplays" }
+      or { "unitframes", self.unitKey, "auras", "customDisplays" }
+    local display = self:GetDisplays()[displayID]
 
     if display and display.builtInKey == "DEFAULT_BUFF" then
       path[#path + 1] = "buffs"
@@ -2560,8 +2189,8 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
     local request = {
       rebuildDB = true,
       auras = true,
-      displayID = tonumber(displayID) or self:GetSelectedID(),
-      auraChange = changeType or "display",
+      displayID = displayID,
+      auraChange = changeType,
     }
 
     if rebuildOptions then
@@ -2610,9 +2239,9 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
     ns.UFAuraFilters.NormalizeDisplay(display, display.id)
     self:SyncSelection()
 
-    local targetPath = rebuildOptions and self:GetDisplayPath(display.id, display.auraType) or nil
+    local targetPath = rebuildOptions and self:GetDisplayPath(display.id) or nil
     local activePath = ns._PUIActiveOptionsPath
-    local activeTab = type(activePath) == "table" and activePath[#activePath]
+    local activeTab = activePath and activePath[#activePath]
 
     if targetPath and (activeTab == "overview" or activeTab == "advanced") then
       targetPath[#targetPath + 1] = activeTab
@@ -2630,7 +2259,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
     callback(display)
     ns.UFAuraFilters.NormalizeDisplay(display, display.id)
     self:SyncSelection()
-    local targetPath = self:GetDisplayPath(display.id, display.auraType)
+    local targetPath = self:GetDisplayPath(display.id)
     targetPath[#targetPath + 1] = "advanced"
     self:Refresh(
       true,
@@ -2647,16 +2276,9 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
     end
 
     local auras = getAuras()
-    if not auras then
-      return
-    end
-
-    auraType = auraType == "HARMFUL" and "HARMFUL" or "HELPFUL"
-    displayType = displayType == "slot" and "slot" or "group"
-
     local ordered = self:GetOrderedDisplays(auraType, false)
     local displays = self:GetDisplays()
-    local id = math.floor(tonumber(auras.nextCustomDisplayID) or 1)
+    local id = auras.nextCustomDisplayID or 1
 
     while displays[id] do
       id = id + 1
@@ -2667,7 +2289,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
 
     display.displayType = displayType
     display.auraType = auraType
-    display.order = ordered[#ordered] and ((tonumber(ordered[#ordered].order) or baseOrder) + 10) or (baseOrder + 10)
+    display.order = (ordered[#ordered] and ordered[#ordered].order or baseOrder) + 10
 
     display.name = (displayType == "slot" and "Aura Slot " or "Aura Group ") .. tostring(id)
 
@@ -2691,7 +2313,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
       end
     end
 
-    local targetPath = self:GetDisplayPath(id, auraType)
+    local targetPath = self:GetDisplayPath(id)
 
     if displayType == "slot" then
       targetPath[#targetPath + 1] = "advanced"
@@ -2708,11 +2330,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
     local auras = getAuras()
     local displays = self:GetDisplays()
     local selectedID = self:GetSelectedID()
-    if not auras or not displays or not selectedID then
-      return
-    end
-
-    local display = displays[selectedID]
+    local display = selectedID and displays[selectedID]
     if not display or display.protected then
       return
     end
@@ -2721,9 +2339,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
     local remainingDisplays = {}
 
     for id, candidate in pairs(displays) do
-      id = math.floor(tonumber(id) or 0)
-
-      if id > 0 and id ~= selectedID then
+      if id ~= selectedID then
         remainingDisplays[id] = candidate
       end
     end
@@ -2738,7 +2354,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
       or builtInIDs.DEFAULT_BUFF
 
     auras.selectedCustomDisplayID = replacementID
-    self:Refresh(true, self:GetDisplayPath(replacementID, auraType), nil, "topology", selectedID)
+    self:Refresh(true, self:GetDisplayPath(replacementID), nil, "topology", selectedID)
   end
 
   function editor:ResetSelectedDisplay()
@@ -2749,7 +2365,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
     local auras = getAuras()
     local display = self:GetSelectedDisplay()
 
-    if not auras or not display or type(self.defaultAuras) ~= "table" then
+    if not display then
       return
     end
 
@@ -2765,10 +2381,9 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
     end
 
     local displayID = display.id
-    local auraType = display.auraType
 
     if ns.UFAuraFilters.ResetBuiltInDisplay(auras, builtInKey, self.defaultAuras) then
-      self:Refresh(true, self:GetDisplayPath(displayID, auraType), nil, "topology", displayID)
+      self:Refresh(true, self:GetDisplayPath(displayID), nil, "topology", displayID)
     end
   end
 
@@ -2913,13 +2528,10 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
     local values = {}
 
     for spellID in pairs(GetValue("excludeSpellIDs", {})) do
-      spellID = tonumber(spellID)
-      if spellID then
-        local spellName = C_Spell.GetSpellName(spellID)
-        values[spellID] = spellName
-          and (spellName .. " (" .. tostring(spellID) .. ")")
-          or tostring(spellID)
-      end
+      local spellName = C_Spell.GetSpellName(spellID)
+      values[spellID] = spellName
+        and (spellName .. " (" .. tostring(spellID) .. ")")
+        or tostring(spellID)
     end
 
     return values
@@ -2938,18 +2550,11 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
   end
 
   local function GetAppearanceStore(display)
-    if not display then
-      return nil
-    end
-
     if IsAppearanceOwner(display) then
-      display.appearance = type(display.appearance) == "table" and display.appearance or {}
+      display.appearance = display.appearance or {}
       return display.appearance
     end
 
-    display.appearanceOverrides = type(display.appearanceOverrides) == "table"
-      and display.appearanceOverrides
-      or {}
     return display.appearanceOverrides
   end
 
@@ -2965,8 +2570,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
     end
 
     local auras = getAuras()
-    local appearance = ns.UFAuraFilters.BuildEffectiveAppearance(auras, display)
-    local value = appearance and appearance[key]
+    local value = ns.UFAuraFilters.BuildEffectiveAppearance(auras, display)[key]
 
     if value == nil then
       return fallback
@@ -3053,7 +2657,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
             return GetValue("name", "")
           end,
           set = function(_, value)
-            local name = tostring(value or ""):match("^%s*(.-)%s*$")
+            local name = value:match("^%s*(.-)%s*$")
             SetValue("name", name, true)
           end,
         },
@@ -3280,7 +2884,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
             local preset = GetValue("filterPreset", "DEFAULT")
             local descriptions = UFCB_CUSTOM_AURA_FILTER_DESCRIPTIONS[auraType]
 
-            return descriptions and descriptions[preset]
+            return descriptions[preset]
               or "Choose the base aura set. Spell ID filters and the options below narrow it further."
           end,
           order = 1,
@@ -3307,7 +2911,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
             local auraType = GetValue("auraType", "HELPFUL")
             local preset = GetValue("filterPreset", "DEFAULT")
             local descriptions = UFCB_CUSTOM_AURA_FILTER_DESCRIPTIONS[auraType]
-            local description = descriptions and descriptions[preset] or ""
+            local description = descriptions[preset] or ""
 
             if auraType == "HARMFUL" then
               return description
@@ -3394,10 +2998,10 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
           max = 10800,
           step = 1,
           get = function()
-            return tonumber(GetValue("maxDuration", 0)) or 0
+            return GetValue("maxDuration", 0)
           end,
           set = function(_, value)
-            SetValue("maxDuration", tonumber(value) or 0)
+            SetValue("maxDuration", value)
           end,
         },
         hidePermanent = {
@@ -3556,7 +3160,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
           max = 64,
           step = 1,
           get = function()
-            return tonumber(GetValue("iconSize", 20)) or 20
+            return GetValue("iconSize", 20)
           end,
           set = function(_, value)
             SetValue("iconSize", value)
@@ -3567,10 +3171,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
           name = "Show tooltips",
           order = 2,
           disabled = function()
-            local auras = getAuras()
-            return AppearanceFieldDisabled("tooltips")
-              or not auras
-              or auras.tooltips == false
+            return AppearanceFieldDisabled("tooltips") or getAuras().tooltips == false
           end,
           get = function()
             return GetEffectiveAppearanceValue("tooltips", true) ~= false
@@ -3599,7 +3200,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
           max = 20,
           step = 1,
           get = function()
-            return tonumber(GetValue("spacing", 2)) or 2
+            return GetValue("spacing", 2)
           end,
           set = function(_, value)
             SetValue("spacing", value)
@@ -3628,7 +3229,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
           max = 300,
           step = 1,
           get = function()
-            return tonumber(GetValue("xOffset", 0)) or 0
+            return GetValue("xOffset", 0)
           end,
           set = function(_, value)
             SetValue("xOffset", value)
@@ -3642,7 +3243,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
           max = 300,
           step = 1,
           get = function()
-            return tonumber(GetValue("yOffset", 0)) or 0
+            return GetValue("yOffset", 0)
           end,
           set = function(_, value)
             SetValue("yOffset", value)
@@ -3666,7 +3267,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
           max = 64,
           step = 1,
           get = function()
-            return tonumber(GetValue("iconSize", 20)) or 20
+            return GetValue("iconSize", 20)
           end,
           set = function(_, value)
             SetValue("iconSize", value)
@@ -3697,7 +3298,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
             return AppearanceFieldDisabled("durationTextSize")
           end,
           get = function()
-            return tonumber(GetEffectiveAppearanceValue("durationTextSize", 11)) or 11
+            return GetEffectiveAppearanceValue("durationTextSize", 11)
           end,
           set = function(_, value)
             SetAppearanceValue("durationTextSize", value)
@@ -3728,7 +3329,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
             return AppearanceFieldDisabled("stackTextSize")
           end,
           get = function()
-            return tonumber(GetEffectiveAppearanceValue("stackTextSize", 11)) or 11
+            return GetEffectiveAppearanceValue("stackTextSize", 11)
           end,
           set = function(_, value)
             SetAppearanceValue("stackTextSize", value)
@@ -3759,7 +3360,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
             return AppearanceFieldDisabled("borderSize")
           end,
           get = function()
-            return tonumber(GetEffectiveAppearanceValue("borderSize", 1)) or 1
+            return GetEffectiveAppearanceValue("borderSize", 1)
           end,
           set = function(_, value)
             SetAppearanceValue("borderSize", value)
@@ -3893,7 +3494,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
           max = 300,
           step = 1,
           get = function()
-            return tonumber(GetValue("xOffset", 0)) or 0
+            return GetValue("xOffset", 0)
           end,
           set = function(_, value)
             SetValue("xOffset", value)
@@ -3907,7 +3508,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
           max = 300,
           step = 1,
           get = function()
-            return tonumber(GetValue("yOffset", 0)) or 0
+            return GetValue("yOffset", 0)
           end,
           set = function(_, value)
             SetValue("yOffset", value)
@@ -3937,7 +3538,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
           end,
           disabled = GroupOnlyDisabled,
           get = function()
-            return tonumber(GetValue("maxIcons", 4)) or 4
+            return GetValue("maxIcons", 4)
           end,
           set = function(_, value)
             SetValue("maxIcons", value)
@@ -3955,7 +3556,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
           end,
           disabled = GroupOnlyDisabled,
           get = function()
-            return tonumber(GetValue("spacing", 2)) or 2
+            return GetValue("spacing", 2)
           end,
           set = function(_, value)
             SetValue("spacing", value)
@@ -4089,13 +3690,12 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
 end
 
 local function UFCB_GetAuraManagerTreeLabel(display)
-  local name = tostring(display.name or ("Aura display " .. tostring(display.id)))
-  local anchor = PARTY_ANCHOR_VALUES[display.anchorPoint] or tostring(display.anchorPoint)
+  local anchor = PARTY_ANCHOR_VALUES[display.anchorPoint]
   local amount = display.displayType == "slot"
     and "1 aura"
     or tostring(display.maxIcons) .. " auras"
 
-  return name .. " - " .. anchor .. " / " .. amount
+  return display.name .. " - " .. anchor .. " / " .. amount
 end
 
 local function UFCB_BuildAuraManagerTreeArgs(getAuras, refresh, defaultAuras, unitKey)
@@ -4163,7 +3763,7 @@ local function UFCB_BuildAuraManagerTreeArgs(getAuras, refresh, defaultAuras, un
           local current = editor:GetDisplays()[displayID]
           return current and UFCB_GetAuraManagerTreeLabel(current) or "Aura display"
         end,
-        order = tonumber(display.order) or displayID,
+        order = display.order,
         args = UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, defaultAuras, unitKey),
       }
     end
@@ -4177,28 +3777,18 @@ local function UFCB_BuildAuraManagerTreeArgs(getAuras, refresh, defaultAuras, un
 end
 
 local function UFCB_BuildSharedAuraTabs(opts)
-  opts = opts or {}
-
   local getAuras = opts.getAuras
   local refresh = opts.refresh
-  local defaults = opts.defaults or {}
-  local inline = opts.inline == true
-
-  local auras = getAuras and getAuras() or nil
-  if not auras then
-    return UFCB_BuildUnavailableArgs("No aura configuration found.")
-  end
 
   local generalArgs = UFCB_MergeOptionArgs(
     opts.generalPrefixArgs,
-    UFCB_BuildAuraGeneralCommonArgs(getAuras, refresh, defaults),
+    UFCB_BuildAuraGeneralCommonArgs(getAuras, refresh),
     opts.generalSuffixArgs
   )
   local output = {
     general = {
       type = "group",
       name = "General",
-      inline = inline,
       order = 1,
       args = generalArgs,
     },
@@ -4210,59 +3800,29 @@ local function UFCB_BuildSharedAuraTabs(opts)
     name = "Aura Manager",
     order = 2,
     childGroups = "tree",
-    args = UFCB_BuildAuraManagerTreeArgs(getAuras, refresh, defaults, opts.unitKey),
+    args = UFCB_BuildAuraManagerTreeArgs(getAuras, refresh, opts.defaults, opts.unitKey),
   }
 
   return output
 end
 
 local function UFCB_BuildUnitAurasArgs(unitKey)
-  local cfg = UF:GetConfigUnit(unitKey)
-  if not cfg then
-    return UFCB_BuildUnavailableArgs("No configuration found for unit '" .. tostring(unitKey) .. "'.")
-  end
-
-  local unitDefaults = UF:GetDefaultUnitConfig(unitKey)
-  local defaults = unitDefaults and unitDefaults.auras or {}
-
-  local function GetAuras()
-    local liveCfg = UF:GetConfigUnit(unitKey)
-    if not liveCfg then
-      return nil
-    end
-
-    liveCfg.auras = liveCfg.auras or {}
-    return liveCfg.auras
-  end
-
-  local function RefreshAuras(flags)
-    flags = type(flags) == "table" and flags or {}
-    flags.unit = unitKey
-    UFCB_RefreshUFAuras(flags)
-  end
-
-  local args = UFCB_BuildSharedAuraTabs({
-    getAuras = GetAuras,
-    refresh = RefreshAuras,
-    defaults = defaults,
+  return UFCB_BuildSharedAuraTabs({
+    getAuras = function()
+      return UF:GetConfigUnit(unitKey).auras
+    end,
+    refresh = function(flags)
+      flags = flags or {}
+      flags.unit = unitKey
+      UFCB_RefreshUFAuras(flags)
+    end,
+    defaults = UF:GetDefaultUnitConfig(unitKey).auras,
     unitKey = unitKey,
-    inline = false,
   })
-
-  return args
-end
-
-local function UFCB_GetGroupedKind(kind)
-  if kind ~= "raid" then
-    return "party"
-  end
-
-  return "raid"
 end
 
 local function UFCB_GetGroupedModule(kind)
-  kind = UFCB_GetGroupedKind(kind)
-  return ns.Modules[(kind == "raid") and "RaidFrames" or "PartyFrames"]
+  return ns.Modules[kind == "raid" and "RaidFrames" or "PartyFrames"]
 end
 
 local function UFCB_GetGroupedDB(kind)
@@ -4307,8 +3867,6 @@ local function UFCB_GetGroupedFramesEnabled(kind)
 end
 
 local function UFCB_SetGroupedModuleEnabled(kind, enabled)
-  kind = UFCB_GetGroupedKind(kind)
-
   if UFCB_BlockCombat() then
     ns.OptionsLifecycle.RefreshModel({ "unitframes" })
     return
@@ -4342,8 +3900,6 @@ local function UFCB_SetGroupedModuleEnabled(kind, enabled)
 end
 
 local function UFCB_RefreshGroupedTestPreview(kind)
-  kind = UFCB_GetGroupedKind(kind)
-
   local testMode = ns.TestMode
   local controlKey = "uf." .. kind
   if not testMode:IsActive() or testMode:GetValue(controlKey) ~= true then
@@ -4354,8 +3910,6 @@ local function UFCB_RefreshGroupedTestPreview(kind)
 end
 
 local function UFCB_RunGroupedRefreshNow(kind, fullRefresh, flags)
-  kind = UFCB_GetGroupedKind(kind)
-
   local m = UFCB_GetGroupedModule(kind)
   if not m:IsEnabled() then
     return
@@ -4479,8 +4033,6 @@ local function MergeGroupedRefreshFlags(target, source)
 end
 
 UFCB_RequestGroupedRefresh = function(kind, fullRefresh, flags)
-  kind = UFCB_GetGroupedKind(kind)
-
   ns.UFPreview.RefreshAuraManagerPreview()
 
   local request = GroupedRefreshQueue[kind]
@@ -4500,18 +4052,12 @@ UFCB_RequestGroupedRefresh = function(kind, fullRefresh, flags)
 end
 
 local function UFCB_MutateGrouped(kind, fullRefresh, flags, mutator)
-  kind = UFCB_GetGroupedKind(kind)
-
   if UFCB_BlockCombat() then
     return
   end
 
   local m = UFCB_GetGroupedModule(kind)
   local db = UFCB_GetGroupedDB(kind)
-  if not db or not m then
-    return
-  end
-
   mutator(db, m)
   UFCB_RequestGroupedRefresh(kind, fullRefresh, flags)
 end
@@ -4591,10 +4137,9 @@ local GROUPED_GENERAL_COLOR_RESET_KEYS = {
 
 
 
-local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
+local function UFCB_BuildPartyGeneralArgs(groupedKind, opts)
   opts = opts or {}
 
-  local groupedKind = UFCB_GetGroupedKind(groupKind)
   local isRaid = groupedKind == "raid"
   local groupedDefaults = (
     isRaid and ns.UFDefaults.GetRaidDefaults() or ns.UFDefaults.GetPartyDefaults()
@@ -4603,10 +4148,6 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
 
   local function GetDB()
     return UFCB_GetGroupedDB(groupedKind)
-  end
-
-  if not GetDB() then
-    return UFCB_BuildUnavailableArgs("No configuration found for grouped frame '" .. tostring(groupedKind) .. "'.")
   end
 
   local function SetGroupedValue(key, value, flags)
@@ -4676,14 +4217,6 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
       disabled = opts.disabled,
       get = opts.get or function()
         local db = GetDB()
-        if not db then
-          if opts.nilValue ~= nil then
-            return opts.nilValue
-          end
-
-          return opts.defaultTrue == true
-        end
-
         if opts.defaultTrue then
           return db[key] ~= false
         end
@@ -4743,12 +4276,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
       hidden = opts.hidden,
       disabled = opts.disabled,
       get = opts.get or function()
-        local db = GetDB()
-        local value = db and tonumber(db[key]) or nil
-        if value == nil then
-          return opts.default
-        end
-        return value
+        return GetDB()[key]
       end,
       set = opts.set or function(_, v)
         SetGroupedValueWithRefresh(key, v, opts.fullRefresh, GetGroupedRefreshFlags(key, opts.flags))
@@ -4770,9 +4298,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
       hidden = opts.hidden,
       disabled = opts.disabled,
       get = opts.get or function()
-        local db = GetDB()
-        local value = db and db[key] or nil
-        return value or opts.default
+        return GetDB()[key]
       end,
       set = opts.set or function(_, v)
         SetGroupedValueWithRefresh(key, v, opts.fullRefresh, GetGroupedRefreshFlags(key, opts.flags))
@@ -4792,9 +4318,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
     })
   end
 
-  local function BuildGroupedColor(colorKey, name, order, fallback, opts)
-    opts = opts or {}
-
+  local function BuildGroupedColor(colorKey, name, order, opts)
     return {
       type = "color",
       name = name,
@@ -4804,53 +4328,22 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
       disabled = opts.disabled,
       get = function()
         local db = GetDB()
-        local c = db and db.colors and db.colors[colorKey] or fallback
+        local c = db.colors[colorKey]
         if opts.hasAlpha then
-          return c[1] or fallback[1], c[2] or fallback[2], c[3] or fallback[3], c[4] or fallback[4]
+          return c[1], c[2], c[3], c[4]
         end
-        return c[1] or fallback[1], c[2] or fallback[2], c[3] or fallback[3]
+        return c[1], c[2], c[3]
       end,
       set = function(_, r, g, b, a)
-        UFCB_MutateGrouped(groupedKind, false, opts.flags or { colors = true }, function(db)
-          db.colors = db.colors or {}
-          db.colors[colorKey] = { r, g, b, a or fallback[4] or 1 }
+        UFCB_MutateGrouped(groupedKind, false, opts.flags, function(db)
+          db.colors[colorKey] = { r, g, b, a or 1 }
         end)
       end,
     }
   end
 
-  local function GetThreatIndicatorDB()
-    local db = GetDB()
-    if not db then
-      return nil, nil
-    end
-
-    db.threatIndicator = type(db.threatIndicator) == "table" and db.threatIndicator or {}
-    local t = db.threatIndicator
-
-    if t.enabled == nil then
-      t.enabled = true
-    end
-
-    if t.style ~= "BORDER_GLOW" and t.style ~= "FRAME_GLOW" and t.style ~= "BOTH" then
-      t.style = "FRAME_GLOW"
-    end
-
-    return db, t
-  end
-
   local function MutateThreatIndicator(mutator)
     UFCB_MutateGrouped(groupedKind, false, { threat = true }, function(db)
-      db.threatIndicator = type(db.threatIndicator) == "table" and db.threatIndicator or {}
-
-      if db.threatIndicator.enabled == nil then
-        db.threatIndicator.enabled = true
-      end
-
-      if db.threatIndicator.style ~= "BORDER_GLOW" and db.threatIndicator.style ~= "FRAME_GLOW" and db.threatIndicator.style ~= "BOTH" then
-        db.threatIndicator.style = "FRAME_GLOW"
-      end
-
       mutator(db.threatIndicator)
     end)
   end
@@ -4904,7 +4397,6 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
       db[key] = CopyValue(value)
     end
 
-    db.colors = db.colors or {}
     for key in pairs(GROUPED_GENERAL_COLOR_RESET_KEYS) do
       local value = groupedDefaults.colors[key]
       db.colors[key] = CopyValue(value)
@@ -4997,8 +4489,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
         name = "Enable aggro indicator",
         order = 0.1,
         get = function()
-          local _, t = GetThreatIndicatorDB()
-          return t and t.enabled ~= false or false
+          return GetDB().threatIndicator.enabled ~= false
         end,
         set = function(_, v)
           MutateThreatIndicator(function(t)
@@ -5012,16 +4503,14 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
         order = 0.2,
         values = THREAT_INDICATOR_STYLE_VALUES,
         disabled = function()
-          local _, t = GetThreatIndicatorDB()
-          return not t or t.enabled == false
+          return GetDB().threatIndicator.enabled == false
         end,
         get = function()
-          local _, t = GetThreatIndicatorDB()
-          return t and t.style or "FRAME_GLOW"
+          return GetDB().threatIndicator.style
         end,
         set = function(_, v)
           MutateThreatIndicator(function(t)
-            t.style = THREAT_INDICATOR_STYLE_VALUES[v] and v or "FRAME_GLOW"
+            t.style = v
           end)
         end,
       },
@@ -5033,16 +4522,14 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
         max = 12,
         step = 1,
         disabled = function()
-          local _, t = GetThreatIndicatorDB()
-          return not t or t.enabled == false
+          return GetDB().threatIndicator.enabled == false
         end,
         get = function()
-          local _, t = GetThreatIndicatorDB()
-          return UFCB_GetClampedNumber(t and t.borderSize, 3, 0, 12)
+          return GetDB().threatIndicator.borderSize
         end,
         set = function(_, v)
           MutateThreatIndicator(function(t)
-            t.borderSize = UFCB_GetClampedNumber(v, 3, 0, 12)
+            t.borderSize = v
           end)
         end,
       },
@@ -5058,47 +4545,31 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
             flags = { indicators = true },
           }),
           raidRoleStripPosition = BuildGroupedSelect("raidRoleStripPosition", "Anchor Point", 2, TEXT_ANCHOR_VALUES, {
-            default = "TOPLEFT",
             fullRefresh = false,
             flags = { indicators = true },
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRaidRoleStrip ~= false)
-            end,
-            get = function()
-              local db = GetDB()
-              local value = db and db.raidRoleStripPosition or nil
-              if not TEXT_ANCHOR_VALUES[value] then
-                value = "TOPLEFT"
-              end
-              return value
+              return GetDB().showRaidRoleStrip == false
             end,
           }),
           raidRoleStripXOffset = BuildGroupedRange("raidRoleStripXOffset", "X offset", 3, -64, 64, {
-            default = 0,
             fullRefresh = false,
             flags = { indicators = true },
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRaidRoleStrip ~= false)
+              return GetDB().showRaidRoleStrip == false
             end,
           }),
           raidRoleStripYOffset = BuildGroupedRange("raidRoleStripYOffset", "Y offset", 4, -64, 64, {
-            default = 0,
             fullRefresh = false,
             flags = { indicators = true },
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRaidRoleStrip ~= false)
+              return GetDB().showRaidRoleStrip == false
             end,
           }),
           raidRoleStripSize = BuildGroupedRange("raidRoleStripSize", "Size", 5, 8, 32, {
-            default = 12,
             fullRefresh = false,
             flags = { indicators = true },
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRaidRoleStrip ~= false)
+              return GetDB().showRaidRoleStrip == false
             end,
           }),
           showLeader = BuildGroupedToggle("showLeader", "Show leader", 6, {
@@ -5106,8 +4577,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
             fullRefresh = false,
             flags = { indicators = true },
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRaidRoleStrip ~= false)
+              return GetDB().showRaidRoleStrip == false
             end,
           }),
           showRaidAssistant = BuildGroupedToggle("showRaidAssistant", "Show raid assistant", 7, {
@@ -5118,8 +4588,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
               return not isRaid
             end,
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRaidRoleStrip ~= false)
+              return GetDB().showRaidRoleStrip == false
             end,
           }),
           showMainTank = BuildGroupedToggle("showMainTank", "Show main tank", 8, {
@@ -5130,8 +4599,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
               return not isRaid
             end,
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRaidRoleStrip ~= false)
+              return GetDB().showRaidRoleStrip == false
             end,
           }),
           showMainAssist = BuildGroupedToggle("showMainAssist", "Show main assist", 9, {
@@ -5142,8 +4610,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
               return not isRaid
             end,
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRaidRoleStrip ~= false)
+              return GetDB().showRaidRoleStrip == false
             end,
           }),
         },
@@ -5163,43 +4630,28 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
             fullRefresh = false,
             flags = { indicators = true },
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRoleIcon ~= false)
-            end,
-            get = function()
-              local db = GetDB()
-              local value = db and db.roleIconPosition or nil
-              if not TEXT_ANCHOR_VALUES[value] then
-                value = isRaid and "TOPLEFT" or "BOTTOM"
-              end
-              return value
+              return GetDB().showRoleIcon == false
             end,
           }),
           roleIconXOffset = BuildGroupedRange("roleIconXOffset", "X offset", 3, -64, 64, {
-            default = 0,
             fullRefresh = false,
             flags = { indicators = true },
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRoleIcon ~= false)
+              return GetDB().showRoleIcon == false
             end,
           }),
           roleIconYOffset = BuildGroupedRange("roleIconYOffset", "Y offset", 4, -64, 64, {
-            default = 0,
             fullRefresh = false,
             flags = { indicators = true },
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRoleIcon ~= false)
+              return GetDB().showRoleIcon == false
             end,
           }),
           roleIconSize = BuildGroupedRange("roleIconSize", "Size", 5, 8, 32, {
-            default = 17,
             fullRefresh = false,
             flags = { indicators = true },
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRoleIcon ~= false)
+              return GetDB().showRoleIcon == false
             end,
           }),
         },
@@ -5216,47 +4668,31 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
             flags = { indicators = true },
           }),
           raidTargetAnchorPoint = BuildGroupedSelect("raidTargetAnchorPoint", "Anchor Point", 2, TEXT_ANCHOR_VALUES, {
-            default = "TOP",
             fullRefresh = false,
             flags = { indicators = true },
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRaidTarget ~= false)
-            end,
-            get = function()
-              local db = GetDB()
-              local value = db and db.raidTargetAnchorPoint or nil
-              if not TEXT_ANCHOR_VALUES[value] then
-                value = "TOP"
-              end
-              return value
+              return GetDB().showRaidTarget == false
             end,
           }),
           raidTargetXOffset = BuildGroupedRange("raidTargetXOffset", "X offset", 3, -64, 64, {
-            default = 0,
             fullRefresh = false,
             flags = { indicators = true },
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRaidTarget ~= false)
+              return GetDB().showRaidTarget == false
             end,
           }),
           raidTargetYOffset = BuildGroupedRange("raidTargetYOffset", "Y offset", 4, -64, 64, {
-            default = 0,
             fullRefresh = false,
             flags = { indicators = true },
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRaidTarget ~= false)
+              return GetDB().showRaidTarget == false
             end,
           }),
           raidTargetSize = BuildGroupedRange("raidTargetSize", "Size", 5, 8, 60, {
-            default = 18,
             fullRefresh = false,
             flags = { indicators = true },
             disabled = function()
-              local db = GetDB()
-              return not (db and db.showRaidTarget ~= false)
+              return GetDB().showRaidTarget == false
             end,
           }),
         },
@@ -5311,7 +4747,6 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
             flags = { indicators = true },
           }),
           statusIconSize = BuildGroupedRange("statusIconSize", "Size", 6, 8, 48, {
-            default = 18,
             fullRefresh = false,
             flags = { indicators = true },
           }),
@@ -5320,30 +4755,27 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
     }),
     colors = UFCB_BuildInlineArgsGroup("Colors", 5, {
       useClassColor = BuildGroupedToggle("useClassColor", "Use class color", 1, { defaultTrue = true, fullRefresh = false, flags = { healthColor = true } }),
-      unitFrameColor = BuildGroupedColor("healthBar", "Unit frame color", 2, { 0.35, 0.35, 0.35, 1 }, {
+      unitFrameColor = BuildGroupedColor("healthBar", "Unit frame color", 2, {
         flags = { healthColor = true },
         hidden = function()
-          local db = GetDB()
-          return db and db.useClassColor ~= false or false
+          return GetDB().useClassColor ~= false
         end,
       }),
-      missingHealthColor = BuildGroupedColor("healthMissing", "Missing health color", 3, { 0.15, 0.15, 0.15, 0.95 }, {
+      missingHealthColor = BuildGroupedColor("healthMissing", "Missing health color", 3, {
         hasAlpha = true,
         flags = { healthMissingColor = true },
       }),
     }),
     textures = UFCB_BuildInlineArgsGroup("Textures", 5.5, {
       healthTexture = BuildGroupedTextureSelect("healthTexture", "Health bar texture", 1, function()
-        local db = GetDB()
-        return db and (db.healthTexture or "Pleebar") or "Pleebar"
+        return GetDB().healthTexture
       end),
       powerTexture = BuildGroupedTextureSelect("powerTexture", "Power bar texture", 2, function()
-        local db = GetDB()
-        return db and (db.powerTexture or db.healthTexture or "Pleebar") or "Pleebar"
+        return GetDB().powerTexture
       end),
       absorbTexture = BuildGroupedTextureSelect("absorbTexture", "Absorb texture", 3, function()
         local db = GetDB()
-        return db and (db.absorbTexture or db.healthTexture or "Pleebar") or "Pleebar"
+        return db.absorbTexture or db.healthTexture
       end),
     }),
   }
@@ -5366,8 +4798,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
     args.frameLayout.args.orientation = BuildGroupedSelect("orientation", "Orientation", 4, frameOrientationValues)
     args.frameLayout.args.growthY = BuildGroupedSelect("growthY", "Vertical growth", 5, verticalGrowthValues, {
       disabled = function()
-        local db = GetDB()
-        return db and db.orientation == "HORIZONTAL" or false
+        return GetDB().orientation == "HORIZONTAL"
       end,
     })
     args.frameLayout.args.spacing = BuildGroupedRange("spacing", "Spacing", 6, 0, 40)
@@ -5375,20 +4806,8 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
     args.sorting = UFCB_BuildInlineArgsGroup(" ", 6, {
       groupBy = BuildGroupedSelect("groupBy", "Group by", 1, partyGroupByValues, {
         flags = { layout = true },
-        get = function()
-          local db = GetDB()
-          local value = db and db.groupBy or nil
-          if not partyGroupByValues[value] then
-            value = "INDEX"
-          end
-          return value
-        end,
         set = function(_, v)
           UFCB_MutateGrouped(groupedKind, true, { layout = true }, function(db)
-            if not partyGroupByValues[v] then
-              v = "INDEX"
-            end
-
             db.groupBy = v
           end)
         end,
@@ -5396,23 +4815,13 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
       roleSortOrder = BuildGroupedSelect("roleSortOrder", "Role order", 2, roleSortOrderValues, {
         flags = { layout = true },
         hidden = function()
-          local db = GetDB()
-          return not db or db.groupBy ~= "ROLE"
+          return GetDB().groupBy ~= "ROLE"
         end,
       }),
       sortDir = BuildGroupedSelect("sortDir", "Sort direction", 3, sortDirectionValues, {
         flags = { layout = true },
         disabled = function()
-          local db = GetDB()
-          return db and db.groupBy == "ROLE" or false
-        end,
-        get = function()
-          local db = GetDB()
-          local value = db and db.sortDir or nil
-          if value ~= "DESC" then
-            value = "ASC"
-          end
-          return value
+          return GetDB().groupBy == "ROLE"
         end,
       }),
     })
@@ -5436,7 +4845,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
         width = "normal",
         get = function()
           local db = GetDB()
-          local enabledGroups = type(db and db.enabledGroups) == "table" and db.enabledGroups or nil
+          local enabledGroups = db.enabledGroups
 
           if enabledGroups then
             local shown = enabledGroups[index]
@@ -5455,7 +4864,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
           if UFCB_BlockCombat() then return end
 
           UFCB_MutateGrouped(groupedKind, true, { visibility = true }, function(db)
-            db.enabledGroups = type(db.enabledGroups) == "table" and db.enabledGroups or {}
+            db.enabledGroups = db.enabledGroups or {}
             db.enabledGroups[index] = v and true or false
           end)
         end,
@@ -5472,16 +4881,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
       groupSortOrientation = BuildGroupedSelect("groupSortOrientation", "Group Orientation", 2, frameOrientationValues, {
         flags = { layout = true },
         disabled = function()
-          local db = GetDB()
-          return not db or db.lockMembersToGroup == false
-        end,
-        get = function()
-          local db = GetDB()
-          if db and db.groupSortOrientation == "VERTICAL" then
-            return "VERTICAL"
-          end
-
-          return "HORIZONTAL"
+          return GetDB().lockMembersToGroup == false
         end,
       }),
       showGroupNumbers = BuildGroupedToggle("showGroupNumbers", "Show group numbers", 3, {
@@ -5490,8 +4890,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
         
         defaultTrue = true,
         disabled = function()
-          local db = GetDB()
-          return not db or db.lockMembersToGroup == false
+          return GetDB().lockMembersToGroup == false
         end,
       }),
       displayGroups = {
@@ -5500,35 +4899,23 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
         order = 4,
         inline = true,
         disabled = function()
-          local db = GetDB()
-          return not db or db.lockMembersToGroup == false
+          return GetDB().lockMembersToGroup == false
         end,
         args = displayGroupArgs,
       },
     })
 
     args.layout = UFCB_BuildInlineArgsGroup(" ", 7, {
-      sortOrder = BuildGroupedSelect("sortOrder", "Sort method", 1, sortOrderValues, {
-        get = function()
-          local db = GetDB()
-          local value = db and db.sortOrder or nil
-          if value ~= "NAME" then
-            value = "INDEX"
-          end
-          return value
-        end,
-      }),
+      sortOrder = BuildGroupedSelect("sortOrder", "Sort method", 1, sortOrderValues),
       roleSortOrder = BuildGroupedSelect("roleSortOrder", "Role order", 2, roleSortOrderValues, {
         flags = { layout = true },
         hidden = function()
-          local db = GetDB()
-          return not db or db.sortOrder ~= "ROLE"
+          return GetDB().sortOrder ~= "ROLE"
         end,
       }),
       sortDirection = BuildGroupedSelect("sortDir", "Sort direction", 3, sortDirectionValues, {
         disabled = function()
-          local db = GetDB()
-          return db and db.sortOrder == "ROLE" or false
+          return GetDB().sortOrder == "ROLE"
         end,
       }),
       numGroups = BuildGroupedRange("numGroups", "Groups", 4, 1, ns.UFLayout.GetRaidMaxAllowedGroups(), {
@@ -5539,12 +4926,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
       }),
       unitsPerColumn = BuildGroupedRange("unitsPerColumn", "Units per column", 5, 1, 5, {
         disabled = function()
-          local db = GetDB()
-          if not db then
-            return true
-          end
-
-          return db.lockMembersToGroup ~= false
+          return GetDB().lockMembersToGroup ~= false
         end,
       }),
     })
@@ -5558,8 +4940,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
 end
 
 
-local function UFCB_BuildGroupedIndicatorArgs(groupKind)
-  local groupedKind = UFCB_GetGroupedKind(groupKind)
+local function UFCB_BuildGroupedIndicatorArgs(groupedKind)
   local general = UFCB_BuildPartyGeneralArgs(groupedKind, { keepIndicators = true })
   local indicators = general.indicators.args
 
@@ -5586,8 +4967,7 @@ local function UFCB_BuildGroupedIndicatorArgs(groupKind)
 end
 
 
-local function UFCB_BuildPartyTextArgs(kind, groupKind)
-  local groupedKind = UFCB_GetGroupedKind(groupKind)
+local function UFCB_BuildPartyTextArgs(kind, groupedKind)
 
   local config = {
     name = {
@@ -5678,48 +5058,14 @@ local function UFCB_BuildPartyTextArgs(kind, groupKind)
   }
 
   local cfg = config[kind]
-  if not cfg then
-    return UFCB_BuildUnavailableArgs("Invalid grouped text config.")
-  end
+  local useGlobalKey = cfg.fontKey:gsub("Font$", "UseGlobalFont")
 
   local function GetDB()
     return UFCB_GetGroupedDB(groupedKind)
   end
 
-  if not GetDB() then
-    return UFCB_BuildUnavailableArgs("No configuration found for grouped frame '" .. tostring(groupedKind) .. "'.")
-  end
-
-  local function SetGroupedValue(key, value, flags)
-    local refreshFlags = flags
-
-    if type(refreshFlags) ~= "table" then
-      if key == "healthTexture" or key == "powerTexture" or key == "absorbTexture" then
-        refreshFlags = { textures = true }
-      elseif key == "orientation"
-        or key == "growthY"
-        or key == "spacing"
-        or key == "sortOrder"
-        or key == "sortDir"
-        or key == "roleSortOrder"
-        or key == "growthDirection"
-        or key == "rowSpacing"
-        or key == "columnSpacing"
-        or key == "lockMembersToGroup"
-        or key == "groupSortOrientation"
-      then
-        refreshFlags = { layout = true }
-      end
-    end
-
-    UFCB_MutateGrouped(groupedKind, false, refreshFlags, function(db)
-      db[key] = value
-    end)
-  end
-
   local function SetTextValue(key, value)
     UFCB_MutateGrouped(groupedKind, false, { text = true }, function(db)
-      db.text = db.text or {}
       db.text[key] = value
     end)
   end
@@ -5736,7 +5082,6 @@ local function UFCB_BuildPartyTextArgs(kind, groupKind)
     end
 
     UFCB_MutateGrouped(groupedKind, false, flags, function(db)
-      db.colors = db.colors or {}
       db.colors[key] = value
     end)
   end
@@ -5748,13 +5093,7 @@ local function UFCB_BuildPartyTextArgs(kind, groupKind)
       order = 1,
       values = TEXT_MODE_VALUES,
       get = function()
-        local db = GetDB()
-        local t = db and db.text or nil
-        local cur = t and t[cfg.modeKey] or nil
-        if cur == "CUR_PCT" then
-          cur = "CUR_PERCENT"
-        end
-        return cur
+        return UFCB_GetTextModeChoice(GetDB().text[cfg.modeKey])
       end,
       set = function(_, v)
         SetTextValue(cfg.modeKey, v)
@@ -5769,16 +5108,8 @@ local function UFCB_BuildPartyTextArgs(kind, groupKind)
       order = colorDef.order,
       hasAlpha = true,
       get = function()
-        local db = GetDB()
-        local c = db and db.colors and db.colors[colorDef.colorKey] or nil
-        if type(c) ~= "table" then
-          if colorDef.colorKey == "healthMissing" or colorDef.colorKey == "powerMissing" then
-            c = { 0.15, 0.15, 0.15, 0.95 }
-          else
-            c = { 1, 1, 1, 1 }
-          end
-        end
-        return c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1
+        local c = GetDB().colors[colorDef.colorKey]
+        return c[1], c[2], c[3], c[4]
       end,
       set = function(_, r, g, b, a)
         SetColorValue(colorDef.colorKey, { r, g, b, a or 1 })
@@ -5798,7 +5129,9 @@ local function UFCB_BuildPartyTextArgs(kind, groupKind)
       end,
       get = getValue,
       set = function(_, v)
-        SetGroupedValue(key, v, { textures = true })
+        UFCB_MutateGrouped(groupedKind, false, { textures = true }, function(db)
+          db[key] = v
+        end)
       end,
     }
   end
@@ -5810,8 +5143,7 @@ local function UFCB_BuildPartyTextArgs(kind, groupKind)
       desc = "Hide the power bar and its text.",
       order = 0.5,
       get = function()
-        local db = GetDB()
-        return db and db.showPower == false or false
+        return GetDB().showPower == false
       end,
       set = function(_, v)
         UFCB_MutateGrouped(groupedKind, false, { power = true }, function(db)
@@ -5833,9 +5165,8 @@ local function UFCB_BuildPartyTextArgs(kind, groupKind)
         or ns.UFDefaults.GetPartyDefaults()
     ).profile
 
-    local defaultText = defaults.text or {}
-    local defaultColors = defaults.colors or {}
-    local useGlobalKey = cfg.fontKey:gsub("Font$", "UseGlobalFont")
+    local defaultText = defaults.text
+    local defaultColors = defaults.colors
 
     local keys = {
       cfg.sizeKey,
@@ -5854,8 +5185,6 @@ local function UFCB_BuildPartyTextArgs(kind, groupKind)
     local refreshFlags = { text = true }
 
     UFCB_MutateGrouped(groupedKind, false, refreshFlags, function(db)
-      db.text = db.text or {}
-      db.colors = db.colors or {}
 
       for _, key in ipairs(keys) do
         local value = defaultText[key]
@@ -5863,7 +5192,7 @@ local function UFCB_BuildPartyTextArgs(kind, groupKind)
         db.text[key] = CopyValue(value)
       end
 
-      for _, colorDef in ipairs(cfg.colors or {}) do
+      for _, colorDef in ipairs(cfg.colors) do
         local key = colorDef.colorKey
         if key == "nameText" or key == "healthText" or key == "powerText" then
           local value = defaultColors[key]
@@ -5896,31 +5225,28 @@ local function UFCB_BuildPartyTextArgs(kind, groupKind)
   elseif kind == "name" and ns.Client.IsForever then
     prefixArgs.nameFormat = UFCB_BuildNameFormatOption(
       function()
-        local text = GetDB().text
-        return text and text.nameFormat or "full"
+        return GetDB().text.nameFormat or "full"
       end,
       function(_, value) SetTextValue("nameFormat", value) end
     )
   end
 
-  for _, colorDef in ipairs(cfg.colors or {}) do
+  for _, colorDef in ipairs(cfg.colors) do
     prefixArgs[colorDef.key] = BuildGroupedTextColorArg(colorDef)
   end
 
   if kind == "health" then
     suffixArgs.healthTexture = BuildGroupedTextTextureArg("healthTexture", "Health bar texture", 20, function()
-      local db = GetDB()
-      return db and (db.healthTexture or "Pleebar") or "Pleebar"
+      return GetDB().healthTexture
     end)
 
     suffixArgs.absorbTexture = BuildGroupedTextTextureArg("absorbTexture", "Absorb texture", 21, function()
       local db = GetDB()
-      return db and (db.absorbTexture or db.healthTexture or "Pleebar") or "Pleebar"
+      return db.absorbTexture or db.healthTexture
     end)
   elseif kind == "power" then
     suffixArgs.powerTexture = BuildGroupedTextTextureArg("powerTexture", "Power bar texture", 20, function()
-      local db = GetDB()
-      return db and (db.powerTexture or db.healthTexture or "Pleebar") or "Pleebar"
+      return GetDB().powerTexture
     end)
   end
 
@@ -5936,66 +5262,55 @@ local function UFCB_BuildPartyTextArgs(kind, groupKind)
     offsetYOrder = cfg.offsetYOrder,
     anchorValues = PARTY_ANCHOR_VALUES,
     getSize = function()
-      local db = GetDB()
-      local t = db and db.text or nil
-      return t and tonumber(t[cfg.sizeKey]) or nil
+      local t = GetDB().text
+      return t[cfg.sizeKey]
     end,
     setSize = function(_, v)
       SetTextValue(cfg.sizeKey, v)
     end,
     getUseGlobalFont = function()
-      local db = GetDB()
-      local t = db and db.text or nil
-      local useGlobalKey = cfg.fontKey and cfg.fontKey:gsub("Font$", "UseGlobalFont") or "useGlobalFont"
-      local cur = t and (t[cfg.fontKey] or t.font)
-      local flag = t and t[useGlobalKey]
+      local t = GetDB().text
+      local cur = t[cfg.fontKey] or t.font
+      local flag = t[useGlobalKey]
       return UFCB_IsUsingGlobalFont(cur, flag)
     end,
     setUseGlobalFont = function(_, v)
-      local useGlobalKey = cfg.fontKey and cfg.fontKey:gsub("Font$", "UseGlobalFont") or "useGlobalFont"
       SetTextValue(useGlobalKey, v and true or false)
     end,
     getFont = function()
-      local db = GetDB()
-      local t = db and db.text or nil
-      local useGlobalKey = cfg.fontKey and cfg.fontKey:gsub("Font$", "UseGlobalFont") or "useGlobalFont"
-      local cur = t and (t[cfg.fontKey] or t.font)
-      local flag = t and t[useGlobalKey]
+      local t = GetDB().text
+      local cur = t[cfg.fontKey] or t.font
+      local flag = t[useGlobalKey]
       return OptionsUtil.ResolveFontKey(cur, flag)
     end,
     setFont = function(_, v)
-      local useGlobalKey = cfg.fontKey and cfg.fontKey:gsub("Font$", "UseGlobalFont") or "useGlobalFont"
       SetTextValue(cfg.fontKey, v)
       SetTextValue(useGlobalKey, false)
     end,
     getOutline = function()
-      local db = GetDB()
-      local t = db and db.text or nil
-      return UFCB_GetGlobalOutlineValue(t and (t[cfg.outlineKey] or t.outline) or nil)
+      local t = GetDB().text
+      return UFCB_GetGlobalOutlineValue(t[cfg.outlineKey] or t.outline)
     end,
     setOutline = function(_, v)
       SetTextValue(cfg.outlineKey, UFCB_SetStoredOutline(v))
     end,
     getAnchor = function()
-      local db = GetDB()
-      local t = db and db.text or nil
-      return t and t[cfg.anchorKey] or nil
+      local t = GetDB().text
+      return t[cfg.anchorKey]
     end,
     setAnchor = function(_, v)
       SetTextValue(cfg.anchorKey, v)
     end,
     getOffsetX = function()
-      local db = GetDB()
-      local t = db and db.text or nil
-      return t and tonumber(t[cfg.offsetXKey]) or nil
+      local t = GetDB().text
+      return t[cfg.offsetXKey]
     end,
     setOffsetX = function(_, v)
       SetTextValue(cfg.offsetXKey, v)
     end,
     getOffsetY = function()
-      local db = GetDB()
-      local t = db and db.text or nil
-      return t and tonumber(t[cfg.offsetYKey]) or nil
+      local t = GetDB().text
+      return t[cfg.offsetYKey]
     end,
     setOffsetY = function(_, v)
       SetTextValue(cfg.offsetYKey, v)
@@ -6006,8 +5321,7 @@ local function UFCB_BuildPartyTextArgs(kind, groupKind)
     flatArgs.classColoredNames = {
       type = "toggle", name = "Use class color", order = 65,
       get = function()
-        local db = GetDB()
-        return db and db.colors and db.colors.useClassForNames == true or false
+        return GetDB().colors.useClassForNames == true
       end,
       set = function(_, value) SetColorValue("useClassForNames", value == true) end,
     }
@@ -6017,8 +5331,7 @@ local function UFCB_BuildPartyTextArgs(kind, groupKind)
   return flatArgs
 end
 
-local function UFCB_BuildPartyDispelArgs(groupKind)
-  local groupedKind = UFCB_GetGroupedKind(groupKind)
+local function UFCB_BuildPartyDispelArgs(groupedKind)
 
   local function GetDB()
     return UFCB_GetGroupedDB(groupedKind)
@@ -6031,12 +5344,12 @@ local function UFCB_BuildPartyDispelArgs(groupKind)
       order = 1,
       get = function()
         local db = GetDB()
-        local mode = db and db.debuffHighlighting or "NONE"
+        local mode = db.debuffHighlighting
         return mode == "FILL" or mode == "BOTH"
       end,
       set = function(_, v)
         UFCB_MutateGrouped(groupedKind, false, { auras = true, highlightState = true }, function(db)
-          local mode = db.debuffHighlighting or "NONE"
+          local mode = db.debuffHighlighting
           if v == true then
             if mode == "NONE" then
               mode = "FILL"
@@ -6058,12 +5371,12 @@ local function UFCB_BuildPartyDispelArgs(groupKind)
       order = 2,
       get = function()
         local db = GetDB()
-        local mode = db and db.debuffHighlighting or "NONE"
+        local mode = db.debuffHighlighting
         return mode == "GLOW" or mode == "BOTH"
       end,
       set = function(_, v)
         UFCB_MutateGrouped(groupedKind, false, { auras = true, highlightState = true }, function(db)
-          local mode = db.debuffHighlighting or "NONE"
+          local mode = db.debuffHighlighting
           if v == true then
             if mode == "NONE" then
               mode = "GLOW"
@@ -6088,17 +5401,15 @@ local function UFCB_BuildPartyDispelArgs(groupKind)
       step = 1,
       disabled = function()
         local db = GetDB()
-        local mode = db and db.debuffHighlighting or "NONE"
+        local mode = db.debuffHighlighting
         return mode ~= "GLOW" and mode ~= "BOTH"
       end,
       get = function()
-        local db = GetDB()
-        local highlight = db and db.debuffHighlight
-        return UFCB_GetClampedNumber(highlight and highlight.borderSize, 3, 0, 12)
+        return GetDB().debuffHighlight.borderSize
       end,
       set = function(_, v)
         UFCB_MutateGrouped(groupedKind, false, { auras = true, highlightPresentation = true }, function(db)
-          db.debuffHighlight.borderSize = UFCB_GetClampedNumber(v, 3, 0, 12)
+          db.debuffHighlight.borderSize = v
         end)
       end,
     },
@@ -6108,8 +5419,7 @@ local function UFCB_BuildPartyDispelArgs(groupKind)
         name = "Blizzard dispel icon",
         order = 1,
         get = function()
-          local db = GetDB()
-          return db and db.debuffHighlight and db.debuffHighlight.blizzardIndicator == true or false
+          return GetDB().debuffHighlight.blizzardIndicator == true
         end,
         set = function(_, v)
           UFCB_MutateGrouped(groupedKind, false, { auras = true, highlightState = true }, function(db)
@@ -6125,17 +5435,14 @@ local function UFCB_BuildPartyDispelArgs(groupKind)
         max = 48,
         step = 1,
         disabled = function()
-          local db = GetDB()
-          return not (db and db.debuffHighlight and db.debuffHighlight.blizzardIndicator == true)
+          return GetDB().debuffHighlight.blizzardIndicator ~= true
         end,
         get = function()
-          local db = GetDB()
-          local highlight = db and db.debuffHighlight
-          return UFCB_GetClampedNumber(highlight and highlight.blizzardIndicatorSize, 18, 8, 48)
+          return GetDB().debuffHighlight.blizzardIndicatorSize
         end,
         set = function(_, v)
           UFCB_MutateGrouped(groupedKind, false, { auras = true, highlightPresentation = true }, function(db)
-            db.debuffHighlight.blizzardIndicatorSize = UFCB_GetClampedNumber(v, 18, 8, 48)
+            db.debuffHighlight.blizzardIndicatorSize = v
           end)
         end,
       },
@@ -6145,13 +5452,10 @@ local function UFCB_BuildPartyDispelArgs(groupKind)
         order = 3,
         values = TEXT_ANCHOR_VALUES,
         disabled = function()
-          local db = GetDB()
-          return not (db and db.debuffHighlight and db.debuffHighlight.blizzardIndicator == true)
+          return GetDB().debuffHighlight.blizzardIndicator ~= true
         end,
         get = function()
-          local db = GetDB()
-          local highlight = db and db.debuffHighlight
-          return highlight and highlight.blizzardIndicatorPosition or "TOPRIGHT"
+          return GetDB().debuffHighlight.blizzardIndicatorPosition
         end,
         set = function(_, v)
           UFCB_MutateGrouped(groupedKind, false, { auras = true, highlightPresentation = true }, function(db)
@@ -6167,17 +5471,14 @@ local function UFCB_BuildPartyDispelArgs(groupKind)
         max = 50,
         step = 1,
         disabled = function()
-          local db = GetDB()
-          return not (db and db.debuffHighlight and db.debuffHighlight.blizzardIndicator == true)
+          return GetDB().debuffHighlight.blizzardIndicator ~= true
         end,
         get = function()
-          local db = GetDB()
-          local highlight = db and db.debuffHighlight
-          return UFCB_GetClampedNumber(highlight and highlight.blizzardIndicatorXOffset, 0, -50, 50)
+          return GetDB().debuffHighlight.blizzardIndicatorXOffset
         end,
         set = function(_, v)
           UFCB_MutateGrouped(groupedKind, false, { auras = true, highlightPresentation = true }, function(db)
-            db.debuffHighlight.blizzardIndicatorXOffset = UFCB_GetClampedNumber(v, 0, -50, 50)
+            db.debuffHighlight.blizzardIndicatorXOffset = v
           end)
         end,
       },
@@ -6189,17 +5490,14 @@ local function UFCB_BuildPartyDispelArgs(groupKind)
         max = 50,
         step = 1,
         disabled = function()
-          local db = GetDB()
-          return not (db and db.debuffHighlight and db.debuffHighlight.blizzardIndicator == true)
+          return GetDB().debuffHighlight.blizzardIndicator ~= true
         end,
         get = function()
-          local db = GetDB()
-          local highlight = db and db.debuffHighlight
-          return UFCB_GetClampedNumber(highlight and highlight.blizzardIndicatorYOffset, 0, -50, 50)
+          return GetDB().debuffHighlight.blizzardIndicatorYOffset
         end,
         set = function(_, v)
           UFCB_MutateGrouped(groupedKind, false, { auras = true, highlightPresentation = true }, function(db)
-            db.debuffHighlight.blizzardIndicatorYOffset = UFCB_GetClampedNumber(v, 0, -50, 50)
+            db.debuffHighlight.blizzardIndicatorYOffset = v
           end)
         end,
       },
@@ -6214,34 +5512,19 @@ local function UFCB_BuildPartyDispelArgs(groupKind)
   return { highlighting = highlighting, blizzardIndicatorSettings = args.blizzardIndicatorSettings }
 end
 
-local function UFCB_BuildPartyAuraArgs(groupKind)
-  local groupedKind = UFCB_GetGroupedKind(groupKind)
+local function UFCB_BuildPartyAuraArgs(groupedKind)
 
   local function GetDB()
     return UFCB_GetGroupedDB(groupedKind)
   end
 
 
-  local function GetAuraDB()
-    local db = GetDB()
-    if not db or not db.auras then
-      return nil, nil
-    end
-
-    return db, db.auras
-  end
-
   local function Refresh(flags)
-    local auraFlags = MergeGroupedRefreshFlags({ auras = true }, type(flags) == "table" and flags or nil)
-    UFCB_RequestGroupedRefresh(groupedKind, false, auraFlags)
+    UFCB_RequestGroupedRefresh(groupedKind, false, MergeGroupedRefreshFlags({ auras = true }, flags))
   end
 
   local function GetAuras()
-    local _, auras = GetAuraDB()
-    if not auras then
-      return nil
-    end
-
+    local auras = GetDB().auras
     auras.kind = groupedKind
     return auras
   end
@@ -6250,44 +5533,24 @@ local function UFCB_BuildPartyAuraArgs(groupKind)
     local defaults = groupedKind == "raid"
       and ns.UFDefaults.GetRaidDefaults()
       or ns.UFDefaults.GetPartyDefaults()
-    local auras = defaults and defaults.profile and defaults.profile.auras or {}
+    local auras = defaults.profile.auras
     auras.kind = groupedKind
     return auras
   end
 
-
-  if not GetAuras() then
-    return UFCB_BuildUnavailableArgs("No aura configuration found for grouped frame '" .. tostring(groupedKind) .. "'.")
-  end
-
-  local function BuildGroupedAuraToggle(key, name, order, opts)
-    opts = opts or {}
-
+  local function BuildGroupedAuraToggle(key, name, order, desc)
     return {
       type = "toggle",
       name = name,
-      desc = opts.desc,
+      desc = desc,
       order = order,
-      
-      disabled = opts.disabled,
-      get = opts.get or function()
-        local _, a = GetAuraDB()
-        if not a then
-          return opts.nilValue == true
-        end
-
-        if opts.defaultTrue then
-          return a[key] ~= false
-        end
-
-        return a[key] == true
+      get = function()
+        return GetAuras()[key] == true
       end,
-      set = opts.set or function(_, v)
+      set = function(_, v)
         if UFCB_BlockCombat() then return end
-        local _, a = GetAuraDB()
-        if not a then return end
-        a[key] = v and true or false
-        Refresh(opts.refreshFlags)
+        GetAuras()[key] = v and true or false
+        Refresh()
       end,
     }
   end
@@ -6296,15 +5559,13 @@ local function UFCB_BuildPartyAuraArgs(groupKind)
     getAuras = GetAuras,
     refresh = Refresh,
     defaults = GetDefaultAuras(),
-    inline = false,
+    unitKey = groupedKind,
     generalPrefixArgs = {
       enabled = BuildGroupedAuraToggle(
         "enabled",
         "Enable auras",
         1,
-        {
-          desc = "Master toggle for all Aura Groups and Aura Slots on these unit frames.",
-        }
+        "Master toggle for all Aura Groups and Aura Slots on these unit frames."
       ),
     },
     generalSuffixArgs = {
@@ -6354,45 +5615,16 @@ local function UFCB_BuildPartyAuraArgs(groupKind)
   return shared
 end
 
-local UFCB_DEFAULT_EMPOWER_COLORS = {
-  { 1.00, 0.26, 0.20, 0.5 },
-  { 1.00, 0.80, 0.26, 0.5 },
-  { 1.00, 1.00, 0.26, 0.5 },
-  { 0.66, 1.00, 0.40, 0.5 },
-  { 0.36, 0.90, 0.80, 0.5 },
-}
+local EMPOWER_FIFTH_STAGE_COLOR = { 0.36, 0.90, 0.80, 0.5 }
 
-local function UFCB_GetEmpowerColorSet(cfg)
-  return cfg and cfg.empowerSegmentColors
+local function UFCB_GetEmpowerStageColor(cfg, stage)
+  local colors = cfg.empowerSegmentColors
+  return colors and colors[stage]
+    or CastBar.db.profile.player.empowerSegmentColors[stage]
+    or EMPOWER_FIFTH_STAGE_COLOR
 end
 
-local function UFCB_GetEmpowerStageColor(unitKey, stage)
-  local cfg = GetCBUnitCfg(unitKey)
-  local colors = UFCB_GetEmpowerColorSet(cfg)
-  local color = colors and colors[stage] or nil
-  if color then
-    return color
-  end
-
-  local playerCfg = GetCBUnitCfg("player")
-  local playerColors = UFCB_GetEmpowerColorSet(playerCfg)
-  return (playerColors and playerColors[stage]) or UFCB_DEFAULT_EMPOWER_COLORS[stage] or { 1, 1, 1, 0.5 }
-end
-
-local function UFCB_EnsureEmpowerColorTable(cfg)
-  cfg.empowerSegmentColors = cfg.empowerSegmentColors or {}
-
-  for i = 1, 5 do
-    if type(cfg.empowerSegmentColors[i]) ~= "table" then
-      local c = UFCB_GetEmpowerStageColor("player", i)
-      cfg.empowerSegmentColors[i] = { c[1] or c.r or 1, c[2] or c.g or 1, c[3] or c.b or 1, c[4] or c.a or 0.5 }
-    end
-  end
-
-  return cfg.empowerSegmentColors
-end
-
-local function UFCB_BuildEmpowerStageColorArgs(unitKey, cfg, refresh)
+local function UFCB_BuildEmpowerStageColorArgs(cfg, refresh)
   local args = {}
 
   for i = 1, 5 do
@@ -6402,13 +5634,16 @@ local function UFCB_BuildEmpowerStageColorArgs(unitKey, cfg, refresh)
       order = i,
       hasAlpha = true,
       get = function()
-        local c = UFCB_GetEmpowerStageColor(unitKey, i)
-        return c[1] or c.r or 1, c[2] or c.g or 1, c[3] or c.b or 1, c[4] or c.a or 0.5
+        return UnpackColor(UFCB_GetEmpowerStageColor(cfg, i))
       end,
       set = function(_, r, g, b, a)
         if UFCB_BlockCombat() then return end
-        local colors = UFCB_EnsureEmpowerColorTable(cfg)
-        colors[i] = { r, g, b, a or 0.5 }
+        local colors = cfg.empowerSegmentColors or {}
+        for stage = 1, 5 do
+          colors[stage] = colors[stage] or CopyValue(UFCB_GetEmpowerStageColor(cfg, stage))
+        end
+        colors[i] = { r, g, b, a or 1 }
+        cfg.empowerSegmentColors = colors
         refresh()
       end,
     }
@@ -6425,21 +5660,13 @@ end
 
 local function UFCB_BuildCastbarArgs(unitKey)
   local cfg = GetCBUnitCfg(unitKey)
-  if not cfg then
-    return UFCB_BuildUnavailableArgs("No cast bar configuration found for '" .. tostring(unitKey) .. "'.")
-  end
-
-  cfg.text = cfg.text or {}
-  cfg.timeText = cfg.timeText or {}
-  cfg.targetText = cfg.targetText or {}
-
   local text = cfg.text
   local time = cfg.timeText
   local targetText = cfg.targetText
   local castbarUnit = UFCB_GetCastbarRefreshUnit(unitKey)
 
-  local function refresh(extraFlags)
-    CB_RefreshUnit(castbarUnit, extraFlags)
+  local function refresh()
+    CB_RefreshUnit(castbarUnit)
   end
 
   local outlineValues = UFCB_GetOutlineValues()
@@ -6489,15 +5716,11 @@ local function UFCB_BuildCastbarArgs(unitKey)
       
       disabled = opts.disabled,
       get = opts.get or function()
-        return tonumber(store[key] or opts.default)
+        return store[key]
       end,
       set = opts.set or function(_, v)
         if UFCB_BlockCombat() then return end
-        if opts.numberDefault ~= nil then
-          store[key] = tonumber(v) or opts.numberDefault
-        else
-          store[key] = v
-        end
+        store[key] = v
         refresh()
       end,
     }
@@ -6515,11 +5738,11 @@ local function UFCB_BuildCastbarArgs(unitKey)
       values = values,
       disabled = opts.disabled,
       get = opts.get or function()
-        return store[key] or opts.default
+        return store[key]
       end,
       set = opts.set or function(_, v)
         if UFCB_BlockCombat() then return end
-        store[key] = opts.fallback and (v or opts.fallback) or v
+        store[key] = v
         refresh()
       end,
     }
@@ -6535,12 +5758,11 @@ local function UFCB_BuildCastbarArgs(unitKey)
       
       disabled = opts.disabled,
       get = opts.get or function()
-        return tostring(store[key] or opts.default or "")
+        return store[key]
       end,
       set = opts.set or function(_, v)
         if UFCB_BlockCombat() then return end
-        v = tostring(v or "")
-        if v == "" and opts.default then
+        if v == "" then
           v = opts.default
         end
         store[key] = v
@@ -6628,7 +5850,7 @@ local function UFCB_BuildCastbarArgs(unitKey)
     useCustomColor = BuildCastbarToggle(cfg, "useCustomColor", "Use custom color", 8),
     barColor = BuildCastbarColor(cfg, "customColor", "Bar color", 9),
     backgroundColor = BuildCastbarColor(cfg, "bgColor", "Background color", 10, { hasAlpha = true, alphaDefault = 0.40 }),
-    empowerStageColors = PLAYER_CLASS == "EVOKER" and UFCB_BuildEmpowerStageColorArgs(unitKey, cfg, refresh) or nil,
+    empowerStageColors = PLAYER_CLASS == "EVOKER" and UFCB_BuildEmpowerStageColorArgs(cfg, refresh) or nil,
     fonts = {
       type = "group",
       name = "Fonts",
@@ -6675,7 +5897,7 @@ local function UFCB_BuildCastbarArgs(unitKey)
         }),
         fontColor = BuildCastbarColor(text, "color", "Font color", 3),
         nameFontSize = BuildCastbarRange(text, "size", "Name Font Size", 4, 6, 30),
-        nameYOffset = BuildCastbarRange(text, "offY", "Name Y offset", 5, -40, 40, { default = 0 }),
+        nameYOffset = BuildCastbarRange(text, "offY", "Name Y offset", 5, -40, 40),
         nameXOffset = BuildCastbarRange(text, "offX", "Name X offset", 6, -80, 80),
         nameMaxWidth = BuildCastbarRange(cfg, "nameMaxWidth", "Max spell name width", 6.5, 40, 400),
         timeFontSize = BuildCastbarRange(time, "size", "Time font size", 7, 6, 30),
@@ -6697,25 +5919,21 @@ local function UFCB_BuildCastbarArgs(unitKey)
           TOP = "Above bar",
           BOTTOM = "Below bar",
         }, {
-          default = "RIGHT",
           disabled = function()
             return InCombatLockdown() or cfg.displayTarget ~= true
           end,
         }),
         offX = BuildCastbarRange(targetText, "offX", "X offset", 2, -200, 200, {
-          default = 0,
           disabled = function()
             return InCombatLockdown() or cfg.displayTarget ~= true
           end,
         }),
         offY = BuildCastbarRange(targetText, "offY", "Y offset", 3, -200, 200, {
-          default = 0,
           disabled = function()
             return InCombatLockdown() or cfg.displayTarget ~= true
           end,
         }),
         maxWidth = BuildCastbarRange(targetText, "maxWidth", "Max target width", 4, 40, 400, {
-          default = 160,
           disabled = function()
             return InCombatLockdown() or cfg.displayTarget ~= true
           end,
@@ -6785,8 +6003,6 @@ local function UFCB_BuildCastbarArgs(unitKey)
     args.toggles.args.showChannelTicks = BuildCastbarToggle(cfg, "showChannelTicks", "Show channel tick markers", 11, {  defaultTrue = true })
 
     args.toggles.args.channelTickThickness = BuildCastbarRange(cfg, "channelTickThickness", "Channel tick thickness", 12, 1, 10, {
-      default = 2,
-      numberDefault = 2,
       disabled = function()
         return InCombatLockdown() or cfg.showChannelTicks == false
       end,
@@ -6829,8 +6045,6 @@ local function UFCB_BuildCastbarArgs(unitKey)
           FILL = "Fill",
         }, {
           
-          default = "DRAIN",
-          fallback = "DRAIN",
           disabled = function()
             return InCombatLockdown() or cfg.showInstantCasts == false
           end,
@@ -6839,8 +6053,6 @@ local function UFCB_BuildCastbarArgs(unitKey)
         instantCastAlpha = BuildCastbarRange(cfg, "instantCastAlpha", "Instant cast bar alpha", 4, 0.10, 1, {
           
           step = 0.05,
-          default = 0.65,
-          numberDefault = 0.65,
           disabled = function()
             return InCombatLockdown() or cfg.showInstantCasts == false
           end,
@@ -6851,9 +6063,8 @@ local function UFCB_BuildCastbarArgs(unitKey)
         end, {
           dialogControl = "LSM30_Statusbar",
           
-          fallback = "Pleebar",
           get = function()
-            return cfg.instantCastTexture or cfg.texture or "Pleebar"
+            return cfg.instantCastTexture
           end,
           disabled = function()
             return InCombatLockdown() or cfg.showInstantCasts == false
@@ -6873,8 +6084,6 @@ local function UFCB_BuildCastbarArgs(unitKey)
         end, {
           dialogControl = "LSM30_Statusbar",
           
-          default = "PUI Stripes",
-          fallback = "PUI Stripes",
           disabled = function()
             return InCombatLockdown() or cfg.showInstantCasts == false or cfg.instantCastUseOverlay == false
           end,
@@ -6883,8 +6092,6 @@ local function UFCB_BuildCastbarArgs(unitKey)
         instantCastOverlayAlpha = BuildCastbarRange(cfg, "instantCastOverlayAlpha", "Instant cast overlay alpha", 8, 0, 1, {
           
           step = 0.05,
-          default = 0.35,
-          numberDefault = 0.35,
           disabled = function()
             return InCombatLockdown() or cfg.showInstantCasts == false or cfg.instantCastUseOverlay == false
           end,
@@ -7145,22 +6352,7 @@ local function UFCB_BuildCastbarArgs(unitKey)
         targetText[key] = CopyValue(value)
       end
 
-      cfg.targetText = targetText
-      cfg.text = text
-      cfg.timeText = time
-      cfg.useCustomColor = cfg.useCustomColor == true
-
-      if text.showName == nil then
-        text.showName = true
-      end
-
-      if time.showCast == nil then
-        time.showCast = true
-      end
-
-      cfg.__puiShowSpellName = text.showName ~= false
-      cfg.__puiShowCastTime = time.showCast ~= false
-      cfg.__puiShowDelayText = cfg.showDelayText ~= false
+      CastBar:NormalizeConfigProfile()
 
       if castbarUnit == "player" then
         CastBar:RefreshPlayerSpellcastEvents()
@@ -7370,8 +6562,7 @@ end
 
 local function UFCB_BuildPortraitArgs(getPortrait, refresh)
   local function IsDisabled()
-    local portrait = getPortrait()
-    return not portrait or portrait.enabled ~= true
+    return getPortrait().enabled ~= true
   end
 
   return {
@@ -7380,14 +6571,11 @@ local function UFCB_BuildPortraitArgs(getPortrait, refresh)
       name = "Show portrait",
       order = 1,
       get = function()
-        local portrait = getPortrait()
-        return portrait and portrait.enabled == true
+        return getPortrait().enabled == true
       end,
       set = function(_, value)
         if UFCB_BlockCombat() then return end
-        local portrait = getPortrait()
-        if not portrait then return end
-        portrait.enabled = value == true
+        getPortrait().enabled = value == true
         refresh()
       end,
     },
@@ -7398,14 +6586,11 @@ local function UFCB_BuildPortraitArgs(getPortrait, refresh)
       values = PORTRAIT_STYLE_VALUES,
       disabled = IsDisabled,
       get = function()
-        local portrait = getPortrait()
-        return portrait and portrait.style or "2D"
+        return getPortrait().style
       end,
       set = function(_, value)
         if UFCB_BlockCombat() then return end
-        local portrait = getPortrait()
-        if not portrait then return end
-        portrait.style = value == "3D" and "3D" or "2D"
+        getPortrait().style = value
         refresh()
       end,
     },
@@ -7416,14 +6601,11 @@ local function UFCB_BuildPortraitArgs(getPortrait, refresh)
       values = PORTRAIT_SIDE_VALUES,
       disabled = IsDisabled,
       get = function()
-        local portrait = getPortrait()
-        return portrait and portrait.side or "LEFT"
+        return getPortrait().side
       end,
       set = function(_, value)
         if UFCB_BlockCombat() then return end
-        local portrait = getPortrait()
-        if not portrait then return end
-        portrait.side = value == "RIGHT" and "RIGHT" or "LEFT"
+        getPortrait().side = value
         refresh()
       end,
     },
@@ -7436,14 +6618,11 @@ local function UFCB_BuildPortraitArgs(getPortrait, refresh)
       step = 1,
       disabled = IsDisabled,
       get = function()
-        local portrait = getPortrait()
-        return (portrait and tonumber(portrait.zoom) or 0) * 100
+        return getPortrait().zoom * 100
       end,
       set = function(_, value)
         if UFCB_BlockCombat() then return end
-        local portrait = getPortrait()
-        if not portrait then return end
-        portrait.zoom = value / 100
+        getPortrait().zoom = value / 100
         refresh()
       end,
     },
@@ -7453,8 +6632,7 @@ end
 local function UFCB_BuildUnitPortraitArgs(unitKey)
   return UFCB_BuildPortraitArgs(
     function()
-      local cfg = UF:GetConfigUnit(unitKey)
-      return cfg and cfg.portrait
+      return UF:GetConfigUnit(unitKey).portrait
     end,
     function()
       Addon:ApplyOptionsChange("UnitFrames", { mode = "resize", unit = unitKey })
@@ -7465,8 +6643,7 @@ end
 local function UFCB_BuildPartyPortraitArgs()
   return UFCB_BuildPortraitArgs(
     function()
-      local db = UFCB_GetGroupedDB("party")
-      return db and db.portrait
+      return UFCB_GetGroupedDB("party").portrait
     end,
     function()
       UFCB_RequestGroupedRefresh("party", false, { resize = true })
@@ -7590,7 +6767,6 @@ local function UFCB_BuildFrameLeafSpecs(general, name, health, power, indicators
 end
 
 local function UFCB_BuildUnitBaseLeafSpecs(unitKey, opts)
-  opts = opts or {}
   local general = UFCB_BuildUnitGeneralArgs(unitKey, unitKey == "boss" and "Boss 1-5 share the same size, power, text and aura settings. Boss 1 anchors to the Boss Frames mover. Boss 2-5 follow the shared growth direction and spacing." or nil)
   local shared = UFCB_BuildGeneralAppearanceArgs()
   local indicators = {
@@ -7671,8 +6847,6 @@ local function UFCB_BuildUnitBaseLeafSpecs(unitKey, opts)
 end
 
 local function UFCB_BuildUnitTree(unitKey, opts)
-  opts = opts or {}
-
   local tree = UFCB_BuildTreeArgsFromSpecs(UFCB_BuildUnitBaseLeafSpecs(unitKey, opts))
 
   if opts.extraLeaves then
@@ -7683,7 +6857,7 @@ local function UFCB_BuildUnitTree(unitKey, opts)
 
   return {
     type = "group",
-    name = opts.rootName or "Unit",
+    name = opts.rootName,
     childGroups = "tree",
     args = tree,
   }
@@ -7700,13 +6874,11 @@ local function UFCB_BuildPartyPetsArgs()
     if registerAuraEvents then
       m:RegisterAuraUnitEvents()
     end
-    UFCB_RequestGroupedRefresh("party", false, flags or { resize = true })
+    UFCB_RequestGroupedRefresh("party", false, flags)
   end
 
-  local BuildInlineArgsGroup = UFCB_BuildInlineArgsGroup
-
   return {
-    behavior = BuildInlineArgsGroup("Behaviour", 1, {
+    behavior = UFCB_BuildInlineArgsGroup("Behaviour", 1, {
       enabled = {
         type = "toggle",
         name = "Enable party pets",
@@ -7742,7 +6914,7 @@ local function UFCB_BuildPartyPetsArgs()
         end,
       },
     }),
-    anchor = BuildInlineArgsGroup("Anchoring", 2, {
+    anchor = UFCB_BuildInlineArgsGroup("Anchoring", 2, {
       anchorPoint = {
         type = "select",
         name = "Anchor point",
@@ -7776,7 +6948,7 @@ local function UFCB_BuildPartyPetsArgs()
         end,
       },
     }),
-    size = BuildInlineArgsGroup("Size", 3, {
+    size = UFCB_BuildInlineArgsGroup("Size", 3, {
       width = {
         type = "range",
         name = "Width",
@@ -7786,7 +6958,7 @@ local function UFCB_BuildPartyPetsArgs()
         step = 1,
         get = function()
           local _, petDB = GetPetDB()
-          return tonumber(petDB.width)
+          return petDB.width
         end,
         set = function(_, v)
           if UFCB_BlockCombat() then return end
@@ -7804,7 +6976,7 @@ local function UFCB_BuildPartyPetsArgs()
         step = 1,
         get = function()
           local _, petDB = GetPetDB()
-          return tonumber(petDB.height)
+          return petDB.height
         end,
         set = function(_, v)
           if UFCB_BlockCombat() then return end
@@ -7820,9 +6992,7 @@ end
 
 
 
-local function UFCB_BuildGroupedRootLeafSpecs(groupKind)
-  local kind = UFCB_GetGroupedKind(groupKind)
-
+local function UFCB_BuildGroupedRootLeafSpecs(kind)
   local specs = UFCB_BuildFrameLeafSpecs(UFCB_BuildPartyGeneralArgs(kind),
     UFCB_BuildPartyTextArgs("name", kind), UFCB_BuildPartyTextArgs("health", kind),
     UFCB_BuildPartyTextArgs("power", kind), UFCB_BuildGroupedIndicatorArgs(kind), kind)
@@ -7999,8 +7169,8 @@ Addon:RegisterOptionsSection("unitframes", function()
   local provider = {}
 
   function provider:GetOptions()
-    local activePath = ns and ns._PUIActiveOptionsPath or nil
-    local activeTab = type(activePath) == "table" and activePath[1] == "unitframes" and activePath[2] or nil
+    local activePath = ns._PUIActiveOptionsPath
+    local activeTab = activePath and activePath[1] == "unitframes" and activePath[2] or nil
     local lazyBuild = activeTab ~= nil
 
     local options = {
@@ -8060,42 +7230,28 @@ end, 20, "Unit Frames", nil, {
 ns.Registry.Options.unitframes.dynamicOptions = true
 
 local function UFCB_CreateAuraManagerPreviewDisplay(unitKey, displayType, auraType)
-  local grouped = unitKey == "party" or unitKey == "raid"
   local getAuras
   local refresh
 
-  if grouped then
+  if unitKey == "party" or unitKey == "raid" then
     getAuras = function()
-      local db = UFCB_GetGroupedDB(unitKey)
-      db.auras = db.auras or {}
-      db.auras.kind = unitKey
-      return db.auras
+      local auras = UFCB_GetGroupedDB(unitKey).auras
+      auras.kind = unitKey
+      return auras
     end
 
     refresh = function(flags)
-      local module = UFCB_GetGroupedModule(unitKey)
-      module:RefreshAuraDisplay({
-        rebuildDB = type(flags) == "table" and flags.rebuildDB == true or false,
-        auras = true,
-        displayID = type(flags) == "table" and flags.displayID or nil,
-        auraChange = type(flags) == "table" and flags.auraChange or nil,
-      })
+      UFCB_GetGroupedModule(unitKey):RefreshAuraDisplay(flags)
       UFCB_RefreshGroupedTestPreview(unitKey)
     end
   else
     getAuras = function()
-      local frameDB = ns.UnitFrames:GetConfigUnit(unitKey)
-      frameDB.auras = frameDB.auras or {}
-      return frameDB.auras
+      return UF:GetConfigUnit(unitKey).auras
     end
 
     refresh = function(flags)
-      UFCB_RefreshUFAuras({
-        unit = unitKey,
-        rebuildDB = type(flags) == "table" and flags.rebuildDB == true or false,
-        displayID = type(flags) == "table" and flags.displayID or nil,
-        auraChange = type(flags) == "table" and flags.auraChange or nil,
-      })
+      flags.unit = unitKey
+      UFCB_RefreshUFAuras(flags)
     end
   end
 
@@ -8108,17 +7264,7 @@ local function UFCB_CommitAuraManagerPreviewVisibility(unitKey, displayID, enabl
   end
 
   local grouped = unitKey == "party" or unitKey == "raid"
-  local auraDB
-
-  if grouped then
-    local db = UFCB_GetGroupedDB(unitKey)
-    db.auras = db.auras or {}
-    auraDB = db.auras
-  else
-    local frameDB = ns.UnitFrames:GetConfigUnit(unitKey)
-    frameDB.auras = frameDB.auras or {}
-    auraDB = frameDB.auras
-  end
+  local auraDB = (grouped and UFCB_GetGroupedDB(unitKey) or UF:GetConfigUnit(unitKey)).auras
 
   local displays = ns.UFAuraFilters.NormalizeDisplays(auraDB)
   local display = displays[displayID]
@@ -8165,17 +7311,7 @@ local function UFCB_CommitAuraManagerPreviewPosition(
   end
 
   local grouped = unitKey == "party" or unitKey == "raid"
-  local auraDB
-
-  if grouped then
-    local db = UFCB_GetGroupedDB(unitKey)
-    db.auras = db.auras or {}
-    auraDB = db.auras
-  else
-    local frameDB = ns.UnitFrames:GetConfigUnit(unitKey)
-    frameDB.auras = frameDB.auras or {}
-    auraDB = frameDB.auras
-  end
+  local auraDB = (grouped and UFCB_GetGroupedDB(unitKey) or UF:GetConfigUnit(unitKey)).auras
 
   local displays = ns.UFAuraFilters.NormalizeDisplays(auraDB)
   local display = displays[displayID]
@@ -8240,15 +7376,11 @@ ns.UFPreview.RegisterAuraManagerPositionCommitter(UFCB_CommitAuraManagerPreviewP
   CB_RefreshUnit = P:Def("CB_RefreshUnit", CB_RefreshUnit)
   UFCB_BlockCombat = P:Def("UFCB_BlockCombat", UFCB_BlockCombat)
   UFCB_BuildInlineArgsGroup = P:Def("UFCB_BuildInlineArgsGroup", UFCB_BuildInlineArgsGroup)
-  UFCB_GetValidChoice = P:Def("UFCB_GetValidChoice", UFCB_GetValidChoice)
   UFCB_GetTextModeChoice = P:Def("UFCB_GetTextModeChoice", UFCB_GetTextModeChoice)
-  UFCB_GetNumberOrDefault = P:Def("UFCB_GetNumberOrDefault", UFCB_GetNumberOrDefault)
-  UFCB_GetClampedNumber = P:Def("UFCB_GetClampedNumber", UFCB_GetClampedNumber)
   UFCB_GetCastbarRefreshUnit = P:Def("UFCB_GetCastbarRefreshUnit", UFCB_GetCastbarRefreshUnit)
   UFCB_GetOutlineValues = P:Def("UFCB_GetOutlineValues", UFCB_GetOutlineValues)
   UFCB_GetGlobalOutlineValue = P:Def("UFCB_GetGlobalOutlineValue", UFCB_GetGlobalOutlineValue)
   UFCB_SetStoredOutline = P:Def("UFCB_SetStoredOutline", UFCB_SetStoredOutline)
-  UFCB_BuildUnavailableArgs = P:Def("UFCB_BuildUnavailableArgs", UFCB_BuildUnavailableArgs)
   UFCB_BuildGeneralAppearanceArgs = P:Def("UFCB_BuildGeneralAppearanceArgs", UFCB_BuildGeneralAppearanceArgs)
   UFCB_BuildGeneralAurasArgs = P:Def("UFCB_BuildGeneralAurasArgs", UFCB_BuildGeneralAurasArgs)
   UFCB_BuildGeneralTextFontsArgs = P:Def("UFCB_BuildGeneralTextFontsArgs", UFCB_BuildGeneralTextFontsArgs)
@@ -8266,7 +7398,6 @@ ns.UFPreview.RegisterAuraManagerPositionCommitter(UFCB_CommitAuraManagerPreviewP
   UFCB_BuildAuraManagerTreeArgs = P:Def("UFCB_BuildAuraManagerTreeArgs", UFCB_BuildAuraManagerTreeArgs)
   UFCB_BuildSharedAuraTabs = P:Def("UFCB_BuildSharedAuraTabs", UFCB_BuildSharedAuraTabs)
   UFCB_BuildUnitAurasArgs = P:Def("UFCB_BuildUnitAurasArgs", UFCB_BuildUnitAurasArgs)
-  UFCB_GetGroupedKind = P:Def("UFCB_GetGroupedKind", UFCB_GetGroupedKind)
   UFCB_GetGroupedModule = P:Def("UFCB_GetGroupedModule", UFCB_GetGroupedModule)
   UFCB_GetGroupedDB = P:Def("UFCB_GetGroupedDB", UFCB_GetGroupedDB)
   UFCB_SetGroupedModuleEnabled = P:Def("UFCB_SetGroupedModuleEnabled", UFCB_SetGroupedModuleEnabled)
@@ -8287,11 +7418,6 @@ ns.UFPreview.RegisterAuraManagerPositionCommitter(UFCB_CommitAuraManagerPreviewP
   UFCB_BuildUnitEntryArgs = P:Def("UFCB_BuildUnitEntryArgs", UFCB_BuildUnitEntryArgs)
   UFCB_BuildTopLevelUnitArgs = P:Def("UFCB_BuildTopLevelUnitArgs", UFCB_BuildTopLevelUnitArgs)
   UFCB_IsUsingGlobalFont = P:Def("UFCB_IsUsingGlobalFont", UFCB_IsUsingGlobalFont)
-  UFCB_GetPlayerQuickSetupState = P:Def("UFCB_GetPlayerQuickSetupState", UFCB_GetPlayerQuickSetupState)
-  UFCB_GetQuickAuraDisplay = P:Def("UFCB_GetQuickAuraDisplay", UFCB_GetQuickAuraDisplay)
-  UFCB_GetQuickAuraVisibility = P:Def("UFCB_GetQuickAuraVisibility", UFCB_GetQuickAuraVisibility)
-  UFCB_SetQuickAuraVisibility = P:Def("UFCB_SetQuickAuraVisibility", UFCB_SetQuickAuraVisibility)
-  UFCB_GetQuickAuraGrowth = P:Def("UFCB_GetQuickAuraGrowth", UFCB_GetQuickAuraGrowth)
   UF.GetQuickSetupValue = P:Def("UF.GetQuickSetupValue", UF.GetQuickSetupValue)
   UF.SetQuickSetupValue = P:Def("UF.SetQuickSetupValue", UF.SetQuickSetupValue)
   UFCB_MergeOptionArgs = P:Def("UFCB_MergeOptionArgs", UFCB_MergeOptionArgs)
@@ -8300,7 +7426,5 @@ ns.UFPreview.RegisterAuraManagerPositionCommitter(UFCB_CommitAuraManagerPreviewP
   MergeGroupedRefreshFlags = P:Def("MergeGroupedRefreshFlags", MergeGroupedRefreshFlags)
   UFCB_RequestGroupedRefresh = P:Def("UFCB_RequestGroupedRefresh", UFCB_RequestGroupedRefresh)
   UFCB_BuildGroupedIndicatorArgs = P:Def("UFCB_BuildGroupedIndicatorArgs", UFCB_BuildGroupedIndicatorArgs)
-  UFCB_GetEmpowerColorSet = P:Def("UFCB_GetEmpowerColorSet", UFCB_GetEmpowerColorSet)
   UFCB_GetEmpowerStageColor = P:Def("UFCB_GetEmpowerStageColor", UFCB_GetEmpowerStageColor)
-  UFCB_EnsureEmpowerColorTable = P:Def("UFCB_EnsureEmpowerColorTable", UFCB_EnsureEmpowerColorTable)
   UFCB_BuildEmpowerStageColorArgs = P:Def("UFCB_BuildEmpowerStageColorArgs", UFCB_BuildEmpowerStageColorArgs)

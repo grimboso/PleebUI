@@ -6,8 +6,8 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 
-ns.UFStyle = ns.UFStyle or {}
-local UFStyle = ns.UFStyle
+local UFStyle = {}
+ns.UFStyle = UFStyle
 
 local _G = _G
 local CreateFrame = _G.CreateFrame
@@ -63,30 +63,20 @@ local P = select(1, ns.Pleebug:DropIn(UFStyle, { name = "UnitFrames.Style" }))
 local Round = Pixel.Round
 
 local function GetConfigMediaOverride(config, kind)
-  if type(config) ~= "table" then
-    return nil
-  end
-
   local key = kind .. "Texture"
-  local media = type(config.media) == "table" and config.media or nil
-  local value = (media and media[key]) or config[key]
+  local media = config.media
+  local value = media and media[key] or config[key]
 
-  if kind == "absorb" and (type(value) ~= "string" or value == "") then
-    value = (media and media.healthTexture) or config.healthTexture
+  if kind == "absorb" and not value then
+    value = media and media.healthTexture or config.healthTexture
   end
 
-  if type(value) == "string" and value ~= "" then
-    return value
-  end
-
-  return nil
+  return value
 end
 
 local function GetUnitMediaOverride(unit, kind)
-  local UF = ns.UnitFrames
-  local units = UF.db.profile.units
-  local cfg = units and units[unit] or nil
-  local media = cfg and cfg.media or nil
+  local cfg = ns.UnitFrames.db.profile.units[unit]
+  local media = cfg and cfg.media
   if not media or not media.useCustomTexture then
     return nil
   end
@@ -95,11 +85,9 @@ local function GetUnitMediaOverride(unit, kind)
     return media.healthTexture
   elseif kind == "power" then
     return media.powerTexture
-  elseif kind == "absorb" then
-    return media.absorbTexture or media.healthTexture
   end
 
-  return nil
+  return media.absorbTexture or media.healthTexture
 end
 
 function UFStyle.ResolveStatusbarTexture(kind, unit, config)
@@ -134,37 +122,9 @@ function UFStyle.GetUFThemeColors()
   end
 
   local colors = CopyFlatTable(BASE_COLORS)
-  local db = UF.db.profile
-  local overrides = db and db.colors or nil
 
-  if overrides then
-    for k, v in pairs(overrides) do
-      if type(v) == "table" then
-        colors[k] = { v[1], v[2], v[3], v[4] }
-      else
-        colors[k] = v
-      end
-    end
-  end
-
-  if overrides and overrides.healthAbsorb then
-    local src = overrides.healthAbsorb
-    colors.healthAbsorb = {
-      src[1] or 0.50196081399918,
-      src[2] or 0.75294125080109,
-      src[3] or 1,
-      src[4] or (colors.healthAbsorb and colors.healthAbsorb[4]) or 0.8,
-    }
-  end
-
-  if overrides and overrides.healthHealAbsorb then
-    local src = overrides.healthHealAbsorb
-    colors.healthHealAbsorb = {
-      src[1] or 0.50196078431373,
-      src[2] or 0.25098039215686,
-      src[3] or 1,
-      src[4] or (colors.healthHealAbsorb and colors.healthHealAbsorb[4]) or 1,
-    }
+  for key, value in pairs(UF.db.profile.colors) do
+    colors[key] = type(value) == "table" and { value[1], value[2], value[3], value[4] } or value
   end
 
   UF._colorsCache = colors
@@ -174,35 +134,22 @@ end
 
 
 function UFStyle.ApplyStyleIfNeeded(frame, unit)
-  local UF = ns.UnitFrames
-  if not frame then
-    return
-  end
-
-  local rev = UF._styleRev
+  local rev = ns.UnitFrames._styleRev
   if frame.__puiUF_styleRev == rev then
     return
   end
   frame.__puiUF_styleRev = rev
 
-  if unit and frame.Health then
-    local texH = UFStyle.ResolveStatusbarTexture("health", unit, frame.config)
-    frame.__puiUF_healthTexPath = texH
-    Pixel.SetStatusBarTexture(frame.Health, texH)
-  end
+  local texH = UFStyle.ResolveStatusbarTexture("health", unit, frame.config)
+  frame.__puiUF_healthTexPath = texH
+  Pixel.SetStatusBarTexture(frame.Health, texH)
 
-  if unit and frame.Power then
-    local texP = UFStyle.ResolveStatusbarTexture("power", unit, frame.config)
-    frame.__puiUF_powerTexPath = texP
-    Pixel.SetStatusBarTexture(frame.Power, texP)
-  end
+  local texP = UFStyle.ResolveStatusbarTexture("power", unit, frame.config)
+  frame.__puiUF_powerTexPath = texP
+  Pixel.SetStatusBarTexture(frame.Power, texP)
 end
 
 function UFStyle.RefreshFrameTextures(frame)
-  if not frame or (frame.IsForbidden and frame:IsForbidden()) then
-    return
-  end
-
   local unit = frame.__puiConfigUnit
   if not unit then
     return
@@ -252,22 +199,15 @@ function UFStyle.RefreshBarSmoothing()
 end
 
 function UFStyle.CreateRaisedElement(frame)
-  local baseLevel = frame:GetFrameLevel() or 1
-  local frameStrata = frame:GetFrameStrata() or "MEDIUM"
-  local raised = frame.RaisedElementParent
+  local baseLevel = frame:GetFrameLevel()
+  local frameStrata = frame:GetFrameStrata()
 
-  if not frame.__pui_bg then
-    local background = frame:CreateTexture(nil, "BACKGROUND", "PleebUI_UnitFrameBackgroundTemplate")
-    background:SetAllPoints(frame)
-    frame.__pui_bg = background
-  end
+  local background = frame:CreateTexture(nil, "BACKGROUND", "PleebUI_UnitFrameBackgroundTemplate")
+  background:SetAllPoints(frame)
+  frame.__pui_bg = background
 
-  if not raised then
-    raised = CreateFrame("Frame", nil, frame)
-    frame.RaisedElementParent = raised
-  end
-
-  raised:SetAllPoints(frame.__pui_bg)
+  local raised = CreateFrame("Frame", nil, frame)
+  raised:SetAllPoints(background)
   raised:EnableMouse(false)
   raised:SetFrameStrata(frameStrata)
   raised:SetFrameLevel(baseLevel + 10)
@@ -275,21 +215,14 @@ function UFStyle.CreateRaisedElement(frame)
   raised.AuraLevel = baseLevel + 20
   raised.AuraWatchLevel = baseLevel + 25
   raised.TrackingRootLevel = baseLevel + 25
+  frame.RaisedElementParent = raised
 
-  local textureParent = frame.TextureParent
-  if not textureParent then
-    textureParent = CreateFrame("Frame", nil, raised)
-    frame.TextureParent = textureParent
-  elseif textureParent:GetParent() ~= raised then
-    textureParent:SetParent(raised)
-  end
-
-  textureParent:SetAllPoints(frame.__pui_bg)
+  local textureParent = CreateFrame("Frame", nil, raised)
+  textureParent:SetAllPoints(background)
   textureParent:SetFrameStrata(frameStrata)
   textureParent:SetFrameLevel(baseLevel + 11)
   textureParent:EnableMouse(false)
-
-  return raised
+  frame.TextureParent = textureParent
 end
 
 
@@ -299,7 +232,7 @@ function UFStyle.BuildUnitFrameVisuals(frame, unit, cfg)
   UFHealth.Construct(frame)
   ns.UFPower.Construct(frame, unit)
 
-  if cfg and cfg.portrait and cfg.portrait.enabled == true and UFPortrait.IsApplicableUnit(unit, frame.__puiGroupKind) then
+  if cfg.portrait and cfg.portrait.enabled == true and UFPortrait.IsApplicableUnit(unit, frame.__puiGroupKind) then
     UFPortrait.PrepareFrame(frame, cfg)
   end
 
@@ -310,15 +243,12 @@ function UFStyle.BuildUnitFrameVisuals(frame, unit, cfg)
   UFStyle.UpdateOverlayLevels(frame)
 end
 
-function UFStyle.ResolveFrameSize(cfg, totalWidthOverride)
-  local width = Round(totalWidthOverride or (cfg and cfg.width) or 200)
-  local height = Round(cfg and cfg.height or 22)
-  local portraitDB = cfg and cfg.portrait
+function UFStyle.ResolveFrameSize(cfg)
+  local width = Round(cfg.width)
+  local height = Round(cfg.height)
+  local portraitDB = cfg.portrait
 
-  if totalWidthOverride == nil
-    and type(portraitDB) == "table"
-    and portraitDB.enabled == true
-  then
+  if portraitDB and portraitDB.enabled == true then
     width = Round(width + height)
   end
 
@@ -326,18 +256,10 @@ function UFStyle.ResolveFrameSize(cfg, totalWidthOverride)
 end
 
 function UFStyle.CalculateFrameLayout(cfg, db, opts)
-  local slider = db.borderEdgeSize
-  if type(slider) ~= "number" or slider < 0 then
-    slider = 0
-  end
-
+  -- Party and raid profiles have no border settings of their own.
   local placement = db.borderPlacement or "inside"
-  if placement ~= "outside" and placement ~= "inside" then
-    placement = "inside"
-  end
-
   local onePixel = ns.Pixel.GetOnePixel()
-  local borderSize = math_max(1, BASE_SIZES.edgeSize + slider)
+  local borderSize = BASE_SIZES.edgeSize + (db.borderEdgeSize or 0)
   local edgeSize = Round(borderSize * onePixel)
   local inset = Round(BASE_SIZES.inset * onePixel)
   if placement == "inside" then
@@ -345,8 +267,8 @@ function UFStyle.CalculateFrameLayout(cfg, db, opts)
   end
 
   local gap = Round(BASE_SIZES.gap * onePixel)
-  local width, totalHeight = UFStyle.ResolveFrameSize(cfg, opts.totalWidthOverride)
-  local powerHeight = cfg.showPower ~= false and Round(cfg.powerHeight or 6) or 0
+  local width, totalHeight = UFStyle.ResolveFrameSize(cfg)
+  local powerHeight = cfg.showPower ~= false and Round(cfg.powerHeight) or 0
 
   if opts.forceNoPower == true then
     powerHeight = 0
@@ -364,7 +286,7 @@ function UFStyle.CalculateFrameLayout(cfg, db, opts)
   local healthHeight = Round(math_max(1, innerAvail - extraPower))
 
   local portraitDB = cfg.portrait
-  local portraitEnabled = type(portraitDB) == "table" and portraitDB.enabled == true
+  local portraitEnabled = portraitDB ~= nil and portraitDB.enabled == true
   local portraitSide = portraitEnabled and portraitDB.side == "RIGHT" and "RIGHT" or "LEFT"
   local portraitSize = portraitEnabled and totalHeight or 0
 
@@ -422,16 +344,15 @@ function UFStyle.CalculateFrameLayout(cfg, db, opts)
 end
 
 function UFStyle.ConfigureFrameChrome(frame, layout, colors)
-  local bg = colors.bg or { 0, 0, 0, 0.55 }
-  local bd = colors.border or { 0.1, 0.1, 0.1, 1 }
+  local bg = colors.bg
 
   Pixel.SetColorTexture(frame.__pui_bg, bg[1], bg[2], bg[3], bg[4] or 1)
 
   ns.IconSkin.ApplyBorder(frame, {
     enabled = true,
-    thickness = layout.borderSize or 1,
-    color = bd,
-    placement = layout.placement or "inside",
+    thickness = layout.borderSize,
+    color = colors.border,
+    placement = layout.placement,
     anchorRegion = frame.__pui_bg,
   })
 
@@ -439,32 +360,22 @@ function UFStyle.ConfigureFrameChrome(frame, layout, colors)
 end
 
 function UFStyle.UpdateOverlayLevels(frame)
-  if not frame then
-    return
-  end
+  local baseLevel = frame.Health:GetFrameLevel()
+  local frameStrata = frame:GetFrameStrata()
+  local raised = frame.RaisedElementParent
 
-  local healthBar = frame.Health
-  local baseLevel = (healthBar and healthBar:GetFrameLevel()) or frame:GetFrameLevel() or 1
-  local frameStrata = frame:GetFrameStrata() or "MEDIUM"
+  raised:SetFrameStrata(frameStrata)
+  raised:SetFrameLevel(baseLevel + 10)
+  raised.RaidRoleLevel = baseLevel + 19
+  raised.AuraLevel = baseLevel + 20
+  raised.AuraWatchLevel = baseLevel + 25
+  raised.TrackingRootLevel = baseLevel + 25
 
-  if frame.RaisedElementParent then
-    frame.RaisedElementParent:SetFrameStrata(frameStrata)
-    frame.RaisedElementParent:SetFrameLevel(baseLevel + 10)
-    frame.RaisedElementParent.RaidRoleLevel = baseLevel + 19
-    frame.RaisedElementParent.AuraLevel = baseLevel + 20
-    frame.RaisedElementParent.AuraWatchLevel = baseLevel + 25
-    frame.RaisedElementParent.TrackingRootLevel = baseLevel + 25
-  end
+  frame.TextureParent:SetFrameStrata(frameStrata)
+  frame.TextureParent:SetFrameLevel(baseLevel + 11)
 
-  if frame.TextureParent then
-    frame.TextureParent:SetFrameStrata(frameStrata)
-    frame.TextureParent:SetFrameLevel(baseLevel + 11)
-  end
-
-  if frame.textOverlay then
-    frame.textOverlay:SetFrameStrata(frameStrata)
-    frame.textOverlay:SetFrameLevel(baseLevel + 12)
-  end
+  frame.TextParent:SetFrameStrata(frameStrata)
+  frame.TextParent:SetFrameLevel(baseLevel + 12)
 end
 
 function UFStyle.UpdateFrameStyleElement(frame)

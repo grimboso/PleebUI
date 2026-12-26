@@ -12,6 +12,7 @@ local AbilityRuntime = ns.PCMAbilityRuntime
 local AuraRuntime = ns.PCMAuraRuntime
 local ProcGlow = ns.ProcGlow
 local Pixel = ns.Pixel
+local Clamp = ns.Util.Clamp
 
 local CreateFrame = CreateFrame
 local GetCursorPosition = GetCursorPosition
@@ -22,7 +23,6 @@ local UIParent = UIParent
 local ipairs = ipairs
 local pairs = pairs
 local table_sort = table.sort
-local tonumber = tonumber
 local type = type
 
 local DEFAULT_GROUP_BY_VIEWER = {
@@ -97,8 +97,7 @@ local function GetDB()
 end
 
 local function GetRecordKey(record)
-  local entry = record and record.entry
-  return entry and entry.catalogKey or nil
+  return record.entry.catalogKey
 end
 
 local function GetGroupFrame(group)
@@ -124,8 +123,8 @@ local function GetCustomGroupAnchor(group)
   if group.kind ~= "BAR" then
     return "CENTER"
   end
-  local layout = type(group.layout) == "table" and group.layout or nil
-  if not layout or layout.layoutMode ~= "GROW" then
+  local layout = group.layout
+  if layout.layoutMode ~= "GROW" then
     return "CENTER"
   end
   if layout.orientation == "VERTICAL" then
@@ -136,23 +135,13 @@ end
 
 local function ApplyCustomGroupPosition(group, frame)
   local position = group.position
-  if type(position) ~= "table" then
-    position = {
-      point = "CENTER",
-      relativePoint = "CENTER",
-      x = 0,
-      y = 0,
-    }
-    group.position = position
-  end
-
   frame:ClearAllPoints()
   frame:SetPoint(
-    position.point or "CENTER",
+    position.point,
     UIParent,
-    position.relativePoint or position.point or "CENTER",
-    Pixel.Round(tonumber(position.x) or 0),
-    Pixel.Round(tonumber(position.y) or 0)
+    position.relativePoint,
+    Pixel.Round(position.x),
+    Pixel.Round(position.y)
   )
 
   local point = GetCustomGroupAnchor(group)
@@ -160,8 +149,8 @@ local function ApplyCustomGroupPosition(group, frame)
     local x, y = FrameUtil.GetPointOffsetsForFrame(frame, point)
     position.point = point
     position.relativePoint = point
-    position.x = Pixel.Round(x or 0)
-    position.y = Pixel.Round(y or 0)
+    position.x = Pixel.Round(x)
+    position.y = Pixel.Round(y)
     frame:ClearAllPoints()
     frame:SetPoint(point, UIParent, point, position.x, position.y)
   end
@@ -173,8 +162,8 @@ local function SaveCustomGroupPosition(group, frame)
   group.position = {
     point = point,
     relativePoint = point,
-    x = Pixel.Round(x or 0),
-    y = Pixel.Round(y or 0),
+    x = Pixel.Round(x),
+    y = Pixel.Round(y),
   }
   ApplyCustomGroupPosition(group, frame)
 end
@@ -205,8 +194,6 @@ local function RegisterCustomGroupMover(group, frame)
   })
 end
 
-local EMPTY_LAYOUT = {}
-
 local function ResolveIconLayout(group)
   if group.isDefault then
     if group.defaultViewerKey == "EssentialCooldownViewer"
@@ -215,24 +202,27 @@ local function ResolveIconLayout(group)
       return AbilityRuntime:GetViewerStyle(group.defaultViewerKey)
     end
 
-    return AuraRuntime:GetViewerStyle(group.defaultViewerKey) or EMPTY_LAYOUT
+    return AuraRuntime:GetViewerStyle(group.defaultViewerKey)
   end
 
-  return type(group.layout) == "table" and group.layout or EMPTY_LAYOUT
+  return group.layout
 end
 
 local function ResolveBarLayout(group)
   if group.isDefault then
-    return AuraRuntime:GetViewerStyle(group.defaultViewerKey) or EMPTY_LAYOUT
+    return AuraRuntime:GetViewerStyle(group.defaultViewerKey)
   end
 
-  return type(group.layout) == "table" and group.layout or EMPTY_LAYOUT
+  return group.layout
+end
+
+local function GetIconMetrics(style)
+  return Clamp(Pixel.Round(style.iconSize), 8, 96), Clamp(Pixel.Round(style.spacing), -20, 40)
 end
 
 function GroupManager:PlanIconGrid(count, style)
-  local size = math.max(8, math.min(96, Pixel.Round(tonumber(style.iconSize) or 36)))
-  local spacing = math.max(-20, math.min(40, Pixel.Round(tonumber(style.spacing) or 2)))
-  local columns = math.max(0, math.min(40, math.floor(tonumber(style.columns) or 0)))
+  local size, spacing = GetIconMetrics(style)
+  local columns = style.columns
   local rowLimit = columns > 0 and columns or math.max(count, 1)
   local rows = count > 0 and math.ceil(count / rowLimit) or 0
   local widest = math.min(count, rowLimit)
@@ -298,9 +288,9 @@ end
 local function PlanBars(group, records)
   local style = ResolveBarLayout(group)
   local vertical = style.orientation == "VERTICAL"
-  local length = math.max(120, math.min(500, Pixel.Round(tonumber(style.width) or 250)))
-  local thickness = math.max(8, math.min(40, Pixel.Round(tonumber(style.height) or 20)))
-  local spacing = math.max(-20, math.min(40, Pixel.Round(tonumber(style.rowSpacing) or 1)))
+  local length = Clamp(Pixel.Round(style.width), 120, 500)
+  local thickness = Clamp(Pixel.Round(style.height), 8, 40)
+  local spacing = Clamp(Pixel.Round(style.rowSpacing), -20, 40)
   local itemWidth = vertical and thickness or length
   local itemHeight = vertical and length or thickness
   local count = #records
@@ -410,9 +400,8 @@ end
 
 local function ApplyCollapsedAuraIconRows(group, records)
   local style = ResolveIconLayout(group.data)
-  local size = math.max(8, math.min(96, Pixel.Round(tonumber(style.iconSize) or 36)))
-  local spacing = math.max(-20, math.min(40, Pixel.Round(tonumber(style.spacing) or 2)))
-  local columns = math.max(0, math.min(40, math.floor(tonumber(style.columns) or 0)))
+  local size, spacing = GetIconMetrics(style)
+  local columns = style.columns
   local count = #records
   local rowLimit = columns > 0 and columns or math.max(count, 1)
   local rowCount = count > 0 and math.ceil(count / rowLimit) or 0
@@ -586,7 +575,7 @@ local function LayoutAuraBarButtons(group, records, plan)
   local previousPoint = vertical
     and (reverse and "TOPLEFT" or "TOPRIGHT")
     or (reverse and "TOPLEFT" or "BOTTOMLEFT")
-  local spacing = Pixel.Round(tonumber(style.rowSpacing) or 1)
+  local spacing = Pixel.Round(style.rowSpacing)
   local x = vertical and (reverse and -spacing or spacing) or 0
   local y = not vertical and (reverse and spacing or -spacing) or 0
   local previousButton
@@ -661,11 +650,9 @@ end
 
 local function RemoveMemberFromOrders(db, recordKey)
   for _, group in pairs(db.byID) do
-    if type(group) == "table" and type(group.members) == "table" then
-      for index = #group.members, 1, -1 do
-        if group.members[index] == recordKey then
-          table.remove(group.members, index)
-        end
+    for index = #group.members, 1, -1 do
+      if group.members[index] == recordKey then
+        table.remove(group.members, index)
       end
     end
   end
@@ -675,7 +662,7 @@ local function GetAssignedGroup(db, record)
   local recordKey = GetRecordKey(record)
   local assigned = recordKey and db.assignments[recordKey] or nil
   local group = assigned and db.byID[assigned] or nil
-  if type(group) == "table"
+  if group
     and group.kind == VIEWER_KIND[record.viewerKey]
     and (record.viewerKey == "ConsumableTracker" or group.isDefault ~= true)
   then
@@ -696,7 +683,7 @@ local function AddRuntimeRecords(target)
   }) do
     local runtime = (viewerKey == "BuffIconCooldownViewer"
       or viewerKey == "BuffBarCooldownViewer") and AuraRuntime or AbilityRuntime
-    local records = runtime:GetOrderedRecords(viewerKey) or {}
+    local records = runtime:GetOrderedRecords(viewerKey)
     for index = 1, #records do
       target[#target + 1] = records[index]
     end
@@ -744,7 +731,7 @@ end
 
 local function ApplyCustomBuffPositions(group)
   local positions = group.data.customBuffPositions
-  if type(positions) ~= "table" then
+  if not positions then
     return
   end
 
@@ -752,9 +739,9 @@ local function ApplyCustomBuffPositions(group)
   local positioned = {}
   for index = #records, 1, -1 do
     local record = records[index]
-    local position = tonumber(positions[GetRecordKey(record)])
-    if position and position >= 1 and GroupManager:CanReorderDefaultBuff(group.data, record) then
-      positioned[#positioned + 1] = { record = table.remove(records, index), position = math.floor(position) }
+    local position = positions[GetRecordKey(record)]
+    if position and GroupManager:CanReorderDefaultBuff(group.data, record) then
+      positioned[#positioned + 1] = { record = table.remove(records, index), position = position }
     end
   end
 
@@ -777,7 +764,7 @@ end
 local function SortGroupRecords(group)
   local order = {}
   if group.data.isDefault ~= true or group.data.arrangeWithPleebUI == true then
-    for index = 1, #(group.data.members or {}) do
+    for index = 1, #group.data.members do
       order[group.data.members[index]] = index
     end
   end
@@ -795,8 +782,8 @@ local function SortGroupRecords(group)
       return false
     end
 
-    local firstViewer = VIEWER_PRIORITY[first.viewerKey] or 99
-    local secondViewer = VIEWER_PRIORITY[second.viewerKey] or 99
+    local firstViewer = VIEWER_PRIORITY[first.viewerKey]
+    local secondViewer = VIEWER_PRIORITY[second.viewerKey]
     if firstViewer ~= secondViewer then
       return firstViewer < secondViewer
     end
@@ -819,7 +806,7 @@ local function RebuildActiveGroups()
   for index = 1, #db.order do
     local groupID = db.order[index]
     local data = db.byID[groupID]
-    if type(data) == "table" then
+    if data then
       local frame = GetGroupFrame(data)
       if not data.isDefault then
         retainedCustomGroups[groupID] = true
@@ -967,7 +954,7 @@ end
 local function GetOptionsRefreshPath(groupID)
   local db = GetDB()
   local activePath = ns._PUIActiveOptionsPath
-  local activeGroupID = type(activePath) == "table"
+  local activeGroupID = activePath
     and activePath[1] == "CooldownManager"
     and (activePath[2] == "groups" and activePath[3] or activePath[2])
     or nil
@@ -980,7 +967,7 @@ local function GetOptionsRefreshPath(groupID)
     if activeGroupID == groupID then
       local childKey = activePath[2] == "groups" and activePath[4] == "entries" and activePath[5] or activePath[3]
       if activePath[2] == "groups" and activePath[4] ~= "entries"
-        or type(childKey) == "string" and GroupContainsRecord(groupID, childKey)
+        or childKey and GroupContainsRecord(groupID, childKey)
       then
         return activePath
       end
@@ -991,7 +978,7 @@ local function GetOptionsRefreshPath(groupID)
   if activeGroupID and db.byID[activeGroupID] then
     local childKey = activePath[2] == "groups" and activePath[4] == "entries" and activePath[5] or activePath[3]
     if activePath[2] == "groups" and activePath[4] ~= "entries"
-      or type(childKey) == "string" and GroupContainsRecord(activeGroupID, childKey)
+      or childKey and GroupContainsRecord(activeGroupID, childKey)
     then
       return activePath
     end
@@ -1050,8 +1037,8 @@ local function CreateCustomGroup(kind, x, y, name)
     position = {
       point = "CENTER",
       relativePoint = "CENTER",
-      x = Pixel.Round(x or 0),
-      y = Pixel.Round(y or 0),
+      x = Pixel.Round(x),
+      y = Pixel.Round(y),
     },
     layout = kind == "BAR" and {
       width = 250,
@@ -1084,7 +1071,7 @@ local function MoveDefaultBuff(record, group, insertIndex)
   table.insert(ordered, math.max(1, math.min(#ordered + 1, insertIndex)), record)
 
   local positions = group.data.customBuffPositions
-  if type(positions) ~= "table" then
+  if not positions then
     positions = {}
     group.data.customBuffPositions = positions
   end
@@ -1186,12 +1173,12 @@ local function MoveRecord(recordKey, groupID, insertIndex)
   if activeTarget then
     for index = 1, #activeTarget.records do
       local key = GetRecordKey(activeTarget.records[index])
-      if key and key ~= recordKey then
+      if key ~= recordKey then
         orderedKeys[#orderedKeys + 1] = key
       end
     end
   else
-    for index = 1, #(target.members or {}) do
+    for index = 1, #target.members do
       local key = target.members[index]
       if key ~= recordKey then
         orderedKeys[#orderedKeys + 1] = key
@@ -1200,7 +1187,7 @@ local function MoveRecord(recordKey, groupID, insertIndex)
   end
 
   RemoveMemberFromOrders(db, recordKey)
-  insertIndex = math.max(1, math.min(#orderedKeys + 1, tonumber(insertIndex) or (#orderedKeys + 1)))
+  insertIndex = math.max(1, math.min(#orderedKeys + 1, insertIndex or (#orderedKeys + 1)))
   table.insert(orderedKeys, insertIndex, recordKey)
   target.members = orderedKeys
   db.assignments[recordKey] = groupID
@@ -1384,10 +1371,7 @@ end
 
 function GroupManager:GetRecordIconLayout(record)
   local group = GetAssignedGroup(GetDB(), record)
-  local style = ResolveIconLayout(group)
-  local size = math.max(8, math.min(96, Pixel.Round(tonumber(style.iconSize) or 36)))
-  local spacing = math.max(-20, math.min(40, Pixel.Round(tonumber(style.spacing) or 2)))
-  return size, spacing
+  return GetIconMetrics(ResolveIconLayout(group))
 end
 
 function GroupManager:GetGroups()
@@ -1451,7 +1435,7 @@ function GroupManager:RenameGroup(groupID, name)
     return false
   end
   local group = GetDB().byID[groupID]
-  if not group or type(name) ~= "string" then
+  if not group then
     return false
   end
   name = name:match("^%s*(.-)%s*$")
@@ -1521,7 +1505,7 @@ end
 function GroupManager:GetRecordGroupID(recordKey)
   local groupID = GetDB().assignments[recordKey]
   local group = groupID and GetDB().byID[groupID] or nil
-  if type(group) ~= "table" or group.kind ~= "ICON" then
+  if not group or group.kind ~= "ICON" then
     return nil
   end
   return groupID

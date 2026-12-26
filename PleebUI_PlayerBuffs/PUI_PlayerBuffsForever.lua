@@ -45,9 +45,7 @@ end
 local function MergeDefaults(dst, src)
   for k, v in pairs(src) do
     if type(v) == "table" then
-      if type(dst[k]) ~= "table" then
-        dst[k] = {}
-      end
+      dst[k] = dst[k] or {}
       MergeDefaults(dst[k], v)
     elseif dst[k] == nil then
       dst[k] = v
@@ -60,7 +58,7 @@ local Clamp = ns.Util.Clamp
 local function GetProfileDB()
   local profile = Addon.db.profile
 
-  if type(profile.playerBuffs) ~= "table" then
+  if not profile.playerBuffs then
     profile.playerBuffs = CopyTable(DEFAULTS)
   end
 
@@ -68,7 +66,7 @@ local function GetProfileDB()
 
   if db.__puiDefaultsVersion ~= PLAYER_BUFFS_DEFAULTS_VERSION then
     for _, kind in ipairs({ "buffs", "debuffs" }) do
-      if type(db[kind]) ~= "table" then db[kind] = {} end
+      db[kind] = db[kind] or {}
       for _, key in ipairs({ "textSize", "fontOutline", "borderSize" }) do
         if db[kind][key] == nil then db[kind][key] = db[key] end
       end
@@ -79,18 +77,6 @@ local function GetProfileDB()
   end
 
   return db
-end
-
-local function GetAuraFrameDB(db, kind)
-  kind = kind == "debuffs" and "debuffs" or "buffs"
-
-  local frameDB = db[kind]
-  if type(frameDB) ~= "table" then
-    frameDB = CopyTable(DEFAULTS[kind])
-    db[kind] = frameDB
-  end
-
-  return frameDB
 end
 
 local function CaptureAuraButtons(frame, kind)
@@ -128,14 +114,13 @@ function PlayerBuffs:RefreshFonts()
 
   local colors = Theme.GetColors()
   for kind, font in pairs(auraFonts) do
-    local db = GetAuraFrameDB(self.db, kind)
+    local db = self.db[kind]
     local path = ns.OptionsUtil.FetchFontPath(db.font, db.font == nil)
     local size = Theme.ResolveFontSize(Clamp(db.textSize, 8, 32), "playerBuffs")
-    local flags = Theme.NormalizeOutlineFlags(db.fontOutline or "OUTLINE") or "OUTLINE"
-    local color = db.textColor or colors.text
+    local flags = Theme.NormalizeOutlineFlags(db.fontOutline) or "OUTLINE"
 
     Theme.SetRuntimeFont(font, path, size, flags)
-    font:SetTextColor(color[1] or 1, color[2] or 1, color[3] or 1, color[4] or 1)
+    font:SetTextColor(ns.Util.UnpackColor(db.textColor or colors.text))
     font:SetShadowColor(0, 0, 0, 0.9)
     font:SetShadowOffset(1, -1)
   end
@@ -223,10 +208,10 @@ function PlayerBuffs:GetOptions()
   local function BuildAuraOptions(kind, name, order)
     local moverKey = kind == "debuffs" and "PlayerDebuffs" or "PlayerBuffs"
     local function GetValue(info)
-      return GetAuraFrameDB(GetProfileDB(), kind)[info[#info]]
+      return GetProfileDB()[kind][info[#info]]
     end
     local function SetValue(info, value)
-      GetAuraFrameDB(GetProfileDB(), kind)[info[#info]] = value
+      GetProfileDB()[kind][info[#info]] = value
       self:ApplySettings({ playerBuffsStyle = true })
     end
     return {
@@ -254,9 +239,9 @@ function PlayerBuffs:GetOptions()
         font = {
           type = "select", name = "Font", order = 40, width = "relative", relWidth = 1 / 2, dialogControl = "LSM30_Font",
           values = function() return ns.OptionsUtil.BuildFontValues(true) end,
-          get = function() return GetAuraFrameDB(GetProfileDB(), kind).font or ns.FontDropdown.STANDARD_FONT_KEY end,
+          get = function() return GetProfileDB()[kind].font or ns.FontDropdown.STANDARD_FONT_KEY end,
           set = function(_, value)
-            GetAuraFrameDB(GetProfileDB(), kind).font = value ~= ns.FontDropdown.STANDARD_FONT_KEY and value or nil
+            GetProfileDB()[kind].font = value ~= ns.FontDropdown.STANDARD_FONT_KEY and value or nil
             self:ApplySettings({ playerBuffsStyle = true })
           end,
         },
@@ -264,10 +249,10 @@ function PlayerBuffs:GetOptions()
           type = "toggle", name = "Use theme stack color", order = 60, width = "relative", relWidth = 1 / 2,
           desc = "Follow the UI theme color for stack counts. Blizzard colors the timers.",
           get = function()
-            return GetAuraFrameDB(GetProfileDB(), kind).textColor == nil
+            return GetProfileDB()[kind].textColor == nil
           end,
           set = function(_, value)
-            local frameDB = GetAuraFrameDB(GetProfileDB(), kind)
+            local frameDB = GetProfileDB()[kind]
             if value then
               frameDB.textColor = nil
             else
@@ -280,14 +265,14 @@ function PlayerBuffs:GetOptions()
           type = "color", name = "Stack color", order = 70, width = "relative", relWidth = 1 / 2, hasAlpha = true,
           arg = { puiDisabledReason = "Turn off Use theme stack color to choose a custom color." },
           disabled = function()
-            return GetAuraFrameDB(GetProfileDB(), kind).textColor == nil
+            return GetProfileDB()[kind].textColor == nil
           end,
           get = function()
-            local color = GetAuraFrameDB(GetProfileDB(), kind).textColor or Theme.GetColors().text
+            local color = GetProfileDB()[kind].textColor or Theme.GetColors().text
             return color[1], color[2], color[3], color[4] or 1
           end,
           set = function(_, r, g, b, a)
-            GetAuraFrameDB(GetProfileDB(), kind).textColor = { r, g, b, a }
+            GetProfileDB()[kind].textColor = { r, g, b, a }
             self:ApplySettings({ playerBuffsStyle = true })
           end,
         },
@@ -350,7 +335,6 @@ end
 
 MergeDefaults = P:Def("MergeDefaults", MergeDefaults)
 GetProfileDB = P:Def("GetProfileDB", GetProfileDB)
-GetAuraFrameDB = P:Def("GetAuraFrameDB", GetAuraFrameDB)
 TintDebuffBorder = P:Def("TintDebuffBorder", TintDebuffBorder)
 CaptureAuraButtons = P:Def("CaptureAuraButtons", CaptureAuraButtons)
 PlayerBuffs.RefreshFonts = P:Def("PlayerBuffs.RefreshFonts", PlayerBuffs.RefreshFonts)

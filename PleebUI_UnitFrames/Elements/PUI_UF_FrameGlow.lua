@@ -1,9 +1,8 @@
 
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
-ns.UFFrameGlow = ns.UFFrameGlow or {}
-
-local UFFrameGlow = ns.UFFrameGlow
+local UFFrameGlow = {}
+ns.UFFrameGlow = UFFrameGlow
 
 local _G = _G
 local C_Secrets = _G.C_Secrets
@@ -13,7 +12,6 @@ local InCombatLockdown = _G.InCombatLockdown
 local UnitIsUnit = _G.UnitIsUnit
 local issecretvalue = _G.issecretvalue
 local pairs = _G.pairs
-local tonumber = _G.tonumber
 local type = _G.type
 local CanCompareUnitTokens = C_Secrets.CanCompareUnitTokens
 local TargetGlowFrames = {}
@@ -21,52 +19,28 @@ local TargetGlowDriver = CreateFrame("Frame")
 local TargetGlowRosterTimer
 local P = select(1, ns.Pleebug:DropIn(UFFrameGlow, { name = "UnitFrames.FrameGlow" }))
 local __PUI_SHARED_TARGET_BORDER_SIZE = 3
-local __PUI_SHARED_THREAT_BORDER_SIZE = 3
-local __PUI_SHARED_THREAT_FRAME_GLOW_SIZE = 3
-local __PUI_SHARED_AURA_HIGHLIGHT_SIZE = 3
-local __PUI_SHARED_MOUSEOVER_FRAME_GLOW_SIZE = 3
 local Round = ns.Pixel.Round
 
-local function ClampBorderSize(value, fallback)
-  return ns.Util.Clamp(tonumber(value) or fallback or 3, 0, 12)
+local function ClampBorderSize(value)
+  return ns.Util.Clamp(value, 0, 12)
 end
 
 local function ScaleBorderSize(value)
   return Round(value * ns.Pixel.GetOnePixel())
 end
 
-local function GetGroupedProfile(frame)
-  local source = frame and frame.__puiGroupKind or nil
-
-  if source == "party" then
-    return ns.Modules.PartyFrames.db.profile
-  end
-
-  if source == "raid" then
-    return ns.Modules.RaidFrames.db.profile
-  end
-
-  return nil
+local function GetTargetBorderSize()
+  return ClampBorderSize(ns.UnitFrames.db.profile.targetHighlightBorderSize)
 end
 
-local __PUI_LAYER_MOUSEOVER = 40
 local __PUI_LAYER_THREAT = 41
 local __PUI_LAYER_TARGET = 42
-local __PUI_LAYER_AURA_HIGHLIGHT = 43
 
 function UFFrameGlow.InvalidateAnchorCache(frame)
-  if not frame then
-    return
-  end
-
-  frame.__puiFrameGlowAnchorCacheReady = false
-
   if frame.__puiBorderHighlights then
     for _, border in pairs(frame.__puiBorderHighlights) do
-      if border then
-        border.__puiForcePositionRefresh = true
-        border.__puiPositionReady = false
-      end
+      border.__puiForcePositionRefresh = true
+      border.__puiPositionReady = false
     end
   end
 
@@ -79,51 +53,17 @@ function UFFrameGlow.InvalidateAnchorCache(frame)
   end
 end
 
-local function RefreshFrameAnchorCache(frame)
-  if not frame then
-    return
-  end
-
-  local health = frame.Health or frame
+local function RefreshBottomAnchor(frame)
   local power = frame.Power
-  local raised = frame.RaisedElementParent or frame
-  local textureParent = frame.TextureParent or health or raised or frame
-  local powerVisible = power and power:IsShown() and power:GetHeight() > 0 or false
-  local topAnchor = health or frame
-  local bottomAnchor = powerVisible and power or topAnchor
+  local powerVisible = power:IsShown() and power:GetHeight() > 0
 
-  if frame.__puiFrameGlowAnchorCacheReady == true
-    and frame.__puiCachedHealthAnchor == health
-    and frame.__puiCachedPowerAnchor == power
-    and frame.__puiCachedRaisedAnchor == raised
-    and frame.__puiCachedMouseoverTextureParent == textureParent
-    and frame.__puiCachedHighlightTopAnchor == topAnchor
-    and frame.__puiCachedHighlightBottomAnchor == bottomAnchor
-  then
-    return
-  end
-
-  frame.__puiCachedHealthAnchor = health
-  frame.__puiCachedPowerAnchor = power
-  frame.__puiCachedRaisedAnchor = raised
-  frame.__puiCachedMouseoverTextureParent = textureParent
-  frame.__puiCachedHighlightTopAnchor = topAnchor
-  frame.__puiCachedHighlightBottomAnchor = bottomAnchor
-  frame.__puiFrameGlowAnchorCacheReady = true
+  frame.__puiCachedHighlightBottomAnchor = powerVisible and power or frame.Health
 end
 
 
 function UFFrameGlow.PositionBorderHighlight(frame, border, edge, levelOffset)
-  if not frame or not border then
-    return
-  end
-
-  local logicalEdge = ClampBorderSize(
-    edge or border.__puiLogicalEdge,
-    __PUI_SHARED_TARGET_BORDER_SIZE
-  )
+  local logicalEdge = ClampBorderSize(edge)
   local physicalEdge = ScaleBorderSize(logicalEdge)
-  levelOffset = levelOffset or border.__puiCachedLevelOffset or 1
 
   if border.__puiPositionReady == true
     and border.__puiForcePositionRefresh ~= true
@@ -134,7 +74,7 @@ function UFFrameGlow.PositionBorderHighlight(frame, border, edge, levelOffset)
     return
   end
 
-  RefreshFrameAnchorCache(frame)
+  RefreshBottomAnchor(frame)
 
   if border.__puiBackdropEdgeSize ~= physicalEdge then
     border:SetBackdrop({
@@ -145,9 +85,9 @@ function UFFrameGlow.PositionBorderHighlight(frame, border, edge, levelOffset)
     border.__puiBackdropEdgeSize = physicalEdge
   end
 
-  local parent = frame.__puiCachedRaisedAnchor or frame
-  local topAnchor = frame.__puiCachedHighlightTopAnchor or frame
-  local bottomAnchor = frame.__puiCachedHighlightBottomAnchor or topAnchor
+  local parent = frame.RaisedElementParent
+  local topAnchor = frame.Health
+  local bottomAnchor = frame.__puiCachedHighlightBottomAnchor
   local strata = parent:GetFrameStrata()
   local baseLevel = parent:GetFrameLevel() + levelOffset
 
@@ -193,23 +133,14 @@ function UFFrameGlow.PositionBorderHighlight(frame, border, edge, levelOffset)
 end
 
 function UFFrameGlow.EnsureSharedBorderHighlight(frame, key, edge)
-  if not frame then
-    return nil
-  end
-
   if frame[key] then
     return frame[key]
   end
 
-  RefreshFrameAnchorCache(frame)
-
-  local logicalEdge = ClampBorderSize(
-    edge,
-    __PUI_SHARED_TARGET_BORDER_SIZE
-  )
+  local logicalEdge = ClampBorderSize(edge)
   local physicalEdge = ScaleBorderSize(logicalEdge)
 
-  local border = CreateFrame("Frame", nil, frame.__puiCachedRaisedAnchor or frame, "BackdropTemplate")
+  local border = CreateFrame("Frame", nil, frame.RaisedElementParent, "BackdropTemplate")
   border:SetBackdrop({
     edgeFile = "Interface\\Buttons\\WHITE8x8",
     edgeSize = physicalEdge,
@@ -231,10 +162,6 @@ end
 
 
 function UFFrameGlow.ShowPreparedBorderHighlight(border, r, g, b, a)
-  if not border then
-    return
-  end
-
   if border.__puiCachedBorderR ~= r
     or border.__puiCachedBorderG ~= g
     or border.__puiCachedBorderB ~= b
@@ -253,51 +180,8 @@ function UFFrameGlow.ShowPreparedBorderHighlight(border, r, g, b, a)
   end
 end
 
-function UFFrameGlow.GetBorderSize(kind, frame)
-  if kind == "aura" or kind == "dispel" then
-    if frame and frame.__puiAuraHighlightBorderSize ~= nil then
-      return ClampBorderSize(frame.__puiAuraHighlightBorderSize, __PUI_SHARED_AURA_HIGHLIGHT_SIZE)
-    end
-
-    local profile = GetGroupedProfile(frame) or ns.UnitFrames.db.profile
-    local debuffHighlight = profile.debuffHighlight
-    return ClampBorderSize(debuffHighlight and debuffHighlight.borderSize, __PUI_SHARED_AURA_HIGHLIGHT_SIZE)
-  end
-
-  if kind == "mouseover" then
-    if frame and frame.__puiMouseoverBorderSize ~= nil then
-      return ClampBorderSize(frame.__puiMouseoverBorderSize, __PUI_SHARED_MOUSEOVER_FRAME_GLOW_SIZE)
-    end
-
-    local globalProfile = ns.UnitFrames.db.profile
-    return ClampBorderSize(globalProfile.mouseoverHighlightBorderSize, __PUI_SHARED_MOUSEOVER_FRAME_GLOW_SIZE)
-  end
-
-  if kind == "threat" or kind == "threatFrame" then
-    local fallback = kind == "threatFrame" and __PUI_SHARED_THREAT_FRAME_GLOW_SIZE or __PUI_SHARED_THREAT_BORDER_SIZE
-    if frame and frame.__puiThreatBorderSize ~= nil then
-      return ClampBorderSize(frame.__puiThreatBorderSize, fallback)
-    end
-
-    local profile = GetGroupedProfile(frame) or ns.UnitFrames.db.profile
-    local threatIndicator = profile.threatIndicator
-    return ClampBorderSize(threatIndicator and threatIndicator.borderSize, fallback)
-  end
-
-  local globalProfile = ns.UnitFrames.db.profile
-  return ClampBorderSize(globalProfile.targetHighlightBorderSize, __PUI_SHARED_TARGET_BORDER_SIZE)
-end
-
 function UFFrameGlow.GetLayerLevelOffset(kind)
-  if kind == "aura" or kind == "dispel" then
-    return __PUI_LAYER_AURA_HIGHLIGHT
-  end
-
-  if kind == "mouseover" then
-    return __PUI_LAYER_MOUSEOVER
-  end
-
-  if kind == "threat" or kind == "threatFrame" then
+  if kind == "threat" then
     return __PUI_LAYER_THREAT
   end
 
@@ -305,7 +189,7 @@ function UFFrameGlow.GetLayerLevelOffset(kind)
 end
 
 function UFFrameGlow.HideBorderHighlight(border)
-  if not border or border.__puiBorderShown ~= true then
+  if border.__puiBorderShown ~= true then
     return
   end
 
@@ -336,12 +220,12 @@ local function UnitTokensAreSame(unit1, unit2)
 end
 
 local function IsGroupedFrameGlowFrame(frame)
-  local kind = frame and frame.__puiGroupKind or nil
+  local kind = frame.__puiGroupKind
   return kind == "party" or kind == "raid"
 end
 
 local function ShouldShowTargetGlow(frame)
-  if not frame or not frame:IsVisible() then
+  if not frame:IsVisible() then
     return false
   end
 
@@ -353,22 +237,15 @@ local function ShouldShowTargetGlow(frame)
 end
 
 function UFFrameGlow.HideTargetHighlight(frame)
-  local glow = frame and frame.__puiTargetHighlight or nil
-  if glow then
-    UFFrameGlow.HideBorderHighlight(glow)
+  if frame.__puiTargetHighlight then
+    UFFrameGlow.HideBorderHighlight(frame.__puiTargetHighlight)
   end
 
-  if frame then
-    frame.__puiTargetHighlightShown = false
-    frame.__puiTargetHighlightEdge = nil
-  end
+  frame.__puiTargetHighlightShown = false
+  frame.__puiTargetHighlightEdge = nil
 end
 
 function UFFrameGlow.UpdateTargetHighlight(frame)
-  if not frame then
-    return
-  end
-
   if not ShouldShowTargetGlow(frame) then
     if frame.__puiTargetHighlightShown == true then
       UFFrameGlow.HideTargetHighlight(frame)
@@ -376,13 +253,8 @@ function UFFrameGlow.UpdateTargetHighlight(frame)
     return
   end
 
-  local glow = frame.__puiTargetHighlight or UFFrameGlow.EnsureSharedBorderHighlight(frame, "__puiTargetHighlight", __PUI_SHARED_TARGET_BORDER_SIZE)
-  if not glow then
-    return
-  end
-
-  local edge = UFFrameGlow.GetBorderSize("target", frame)
-  frame.__puiTargetHighlightEdgeConfig = edge
+  local glow = frame.__puiTargetHighlight
+  local edge = GetTargetBorderSize()
 
   if edge <= 0 then
     UFFrameGlow.HideTargetHighlight(frame)
@@ -490,10 +362,7 @@ local function TargetGlowFrame_OnShow(frame)
     return
   end
 
-  local edge = UFFrameGlow.GetBorderSize("target", frame)
-  frame.__puiTargetHighlightEdgeConfig = edge
-
-  if edge > 0 then
+  if GetTargetBorderSize() > 0 then
     RegisterTargetGlowFrame(frame)
   else
     UnregisterTargetGlowFrame(frame)
@@ -510,11 +379,9 @@ function UFFrameGlow.ConstructTargetHighlight(frame)
   end
 
   local glow = frame.__puiTargetHighlight or UFFrameGlow.EnsureSharedBorderHighlight(frame, "__puiTargetHighlight", __PUI_SHARED_TARGET_BORDER_SIZE)
-  local edge = UFFrameGlow.GetBorderSize("target", frame)
+  local edge = GetTargetBorderSize()
 
-  frame.__puiTargetHighlightEdgeConfig = edge
-
-  if glow and edge > 0 then
+  if edge > 0 then
     UFFrameGlow.PositionBorderHighlight(frame, glow, edge, UFFrameGlow.GetLayerLevelOffset("target"))
   end
 
@@ -539,10 +406,6 @@ function UFFrameGlow.DisableTargetHighlight(frame)
 end
 
 function UFFrameGlow.UpdateSharedTargetHighlight(frame)
-  if not frame then
-    return
-  end
-
   if not IsGroupedFrameGlowFrame(frame) then
     UFFrameGlow.DisableTargetHighlight(frame)
     return
@@ -557,10 +420,10 @@ end
 
 
   ClampBorderSize = P:Def("ClampBorderSize", ClampBorderSize)
+  GetTargetBorderSize = P:Def("GetTargetBorderSize", GetTargetBorderSize)
   ScaleBorderSize = P:Def("ScaleBorderSize", ScaleBorderSize)
-  GetGroupedProfile = P:Def("GetGroupedProfile", GetGroupedProfile)
   UFFrameGlow.InvalidateAnchorCache = P:Def("UFFrameGlow.InvalidateAnchorCache", UFFrameGlow.InvalidateAnchorCache)
-  RefreshFrameAnchorCache = P:Def("RefreshFrameAnchorCache", RefreshFrameAnchorCache)
+  RefreshBottomAnchor = P:Def("RefreshBottomAnchor", RefreshBottomAnchor)
   UFFrameGlow.ShowPreparedBorderHighlight = P:Def("UFFrameGlow.ShowPreparedBorderHighlight", UFFrameGlow.ShowPreparedBorderHighlight)
   UFFrameGlow.PositionBorderHighlight = P:Def("UFFrameGlow.PositionBorderHighlight", UFFrameGlow.PositionBorderHighlight)
   UFFrameGlow.EnsureSharedBorderHighlight = P:Def("UFFrameGlow.EnsureSharedBorderHighlight", UFFrameGlow.EnsureSharedBorderHighlight)

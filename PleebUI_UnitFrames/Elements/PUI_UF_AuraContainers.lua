@@ -147,8 +147,8 @@ local function RefreshNativeAuraContainers(frame, refreshBoundContainers)
   end
 end
 
-local function CreateAuraElement(frame, layout, appearance)
-  local parent = frame.RaisedElementParent or frame
+local function CreateAuraElement(frame, layout)
+  local parent = frame.RaisedElementParent
   local container = frame:CreateAurasElement({
     initialAnchor = layout.initialAnchor,
     layout = AnchorUtil.FlowLayoutAxis.Horizontal,
@@ -163,16 +163,11 @@ local function CreateAuraElement(frame, layout, appearance)
   frame.__puiAuraContainers[#frame.__puiAuraContainers + 1] = container
 
   container:SetParent(parent)
-  container.__puiAuraAppearance = appearance
   container:SetSize(Round(1), Round(1))
   container:SetRoundLayoutToNearestPixel(true)
   container:SetFrameStrata(frame:GetFrameStrata())
   container:SetFlowLayoutPadding(0, 0, 0, 0)
-
-  local auraLevel = frame.RaisedElementParent and frame.RaisedElementParent.AuraLevel
-  if auraLevel then
-    container:SetFrameLevel(auraLevel)
-  end
+  container:SetFrameLevel(parent.AuraLevel)
 
   return container
 end
@@ -199,13 +194,7 @@ local function ApplyDisplayLayout(container, layout)
 end
 
 local function InitializeAuraButton(container, options, button)
-  local owner = container.__owner
-  local auraLevel = owner.RaisedElementParent and owner.RaisedElementParent.AuraLevel
-
-  if auraLevel then
-    button:SetFrameLevel(auraLevel)
-  end
-
+  button:SetFrameLevel(container.__owner.RaisedElementParent.AuraLevel)
   AuraButtons.CreateButton(container, options, button)
 end
 
@@ -271,7 +260,7 @@ local function AcquireSharedAuraHost(frame, auraType, layout)
 
   host = {
     auraType = auraType,
-    container = CreateAuraElement(frame, layout, nil),
+    container = CreateAuraElement(frame, layout),
     runtimes = setmetatable({}, { __mode = "k" }),
     enabled = nil,
     shown = nil,
@@ -425,7 +414,7 @@ local function CreateDisplayRuntime(frame, aDB, display)
   local appearance = AuraFilters.BuildEffectiveAppearance(aDB, display)
   local candidateFilters = AuraFilters.BuildCandidateFilters(display)
   local candidateSignature = AuraFilters.BuildCandidateFilterSignature(display)
-  local container = sharedHost and sharedHost.container or CreateAuraElement(frame, layout, nil)
+  local container = sharedHost and sharedHost.container or CreateAuraElement(frame, layout)
   local usesEncounterGroup = display.builtInKey == "DEFAULT_DEBUFF"
     and display.includeBossAuras == true
     and display.onlyPlayer == true
@@ -917,10 +906,6 @@ local function RefreshFrameDisplay(frame, request)
 end
 
 function AuraContainers.RefreshFrame(frame, request)
-  if not frame then
-    return
-  end
-
   if request
     and request.auraChange ~= "topology"
     and (
@@ -936,10 +921,6 @@ function AuraContainers.RefreshFrame(frame, request)
 end
 
 function AuraContainers.RefreshHighlight(frame)
-  if not frame then
-    return
-  end
-
   RefreshFrameDisplay(frame, {
     displayID = AuraFilters.BUILT_IN_DISPLAY_IDS.DEFAULT_DEBUFF,
     auraChange = "state",
@@ -947,10 +928,6 @@ function AuraContainers.RefreshHighlight(frame)
 end
 
 function AuraContainers.RefreshAvailability(frame, event)
-  if not frame then
-    return
-  end
-
   if event and frame.__puiGroupKind and ns.Pleebug:IsEnabled() then
     ns.Pleebug:TrackEvent("PUI_UF_AuraContainers", frame.__puiGroupKind .. ":" .. event)
   end

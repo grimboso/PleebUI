@@ -12,26 +12,22 @@ local function GetStyle()
   local profile = ns.PCM_DBExports.GetProfileBuffsDB()
   local style = profile.style
   local font = ns.PCM_DBExports.GetProfileBuffsViewerFontDB(VIEWER_KEY)
-  local border = owner.GetBorderConfig(VIEWER_KEY) or {}
-  local iconSize = tonumber(style.viewerSizes[VIEWER_KEY] or style.iconSize) or 36
-  local spacing = tonumber(style.viewerSpacing[VIEWER_KEY] or style.iconSpacing) or 1
-  local columns = tonumber(style.viewerColumns[VIEWER_KEY]) or 0
+  local border = owner.GetBorderConfig(VIEWER_KEY)
   local growth = style.viewerGrowth[VIEWER_KEY]
   if growth ~= "LEFT" and growth ~= "RIGHT" then
     growth = "CENTER"
   end
 
   return {
-    iconSize = iconSize,
-    spacing = spacing,
-    columns = columns,
+    iconSize = style.viewerSizes[VIEWER_KEY] or style.iconSize,
+    spacing = style.viewerSpacing[VIEWER_KEY] or style.iconSpacing,
+    columns = style.viewerColumns[VIEWER_KEY] or 0,
     growth = growth,
     backgroundColor = style.iconBgColor or { 0, 0, 0, 0.35 },
-    borderThickness = border.enabled ~= false and border.thickness or 0,
+    borderThickness = border.enabled and border.thickness or 0,
     borderColor = border.color,
     cooldownFont = font.cooldown,
     chargeFont = font.charge,
-    keybindFont = nil,
     swipe = ns.PCM_DBExports.GetViewerSwipeDB(VIEWER_KEY),
     refreshGlow = ns.PCM_DBExports.GetViewerRefreshGlowDB(VIEWER_KEY),
     counts = ns.PCM_DBExports.GetViewerCountDB(VIEWER_KEY),
@@ -44,7 +40,7 @@ end
 local function ApplyAnchor(frame)
   local db = ns.PCM_DBExports.GetProfileBuffsAnchorDB()
   local pos = db[VIEWER_KEY]
-  if type(pos) ~= "table" or not pos.point then
+  if not pos then
     pos = {
       point = "CENTER",
       rel = "UIParent",
@@ -56,7 +52,7 @@ local function ApplyAnchor(frame)
   end
 
   frame:ClearAllPoints()
-  frame:SetPoint("CENTER", UIParent, "CENTER", Round(tonumber(pos.x) or 0), Round(tonumber(pos.y) or 0))
+  frame:SetPoint("CENTER", UIParent, "CENTER", Round(pos.x), Round(pos.y))
 end
 
 local function SavePosition(frame)
@@ -66,8 +62,8 @@ local function SavePosition(frame)
     point = "CENTER",
     rel = "UIParent",
     relPoint = "CENTER",
-    x = Round(x or 0),
-    y = Round(y or 0),
+    x = Round(x),
+    y = Round(y),
   }
   ApplyAnchor(frame)
 end

@@ -914,7 +914,7 @@ function Installer:RefreshTheme()
 end
 
 function Addon:HandleOptionsPathOpened(path)
-  if type(path) ~= "table" or path[1] ~= "CooldownManager" or path[2] ~= "customTrackers" then
+  if not path or path[1] ~= "CooldownManager" or path[2] ~= "customTrackers" then
     return
   end
 

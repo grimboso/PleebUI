@@ -4,8 +4,9 @@ local Addon = ns.Addon
 local IconSkin = Addon:NewModule("IconSkin", "NumyAceEvent-3.0")
 ns.IconSkin = IconSkin
 
-local Pixel = ns.Pixel
 local Theme = ns.Theme
+
+local DEFAULT_BORDER_COLOR = { 0.20, 0.20, 0.24, 1 }
 
 local IconObjectState = setmetatable({}, { __mode = "k" })
 
@@ -20,177 +21,60 @@ local function GetIconObjectState(object)
 end
 
 local function ResolveIconTarget(target)
-
-  -- Direct texture
-  if target.GetObjectType and target:GetObjectType() == "Texture" then
+  if target:IsObjectType("Texture") then
     return target, target:GetParent()
   end
 
-  -- Frame.Icon
-  if target.Icon and target.Icon.GetObjectType
-     and target.Icon:GetObjectType() == "Texture" then
-    return target.Icon, target
-  end
-
-  -- Frame.icon
-  if target.icon and target.icon.GetObjectType
-     and target.icon:GetObjectType() == "Texture" then
-    return target.icon, target
-  end
-
-  return nil, target
+  return target.icon, target
 end
-
-
-
-local function HideTextureRegion(tex)
-  if not tex then return end
-  if tex.SetTexture then tex:SetTexture(nil) end
-  if tex.Hide then tex:Hide() end
-end
-
-local function HideFrameRegion(frame)
-  if not frame then return end
-  if frame.Hide then frame:Hide() end
-end
-
 
 function IconSkin.StripIconMasks(target, parent)
   local tex = target
   if parent == nil then
     tex, parent = ResolveIconTarget(target)
-    parent = parent or target
   end
 
-  if not tex then
-    return
-  end
+  tex:SetMask("")
 
-  parent = parent or (tex.GetParent and tex:GetParent()) or nil
-
-  if tex.SetMask then
-    tex:SetMask("")
-  end
-
-  if tex.GetMaskTexture and tex.RemoveMaskTexture then
-    while true do
-      local mt = tex:GetMaskTexture(1)
-      if not mt then
-        break
-      end
-      tex:RemoveMaskTexture(mt)
-      if mt.Hide then
-        mt:Hide()
-      end
+  while true do
+    local mask = tex:GetMaskTexture(1)
+    if not mask then
+      break
     end
+    tex:RemoveMaskTexture(mask)
+    mask:Hide()
   end
 
-  -- Named IconMask handle (very common in Blizzard templates).
-  if parent and parent.IconMask and tex.RemoveMaskTexture then
-    tex:RemoveMaskTexture(parent.IconMask)
-    if parent.IconMask.Hide then
-      parent.IconMask:Hide()
-    end
-  end
-
-  -- Any other MaskTexture regions on the parent.
-  if parent and parent.GetRegions then
-    local numRegions = parent.GetNumRegions and parent:GetNumRegions() or select("#", parent:GetRegions())
-    for i = 1, numRegions do
-      local r = select(i, parent:GetRegions())
-      if r and r.IsObjectType and r:IsObjectType("MaskTexture") then
-        if tex.RemoveMaskTexture then
-          tex:RemoveMaskTexture(r)
-        end
-        if r.Hide then
-          r:Hide()
-        end
-      elseif r and r.SetMask then
-        r:SetMask("")
-      end
-    end
-  end
-
-  if parent and parent.SetMask then
-    parent:SetMask("")
-  end
-end
-
-function IconSkin.StripNineSliceAndBackdrop(frame, opts)
-  opts = opts or {}
-
-  if not frame then
-    return
-  end
-
-  if not opts.keepBackdrop then
-    -- Classic NineSlice container
-    if frame.NineSlice then
-      local nsFrame = frame.NineSlice
-      if nsFrame.GetRegions then
-        local numRegions = nsFrame:GetNumRegions() or 0
-        for i = 1, numRegions do
-          local r = select(i, nsFrame:GetRegions())
-          if r and r.GetObjectType and r:GetObjectType() == "Texture" then
-            HideTextureRegion(r)
-          end
-        end
-      end
-      HideFrameRegion(nsFrame)
-    end
-
-    if opts.skipBackdropFrame ~= true then
-      local bg = Theme.EnsureBackdropFrame(frame)
-      if bg and bg.SetBackdrop then
-        bg:SetBackdrop(nil)
-      end
+  for _, region in ipairs({ parent:GetRegions() }) do
+    if region:IsObjectType("MaskTexture") then
+      region:Hide()
+    elseif region:IsObjectType("Texture") then
+      region:SetMask("")
     end
   end
 end
 
+function IconSkin.StripNineSliceAndBackdrop(frame)
+  if frame.NineSlice then
+    for _, region in ipairs({ frame.NineSlice:GetRegions() }) do
+      if region:IsObjectType("Texture") then
+        region:SetTexture(nil)
+        region:Hide()
+      end
+    end
+    frame.NineSlice:Hide()
+  end
 
-
+  Theme.EnsureBackdropFrame(frame):SetBackdrop(nil)
+end
 
 function IconSkin.MakeIconSquare(target, opts)
   local tex, parent = ResolveIconTarget(target)
 
-  opts = opts or {}
-
-  -- 1) Strip Blizzard-style rounded masks
   IconSkin.StripIconMasks(tex, parent)
 
-  -- 2) Apply crop (rounded-border removal) via texcoords
   local crop = opts.crop
-  local left, right, top, bottom
-
-  if type(crop) == "table" then
-    left, right, top, bottom = crop[1], crop[2], crop[3], crop[4]
-  else
-    local c = (type(crop) == "number") and crop or 0.08
-    left, right, top, bottom = c, 1 - c, c, 1 - c
-  end
-
-  tex:SetTexCoord(left, right, top, bottom)
-
-  -- 3) Optional size control on the *frame* if possible
-  local size = opts.size
-  local frame = parent or target
-
-  if size then
-    if type(size) == "table" then
-      local w = size[1] or size.w or 20
-      local h = size[2] or size.h or 20
-
-      w = Pixel.Round(w)
-      h = Pixel.Round(h)
-
-      frame:SetSize(w, h)
-    elseif type(size) == "number" then
-      local s = Pixel.Round(size)
-      frame:SetSize(s, s)
-    end
-  end
-
+  tex:SetTexCoord(crop, 1 - crop, crop, 1 - crop)
 end
 
 local InCombatLockdown = InCombatLockdown
@@ -198,21 +82,14 @@ local InCombatLockdown = InCombatLockdown
 local DEFAULT_SWIPE_TEXTURE = "Interface\\Buttons\\WHITE8X8"
 
 function IconSkin.SquareCooldown(cd)
-  if not cd or (cd.IsForbidden and cd:IsForbidden()) then
+  if cd:IsForbidden() then
     return
   end
 
-  if InCombatLockdown() then
-    if cd.IsProtected and cd:IsProtected() then
-      return
-    end
-    local p = cd.GetParent and cd:GetParent()
-    if p and p.IsProtected and p:IsProtected() then
-      return
-    end
+  local parent = cd:GetParent()
+  if InCombatLockdown() and (cd:IsProtected() or parent:IsProtected()) then
+    return
   end
-
-  local parent = cd:GetParent() or cd
 
   cd:ClearAllPoints()
   cd:SetAllPoints(parent)
@@ -260,27 +137,18 @@ local function HideBorderForFrame(frame)
     return
   end
 
-  if border.top    then border.top:Hide()    end
-  if border.bottom then border.bottom:Hide() end
-  if border.left   then border.left:Hide()   end
-  if border.right  then border.right:Hide()  end
+  border.top:Hide()
+  border.bottom:Hide()
+  border.left:Hide()
+  border.right:Hide()
 end
 
 function IconSkin.ApplySimpleBorder(target, thickness, color, placement, anchorRegion)
-  local tex, parent = ResolveIconTarget(target)
-  local frame = parent or target
+  local tex, frame = ResolveIconTarget(target)
 
-
-  thickness = tonumber(thickness) or 2
   if thickness <= 0 then
     HideBorderForFrame(frame)
     return
-  end
-
-  placement = (type(placement) == "string") and placement or "inside"
-  placement = placement:lower()
-  if placement ~= "outside" then
-    placement = "inside"
   end
 
   local r, g, b, a = 1, 1, 1, 1
@@ -295,9 +163,6 @@ function IconSkin.ApplySimpleBorder(target, thickness, color, placement, anchorR
   local border = EnsureBorderTextures(frame, anchorRegion)
   local anchor = anchorRegion or tex or frame
 
- ----
-  -- Position the 4 border lines: inside or outside.
- ----
   if placement == "outside" then
     -- Top (outside)
     border.top:ClearAllPoints()
@@ -369,121 +234,32 @@ function IconSkin.ApplySimpleBorder(target, thickness, color, placement, anchorR
   return border
 end
 
-function IconSkin.HideCooldownViewerDebuffAndPandemic(frame, opts)
-  opts = opts or {}
-
-  if not frame or (frame.IsForbidden and frame:IsForbidden()) then
-    return
-  end
-
-  if frame.DebuffBorder and opts.keepDebuffBorder ~= true then
-    local db = frame.DebuffBorder
-
-    if db.Texture then
-      local tex = db.Texture
-      if tex.SetAtlas then tex:SetAtlas(nil) end
-      if tex.SetTexture then tex:SetTexture(nil) end
-      if tex.SetAlpha then tex:SetAlpha(0) end
-    end
-
-    if db.SetAlpha then db:SetAlpha(0) end
-  end
-
-  if frame.PandemicIcon and opts.keepPandemicIcon ~= true then
-    local pi = frame.PandemicIcon
-
-    if pi.Texture then
-      local tex = pi.Texture
-      if tex.SetAtlas then tex:SetAtlas(nil) end
-      if tex.SetTexture then tex:SetTexture(nil) end
-      if tex.SetAlpha then tex:SetAlpha(0) end
-    end
-
-    if pi.SetAlpha then pi:SetAlpha(0) end
-  end
-end
-
-
-
 function IconSkin.ApplyBorder(target, opts)
-  opts = opts or {}
-
-  if InCombatLockdown() and target.IsProtected and target:IsProtected() then
+  if InCombatLockdown() and target:IsProtected() then
     IconSkin.QueueBorder(target, opts)
     return
   end
 
-  local enabled = opts.enabled
-  if enabled == nil then
-    enabled = true
-  end
+  local thickness = math.max(0, math.min(tonumber(opts.thickness) or 1, 8))
 
-  local thickness = tonumber(opts.thickness) or 1
-  if thickness < 0 then
-    thickness = 0
-
-  elseif thickness > 8 then
-    thickness = 8
-  end
-
-
-  -- Map logical thickness (0-6) to pixel-perfect UI units if FrameScale is available.
-  -- This makes 1 = 1 physical pixel, 2 = 2px, etc, instead of raw UI units
-  -- that can disappear at some UI scales.
-  if thickness > 0 then
-    local onePixel = ns.Pixel.GetOnePixel()
-    if onePixel and onePixel > 0 then
-      thickness = thickness * onePixel
-      if opts.anchorRegion then
-        thickness = PixelUtil.GetNearestPixelSize(thickness, opts.anchorRegion:GetEffectiveScale(), 1)
-      end
-    end
-  end
-
-
-  local color = opts.color or opts.colorOverride or opts.borderColor
-
-  if not color then
-    color = {
-      opts.r or 0.20,
-      opts.g or 0.20,
-      opts.b or 0.24,
-      opts.a or 1.00,
-    }
-  end
-
-
-  local _, parent = ResolveIconTarget(target)
-  local frame = parent or target
-
-
-  IconSkin.HideCooldownViewerDebuffAndPandemic(frame, opts)
-
-
-  if not enabled or thickness <= 0 then
-    if frame then
-      HideBorderForFrame(frame)
-    end
+  if opts.enabled == false or thickness == 0 then
+    local _, frame = ResolveIconTarget(target)
+    HideBorderForFrame(frame)
     return
   end
 
-  local placement = opts.placement or opts.borderPlacement
-  IconSkin.ApplySimpleBorder(target, thickness, color, placement, opts.anchorRegion)
+  -- Thickness counts physical pixels, so borders stay visible at every UI scale.
+  thickness = thickness * ns.Pixel.GetOnePixel()
+  if opts.anchorRegion then
+    thickness = PixelUtil.GetNearestPixelSize(thickness, opts.anchorRegion:GetEffectiveScale(), 1)
+  end
+
+  IconSkin.ApplySimpleBorder(target, thickness, opts.color or DEFAULT_BORDER_COLOR, opts.placement, opts.anchorRegion)
 end
 
-local function ApplyFontStringStyle(fs, opts)
-  if not fs or (fs.IsForbidden and fs:IsForbidden()) then return end
-  opts = opts or {}
+local function ApplyFontStringStyle(fs, fontPath, fontSize, flags, color, roleStyle)
+  if fs:IsForbidden() then return end
   local state = GetIconObjectState(fs)
-
-  local roleDefaults = opts.role and Theme.ResolveIconTextRole(opts.role) or nil
-  local use = roleDefaults or {}
-
-  -- Manual overrides from opts win over Theme.
-  local fontPath = ns.OptionsUtil.FetchFontPath(opts.font)
-  local size     = tonumber(opts.size or use.size) or nil
-  local flags    = opts.flags or use.flags or ""
-  local fontSize = Theme.ResolveFontSize(size or 12, opts.scope or "general")
 
   if state.fontPath ~= fontPath
     or state.fontSize ~= fontSize
@@ -492,66 +268,32 @@ local function ApplyFontStringStyle(fs, opts)
     state.fontPath = fontPath
     state.fontSize = fontSize
     state.fontFlags = flags
-    ns.Theme.SetRuntimeFont(fs, fontPath, fontSize, flags)
+    Theme.SetRuntimeFont(fs, fontPath, fontSize, flags)
   end
 
-  local color = opts.color or use.color
-  if color and fs.SetTextColor then
-    local r = color[1] or 1
-    local g = color[2] or 1
-    local b = color[3] or 1
-    local a = color[4] or 1
+  local r = color[1] or 1
+  local g = color[2] or 1
+  local b = color[3] or 1
+  local a = color[4] or 1
 
-    if state.textColorR ~= r
-      or state.textColorG ~= g
-      or state.textColorB ~= b
-      or state.textColorA ~= a
-    then
-      state.textColorR = r
-      state.textColorG = g
-      state.textColorB = b
-      state.textColorA = a
-      fs:SetTextColor(r, g, b, a)
-    end
+  if state.textColorR ~= r
+    or state.textColorG ~= g
+    or state.textColorB ~= b
+    or state.textColorA ~= a
+  then
+    state.textColorR = r
+    state.textColorG = g
+    state.textColorB = b
+    state.textColorA = a
+    fs:SetTextColor(r, g, b, a)
   end
 
-  local shadow = opts.shadow or use.shadow
-  if shadow and fs.SetShadowColor and fs.SetShadowOffset then
-    local sr = shadow[1] or 0
-    local sg = shadow[2] or 0
-    local sb = shadow[3] or 1
-    local sa = shadow[4] or 1
-    local sox = shadow[5] or 1
-    local soy = shadow[6] or -1
-
-    if state.shadowR ~= sr
-      or state.shadowG ~= sg
-      or state.shadowB ~= sb
-      or state.shadowA ~= sa
-      or state.shadowX ~= sox
-      or state.shadowY ~= soy
-    then
-      state.shadowR = sr
-      state.shadowG = sg
-      state.shadowB = sb
-      state.shadowA = sa
-      state.shadowX = sox
-      state.shadowY = soy
-      fs:SetShadowColor(sr, sg, sb, sa)
-      fs:SetShadowOffset(sox, soy)
-    end
-  end
-
-  local justifyH = opts.justifyH or use.justifyH
-  if justifyH and fs.SetJustifyH and state.justifyH ~= justifyH then
-    state.justifyH = justifyH
-    fs:SetJustifyH(justifyH)
-  end
-
-  local justifyV = opts.justifyV or use.justifyV
-  if justifyV and fs.SetJustifyV and state.justifyV ~= justifyV then
-    state.justifyV = justifyV
-    fs:SetJustifyV(justifyV)
+  if not state.roleStyled then
+    state.roleStyled = true
+    fs:SetShadowColor(unpack(roleStyle.shadow, 1, 4))
+    fs:SetShadowOffset(unpack(roleStyle.shadow, 5, 6))
+    fs:SetJustifyH(roleStyle.justifyH)
+    fs:SetJustifyV(roleStyle.justifyV)
   end
 end
 
@@ -637,55 +379,22 @@ function IconSkin.ResolveTextAnchor(role, point, offsetX, offsetY)
   return point, baseX + (tonumber(offsetX) or 0), baseY + (tonumber(offsetY) or 0)
 end
 
-local _puiCooldownTextStyleScratch = {}
-
-local function _PUI_GetCooldownTextStyleScratch()
-  for k in pairs(_puiCooldownTextStyleScratch) do
-    _puiCooldownTextStyleScratch[k] = nil
-  end
-  return _puiCooldownTextStyleScratch
-end
-
 function IconSkin.StyleCooldownText(cd, opts)
-  if not cd or (cd.IsForbidden and cd:IsForbidden()) then return end
-  opts = opts or {}
-  opts.role = opts.role or "cooldown"
+  if cd:IsForbidden() then return end
   local cooldownState = GetIconObjectState(cd)
 
-  local roleDefaults = Theme.ResolveIconTextRole(opts.role) or {}
+  local roleStyle = Theme.ResolveIconTextRole("cooldown")
   local fontPath = ns.OptionsUtil.FetchFontPath(opts.font)
-  local baseSize = tonumber(opts.size or roleDefaults.size)
-  if not baseSize then
-    baseSize = tonumber(IconSkin:GetGlobalCooldownFontSize())
-  end
-  baseSize = baseSize or 12
-  local size = Theme.ResolveFontSize(baseSize, opts.scope or "general")
-  local flags = opts.flags or roleDefaults.flags or ""
+  local size = Theme.ResolveFontSize(tonumber(opts.size or roleStyle.size), opts.scope or "general")
+  local flags = opts.flags or roleStyle.flags
 
-  local offsetX  = opts.offsetX
-  local offsetY  = opts.offsetY
-  local point, anchorX, anchorY = IconSkin.ResolveTextAnchor(
-    opts.role,
-    opts.point,
-    offsetX,
-    offsetY
-  )
-  local relativePoint = opts.relativePoint or point
-
-  -- Preferred path: resolve the cooldown text once, then drive both
-  -- SetCountdownFont and the FontString from PleebUI-owned settings.
   -- Do not inspect current FontString font data here; Midnight can return
   -- secret strings from frame APIs, and our own cached keys are enough.
   local fs = ResolveCooldownText(cd)
 
-  size = size or 12
-
-  if cd.SetCountdownFont
-    and (
-      cooldownState.countdownFontPath ~= fontPath
-      or cooldownState.countdownFontSize ~= size
-      or cooldownState.countdownFontFlags ~= flags
-    )
+  if cooldownState.countdownFontPath ~= fontPath
+    or cooldownState.countdownFontSize ~= size
+    or cooldownState.countdownFontFlags ~= flags
   then
     cooldownState.countdownFontPath = fontPath
     cooldownState.countdownFontSize = size
@@ -693,45 +402,27 @@ function IconSkin.StyleCooldownText(cd, opts)
     cd:SetCountdownFont(fontPath, size, flags)
   end
 
-  -- Always try to style the fontstring directly as well.
-  if fs then
-    local merged = _PUI_GetCooldownTextStyleScratch()
-    for k, v in pairs(opts) do
-      merged[k] = v
-    end
+  ApplyFontStringStyle(fs, fontPath, size, flags, opts.color or roleStyle.color, roleStyle)
 
-    if baseSize and not merged.size then
-      merged.size = baseSize
+  if opts.offsetX ~= nil or opts.offsetY ~= nil or opts.point ~= nil or opts.relativePoint ~= nil then
+    local point, x, y = IconSkin.ResolveTextAnchor("cooldown", opts.point, opts.offsetX, opts.offsetY)
+    local relativePoint = opts.relativePoint or point
+    local parent = cd:GetParent()
+    local fontState = GetIconObjectState(fs)
+    if fontState.offsetAnchorParent ~= parent
+      or fontState.offsetAnchorPoint ~= point
+      or fontState.offsetAnchorRelativePoint ~= relativePoint
+      or fontState.offsetAnchorX ~= x
+      or fontState.offsetAnchorY ~= y
+    then
+      fontState.offsetAnchorParent = parent
+      fontState.offsetAnchorPoint = point
+      fontState.offsetAnchorRelativePoint = relativePoint
+      fontState.offsetAnchorX = x
+      fontState.offsetAnchorY = y
+      fs:ClearAllPoints()
+      fs:SetPoint(point, parent, relativePoint, x, y)
     end
-    if flags and flags ~= "" and not merged.flags then
-      merged.flags = flags
-    end
-
-    ApplyFontStringStyle(fs, merged)
-
-    -- Optional anchor and XY offset on the icon.
-    if offsetX ~= nil or offsetY ~= nil or opts.point ~= nil or opts.relativePoint ~= nil then
-      local parent = cd:GetParent() or cd
-      local x = anchorX
-      local y = anchorY
-      local fontState = GetIconObjectState(fs)
-      if fontState.offsetAnchorParent ~= parent
-        or fontState.offsetAnchorPoint ~= point
-        or fontState.offsetAnchorRelativePoint ~= relativePoint
-        or fontState.offsetAnchorX ~= x
-        or fontState.offsetAnchorY ~= y
-      then
-        fontState.offsetAnchorParent = parent
-        fontState.offsetAnchorPoint = point
-        fontState.offsetAnchorRelativePoint = relativePoint
-        fontState.offsetAnchorX = x
-        fontState.offsetAnchorY = y
-        fs:ClearAllPoints()
-        fs:SetPoint(point, parent, relativePoint, x, y)
-      end
-    end
-
-    _PUI_GetCooldownTextStyleScratch()
   end
 end
 
@@ -743,14 +434,11 @@ local _fontQueueCooldown = setmetatable({}, { __mode = "k" })
 local _borderQueue = setmetatable({}, { __mode = "k" })
 
 function IconSkin.QueueCooldownText(cd, opts)
-  if not cd then
-    return
-  end
-  _fontQueueCooldown[cd] = opts or _fontQueueCooldown[cd] or { role = "cooldown" }
+  _fontQueueCooldown[cd] = opts
 end
 
 function IconSkin.QueueBorder(target, opts)
-  _borderQueue[target] = opts or _borderQueue[target] or {}
+  _borderQueue[target] = opts
 end
 
 function IconSkin.ProcessFontQueue()
@@ -776,20 +464,6 @@ function IconSkin.ProcessBorderQueue()
 end
 
 -- CooldownFrame_Set is a secure refresh path and must not be hooked for fonts.
-
-local COOLDOWN_FONT_DEFAULT_SIZE = 12
-
-function IconSkin:GetGlobalCooldownFontSize()
-  return self.db.profile.globalCooldownFontSize or COOLDOWN_FONT_DEFAULT_SIZE
-end
-
-function IconSkin:OnInitialize()
-  self.db = Addon.db:RegisterNamespace("IconSkin", {
-    profile = {
-      globalCooldownFontSize = COOLDOWN_FONT_DEFAULT_SIZE,
-    },
-  })
-end
 
 function IconSkin:OnEnable()
   self:RegisterEvent("PLAYER_LOGIN",            "HandleSafeFontPulse")

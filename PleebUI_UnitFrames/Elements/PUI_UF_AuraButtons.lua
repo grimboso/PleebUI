@@ -9,7 +9,6 @@ local CreateFrame = _G.CreateFrame
 local Enum = _G.Enum
 local math_max = _G.math.max
 local table_concat = _G.table.concat
-local tonumber = _G.tonumber
 local tostring = _G.tostring
 
 local Theme = ns.Theme
@@ -57,23 +56,6 @@ DurationFormatter:SetBreakpoints({
 })
 AuraButtons.DurationFormatter = DurationFormatter
 
-local function GetAppearance(element, kind, options)
-  if options and options.__puiAuraAppearance then
-    return options.__puiAuraAppearance
-  end
-
-  if element.__puiAuraAppearance then
-    return element.__puiAuraAppearance
-  end
-
-  local auraType = kind == "debuffs" and "HARMFUL" or "HELPFUL"
-  return ns.UFAuraFilters.BuildLegacyAppearance(element.__owner.__puiAuraContainerDB, auraType)
-end
-
-local function IsTooltipEnabled(appearance)
-  return appearance.tooltips ~= false
-end
-
 local function GetColorChannels(color)
   if color.GetRGBA then
     return color:GetRGBA()
@@ -86,7 +68,7 @@ local function GetColorChannels(color)
 end
 
 local function GetColorSignature(color)
-  local r, g, b, a = GetColorChannels(color or {})
+  local r, g, b, a = GetColorChannels(color)
   return table_concat({ tostring(r), tostring(g), tostring(b), tostring(a) }, ",")
 end
 
@@ -96,21 +78,21 @@ function AuraButtons.BuildAppearanceSignature(appearance)
     appearance.clickThrough == true and "1" or "0",
     appearance.disableSwipe == true and "1" or "0",
     appearance.disableCountdownText == true and "1" or "0",
-    tostring(appearance.borderSize or 0),
+    tostring(appearance.borderSize),
     GetColorSignature(appearance.borderColor),
-    tostring(appearance.dispelBorderSize or 0),
-    tostring(Theme.ResolveFontSize(tonumber(appearance.durationTextSize) or 11, "unitFrames")),
+    tostring(appearance.dispelBorderSize),
+    tostring(Theme.ResolveFontSize(appearance.durationTextSize, "unitFrames")),
     tostring(OptionsUtil.FetchFontPath(appearance.durationFont, false)),
-    tostring(Theme.NormalizeOutlineFlags(appearance.durationOutline or Theme.GetGlobalUIOutline()) or "OUTLINE"),
-    tostring(appearance.durationAnchor or "TOPLEFT"),
-    tostring(appearance.durationXOffset or 1),
-    tostring(appearance.durationYOffset or -1),
-    tostring(Theme.ResolveFontSize(tonumber(appearance.stackTextSize) or 11, "unitFrames")),
+    tostring(Theme.NormalizeOutlineFlags(appearance.durationOutline)),
+    tostring(appearance.durationAnchor),
+    tostring(appearance.durationXOffset),
+    tostring(appearance.durationYOffset),
+    tostring(Theme.ResolveFontSize(appearance.stackTextSize, "unitFrames")),
     tostring(OptionsUtil.FetchFontPath(appearance.stackFont, false)),
-    tostring(Theme.NormalizeOutlineFlags(appearance.stackOutline or Theme.GetGlobalUIOutline()) or "OUTLINE"),
-    tostring(appearance.stackAnchor or "BOTTOMRIGHT"),
-    tostring(appearance.stackXOffset or -1),
-    tostring(appearance.stackYOffset or 1),
+    tostring(Theme.NormalizeOutlineFlags(appearance.stackOutline)),
+    tostring(appearance.stackAnchor),
+    tostring(appearance.stackXOffset),
+    tostring(appearance.stackYOffset),
   }, "\31")
 end
 
@@ -142,7 +124,7 @@ local function EnsureSquareBorder(button, key, subLevel)
 end
 
 local function ApplySquareBorderLayout(border, button, size, manageVisibility)
-  size = math_max(0, Round((tonumber(size) or 0) * ns.Pixel.GetOnePixel()))
+  size = math_max(0, Round(size * ns.Pixel.GetOnePixel()))
 
   border.Top:ClearAllPoints()
   border.Top:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
@@ -185,7 +167,7 @@ local function ApplyStaticBorder(button, size, color)
 end
 
 local function ApplyAuraTextFont(fontString, fontKey, size, outline)
-  local flags = Theme.NormalizeOutlineFlags(outline or Theme.GetGlobalUIOutline()) or "OUTLINE"
+  local flags = Theme.NormalizeOutlineFlags(outline)
   local shadow = flags:find("^SHADOW") ~= nil
 
   if shadow then
@@ -195,7 +177,7 @@ local function ApplyAuraTextFont(fontString, fontKey, size, outline)
   ns.Theme.SetRuntimeFont(
     fontString,
     OptionsUtil.FetchFontPath(fontKey, false),
-    Theme.ResolveFontSize(tonumber(size) or 11, "unitFrames"),
+    Theme.ResolveFontSize(size, "unitFrames"),
     flags
   )
 
@@ -213,25 +195,8 @@ local function ApplyAuraTextPoint(fontString, button, anchor, xOffset, yOffset)
   fontString:SetPoint(anchor, button, anchor, Round(xOffset), Round(yOffset))
 end
 
-local function GetTextSettings(appearance)
-  return {
-    stackSize = tonumber(appearance.stackTextSize) or 11,
-    stackFont = appearance.stackFont,
-    stackOutline = appearance.stackOutline,
-    stackAnchor = appearance.stackAnchor or "BOTTOMRIGHT",
-    stackXOffset = tonumber(appearance.stackXOffset) or -1,
-    stackYOffset = tonumber(appearance.stackYOffset) or 1,
-    durationSize = tonumber(appearance.durationTextSize) or 11,
-    durationFont = appearance.durationFont,
-    durationOutline = appearance.durationOutline,
-    durationAnchor = appearance.durationAnchor or "TOPLEFT",
-    durationXOffset = tonumber(appearance.durationXOffset) or 1,
-    durationYOffset = tonumber(appearance.durationYOffset) or -1,
-  }
-end
-
 local function ApplyMouseSettings(button, appearance)
-  local tooltipEnabled = IsTooltipEnabled(appearance)
+  local tooltipEnabled = appearance.tooltips ~= false
   local clickEnabled = tooltipEnabled and appearance.clickThrough ~= true
 
   button:EnableMouse(tooltipEnabled)
@@ -262,42 +227,41 @@ local function CreateIconButtonParts(button)
 end
 
 function AuraButtons.ApplyButtonAppearance(button, appearance, size, renderScale)
-  local textSettings = GetTextSettings(appearance)
-  renderScale = tonumber(renderScale) or 1
-  size = math_max(Round(1), Round(tonumber(size) or 18))
+  renderScale = renderScale or 1
+  size = math_max(Round(1), Round(size))
 
   button:SetSize(size, size)
   button.Cooldown:SetDrawSwipe(appearance.disableSwipe ~= true)
   ApplyAuraTextFont(
     button.Count,
-    textSettings.stackFont,
-    textSettings.stackSize * renderScale,
-    textSettings.stackOutline
+    appearance.stackFont,
+    appearance.stackTextSize * renderScale,
+    appearance.stackOutline
   )
   ApplyAuraTextPoint(
     button.Count,
     button,
-    textSettings.stackAnchor,
-    textSettings.stackXOffset * renderScale,
-    textSettings.stackYOffset * renderScale
+    appearance.stackAnchor,
+    appearance.stackXOffset * renderScale,
+    appearance.stackYOffset * renderScale
   )
   ApplyAuraTextFont(
     button.Duration,
-    textSettings.durationFont,
-    textSettings.durationSize * renderScale,
-    textSettings.durationOutline
+    appearance.durationFont,
+    appearance.durationTextSize * renderScale,
+    appearance.durationOutline
   )
   ApplyAuraTextPoint(
     button.Duration,
     button,
-    textSettings.durationAnchor,
-    textSettings.durationXOffset * renderScale,
-    textSettings.durationYOffset * renderScale
+    appearance.durationAnchor,
+    appearance.durationXOffset * renderScale,
+    appearance.durationYOffset * renderScale
   )
   button.Duration:SetShown(appearance.disableCountdownText ~= true)
   ApplyStaticBorder(
     button,
-    (tonumber(appearance.borderSize) or 0) * renderScale,
+    appearance.borderSize * renderScale,
     appearance.borderColor
   )
 end
@@ -315,11 +279,11 @@ end
 
 function AuraButtons.CreateButton(element, options, button)
   local kind = options.__puiAuraKind
-  local size = math_max(Round(1), Round(tonumber(options.size) or 18))
+  local size = math_max(Round(1), Round(options.size))
   CreateIconButtonParts(button)
   local parts = AuraWidget.BindIconButton(button)
 
-  local appearance = GetAppearance(element, kind, options)
+  local appearance = options.__puiAuraAppearance
   button:SetDurationText(parts.duration, {
     textFormatter = DurationFormatter,
   })
@@ -365,15 +329,12 @@ end
 local P = select(1, ns.Pleebug:DropIn(AuraButtons, { name = "UnitFrames.AuraButtons" }))
 ApplyAuraTextFont = P:Def("AuraButtons.ApplyAuraTextFont", ApplyAuraTextFont)
 ApplyAuraTextPoint = P:Def("AuraButtons.ApplyAuraTextPoint", ApplyAuraTextPoint)
-GetAppearance = P:Def("AuraButtons.GetAppearance", GetAppearance)
 GetColorSignature = P:Def("AuraButtons.GetColorSignature", GetColorSignature)
 AuraButtons.BuildAppearanceSignature = P:Def("AuraButtons.BuildAppearanceSignature", AuraButtons.BuildAppearanceSignature)
-GetTextSettings = P:Def("AuraButtons.GetTextSettings", GetTextSettings)
 CreateIconButtonParts = P:Def("AuraButtons.CreateIconButtonParts", CreateIconButtonParts)
 AuraButtons.ApplyButtonAppearance = P:Def("AuraButtons.ApplyButtonAppearance", AuraButtons.ApplyButtonAppearance)
 AuraButtons.ApplyPreviewDispelBorder = P:Def("AuraButtons.ApplyPreviewDispelBorder", AuraButtons.ApplyPreviewDispelBorder)
 AuraButtons.CreateButton = P:Def("AuraButtons.CreateButton", AuraButtons.CreateButton)
-IsTooltipEnabled = P:Def("AuraButtons.IsTooltipEnabled", IsTooltipEnabled)
 GetColorChannels = P:Def("AuraButtons.GetColorChannels", GetColorChannels)
 CreateBorderTexture = P:Def("AuraButtons.CreateBorderTexture", CreateBorderTexture)
 EnsureSquareBorder = P:Def("AuraButtons.EnsureSquareBorder", EnsureSquareBorder)

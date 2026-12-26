@@ -19,7 +19,6 @@ local SeedAnchorDefaults = API.SeedAnchorDefaults
 local POSITION_DEFAULTS = API.RaidPositionDefaults
 
 local BRLWidgetFrame
-local BRLWidgetGhostMover
 local BRLWidgetBres
 local BRLWidgetLust
 local BRLLustGlow
@@ -105,11 +104,7 @@ local function BRL_CreateIcon(parent, textureID)
 
   ns.IconSkin.MakeIconSquare(f, { crop = 0.08 })
   ns.IconSkin.SquareCooldown(cd)
-  ns.IconSkin.ApplyBorder(f, {
-    enabled = true,
-    thickness = 2,
-    useThemeColor = true,
-  })
+  ns.IconSkin.ApplyBorder(f, { thickness = 2 })
 
   local count = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   count:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
@@ -122,10 +117,6 @@ end
 
 local function EnsureBresLustWidget()
   if BRLWidgetFrame then return BRLWidgetFrame end
-
-  local q = NormalizeDB()
-  local d = POSITION_DEFAULTS.bresLustWidget
-  q.bresLustWidgetAnchor = SeedAnchorDefaults(q.bresLustWidgetAnchor, d)
 
   local f = CreateFrame("Frame", "PleebUI_BresLustWidget", UIParent)
   BRLWidgetFrame = f
@@ -140,14 +131,14 @@ local function EnsureBresLustWidget()
 
   local function ApplyAnchor()
     local qq = NormalizeDB()
-    local a = qq.bresLustWidgetAnchor or d
+    local a = qq.bresLustWidgetAnchor
     f:ClearAllPoints()
-    f:SetPoint("CENTER", UIParent, "CENTER", a.x or d.x, a.y or d.y)
+    f:SetPoint("CENTER", UIParent, "CENTER", a.x, a.y)
   end
 
   local function ApplyLayout()
     local qq = NormalizeDB()
-    local size = Round(Clamp(qq.bresLustWidgetIconSize or 32, 16, 64))
+    local size = Round(qq.bresLustWidgetIconSize)
     local showBres = not not qq.bresWidgetEnable
     local showLust = not not qq.lustWidgetEnable
     local previous
@@ -192,27 +183,20 @@ local function EnsureBresLustWidget()
 end
 
 BRLWidget_UpdateGhostMover = function()
-  if not BRLWidgetFrame then
-    return
-  end
-
   local q = NormalizeDB()
   local d = POSITION_DEFAULTS.bresLustWidget
 
   local function SavePosition(frame)
     local qq = NormalizeDB()
-    qq.bresLustWidgetAnchor = qq.bresLustWidgetAnchor or {}
     local gx, gy = ns.FrameUtil.GetMoverOffsets(frame)
 
-    qq.bresLustWidgetAnchor.x = math.floor((gx or 0) + 0.5)
-    qq.bresLustWidgetAnchor.y = math.floor((gy or 0) + 0.5)
+    qq.bresLustWidgetAnchor.x = math.floor(gx + 0.5)
+    qq.bresLustWidgetAnchor.y = math.floor(gy + 0.5)
 
-    if BRLWidgetFrame and BRLWidgetFrame.__puiApplyAnchor then
-      BRLWidgetFrame.__puiApplyAnchor()
-    end
+    BRLWidgetFrame.__puiApplyAnchor()
   end
 
-  BRLWidgetGhostMover = ns.FrameUtil:EnsureGhostMover("quality_bres_lust_widget", {
+  ns.FrameUtil:EnsureGhostMover("quality_bres_lust_widget", {
     frameName = "PleebUI_BresLustWidgetGhostMover",
     label = "Battle resurrection and Bloodlust",
     moduleKey = "raidUtility",
@@ -230,8 +214,8 @@ BRLWidget_UpdateGhostMover = function()
       point = "CENTER",
       relativeTo = UIParent,
       relativePoint = "CENTER",
-      x = q.bresLustWidgetAnchor.x or d.x,
-      y = q.bresLustWidgetAnchor.y or d.y,
+      x = q.bresLustWidgetAnchor.x,
+      y = q.bresLustWidgetAnchor.y,
     },
     shouldShow = function()
       local qq = NormalizeDB()
@@ -239,7 +223,7 @@ BRLWidget_UpdateGhostMover = function()
         return false
       end
 
-      return ns.Flags.IsEditing and true or false
+      return ns.Flags.IsEditing
     end,
     optionsString = "CombatTools,groupTab",
     savePosition = SavePosition,
@@ -249,9 +233,7 @@ BRLWidget_UpdateGhostMover = function()
     resetPosition = function()
       local qq = NormalizeDB()
       qq.bresLustWidgetAnchor = SeedAnchorDefaults(nil, d)
-      if BRLWidgetFrame and BRLWidgetFrame.__puiApplyAnchor then
-        BRLWidgetFrame.__puiApplyAnchor()
-      end
+      BRLWidgetFrame.__puiApplyAnchor()
       BRLWidget_UpdateGhostMover()
     end,
     quickSettings = function()
@@ -357,7 +339,7 @@ local function BresLustWidget_SyncSatedState(startLustOnGain, forceDisplay)
 end
 
 local function BresLustWidget_OnPlayerAuraChanged()
-  if not BRLWidgetConfig or not BRLWidgetConfig.lustWidgetEnable then
+  if not BRLWidgetConfig.lustWidgetEnable then
     return
   end
 
@@ -380,12 +362,8 @@ BresLustWidget_Refresh = function(updateBres, updateLust)
     updateLust = true
   end
 
-  if not BRLWidgetConfig then
-    BRLWidgetConfig = NormalizeDB()
-  end
-
   local q = BRLWidgetConfig
-  local f = BRLWidgetFrame or EnsureBresLustWidget()
+  local f = BRLWidgetFrame
 
   if not q.bresWidgetEnable and not q.lustWidgetEnable then
     f:Hide()
@@ -496,9 +474,7 @@ local function ApplyBresLustWidget()
   BRLWidgetConfig = NormalizeDB()
   local f = EnsureBresLustWidget()
 
-  if f.__puiApplyLayout then
-    f.__puiApplyLayout()
-  end
+  f.__puiApplyLayout()
 
   BRLWidget_UpdateGhostMover()
   EnsureBresLustWidgetEvents(BRLWidgetConfig.bresWidgetEnable, BRLWidgetConfig.lustWidgetEnable)
@@ -653,51 +629,45 @@ local RaidUtility_Refresh
 local ApplyRaidUtility
 
 local function RaidUtility_GetExtraPullTimers()
-  local q = NormalizeDB()
-  q.raidUtilityExtraPullTimers = q.raidUtilityExtraPullTimers or {}
-  return q.raidUtilityExtraPullTimers
+  return NormalizeDB().raidUtilityExtraPullTimers
 end
 
 local function RaidUtility_GetPullTimerSeconds(extraIndex)
   if extraIndex then
     local timers = RaidUtility_GetExtraPullTimers()
-    return Clamp(tonumber(timers[extraIndex]) or 10, 1, 60)
+    return timers[extraIndex] or 10
   end
 
-  local q = NormalizeDB()
-  return Clamp(q.raidUtilityPullTimerSeconds or 10, 1, 60)
+  return NormalizeDB().raidUtilityPullTimerSeconds
 end
 
 local function RaidUtility_FormatPullButtonText(seconds)
-  return string.format("Pull (%d Sec)", Clamp(tonumber(seconds) or 10, 1, 60))
+  return string.format("Pull (%d Sec)", seconds)
 end
 
 local function RaidUtility_GetMarkerButtonSize(kind)
   local q = NormalizeDB()
   local spec = RAID_UTILITY_WINDOW_SPECS[kind]
-  return Round(Clamp(q[spec.buttonSizeKey] or 22, 18, 40))
+  return Round(q[spec.buttonSizeKey])
 end
 
 local function RaidUtility_Scaled(value)
-  return math.max(Round(1), Round(tonumber(value) or 0))
+  return math.max(Round(1), Round(value))
 end
 
 local function RaidUtility_UpdatePullButtonText()
-  local frame = RaidUtilityFrames.buttons
-  if frame and frame.buttons and frame.buttons.count then
-    frame.buttons.count:SetText(RaidUtility_FormatPullButtonText(RaidUtility_GetPullTimerSeconds()))
-  end
+  RaidUtilityFrames.buttons.buttons.count:SetText(RaidUtility_FormatPullButtonText(RaidUtility_GetPullTimerSeconds()))
 
   local timers = RaidUtility_GetExtraPullTimers()
   for i, button in ipairs(RaidUtilityExtraButtons) do
-    if button and timers[i] then
+    if timers[i] then
       button:SetText(RaidUtility_FormatPullButtonText(timers[i]))
     end
   end
 end
 
 local function RaidUtility_SetPullTimerSeconds(seconds, extraIndex)
-  local value = Clamp(tonumber(seconds) or 10, 1, 60)
+  local value = Clamp(seconds, 1, 60)
   local q = NormalizeDB()
 
   if extraIndex then
@@ -714,33 +684,20 @@ end
 
 local function RaidUtility_AddExtraPullTimer()
   local q = NormalizeDB()
-  local seconds = Clamp(q.raidUtilityPullTimerSeconds or 10, 1, 60)
+  local seconds = q.raidUtilityPullTimerSeconds
   local timers = q.raidUtilityExtraPullTimers
   local newIndex = #timers + 1
   timers[newIndex] = seconds
 
   if InCombatLockdown() then
     RaidUtilityPendingRefresh = true
-    local frame = RaidUtilityFrames.buttons
-    if frame and frame.buttons and frame.buttons.add then
-      frame.buttons.add:SetEnabled(false)
-    end
-    return
-  end
-
-  if not RaidUtilityFrames.buttons then
-    ApplyRaidUtility()
+    RaidUtilityFrames.buttons.buttons.add:SetEnabled(false)
     return
   end
 
   RaidUtility_EnsureExtraButtons()
   RaidUtility_UpdateLayout()
   RaidUtility_UpdatePullButtonText()
-
-  if RaidUtilityExtraButtons[newIndex] then
-    RaidUtilityExtraButtons[newIndex]._puiExtraPullIndex = newIndex
-    RaidUtilityExtraButtons[newIndex]:Show()
-  end
 
   RaidUtilityFrames.buttons:Show()
   RaidUtility_Refresh()
@@ -761,8 +718,8 @@ local function RaidUtility_DeleteExtraPullTimer(extraIndex)
 end
 
 local function RaidUtility_RunPullCommand(seconds)
-  local slashFn = SlashCmdList and (SlashCmdList.pull or SlashCmdList.PULL or SlashCmdList.BIGWIGSPULL or SlashCmdList.DRT_PULL or SlashCmdList.DEADLYBOSSMODSPULL)
-  if type(slashFn) == "function" then
+  local slashFn = SlashCmdList.pull or SlashCmdList.PULL or SlashCmdList.BIGWIGSPULL or SlashCmdList.DRT_PULL or SlashCmdList.DEADLYBOSSMODSPULL
+  if slashFn then
     slashFn(tostring(seconds))
     return true
   end
@@ -771,8 +728,6 @@ local function RaidUtility_RunPullCommand(seconds)
 end
 
 local function RaidUtility_StartPullTimer(seconds)
-  seconds = Clamp(tonumber(seconds) or RaidUtility_GetPullTimerSeconds(), 1, 60)
-
   if not RaidUtility_InGroup() then
     return
   end
@@ -813,15 +768,12 @@ local function RaidUtility_CommitPopupSeconds(seconds)
 end
 
 local function RaidUtility_EnsurePullTimerPopup()
-  if RaidUtilityPullTimerPopup and RaidUtilityPullTimerPopup.editBox then
+  if RaidUtilityPullTimerPopup then
     return RaidUtilityPullTimerPopup
   end
 
-  local popup = RaidUtilityPullTimerPopup
-  if not popup then
-    popup = CreateFrame("Frame", "PleebUI_RaidUtilityPullTimerPopup", UIParent, "BackdropTemplate")
-    RaidUtilityPullTimerPopup = popup
-  end
+  local popup = CreateFrame("Frame", "PleebUI_RaidUtilityPullTimerPopup", UIParent, "BackdropTemplate")
+  RaidUtilityPullTimerPopup = popup
 
   popup:SetFrameStrata("TOOLTIP")
   popup:SetFrameLevel(200)
@@ -831,75 +783,60 @@ local function RaidUtility_EnsurePullTimerPopup()
 
   ns.Theme.WidgetSkins.Frame(popup)
 
-  if not popup.label then
-    popup.label = popup:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    popup.label:SetText("Pull timer length")
-  end
-  popup.label:ClearAllPoints()
+  popup.label = popup:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  popup.label:SetText("Pull timer length")
   popup.label:SetPoint("TOP", popup, "TOP", 0, -8)
   ns.Theme.ApplyFont(popup.label, "body")
 
-  if not popup.editBox then
-    popup.editBox = CreateFrame("EditBox", nil, popup, "InputBoxTemplate")
-    popup.editBox:SetAutoFocus(false)
-    if popup.editBox.SetNumeric then
-      popup.editBox:SetNumeric(true)
+  popup.editBox = CreateFrame("EditBox", nil, popup, "InputBoxTemplate")
+  popup.editBox:SetAutoFocus(false)
+  popup.editBox:SetNumeric(true)
+  popup.editBox:SetMaxLetters(2)
+
+  popup.editBox:SetScript("OnEnterPressed", function(self)
+    local seconds = tonumber(self:GetText())
+    if seconds then
+      RaidUtility_CommitPopupSeconds(seconds)
     end
-    popup.editBox:SetMaxLetters(2)
+    popup:Hide()
+    self:ClearFocus()
+  end)
 
-    popup.editBox:SetScript("OnEnterPressed", function(self)
-      local seconds = tonumber(self:GetText() or "")
-      if seconds then
-        RaidUtility_CommitPopupSeconds(seconds)
-      end
-      popup:Hide()
-      self:ClearFocus()
-    end)
-
-    popup.editBox:SetScript("OnEscapePressed", function(self)
-      popup:Hide()
-      self:ClearFocus()
-    end)
-  end
+  popup.editBox:SetScript("OnEscapePressed", function(self)
+    popup:Hide()
+    self:ClearFocus()
+  end)
 
   popup.editBox:SetSize(48, 22)
   popup.editBox:SetJustifyH("CENTER")
 
   ns.Theme.WidgetSkins.UIEditBox(popup.editBox)
 
-  if not popup.okay then
-    popup.okay = CreateFrame("Button", nil, popup, "UIPanelButtonTemplate")
-    popup.okay:SetScript("OnClick", function()
-      local seconds = popup.editBox and tonumber(popup.editBox:GetText() or "")
-      if seconds then
-        RaidUtility_CommitPopupSeconds(seconds)
-      end
-      popup:Hide()
-    end)
-  end
+  popup.okay = CreateFrame("Button", nil, popup, "UIPanelButtonTemplate")
+  popup.okay:SetScript("OnClick", function()
+    local seconds = tonumber(popup.editBox:GetText())
+    if seconds then
+      RaidUtility_CommitPopupSeconds(seconds)
+    end
+    popup:Hide()
+  end)
   popup.okay:SetText("Okay")
   popup.okay:SetSize(72, 22)
   ns.Theme.WidgetSkins.Button(popup.okay)
 
-  if not popup.delete then
-    popup.delete = CreateFrame("Button", nil, popup, "UIPanelButtonTemplate")
-    popup.delete:SetScript("OnClick", function()
-      if RaidUtilityPopupTargetKind == "extra" and RaidUtilityPopupTargetIndex then
-        RaidUtility_DeleteExtraPullTimer(RaidUtilityPopupTargetIndex)
-      end
-      popup:Hide()
-    end)
-  end
+  popup.delete = CreateFrame("Button", nil, popup, "UIPanelButtonTemplate")
+  popup.delete:SetScript("OnClick", function()
+    RaidUtility_DeleteExtraPullTimer(RaidUtilityPopupTargetIndex)
+    popup:Hide()
+  end)
   popup.delete:SetText("Delete")
   popup.delete:SetSize(92, 22)
   ns.Theme.WidgetSkins.Button(popup.delete)
 
-  if not popup.cancel then
-    popup.cancel = CreateFrame("Button", nil, popup, "UIPanelButtonTemplate")
-    popup.cancel:SetScript("OnClick", function()
-      popup:Hide()
-    end)
-  end
+  popup.cancel = CreateFrame("Button", nil, popup, "UIPanelButtonTemplate")
+  popup.cancel:SetScript("OnClick", function()
+    popup:Hide()
+  end)
   popup.cancel:SetText("Cancel")
   popup.cancel:SetSize(92, 22)
   ns.Theme.WidgetSkins.Button(popup.cancel)
@@ -907,23 +844,17 @@ local function RaidUtility_EnsurePullTimerPopup()
   return popup
 end
 
-local function RaidUtility_ShowPullTimerDialog(targetKind, targetIndex, anchorOverride)
+local function RaidUtility_ShowPullTimerDialog(targetKind, targetIndex, anchor)
   local popup = RaidUtility_EnsurePullTimerPopup()
-  local frame = RaidUtilityFrames.buttons
-  local anchor = anchorOverride or (frame and frame.buttons and frame.buttons.count)
-  local showDelete = targetKind == "extra" and targetIndex and RaidUtility_GetExtraPullTimers()[targetIndex]
+  local showDelete = targetKind == "extra" and RaidUtility_GetExtraPullTimers()[targetIndex]
 
-  RaidUtilityPopupTargetKind = targetKind or "main"
+  RaidUtilityPopupTargetKind = targetKind
   RaidUtilityPopupTargetIndex = targetIndex
 
   popup:SetSize(showDelete and RaidUtility_Scaled(372) or RaidUtility_Scaled(252), RaidUtility_Scaled(58))
 
   popup:ClearAllPoints()
-  if anchor then
-    popup:SetPoint("BOTTOM", anchor, "TOP", 0, 6)
-  else
-    popup:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-  end
+  popup:SetPoint("BOTTOM", anchor, "TOP", 0, 6)
 
   popup.editBox:ClearAllPoints()
   popup.okay:ClearAllPoints()
@@ -945,20 +876,14 @@ local function RaidUtility_ShowPullTimerDialog(targetKind, targetIndex, anchorOv
     popup.delete:Hide()
   end
 
-  if popup.editBox then
-    popup.editBox:SetText(tostring(RaidUtility_GetPopupSeconds()))
-    popup:Show()
-    popup.editBox:SetFocus()
-    popup.editBox:HighlightText()
-  else
-    popup:Show()
-  end
+  popup.editBox:SetText(RaidUtility_GetPopupSeconds())
+  popup:Show()
+  popup.editBox:SetFocus()
+  popup.editBox:HighlightText()
 end
 
 RaidUtility_EnsureExtraButtons = function()
   local frame = RaidUtilityFrames.buttons
-  if not frame then return end
-
   local timers = RaidUtility_GetExtraPullTimers()
 
   for i = 1, #timers do
@@ -982,10 +907,7 @@ RaidUtility_EnsureExtraButtons = function()
   end
 
   for i = #timers + 1, #RaidUtilityExtraButtons do
-    local button = RaidUtilityExtraButtons[i]
-    if button then
-      button:Hide()
-    end
+    RaidUtilityExtraButtons[i]:Hide()
   end
 
   RaidUtility_UpdatePullButtonText()
@@ -994,30 +916,25 @@ end
 local function RaidUtility_ApplyAnchor(kind)
   local frame = RaidUtilityFrames[kind]
   local spec = RAID_UTILITY_WINDOW_SPECS[kind]
-  if not frame or not spec then return end
-
-  local q = NormalizeDB()
-  local anchor = q[spec.anchorKey] or spec.defaults
+  local anchor = NormalizeDB()[spec.anchorKey]
 
   frame:ClearAllPoints()
   frame:SetPoint(
     "CENTER",
     UIParent,
     "CENTER",
-    anchor.x or spec.defaults.x,
-    anchor.y or spec.defaults.y
+    anchor.x,
+    anchor.y
   )
 end
 
 local function RaidUtility_StoreAnchor(kind, sourceFrame)
   local spec = RAID_UTILITY_WINDOW_SPECS[kind]
-  if not spec or not sourceFrame then return end
-
   local q = NormalizeDB()
   local x, y = ns.FrameUtil.GetMoverOffsets(sourceFrame)
   q[spec.anchorKey] = {
-    x = math.floor((x or 0) + 0.5),
-    y = math.floor((y or 0) + 0.5),
+    x = math.floor(x + 0.5),
+    y = math.floor(y + 0.5),
   }
 end
 
@@ -1034,11 +951,9 @@ end
 local function RaidUtility_UpdateWindowAlpha(kind, forceShown, useFade)
   local frame = RaidUtilityFrames[kind]
   local spec = RAID_UTILITY_WINDOW_SPECS[kind]
-  if not frame or not spec then return end
-
   local q = NormalizeDB()
-  local shownAlpha = Clamp(q[spec.alphaKey] or 1, 0, 1)
-  local hiddenAlpha = Clamp(q[spec.fadeOutAlphaKey] or 0, 0, 1)
+  local shownAlpha = q[spec.alphaKey]
+  local hiddenAlpha = q[spec.fadeOutAlphaKey]
   local isHovered = frame:IsMouseOver()
   local shouldFadeOut = q[spec.mouseoverKey]
     and not forceShown
@@ -1091,7 +1006,7 @@ RaidUtility_AttachWindowMouseover = function(frame, kind)
 end
 
 local function RaidUtility_GetShortBinding(bindingAction)
-  local key = bindingAction and GetBindingKey(bindingAction)
+  local key = GetBindingKey(bindingAction)
   if key then
     return LibKeyBound:ToShortKey(key)
   end
@@ -1102,7 +1017,7 @@ local function RaidUtility_GetBindings(button)
   local output = ""
   for index = 1, select("#", GetBindingKey(button.bindingAction)) do
     local key = select(index, GetBindingKey(button.bindingAction))
-    if key and key ~= "" then
+    if key then
       if output ~= "" then output = output .. ", " end
       output = output .. GetBindingText(key, "KEY_")
     end
@@ -1125,44 +1040,28 @@ end
 local function RaidUtility_UpdateMarkerHotkey(button)
   local key = RaidUtility_GetShortBinding(button.bindingAction)
   button.HotKey:SetText(key or "")
-  button.HotKey:SetShown(key ~= nil and key ~= "")
+  button.HotKey:SetShown(key ~= nil)
 end
 
 local function RaidUtility_UpdateMarkerHotkeys()
   for _, kind in ipairs({ "raidMarkers", "worldMarkers" }) do
-    local frame = RaidUtilityFrames[kind]
-    if frame and frame.markers then
-      for index = 0, 8 do
-        RaidUtility_UpdateMarkerHotkey(frame.markers[index])
-      end
+    local markers = RaidUtilityFrames[kind].markers
+    for index = 0, 8 do
+      RaidUtility_UpdateMarkerHotkey(markers[index])
     end
   end
 end
 
 RaidUtility_SetTooltip = function(frame, title, text)
-  if not frame then
-    return
-  end
-
   frame:HookScript("OnEnter", function(self)
-    if not GameTooltip then
-      return
-    end
-
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    if title and title ~= "" then
-      GameTooltip:AddLine(title, 1, 0.82, 0)
-    end
-    if text and text ~= "" then
-      GameTooltip:AddLine(text, 1, 1, 1, true)
-    end
+    GameTooltip:AddLine(title, 1, 0.82, 0)
+    GameTooltip:AddLine(text, 1, 1, 1, true)
     GameTooltip:Show()
   end)
 
   frame:HookScript("OnLeave", function()
-    if GameTooltip then
-      GameTooltip:Hide()
-    end
+    GameTooltip:Hide()
   end)
 end
 
@@ -1177,22 +1076,20 @@ RaidUtility_CreateTextButton = function(parent, label, width, onClick)
 
   ns.Theme.WidgetSkins.Frame(b)
 
-  if b.SetNormalTexture then b:SetNormalTexture("") end
-  if b.SetPushedTexture then b:SetPushedTexture("") end
-  if b.SetHighlightTexture then b:SetHighlightTexture("") end
-  if b.SetDisabledTexture then b:SetDisabledTexture("") end
+  b:SetNormalTexture("")
+  b:SetPushedTexture("")
+  b:SetHighlightTexture("")
+  b:SetDisabledTexture("")
 
   local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   fs:SetPoint("CENTER", b, "CENTER", 0, 0)
-  fs:SetText(label or "")
+  fs:SetText(label)
   b.label = fs
 
   ns.Theme.ApplyFont(fs, "tiny")
 
   function b:SetText(text)
-    if self.label then
-      self.label:SetText(text or "")
-    end
+    self.label:SetText(text)
   end
 
   local function UpdateButtonState(self)
@@ -1201,19 +1098,15 @@ RaidUtility_CreateTextButton = function(parent, label, width, onClick)
     else
       self:SetAlpha(0.45)
     end
-    if self.label then
-      self.label:ClearAllPoints()
-      self.label:SetPoint("CENTER", self, "CENTER", 0, 0)
-    end
+    self.label:ClearAllPoints()
+    self.label:SetPoint("CENTER", self, "CENTER", 0, 0)
   end
 
   b:HookScript("OnMouseDown", function(self)
     if not self:IsEnabled() then return end
     self:SetAlpha(0.75)
-    if self.label then
-      self.label:ClearAllPoints()
-      self.label:SetPoint("CENTER", self, "CENTER", 1, -1)
-    end
+    self.label:ClearAllPoints()
+    self.label:SetPoint("CENTER", self, "CENTER", 1, -1)
   end)
 
   b:HookScript("OnMouseUp", UpdateButtonState)
@@ -1228,7 +1121,7 @@ end
 local function RaidUtility_CreateHeader(parent, text)
   local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   fs:SetJustifyH("LEFT")
-  fs:SetText(text or "")
+  fs:SetText(text)
 
   ns.Theme.ApplyFont(fs, "tiny")
 
@@ -1258,43 +1151,24 @@ local WORLD_MARKER_ICON_ORDER = {
 }
 
 local function RaidUtility_SetClearIcon(button)
-  local tex = button.icon
-  if not tex then
-    tex = button:CreateTexture(nil, "ARTWORK")
-    tex:SetPoint("TOPLEFT", button, "TOPLEFT", 3, -3)
-    tex:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -3, 3)
-    button.icon = tex
-  end
+  local tex = button:CreateTexture(nil, "ARTWORK")
+  tex:SetPoint("TOPLEFT", button, "TOPLEFT", 3, -3)
+  tex:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -3, 3)
+  button.icon = tex
 
-  if tex.SetAtlas then
-    tex:SetAtlas("talents-button-reset")
-  else
-    tex:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
-    tex:SetTexCoord(0, 1, 0, 1)
-  end
-
-  tex:Show()
+  tex:SetAtlas("talents-button-reset")
 end
 
 local function RaidUtility_ApplyMarkerIcon(button, iconIndex)
-  local tex = button.icon
-  if not tex then
-    tex = button:CreateTexture(nil, "ARTWORK")
-    tex:SetPoint("TOPLEFT", button, "TOPLEFT", 3, -3)
-    tex:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -3, 3)
-    button.icon = tex
-  end
+  local tex = button:CreateTexture(nil, "ARTWORK")
+  tex:SetPoint("TOPLEFT", button, "TOPLEFT", 3, -3)
+  tex:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -3, 3)
+  button.icon = tex
 
   tex:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
 
   local coords = RAID_TARGET_TCOORDS[iconIndex]
-  if coords then
-    tex:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-  else
-    tex:SetTexCoord(0, 1, 0, 1)
-  end
-
-  tex:Show()
+  tex:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
 end
 
 local function RaidUtility_CreateMarkerButton(parent, kind, index, size)
@@ -1315,16 +1189,14 @@ local function RaidUtility_CreateMarkerButton(parent, kind, index, size)
   b.index = index
   b.bindingAction = bindingAction
 
-  if b.RegisterForClicks then
-    b:RegisterForClicks("AnyUp", "AnyDown")
-  end
+  b:RegisterForClicks("AnyUp", "AnyDown")
 
   ns.Theme.WidgetSkins.Frame(b)
 
-  if b.SetNormalTexture then b:SetNormalTexture("") end
-  if b.SetPushedTexture then b:SetPushedTexture("") end
-  if b.SetHighlightTexture then b:SetHighlightTexture("") end
-  if b.SetDisabledTexture then b:SetDisabledTexture("") end
+  b:SetNormalTexture("")
+  b:SetPushedTexture("")
+  b:SetHighlightTexture("")
+  b:SetDisabledTexture("")
 
   if kind == "raidMarkers" then
     b:SetAttribute("type", "macro")
@@ -1334,7 +1206,7 @@ local function RaidUtility_CreateMarkerButton(parent, kind, index, size)
     if index == 0 then
       b:SetAttribute("action", "clear-all")
     else
-      local markerIndex = WORLD_MARKER_ICON_ORDER[index] or index
+      local markerIndex = WORLD_MARKER_ICON_ORDER[index]
       b:SetAttribute("marker", markerIndex)
       b:SetAttribute("action1", "set")
       b:SetAttribute("action2", "clear")
@@ -1351,13 +1223,13 @@ local function RaidUtility_CreateMarkerButton(parent, kind, index, size)
     if index == 0 then
       RaidUtility_SetTooltip(b, "Clear Raid Marker", "Removes the current raid marker from your target.")
     else
-      RaidUtility_SetTooltip(b, "Raid Marker: " .. (RAID_MARKER_NAMES[index] or tostring(index)), "Sets this raid marker on your current target.")
+      RaidUtility_SetTooltip(b, "Raid Marker: " .. RAID_MARKER_NAMES[index], "Sets this raid marker on your current target.")
     end
   else
     if index == 0 then
       RaidUtility_SetTooltip(b, "Clear All World Markers", "Clears all active world markers.")
     else
-      RaidUtility_SetTooltip(b, "World Marker: " .. (RAID_MARKER_NAMES[index] or tostring(index)), "Left-click places this world marker.\nRight-click clears this world marker.")
+      RaidUtility_SetTooltip(b, "World Marker: " .. RAID_MARKER_NAMES[index], "Left-click places this world marker.\nRight-click clears this world marker.")
     end
   end
 
@@ -1377,10 +1249,10 @@ local function RaidUtility_CreateMarkerButton(parent, kind, index, size)
   b.GetActionName = function(self)
     if self.kind == "raidMarkers" then
       return self.index == 0 and "Clear raid marker"
-        or ((RAID_MARKER_NAMES[self.index] or tostring(self.index)) .. " raid marker")
+        or (RAID_MARKER_NAMES[self.index] .. " raid marker")
     end
     return self.index == 0 and "Clear all world markers"
-      or ((RAID_MARKER_NAMES[self.index] or tostring(self.index)) .. " world marker")
+      or (RAID_MARKER_NAMES[self.index] .. " world marker")
   end
 
   b:HookScript("OnEnter", function(self)
@@ -1398,7 +1270,6 @@ RaidUtility_UpdateLayout = function()
   local buttonsFrame = RaidUtilityFrames.buttons
   local raidMarkersFrame = RaidUtilityFrames.raidMarkers
   local worldMarkersFrame = RaidUtilityFrames.worldMarkers
-  if not buttonsFrame or not raidMarkersFrame or not worldMarkersFrame then return end
 
   local layoutSizeChanged = false
   local function SetWindowSize(frame, width, height)
@@ -1444,36 +1315,30 @@ RaidUtility_UpdateLayout = function()
 
   local previous = nil
   for _, key in ipairs({ "ready", "roles", "cancel", "count", "add" }) do
-    local button = buttonsFrame.buttons and buttonsFrame.buttons[key]
-    if button then
-      button:SetSize(buttonWidths[key] or buttonHeight, buttonHeight)
-      button:ClearAllPoints()
-      if not previous then
-        button:SetPoint("TOPLEFT", buttonsFrame, "TOPLEFT", sidePad, -(topPad + headerHeight + gap))
-      else
-        button:SetPoint("LEFT", previous, "RIGHT", gap, 0)
-      end
-      previous = button
+    local button = buttonsFrame.buttons[key]
+    button:SetSize(buttonWidths[key], buttonHeight)
+    button:ClearAllPoints()
+    if not previous then
+      button:SetPoint("TOPLEFT", buttonsFrame, "TOPLEFT", sidePad, -(topPad + headerHeight + gap))
+    else
+      button:SetPoint("LEFT", previous, "RIGHT", gap, 0)
     end
+    previous = button
   end
 
-  if extraCount > 0 then
-    for i = 1, extraCount do
-      local button = RaidUtilityExtraButtons[i]
-      if button then
-        local row = math.floor((i - 1) / extraColumns)
-        local col = (i - 1) % extraColumns
-        button:SetSize(extraButtonWidth, buttonHeight)
-        button:ClearAllPoints()
-        button:SetPoint(
-          "TOPLEFT",
-          buttonsFrame,
-          "TOPLEFT",
-          sidePad + (col * (extraButtonWidth + gap)),
-          -(topPad + headerHeight + gap + buttonHeight + gap + (row * (buttonHeight + gap)))
-        )
-      end
-    end
+  for i = 1, #RaidUtilityExtraButtons do
+    local button = RaidUtilityExtraButtons[i]
+    local row = math.floor((i - 1) / extraColumns)
+    local col = (i - 1) % extraColumns
+    button:SetSize(extraButtonWidth, buttonHeight)
+    button:ClearAllPoints()
+    button:SetPoint(
+      "TOPLEFT",
+      buttonsFrame,
+      "TOPLEFT",
+      sidePad + (col * (extraButtonWidth + gap)),
+      -(topPad + headerHeight + gap + buttonHeight + gap + (row * (buttonHeight + gap)))
+    )
   end
 
   for _, kind in ipairs({ "raidMarkers", "worldMarkers" }) do
@@ -1524,7 +1389,6 @@ local function RaidUtility_SetWindowShown(kind, shown)
   local frame = RaidUtilityFrames[kind]
   local spec = RAID_UTILITY_WINDOW_SPECS[kind]
   local q = NormalizeDB()
-  if not frame or not spec then return end
 
   if shown then
     if q[spec.hideInCombatKey] and not q[spec.mouseoverKey] then
@@ -1543,7 +1407,6 @@ end
 
 RaidUtility_Refresh = function()
   local q = NormalizeDB()
-  if not RaidUtilityFrames.buttons then return end
 
   if InCombatLockdown() then
     RaidUtilityPendingRefresh = true
@@ -1578,39 +1441,21 @@ RaidUtility_Refresh = function()
     RaidUtilityPullTimerPopup:Hide()
   end
 
-  if buttonsFrame.buttons then
-    if buttonsFrame.buttons.ready then
-      buttonsFrame.buttons.ready:SetEnabled(buttonsEnabled and hasPermission)
-    end
-    if buttonsFrame.buttons.roles then
-      buttonsFrame.buttons.roles:SetEnabled(buttonsEnabled and hasPermission)
-    end
-    if buttonsFrame.buttons.cancel then
-      buttonsFrame.buttons.cancel:SetEnabled(buttonsEnabled and inGroup)
-    end
-    if buttonsFrame.buttons.count then
-      buttonsFrame.buttons.count:SetEnabled(buttonsEnabled and inGroup)
-      RaidUtility_UpdatePullButtonText()
-    end
-    if buttonsFrame.buttons.add then
-      buttonsFrame.buttons.add:SetEnabled(buttonsEnabled and not RaidUtilityPendingRefresh)
-    end
-  end
+  local buttons = buttonsFrame.buttons
+  buttons.ready:SetEnabled(buttonsEnabled and hasPermission)
+  buttons.roles:SetEnabled(buttonsEnabled and hasPermission)
+  buttons.cancel:SetEnabled(buttonsEnabled and inGroup)
+  buttons.count:SetEnabled(buttonsEnabled and inGroup)
+  buttons.add:SetEnabled(buttonsEnabled)
 
   for i, button in ipairs(RaidUtilityExtraButtons) do
-    if button then
-      button:SetShown(not not extraTimers[i])
-      button:SetEnabled(buttonsEnabled and inGroup)
-    end
+    button:SetShown(extraTimers[i] ~= nil)
+    button:SetEnabled(buttonsEnabled and inGroup)
   end
 
   for index = 0, 8 do
-    if raidMarkersFrame.markers[index] then
-      raidMarkersFrame.markers[index]:SetEnabled(raidMarkersEnabled and hasPermission)
-    end
-    if worldMarkersFrame.markers[index] then
-      worldMarkersFrame.markers[index]:SetEnabled(worldMarkersEnabled and hasPermission)
-    end
+    raidMarkersFrame.markers[index]:SetEnabled(raidMarkersEnabled and hasPermission)
+    worldMarkersFrame.markers[index]:SetEnabled(worldMarkersEnabled and hasPermission)
   end
 
   if raidMarkersEnabled or worldMarkersEnabled then
@@ -1735,53 +1580,51 @@ RaidUtility_UpdateGhostMovers = function()
     local windowKind = kind
     local frame = RaidUtilityFrames[kind]
     local spec = RAID_UTILITY_WINDOW_SPECS[kind]
-    if frame then
-      local anchor = q[spec.anchorKey] or spec.defaults
+    local anchor = q[spec.anchorKey]
 
-      local function SavePosition(mover)
-        RaidUtility_StoreAnchor(windowKind, mover)
-        RaidUtility_ApplyAnchor(windowKind)
-      end
-
-      RaidUtilityGhostMovers[kind] = ns.FrameUtil:EnsureGhostMover(spec.moverKey, {
-        frameName = spec.ghostFrameName,
-        label = spec.title,
-        moduleKey = "raidUtility",
-        moduleLabel = "Raid Utility",
-        liveFrame = frame,
-        useOverlayDrag = false,
-        smartSnap = {
-          family = "raidUtility",
-          isRuntimeActive = function()
-            return NormalizeDB()[spec.enabledKey] == true
-          end,
-        },
-        fallbackAnchor = {
-          point = "CENTER",
-          relativeTo = UIParent,
-          relativePoint = "CENTER",
-          x = anchor.x or spec.defaults.x,
-          y = anchor.y or spec.defaults.y,
-        },
-        shouldShow = function()
-          local current = NormalizeDB()
-          RaidUtility_UpdateWindowAlpha(windowKind, false, false)
-          return current[spec.enabledKey] == true and ns.Flags.IsEditing and true or false
-        end,
-        optionsString = "CombatTools,groupTab",
-        savePosition = SavePosition,
-        resetPosition = function()
-          local current = NormalizeDB()
-          current[spec.anchorKey] = SeedAnchorDefaults(nil, spec.defaults)
-          RaidUtility_ApplyAnchor(windowKind)
-          RaidUtility_UpdateGhostMovers()
-          ns.FrameUtil.RelayoutSmartSnapCluster(spec.moverKey, true)
-        end,
-        quickSettings = function()
-          return RaidUtility_BuildQuickSettings(windowKind)
-        end,
-      })
+    local function SavePosition(mover)
+      RaidUtility_StoreAnchor(windowKind, mover)
+      RaidUtility_ApplyAnchor(windowKind)
     end
+
+    RaidUtilityGhostMovers[kind] = ns.FrameUtil:EnsureGhostMover(spec.moverKey, {
+      frameName = spec.ghostFrameName,
+      label = spec.title,
+      moduleKey = "raidUtility",
+      moduleLabel = "Raid Utility",
+      liveFrame = frame,
+      useOverlayDrag = false,
+      smartSnap = {
+        family = "raidUtility",
+        isRuntimeActive = function()
+          return NormalizeDB()[spec.enabledKey] == true
+        end,
+      },
+      fallbackAnchor = {
+        point = "CENTER",
+        relativeTo = UIParent,
+        relativePoint = "CENTER",
+        x = anchor.x,
+        y = anchor.y,
+      },
+      shouldShow = function()
+        local current = NormalizeDB()
+        RaidUtility_UpdateWindowAlpha(windowKind, false, false)
+        return current[spec.enabledKey] == true and ns.Flags.IsEditing
+      end,
+      optionsString = "CombatTools,groupTab",
+      savePosition = SavePosition,
+      resetPosition = function()
+        local current = NormalizeDB()
+        current[spec.anchorKey] = SeedAnchorDefaults(nil, spec.defaults)
+        RaidUtility_ApplyAnchor(windowKind)
+        RaidUtility_UpdateGhostMovers()
+        ns.FrameUtil.RelayoutSmartSnapCluster(spec.moverKey, true)
+      end,
+      quickSettings = function()
+        return RaidUtility_BuildQuickSettings(windowKind)
+      end,
+    })
   end
 end
 
@@ -1791,9 +1634,7 @@ RaidUtility_ShowDragGhosts = function()
   for _, kind in ipairs(RAID_UTILITY_WINDOW_ORDER) do
     local mover = RaidUtilityGhostMovers[kind]
     local spec = RAID_UTILITY_WINDOW_SPECS[kind]
-    if mover then
-      ns.FrameUtil.SetMoverFrameVisible(mover, q[spec.enabledKey] == true)
-    end
+    ns.FrameUtil.SetMoverFrameVisible(mover, q[spec.enabledKey] == true)
   end
 end
 
@@ -1834,11 +1675,9 @@ local function RaidUtility_SyncLiveWindowsToGhosts()
   for _, kind in ipairs(RAID_UTILITY_WINDOW_ORDER) do
     local mover = RaidUtilityGhostMovers[kind]
     local frame = RaidUtilityFrames[kind]
-    if mover and frame then
-      local x, y = ns.FrameUtil.GetMoverOffsets(mover)
-      frame:ClearAllPoints()
-      frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
-    end
+    local x, y = ns.FrameUtil.GetMoverOffsets(mover)
+    frame:ClearAllPoints()
+    frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
   end
 end
 
@@ -2006,6 +1845,9 @@ local function EnsureRaidUtility()
     frame.dragDriver = dragDriver
   end
 
+  RaidUtilityFrames.raidMarkers.markers = {}
+  RaidUtilityFrames.worldMarkers.markers = {}
+
   local buttonsFrame = RaidUtilityFrames.buttons
   buttonsFrame.buttons = {}
 
@@ -2049,7 +1891,6 @@ local function EnsureRaidUtility()
   for i = 0, 8 do
     for _, kind in ipairs({ "raidMarkers", "worldMarkers" }) do
       local frame = RaidUtilityFrames[kind]
-      frame.markers = frame.markers or {}
       frame.markers[i] = RaidUtility_CreateMarkerButton(
         frame,
         kind,
@@ -2258,7 +2099,7 @@ function Module.BuildRaidUtilityOptions(ctx)
         max = 1,
         step = 0.05,
         get = function()
-          return Clamp(tonumber(ctx.GetQ()[spec.alphaKey]) or 1, 0, 1)
+          return ctx.GetQ()[spec.alphaKey]
         end,
         set = function(_, value)
           SetRaidUtilityOption(spec.alphaKey, Clamp(value, 0, 1))
@@ -2274,7 +2115,7 @@ function Module.BuildRaidUtilityOptions(ctx)
         step = 0.05,
         disabled = function() return ctx.GetQ()[spec.mouseoverKey] ~= true end,
         get = function()
-          return Clamp(tonumber(ctx.GetQ()[spec.fadeOutAlphaKey]) or 0, 0, 1)
+          return ctx.GetQ()[spec.fadeOutAlphaKey]
         end,
         set = function(_, value)
           SetRaidUtilityOption(spec.fadeOutAlphaKey, Clamp(value, 0, 1))
@@ -2290,7 +2131,7 @@ function Module.BuildRaidUtilityOptions(ctx)
         step = 0.5,
         disabled = function() return ctx.GetQ()[spec.mouseoverKey] ~= true end,
         get = function()
-          return Clamp(tonumber(ctx.GetQ()[spec.fadeOutDurationKey]) or 0, 0, 10)
+          return ctx.GetQ()[spec.fadeOutDurationKey]
         end,
         set = function(_, value)
           SetRaidUtilityOption(spec.fadeOutDurationKey, Clamp(value, 0, 10))
@@ -2317,7 +2158,7 @@ function Module.BuildRaidUtilityOptions(ctx)
         step = 1,
         bigStep = 1,
         get = function()
-          return Clamp(tonumber(ctx.GetQ()[spec.buttonSizeKey]) or 22, 18, 40)
+          return ctx.GetQ()[spec.buttonSizeKey]
         end,
         set = function(_, value)
           SetRaidUtilityOption(spec.buttonSizeKey, Clamp(value, 18, 40))

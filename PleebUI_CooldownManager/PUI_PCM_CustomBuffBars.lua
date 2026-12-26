@@ -20,6 +20,8 @@ local _G = _G
 local Theme = ns.Theme
 local Pixel = ns.Pixel
 local Round = Pixel.Round
+local Clamp = ns.Util.Clamp
+local UnpackColor = ns.Util.UnpackColor
 local FrameScale = ns.FrameScale
 local AuraWidget = ns.AuraWidget
 local Glow = ns.Glow
@@ -27,7 +29,6 @@ local AuraSlotDriver = ns.AuraSlotDriver
 local BarWidget = ns.BarWidget
 local FrameUtil = ns.FrameUtil
 local PCMRuntime = ns.PCMRuntime
-local Presentation = ns.Presentation
 local PCMPresentation = ns.PCMPresentation
 local CustomIcons = ns.PCMCustomIcons
 local DurationSource = ns.PCMCustomDurationSource
@@ -46,27 +47,12 @@ local PLAYER_CLASS_COLOR = RAID_CLASS_COLORS[PLAYER_CLASS]
 
 
 local VIEWER_KEY = "BuffIconCooldownViewer"
+local DEFAULT_BACKGROUND_COLOR = { 0.12, 0.12, 0.12, 0.95 }
+local DEFAULT_BORDER_COLOR = { 0.20, 0.20, 0.24, 1 }
 
 local _cache = {
   cm = nil,
 }
-
--- BB must not write custom fields onto Blizzard frames (Midnight "secret" taint risk).
--- Store all per-frame state in weak-key tables instead.
-local _bbState = setmetatable({}, { __mode = "k" })
-
-local function _BB_State(obj)
-  if not obj then
-    return nil
-  end
-
-  local st = _bbState[obj]
-  if not st then
-    st = {}
-    _bbState[obj] = st
-  end
-  return st
-end
 
 local function _GetBuffsDB()
   if not _cache.cm then
@@ -92,75 +78,31 @@ local _CustomBars = {
 
 _CustomBars._lastCombatState = nil
 
--- Find the Blizzard cooldown "numbers" FontString on a CooldownFrame.
--- Works even if the region name differs across versions.
-local function PUI_GetCooldownNumbersFontString(cooldownFrame)
-  if not cooldownFrame or not cooldownFrame.GetRegions then
-    return nil
-  end
-
-  local st = _BB_State(cooldownFrame)
-  if st and st.numbersFS and st.numbersFS.GetObjectType then
-    return st.numbersFS
-  end
-
-  local best
-  local numRegions = select("#", cooldownFrame:GetRegions())
-  for i = 1, numRegions do
-    local r = select(i, cooldownFrame:GetRegions())
-    if r and r.GetObjectType and r:GetObjectType() == "FontString" then
-      local name = r.GetName and r:GetName() or nil
-      if name and (name:find("Cooldown", 1, true) or name:find("Count", 1, true) or name:find("Text", 1, true)) then
-        best = r
-        break
-      end
-      best = best or r
-    end
-  end
-
-  if st then
-    st.numbersFS = best
-  end
-  return best
-end
-
-local _customBarsDefaultsGen = 2
-
-local function _CustomBars_EnsureDefaults(cfg, id)
-  cfg = cfg or {}
-  ns.Modules.CooldownManager:NormalizeSpecAssignments(cfg)
-  ns.Modules.CooldownManager:NormalizeCustomBarBuffGlow(cfg)
-  cfg.kind = (type(cfg.kind) == "string" and cfg.kind ~= "") and cfg.kind or "stack"
-  ns.Modules.CooldownManager:NormalizeCustomTrackerPresentation(cfg, cfg.kind)
-  DurationSource:Normalize(cfg)
-  if cfg.kind ~= "duration" then
-    AuraWidget.EnsureStackColorThresholds(cfg)
-  end
-
-  local gen = _customBarsDefaultsGen
-  if cfg.__puiDefaultsGen == gen then
-    return cfg
-  end
-  cfg.__puiDefaultsGen = gen
-
+local function EnsureStackBarDefaults(cfg, id)
   cfg.id = cfg.id or id
   if cfg.enabled == nil then cfg.enabled = true end
   if cfg.hideOutOfCombat == nil then cfg.hideOutOfCombat = false end
   if cfg.outOfCombatAlpha == nil then cfg.outOfCombatAlpha = 0 end
   if cfg.showOnlyWhenActive == nil then cfg.showOnlyWhenActive = false end
+  cfg.viewerName = cfg.viewerName or VIEWER_KEY
+  cfg.kind = cfg.kind or "stack"
 
-  cfg.viewerName = (type(cfg.viewerName) == "string" and cfg.viewerName ~= "") and cfg.viewerName or VIEWER_KEY
+  ns.Modules.CooldownManager.NormalizeSpecAssignments(cfg)
+  ns.Modules.CooldownManager.NormalizeCustomBarBuffGlow(cfg)
+  ns.Modules.CooldownManager.NormalizeCustomTrackerPresentation(cfg, cfg.kind)
+  DurationSource:Normalize(cfg)
+
+  local isDuration = cfg.kind == "duration"
+  if not isDuration then
+    AuraWidget.EnsureStackColorThresholds(cfg)
+  end
 
   if cfg.auraTrackMode ~= "target_debuff" and cfg.auraTrackMode ~= "automatic" then
     cfg.auraTrackMode = "player_buff"
   end
 
-  if type(cfg.label) ~= "string" or cfg.label == "" then
-    if cfg.kind == "duration" then
-      cfg.label = "Duration Bar " .. tostring(id or "")
-    else
-      cfg.label = "Stack Duration Bar " .. tostring(id or "")
-    end
+  if not cfg.label or cfg.label == "" then
+    cfg.label = (isDuration and "Duration Bar " or "Stack Duration Bar ") .. tostring(id or "")
   end
 
   -- Hide this buff from the visible buff icon list (viewer), while still tracking stacks/duration.
@@ -169,41 +111,17 @@ local function _CustomBars_EnsureDefaults(cfg, id)
   -- Optional: show the tracked spell icon next to the stack/duration bar.
   if cfg.showSpellIconNextToBar == nil then cfg.showSpellIconNextToBar = true end
 
-  cfg.maxStacks = tonumber(cfg.maxStacks) or 3
-  if cfg.kind == "duration" then
-    cfg.maxStacks = 1
-  end
-  if cfg.maxStacks < 1 then cfg.maxStacks = 1 end
-  if cfg.maxStacks > 30 then cfg.maxStacks = 30 end
-
-  cfg.width  = tonumber(cfg.width) or 250
-  cfg.height = tonumber(cfg.height) or 25
-
-  if cfg.width < 50 then cfg.width = 50 end
-  if cfg.width > 600 then cfg.width = 600 end
-  if cfg.height < 5 then cfg.height = 5 end
-  if cfg.height > 50 then cfg.height = 50 end
+  cfg.maxStacks = isDuration and 1 or Clamp(cfg.maxStacks or 3, 1, 30)
+  cfg.width = Clamp(cfg.width, 50, 600)
+  cfg.height = Clamp(cfg.height or 25, 5, 80)
 
   -- Optional duration element (bar for TOP/BOTTOM, icon+swipe for LEFT/RIGHT).
   -- Duration-only bars are the duration element, so they must always drive duration.
-  if cfg.kind == "duration" then
-    cfg.showDuration = true
-  else
-    cfg.showDuration = cfg.showDuration == true
-  end
-  if cfg.hideDurationWhenMissing == nil then cfg.hideDurationWhenMissing = true end
-
-
-  cfg.durationAnchor = (type(cfg.durationAnchor) == "string" and cfg.durationAnchor ~= "") and cfg.durationAnchor or "BOTTOM"
-
-  cfg.durationHeight = tonumber(cfg.durationHeight) or 10
-  if cfg.durationHeight < 2 then cfg.durationHeight = 2 end
-  if cfg.durationHeight > 40 then cfg.durationHeight = 40 end
-
-  cfg.durationIconSize = tonumber(cfg.durationIconSize) or nil
-  if cfg.durationIconSize ~= nil then
-    if cfg.durationIconSize < 8 then cfg.durationIconSize = 8 end
-    if cfg.durationIconSize > 86 then cfg.durationIconSize = 86 end
+  cfg.showDuration = isDuration or cfg.showDuration == true
+  cfg.durationAnchor = cfg.durationAnchor or "BOTTOM"
+  cfg.durationHeight = Clamp(cfg.durationHeight or 10, 2, 40)
+  if cfg.durationIconSize then
+    cfg.durationIconSize = Clamp(cfg.durationIconSize, 8, 86)
   end
 
   -- Duration icon: allow hiding the spell texture while still showing swipe/numbers.
@@ -212,67 +130,23 @@ local function _CustomBars_EnsureDefaults(cfg, id)
   -- Duration icon frame: allow hiding the entire icon (still keep the duration bar).
   if cfg.durationHideIconFrame == nil then cfg.durationHideIconFrame = false end
 
-  cfg.durationCountFontSize = tonumber(cfg.durationCountFontSize) or 14
-  if cfg.durationCountFontSize < 0 then cfg.durationCountFontSize = 0 end
-  if cfg.durationCountFontSize > 32 then cfg.durationCountFontSize = 32 end
-
-  cfg.durationGap = tonumber(cfg.durationGap) or 2
-  if cfg.durationGap < 0 then cfg.durationGap = 0 end
-  if cfg.durationGap > 20 then cfg.durationGap = 20 end
-
-  if cfg.durationBarFillMode ~= "fill" and cfg.durationBarFillMode ~= "drain" then
+  cfg.durationCountFontSize = Clamp(cfg.durationCountFontSize or 14, 0, 32)
+  cfg.durationGap = Clamp(cfg.durationGap or 2, 0, 20)
+  if cfg.durationBarFillMode ~= "fill" then
     cfg.durationBarFillMode = "drain"
   end
+  cfg.stackTexture = cfg.stackTexture or "Pleebar"
+  cfg.durationTexture = cfg.durationTexture or "Pleebar"
+  cfg.borderSize = Clamp(cfg.borderSize or 2, 0, 12)
 
-  cfg.stackTexture = (cfg.stackTexture ~= "") and cfg.stackTexture or nil
-  cfg.durationTexture = (cfg.durationTexture ~= "") and cfg.durationTexture or nil
+  -- 0 uses the bar's border size.
+  cfg.durationIconBorderSize = Clamp(cfg.durationIconBorderSize or 0, 0, 12)
 
-  if not cfg.stackTexture then
-    cfg.stackTexture = "Pleebar"
-  end
-  if not cfg.durationTexture then
-    cfg.durationTexture = "Pleebar"
-  end
-
-  -- Duration bar fill color override (TOP/BOTTOM only). Nil = use stacks/class color behavior.
-  cfg.durationBarColor = (type(cfg.durationBarColor) == "table") and cfg.durationBarColor or nil
-
-  -- Duration icon border (LEFT/RIGHT only).
-  cfg.durationIconBorderSize = tonumber(cfg.durationIconBorderSize) or 0
-  if cfg.durationIconBorderSize < 0 then cfg.durationIconBorderSize = 0 end
-  if cfg.durationIconBorderSize > 12 then cfg.durationIconBorderSize = 12 end
-  cfg.durationIconBorderColor = (type(cfg.durationIconBorderColor) == "table") and cfg.durationIconBorderColor or nil
-
-  -- Duration font settings (separate from charge text font).
-  -- Nil means "use theme default".
-  cfg.durationFont = (cfg.durationFont ~= "") and cfg.durationFont or nil
-  cfg.durationOutline = (cfg.durationOutline ~= "") and cfg.durationOutline or nil
-
-  -- Color behavior:
-  if cfg.useClassColor == nil then
-    cfg.useClassColor = true
-  end
-
-  cfg.barColor = (type(cfg.barColor) == "table") and cfg.barColor or nil
-
-  local stdFontKey = Theme.STANDARD_FONT_KEY
-  -- Nil means "use theme default". Never persist the standard key into the DB.
-  if cfg.font == stdFontKey then
-    cfg.font = nil
-  end
-  cfg.font = (cfg.font ~= "") and cfg.font or nil
-  cfg.fontSize = tonumber(cfg.fontSize) or 14
-  if cfg.fontSize < 0 then cfg.fontSize = 0 end
-  if cfg.fontSize > 30 then cfg.fontSize = 30 end
-
-  cfg.fontOffsetX = tonumber(cfg.fontOffsetX) or 0
-  cfg.fontOffsetY = tonumber(cfg.fontOffsetY) or 0
-  if cfg.fontOffsetX < -200 then cfg.fontOffsetX = -200 end
-  if cfg.fontOffsetX >  200 then cfg.fontOffsetX =  200 end
-  if cfg.fontOffsetY < -200 then cfg.fontOffsetY = -200 end
-  if cfg.fontOffsetY >  200 then cfg.fontOffsetY =  200 end
-
-  cfg.outline = (cfg.outline ~= "") and cfg.outline or nil
+  if cfg.useClassColor == nil then cfg.useClassColor = true end
+  cfg.outline = cfg.outline or "OUTLINE"
+  cfg.fontSize = Clamp(cfg.fontSize or 14, 0, 32)
+  cfg.fontOffsetX = Clamp(cfg.fontOffsetX or 0, -200, 200)
+  cfg.fontOffsetY = Clamp(cfg.fontOffsetY or 0, -200, 200)
 
   cfg.pos = cfg.pos or {
     point = "CENTER",
@@ -291,34 +165,30 @@ local function _CustomBars_GetAccentRGBA()
 end
 
 local function _CustomBars_GetLayoutGeometry(cfg)
-  local totalLength = Round(tonumber(cfg and cfg.width) or 250)
-  local thickness = Round(tonumber(cfg and cfg.height) or 25)
-  if totalLength < 1 then totalLength = 1 end
-  if thickness < 1 then thickness = 1 end
-
-  local isVertical = cfg and cfg.orientation == "vertical"
-  local gap = Round(tonumber(cfg and cfg.durationGap) or 2)
-  if gap < 0 then gap = 0 end
+  local totalLength = Round(cfg.width)
+  local thickness = Round(cfg.height)
+  local isVertical = cfg.orientation == "vertical"
+  local gap = Round(cfg.durationGap)
 
   local inlineKind
   local inlineAnchor
   local requestedIconSize
 
-  if cfg and cfg.kind == "duration" then
+  if cfg.kind == "duration" then
     if cfg.durationHideIconFrame ~= true then
       inlineKind = "duration"
       inlineAnchor = isVertical and "BOTTOM" or "LEFT"
-      requestedIconSize = tonumber(cfg.durationIconSize) or thickness
+      requestedIconSize = cfg.durationIconSize or thickness
     end
-  elseif cfg then
-    local durationAnchor = tostring(cfg.durationAnchor or "BOTTOM"):upper()
+  else
+    local durationAnchor = cfg.durationAnchor
     local durationUsesIcon = cfg.showDuration == true
       and (durationAnchor == "LEFT" or durationAnchor == "RIGHT")
 
     if durationUsesIcon then
       inlineKind = "duration"
       inlineAnchor = isVertical and "BOTTOM" or durationAnchor
-      requestedIconSize = tonumber(cfg.durationIconSize) or thickness
+      requestedIconSize = cfg.durationIconSize or thickness
     elseif cfg.showSpellIconNextToBar == true then
       inlineKind = "spell"
       inlineAnchor = isVertical and "BOTTOM" or "LEFT"
@@ -328,13 +198,7 @@ local function _CustomBars_GetLayoutGeometry(cfg)
 
   local inlineIconSize = 0
   if requestedIconSize then
-    inlineIconSize = Round(requestedIconSize)
-    if inlineIconSize < 1 then inlineIconSize = 1 end
-
-    local maxInlineIconSize = math.max(1, totalLength - gap - 1)
-    if inlineIconSize > maxInlineIconSize then
-      inlineIconSize = maxInlineIconSize
-    end
+    inlineIconSize = math.min(Round(requestedIconSize), math.max(1, totalLength - gap - 1))
   end
 
   local mainLength = totalLength
@@ -386,34 +250,22 @@ local function _CustomBars_GetAnchorVisualOffset(cfg)
 end
 
 local function _CustomBars_ApplyAnchor(f, cfg)
-  local pos = cfg and cfg.pos or nil
-  local point    = (pos and pos.point) or "CENTER"
-  local relPoint = (pos and pos.relPoint) or "CENTER"
-  local x = pos and tonumber(pos.x) or 0
-  local y = pos and tonumber(pos.y) or 0
+  local pos = cfg.pos
   local ox, oy = _CustomBars_GetAnchorVisualOffset(cfg)
 
   -- Pixel-snap anchors for crisp borders.
-  x = Round((x or 0) + (ox or 0))
-  y = Round((y or 0) + (oy or 0))
-
   f:ClearAllPoints()
-  f:SetPoint(point, UIParent, relPoint, x, y)
+  f:SetPoint(pos.point, UIParent, pos.relPoint, Round(pos.x + ox), Round(pos.y + oy))
 end
 
 local function _CustomBars_SaveAnchor(f, cfg)
-  if not (f and cfg) then
-    return
-  end
-
   local x, y = FrameUtil.GetMoverOffsets(f)
 
-  cfg.pos = cfg.pos or {}
   cfg.pos.point = "CENTER"
   cfg.pos.rel = "UIParent"
   cfg.pos.relPoint = "CENTER"
-  cfg.pos.x = Round(x or 0)
-  cfg.pos.y = Round(y or 0)
+  cfg.pos.x = Round(x)
+  cfg.pos.y = Round(y)
 end
 
 local function _CustomBars_ApplyExternalChrome(
@@ -426,17 +278,9 @@ local function _CustomBars_ApplyExternalChrome(
   borderColor,
   borderSize
 )
-  background:SetColorTexture(
-    backgroundColor[1] or backgroundColor.r or 0.12,
-    backgroundColor[2] or backgroundColor.g or 0.12,
-    backgroundColor[3] or backgroundColor.b or 0.12,
-    backgroundColor[4] or backgroundColor.a or 0.95
-  )
+  background:SetColorTexture(UnpackColor(backgroundColor))
 
-  local r = borderColor[1] or borderColor.r or 0.20
-  local g = borderColor[2] or borderColor.g or 0.20
-  local b = borderColor[3] or borderColor.b or 0.24
-  local a = borderColor[4] or borderColor.a or 1.00
+  local r, g, b, a = UnpackColor(borderColor)
 
   top:SetHeight(borderSize)
   top:SetColorTexture(r, g, b, a)
@@ -449,46 +293,10 @@ local function _CustomBars_ApplyExternalChrome(
 end
 
 local function _CustomBars_ApplyAppearance(f, cfg)
-  if not (f and cfg) then
-    return
-  end
-
-  local backgroundColor = { 0.12, 0.12, 0.12, 0.95 }
-  local borderColor = { 0.20, 0.20, 0.24, 1.00 }
-
-  if cfg.kind == "duration" then
-    if type(cfg.backgroundColor) == "table" then
-      backgroundColor = cfg.backgroundColor
-    end
-    if type(cfg.borderColor) == "table" then
-      borderColor = cfg.borderColor
-    end
-  end
-
-  local r, g, b, a = _CustomBars_GetAccentRGBA()
-  if cfg.useClassColor ~= false then
-    local classColor = RAID_CLASS_COLORS[select(2, UnitClass("player"))]
-    r, g, b = classColor.r, classColor.g, classColor.b
-  elseif type(cfg.barColor) == "table" then
-    r = cfg.barColor[1] or cfg.barColor.r or r
-    g = cfg.barColor[2] or cfg.barColor.g or g
-    b = cfg.barColor[3] or cfg.barColor.b or b
-    a = cfg.barColor[4] or cfg.barColor.a or a
-  end
-
-  local presentation = PCMPresentation.BindCustomBar(f)
-  Presentation.Apply("PCMBar", presentation, {
-    skipGeometry = true,
-    skipVisibility = true,
-    applyBorder = false,
-    config = cfg,
-    texture = cfg.kind == "duration" and cfg.durationTexture or cfg.stackTexture,
-    color = { r, g, b, a },
-    backgroundColor = backgroundColor,
-    font = cfg,
-  })
-
-  local borderSize = f.__puiBorderThickness or 2
+  local isDuration = cfg.kind == "duration"
+  local backgroundColor = isDuration and cfg.backgroundColor or DEFAULT_BACKGROUND_COLOR
+  local borderColor = isDuration and cfg.borderColor or DEFAULT_BORDER_COLOR
+  local borderSize = f.__puiBorderThickness
   _CustomBars_ApplyExternalChrome(
     f.bg,
     f.__puiBorderTop,
@@ -510,14 +318,8 @@ local function _CustomBars_ApplyAppearance(f, cfg)
     borderSize
   )
 
-  local iconBorderSize = tonumber(cfg.durationIconBorderSize) or 0
-  if iconBorderSize < 0 then iconBorderSize = 0 end
-  if iconBorderSize > 12 then iconBorderSize = 12 end
-  if iconBorderSize <= 0 then iconBorderSize = borderSize end
-
-  local iconBorderColor = type(cfg.durationIconBorderColor) == "table"
-    and cfg.durationIconBorderColor
-    or borderColor
+  local iconBorderSize = cfg.durationIconBorderSize > 0 and cfg.durationIconBorderSize or borderSize
+  local iconBorderColor = cfg.durationIconBorderColor or borderColor
 
   _CustomBars_ApplyExternalChrome(
     f.durIconBG,
@@ -649,16 +451,15 @@ local function _CustomBars_EnsureFrame(id)
 
   f.spellIconTex = f.spellIconFrame:CreateTexture(nil, "ARTWORK")
   f.spellIconTex:SetAllPoints(f.spellIconFrame)
-  f.spellIconTex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  f.spellIconTex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
   f.__puiBarId = id
-  PCMPresentation.BindCustomBar(f)
   _CustomBars.frames[id] = f
   return f
 end
 
 _CustomBars_CompleteFrameRetirement = function(f)
-  if not (f and f.__puiRetiredBarID ~= nil) then
+  if f.__puiRetiredBarID == nil then
     return
   end
 
@@ -679,9 +480,7 @@ local function _CustomBars_LayoutNativeFrame(f, cfg)
 
   f:SetSize(geometry.frameWidth, geometry.frameHeight)
 
-  local border = Round(tonumber(cfg.borderSize) or 2)
-  if border < 0 then border = 0 end
-  if border > 12 then border = 12 end
+  local border = Round(cfg.borderSize)
   f.__puiBorderThickness = border
 
   if cfg.kind == "duration" then
@@ -715,7 +514,7 @@ local function _CustomBars_LayoutNativeFrame(f, cfg)
   f.__puiIsDurationOnly = false
 
   local durationEnabled = cfg.showDuration == true
-  local durationAnchor = tostring(cfg.durationAnchor or "BOTTOM"):upper()
+  local durationAnchor = cfg.durationAnchor
   local durationUsesIcon = geometry.inlineKind == "duration"
   f.__puiDurEnabled = durationEnabled
   f.__puiDurAnchor = durationAnchor
@@ -732,7 +531,7 @@ local function _CustomBars_LayoutNativeFrame(f, cfg)
       f.durFrame:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -gap)
       f.durFrame:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -gap)
     end
-    f.durFrame:SetHeight(Round(tonumber(cfg.durationHeight) or 10))
+    f.durFrame:SetHeight(Round(cfg.durationHeight))
     f.durFrame:Show()
   else
     f.durFrame:Hide()
@@ -771,10 +570,6 @@ local function _CustomBars_LayoutNativeFrame(f, cfg)
 end
 
 local function _CustomBars_RebuildSegments(f, cfg)
-  if not (f and cfg) then
-    return
-  end
-
   _CustomBars_LayoutNativeFrame(f, cfg)
   _CustomBars_ApplyAppearance(f, cfg)
 end
@@ -796,13 +591,13 @@ local function _CustomBars_RegisterMover(id, f, cfg)
     moduleLabel = "Cooldown Manager",
     groupKey = "buffBars",
     groupLabel = "Custom Buff Bars",
-    label = ns.Modules.CooldownManager:GetCustomBarDisplayName(cfg),
+    label = ns.Modules.CooldownManager.GetCustomBarDisplayName(cfg),
     optionsString = "CooldownManager,customTrackers,bb:" .. tostring(id),
     liveFrame = function()
       return f
     end,
     shouldShow = function()
-      return cfg and cfg.enabled ~= false and _CustomBars_IsTrackedSpellAvailable(cfg)
+      return cfg.enabled ~= false and _CustomBars_IsTrackedSpellAvailable(cfg)
     end,
     savePosition = SavePosition,
     onDragStop = function()
@@ -823,7 +618,7 @@ local function _CustomBars_RegisterMover(id, f, cfg)
 
       return {
         ownerKey = key,
-        title = ns.Modules.CooldownManager:GetCustomBarDisplayName(cfg),
+        title = ns.Modules.CooldownManager.GetCustomBarDisplayName(cfg),
         description = "Live aura bar settings.",
         controls = {
           {
@@ -833,7 +628,7 @@ local function _CustomBars_RegisterMover(id, f, cfg)
             max = 600,
             step = 1,
             commitOnRelease = true,
-            get = function() return cfg.width or 250 end,
+            get = function() return cfg.width end,
             set = function(value) cfg.width = value RefreshGeometry() end,
           },
           {
@@ -843,14 +638,14 @@ local function _CustomBars_RegisterMover(id, f, cfg)
             max = 50,
             step = 1,
             commitOnRelease = true,
-            get = function() return cfg.height or 25 end,
+            get = function() return cfg.height end,
             set = function(value) cfg.height = value RefreshGeometry() end,
           },
           {
             type = "statusbar",
             label = "Texture",
             values = ns.OptionsUtil.BuildStatusbarValues(false),
-            get = function() return cfg.stackTexture or cfg.durationTexture or "Pleebar" end,
+            get = function() return cfg.stackTexture end,
             set = function(value)
               cfg.stackTexture = value
               cfg.durationTexture = value
@@ -863,7 +658,7 @@ local function _CustomBars_RegisterMover(id, f, cfg)
             min = 0,
             max = 12,
             step = 1,
-            get = function() return cfg.borderSize or 2 end,
+            get = function() return cfg.borderSize end,
             set = function(value) cfg.borderSize = value Rebuild() end,
           },
           {
@@ -872,7 +667,7 @@ local function _CustomBars_RegisterMover(id, f, cfg)
             min = 0,
             max = 30,
             step = 1,
-            get = function() return cfg.fontSize or 14 end,
+            get = function() return cfg.fontSize end,
             set = function(value) cfg.fontSize = value Rebuild() end,
           },
         },
@@ -900,21 +695,20 @@ local function _CustomBars_RegisterMover(id, f, cfg)
       end,
       getDesign = function()
         return {
-          texture = cfg.stackTexture or cfg.durationTexture,
+          texture = cfg.stackTexture,
           borderSize = cfg.borderSize,
           borderColor = ns.Util.CopyValue(cfg.borderColor),
           backgroundColor = ns.Util.CopyValue(cfg.backgroundColor),
         }
       end,
       applyDesign = function(design)
-        if type(design) ~= "table" then return end
         if design.texture ~= nil then
           cfg.stackTexture = design.texture
           cfg.durationTexture = design.texture
         end
         if design.borderSize ~= nil then cfg.borderSize = Round(design.borderSize) end
-        if type(design.borderColor) == "table" then cfg.borderColor = ns.Util.CopyColor(design.borderColor) end
-        if type(design.backgroundColor) == "table" then cfg.backgroundColor = ns.Util.CopyColor(design.backgroundColor) end
+        if design.borderColor then cfg.borderColor = ns.Util.CopyColor(design.borderColor) end
+        if design.backgroundColor then cfg.backgroundColor = ns.Util.CopyColor(design.backgroundColor) end
         API.RebuildCustomBars()
         FrameUtil:RefreshGhostMover(key)
       end,
@@ -955,15 +749,12 @@ _CustomBars_ApplyVisibility = function(f, cfg, isInCombat)
   local alpha = 1
   if hideWhenInactive then
     alpha = 0
-  elseif cfg and (cfg.hideOutOfCombat == true or cfg.hideOutOfCombat == 1) then
+  elseif cfg.hideOutOfCombat == true or cfg.hideOutOfCombat == 1 then
     if isInCombat == nil then
-      isInCombat = UnitAffectingCombat("player") == true
+      isInCombat = UnitAffectingCombat("player")
     end
-    if isInCombat ~= true then
-      local value = tonumber(cfg.outOfCombatAlpha) or 0
-      if value < 0 then value = 0 end
-      if value > 100 then value = 100 end
-      alpha = value / 100
+    if not isInCombat then
+      alpha = Clamp(cfg.outOfCombatAlpha, 0, 100) / 100
     end
   end
 
@@ -972,7 +763,7 @@ _CustomBars_ApplyVisibility = function(f, cfg, isInCombat)
     f:SetAlpha(alpha)
   end
   local attachment = _customBarsAuraDriver.attachments[f]
-  local auraButton = attachment and attachment.slot and attachment.slot.button
+  local auraButton = attachment and attachment.slot.button
   if auraButton then
     _customBarsAuraDriver:ApplyButtonAlpha(auraButton, f, cfg)
   end
@@ -983,10 +774,6 @@ _CustomBars_ApplyVisibility = function(f, cfg, isInCombat)
 end
 
 local function _CustomBars_ApplyConfig(id, cfg)
-  if not cfg then
-    return
-  end
-
   local isLoaded = cfg.enabled ~= false
     and (cfg.presentation == "BAR" or cfg.presentation == "BUTTON")
     and _CustomBars_IsTrackedSpellAvailable(cfg)
@@ -1021,17 +808,16 @@ local function _CustomBars_ApplyConfig(id, cfg)
   local f = _CustomBars_EnsureFrame(id)
   _CustomBars_ApplyAnchor(f, cfg)
 
-  f.__puiTrackedSpellID = tonumber(cfg.trackedSpellID) or nil
+  f.__puiTrackedSpellID = cfg.trackedSpellID
   f.__puiShowSpellIconNextToBar = cfg.showSpellIconNextToBar == true
   f.__puiDurHideSpellIcon = cfg.durationHideSpellIcon == true
   f.__puiDurHideIconFrame = cfg.durationHideIconFrame == true
   f.__puiIsDurationOnly = cfg.kind == "duration"
   f.__puiDurAnchor = f.__puiIsDurationOnly
     and "DURATION_ONLY"
-    or tostring(cfg.durationAnchor or "BOTTOM"):upper()
+    or cfg.durationAnchor
   f.__puiDurEnabled = cfg.showDuration ~= false
   f.__puiShowOnlyWhenActive = cfg.showOnlyWhenActive == true or cfg.showOnlyWhenActive == 1
-  f.__puiFontSize = tonumber(cfg.fontSize) or 14
   f.__puiCfg = cfg
 
   _CustomBars_RebuildSegments(f, cfg)
@@ -1061,11 +847,11 @@ local function _CustomBars_ApplyConfig(id, cfg)
     local candidate = _customBarsAuraDriver:ResolveCandidate(cfg)
     CustomIcons:ConfigureAura("aura:" .. tostring(id), cfg, {
       auraKind = cfg.kind,
-      label = ns.Modules.CooldownManager:GetCustomBarDisplayName(cfg) .. " icon",
+      label = ns.Modules.CooldownManager.GetCustomBarDisplayName(cfg) .. " icon",
       optionsString = "CooldownManager,customTrackers,bb:" .. tostring(id),
       moverKey = "PCM_CustomAuraIcon_" .. tostring(id),
       defaultY = -60 - ((id - 1) * 50),
-      spellID = tonumber(cfg.trackedSpellID),
+      spellID = cfg.trackedSpellID,
       texture = C_Spell.GetSpellTexture(cfg.trackedSpellID),
       inCombat = UnitAffectingCombat("player") == true,
       unit = unit,
@@ -1081,7 +867,7 @@ local function _CustomBars_ApplyConfig(id, cfg)
 end
 
 local function _CustomBars_AddSourceIndex(index, key, id)
-  if type(key) ~= "number" then
+  if not key then
     return
   end
 
@@ -1096,24 +882,18 @@ end
 
 local function _CustomBars_RebuildAll()
   local db = _GetStackBarsDB()
-  if not db then
-    return
-  end
 
   wipe(_CustomBars.barsByCooldownID)
   wipe(_CustomBars.barsBySpellID)
 
   for id, cfg in pairs(db) do
-    if type(id) == "number" and type(cfg) == "table" then
-      db[id] = _CustomBars_EnsureDefaults(cfg, id)
-      _CustomBars_ApplyConfig(id, db[id])
+    EnsureStackBarDefaults(cfg, id)
+    _CustomBars_ApplyConfig(id, cfg)
 
-      local appliedCfg = db[id]
-      local f = _CustomBars.frames[id]
-      if f and f.__puiCfg == appliedCfg then
-        _CustomBars_AddSourceIndex(_CustomBars.barsByCooldownID, appliedCfg.__puiCooldownID, id)
-        _CustomBars_AddSourceIndex(_CustomBars.barsBySpellID, tonumber(appliedCfg.trackedSpellID), id)
-      end
+    local f = _CustomBars.frames[id]
+    if f and f.__puiCfg == cfg then
+      _CustomBars_AddSourceIndex(_CustomBars.barsByCooldownID, cfg.__puiCooldownID, id)
+      _CustomBars_AddSourceIndex(_CustomBars.barsBySpellID, cfg.trackedSpellID, id)
     end
   end
 
@@ -1127,32 +907,25 @@ local function _CustomBars_RebuildAll()
   for i = 1, #staleIDs do
     local id = staleIDs[i]
     local f = _CustomBars.frames[id]
-    if f then
-      PCMPresentation.ReleaseCustomBarBuffGlow("buff:" .. tostring(id))
-      CustomIcons:Delete("aura:" .. tostring(id))
-      f.__puiCfg = nil
-      f.__puiRetiredBarID = id
-      _CustomBars.frames[id] = nil
-      _customBarsAuraDriver:Release(f)
-    end
+    PCMPresentation.ReleaseCustomBarBuffGlow("buff:" .. tostring(id))
+    CustomIcons:Delete("aura:" .. tostring(id))
+    f.__puiCfg = nil
+    f.__puiRetiredBarID = id
+    _CustomBars.frames[id] = nil
+    _customBarsAuraDriver:Release(f)
   end
 end
 
 local _glowAuraHiddenBySpellID = {}
 
 _CustomBars_IsTrackedSpellAvailable = function(cfg)
-  if not ns.Modules.CooldownManager:AllowsCurrentSpecialization(cfg) then
+  if not ns.Modules.CooldownManager.AllowsCurrentSpecialization(cfg) then
     cfg.__puiCooldownID = nil
     cfg.__puiTrackedAvailable = false
     return false
   end
 
-  local trackedSpellID = tonumber(cfg.trackedSpellID)
-  if not trackedSpellID or trackedSpellID <= 0 then
-    cfg.__puiCooldownID = nil
-    cfg.__puiTrackedAvailable = false
-    return false
-  end
+  local trackedSpellID = cfg.trackedSpellID
 
   if InCombatLockdown() then
     return cfg.__puiTrackedAvailable == true
@@ -1172,7 +945,7 @@ _CustomBars_IsTrackedSpellAvailable = function(cfg)
   end
 
   if not available then
-    available = ns.Modules.CooldownManager:DoesPlayerKnowSavedSpell(trackedSpellID) == true
+    available = ns.Modules.CooldownManager.DoesPlayerKnowSavedSpell(trackedSpellID) == true
   end
 
   cfg.__puiCooldownID = cooldownID
@@ -1198,7 +971,7 @@ function _customBarsAuraDriver:ApplyButtonAlpha(button, f, cfg)
   end
 
   local activeAlpha = cfg.activeAuraEnabled == true
-    and (tonumber(cfg.activeAlpha) or 100) / 100 or 1
+    and cfg.activeAlpha / 100 or 1
   button:SetAlpha((f.__puiCBBVisAlpha or 1) * activeAlpha)
 end
 
@@ -1207,8 +980,8 @@ function _customBarsAuraDriver:InvalidateCandidateCache()
 end
 
 function _customBarsAuraDriver:ResolveCandidate(cfg)
-  local trackedSpellID = tonumber(cfg.trackedSpellID)
-  local cooldownID = tonumber(cfg.__puiCooldownID)
+  local trackedSpellID = cfg.trackedSpellID
+  local cooldownID = cfg.__puiCooldownID
   local candidate = self.candidateCache[cfg]
 
   if candidate
@@ -1227,7 +1000,7 @@ function _customBarsAuraDriver:ResolveCandidate(cfg)
     cfg.__puiCooldownID = cooldownID
   end
 
-  if type(spellIDs) ~= "table" then
+  if not spellIDs then
     spellIDs = { [trackedSpellID] = true }
   end
 
@@ -1248,7 +1021,6 @@ function _customBarsAuraDriver:ResolveCandidate(cfg)
 end
 
 function _customBarsAuraDriver:SetSlotAttached(sub, attached)
-  attached = attached == true
   if sub.attached == attached then
     return
   end
@@ -1264,7 +1036,6 @@ function _customBarsAuraDriver:ApplyFont(target, fontKey, fontSize, fontFlags)
     fontFlags = nil
   end
 
-  fontSize = tonumber(fontSize) or 14
   if target.__puiFontPath ~= fontPath
     or target.__puiFontSize ~= fontSize
     or target.__puiFontFlags ~= fontFlags
@@ -1284,26 +1055,18 @@ function _customBarsAuraDriver:GetBarAppearance(cfg, duration)
   local textureKey = duration and cfg.durationTexture or cfg.stackTexture
   local texturePath = BarWidget.ResolveStatusBarTexture(textureKey)
   local orientation = cfg.orientation == "vertical" and "VERTICAL" or "HORIZONTAL"
-  local direction = tostring(cfg.fillDirection or ""):upper()
-  local reverseFill = orientation == "VERTICAL" and direction == "DOWN"
-    or orientation == "HORIZONTAL" and direction == "LEFT"
+  local reverseFill = orientation == "VERTICAL" and cfg.fillDirection == "DOWN"
+    or orientation == "HORIZONTAL" and cfg.fillDirection == "LEFT"
 
   local r, g, b, a = _CustomBars_GetAccentRGBA()
   if cfg.useClassColor ~= false then
-    local classColor = RAID_CLASS_COLORS[select(2, UnitClass("player"))]
-    r, g, b = classColor.r, classColor.g, classColor.b
-  elseif type(cfg.barColor) == "table" then
-    r = cfg.barColor[1] or cfg.barColor.r or r
-    g = cfg.barColor[2] or cfg.barColor.g or g
-    b = cfg.barColor[3] or cfg.barColor.b or b
-    a = cfg.barColor[4] or cfg.barColor.a or a
+    r, g, b = PLAYER_CLASS_COLOR.r, PLAYER_CLASS_COLOR.g, PLAYER_CLASS_COLOR.b
+  elseif cfg.barColor then
+    r, g, b, a = UnpackColor(cfg.barColor)
   end
 
-  if duration and type(cfg.durationBarColor) == "table" then
-    r = cfg.durationBarColor[1] or cfg.durationBarColor.r or r
-    g = cfg.durationBarColor[2] or cfg.durationBarColor.g or g
-    b = cfg.durationBarColor[3] or cfg.durationBarColor.b or b
-    a = cfg.durationBarColor[4] or cfg.durationBarColor.a or a
+  if duration and cfg.durationBarColor then
+    r, g, b, a = UnpackColor(cfg.durationBarColor)
   end
 
   return texturePath, orientation, reverseFill, r, g, b, a
@@ -1365,40 +1128,21 @@ function _customBarsAuraDriver:SetExternalChromeShown(background, top, bottom, l
 end
 
 function _customBarsAuraDriver:GetChromeColors(cfg)
-  local bgR, bgG, bgB, bgA = 0.12, 0.12, 0.12, 0.95
-  local borderR, borderG, borderB, borderA = 0.20, 0.20, 0.24, 1.00
-
-  if cfg.kind == "duration" then
-    local background = cfg.backgroundColor
-    if type(background) == "table" then
-      bgR = background[1] or background.r or bgR
-      bgG = background[2] or background.g or bgG
-      bgB = background[3] or background.b or bgB
-      bgA = background[4] or background.a or bgA
-    end
-
-    local border = cfg.borderColor
-    if type(border) == "table" then
-      borderR = border[1] or border.r or borderR
-      borderG = border[2] or border.g or borderG
-      borderB = border[3] or border.b or borderB
-      borderA = border[4] or border.a or borderA
-    end
-  end
+  local isDuration = cfg.kind == "duration"
+  local bgR, bgG, bgB, bgA = UnpackColor(isDuration and cfg.backgroundColor or DEFAULT_BACKGROUND_COLOR)
+  local borderR, borderG, borderB, borderA = UnpackColor(isDuration and cfg.borderColor or DEFAULT_BORDER_COLOR)
 
   return bgR, bgG, bgB, bgA, borderR, borderG, borderB, borderA
 end
 
 function _customBarsAuraDriver:UpdateActivity(f)
   local attachment = self.attachments[f]
-  local sub = attachment and attachment.slot or nil
-  local configured = sub ~= nil and sub.attached == true
+  local configured = attachment ~= nil and attachment.slot.attached
   local durationEnabled = f.__puiDurEnabled ~= false
   local durationOnly = f.__puiIsDurationOnly == true
   local durationUsesIcon = f.__puiDurUseIcon == true
   local hideIconFrame = f.__puiDurHideIconFrame == true
   local showOnlyWhenActive = f.__puiShowOnlyWhenActive == true
-  local hideDurationWhenMissing = f.__puiHideDurWhenMissing == true
 
   if f.__puiAuraDriverActive == configured
     and f.__puiAuraDriverDurationEnabled == durationEnabled
@@ -1406,7 +1150,6 @@ function _customBarsAuraDriver:UpdateActivity(f)
     and f.__puiAuraDriverUsesIcon == durationUsesIcon
     and f.__puiAuraDriverHideIconFrame == hideIconFrame
     and f.__puiAuraDriverShowOnlyWhenActive == showOnlyWhenActive
-    and f.__puiAuraDriverHideDurationWhenMissing == hideDurationWhenMissing
   then
     return
   end
@@ -1417,7 +1160,6 @@ function _customBarsAuraDriver:UpdateActivity(f)
   f.__puiAuraDriverUsesIcon = durationUsesIcon
   f.__puiAuraDriverHideIconFrame = hideIconFrame
   f.__puiAuraDriverShowOnlyWhenActive = showOnlyWhenActive
-  f.__puiAuraDriverHideDurationWhenMissing = hideDurationWhenMissing
   f.__puiHasActiveAura = configured
   f.__puiHasActiveDurationObject = configured and durationEnabled
   f.__puiIsActive = configured
@@ -1438,7 +1180,6 @@ end
 
 function _customBarsAuraDriver:ApplyAuraExternalChrome(f, applicationsEnabled, durationEnabled, mode)
   local secretVisibility = f.__puiShowOnlyWhenActive == true
-  local secretDurationVisibility = secretVisibility or f.__puiHideDurWhenMissing == true
   local durationBarEnabled = durationEnabled and (mode == "bar" or mode == "bar+icon")
   local durationFrameEnabled = durationEnabled and (mode == "icon" or mode == "bar+icon")
 
@@ -1457,7 +1198,7 @@ function _customBarsAuraDriver:ApplyAuraExternalChrome(f, applicationsEnabled, d
     f.__puiDurBorderBottom,
     f.__puiDurBorderLeft,
     f.__puiDurBorderRight,
-    durationBarEnabled and not secretDurationVisibility
+    durationBarEnabled and not secretVisibility
   )
 
   self:SetExternalChromeShown(
@@ -1466,7 +1207,7 @@ function _customBarsAuraDriver:ApplyAuraExternalChrome(f, applicationsEnabled, d
     f.__puiDurIconBorderBottom,
     f.__puiDurIconBorderLeft,
     f.__puiDurIconBorderRight,
-    durationFrameEnabled and not secretDurationVisibility
+    durationFrameEnabled and not secretVisibility
   )
 
   self:SetExternalChromeShown(
@@ -1498,13 +1239,12 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
   local textEnabled = cfg.showText ~= false
   local applicationTextEnabled = textEnabled
     and applicationsEnabled
-    and (tonumber(cfg.fontSize) or 0) > 0
+    and cfg.fontSize > 0
   local durationBarEnabled = sub.durationEnabled and (sub.mode == "bar" or sub.mode == "bar+icon")
   local durationTextEnabled = textEnabled and durationBarEnabled and sub.textEnabled
   local durationFrameEnabled = sub.durationEnabled and (sub.mode == "icon" or sub.mode == "bar+icon")
   local durationIconEnabled = durationFrameEnabled and cfg.durationHideSpellIcon ~= true
   local secretVisibility = f.__puiShowOnlyWhenActive == true
-  local secretDurationVisibility = secretVisibility or f.__puiHideDurWhenMissing == true
   local activeOnlySpellIconEnabled = applicationsEnabled
     and f.__puiShowSpellIconNextToBar == true
     and not durationFrameEnabled
@@ -1514,7 +1254,7 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
     or nil
   local auraIconEnabled = durationIconEnabled or activeOnlySpellIconEnabled
   local bgR, bgG, bgB, bgA, borderR, borderG, borderB, borderA = self:GetChromeColors(cfg)
-  local borderSize = Round(f.__puiBorderThickness or 2)
+  local borderSize = f.__puiBorderThickness
 
   self:ApplyChrome(
     sub.applicationChrome,
@@ -1531,21 +1271,13 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
     bgR, bgG, bgB, bgA,
     borderR, borderG, borderB, borderA,
     borderSize,
-    durationBarEnabled and secretDurationVisibility
+    durationBarEnabled and secretVisibility
   )
 
-  local iconBorderSize = tonumber(cfg.durationIconBorderSize) or 0
-  if iconBorderSize < 0 then iconBorderSize = 0 end
-  if iconBorderSize > 12 then iconBorderSize = 12 end
-  if iconBorderSize <= 0 then iconBorderSize = borderSize end
-
+  local iconBorderSize = cfg.durationIconBorderSize > 0 and cfg.durationIconBorderSize or borderSize
   local iconBorderR, iconBorderG, iconBorderB, iconBorderA = borderR, borderG, borderB, borderA
-  local iconBorder = cfg.durationIconBorderColor
-  if type(iconBorder) == "table" then
-    iconBorderR = iconBorder[1] or iconBorder.r or iconBorderR
-    iconBorderG = iconBorder[2] or iconBorder.g or iconBorderG
-    iconBorderB = iconBorder[3] or iconBorder.b or iconBorderB
-    iconBorderA = iconBorder[4] or iconBorder.a or iconBorderA
+  if cfg.durationIconBorderColor then
+    iconBorderR, iconBorderG, iconBorderB, iconBorderA = UnpackColor(cfg.durationIconBorderColor)
   end
 
   self:ApplyChrome(
@@ -1554,7 +1286,7 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
     bgR, bgG, bgB, bgA,
     iconBorderR, iconBorderG, iconBorderB, iconBorderA,
     iconBorderSize,
-    (durationFrameEnabled and secretDurationVisibility) or activeOnlySpellIconEnabled
+    (durationFrameEnabled and secretVisibility) or activeOnlySpellIconEnabled
   )
 
   if applicationsEnabled then
@@ -1589,7 +1321,7 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
       engineBar:SetStatusBarColor(r, g, b, a)
     end
 
-    local inset = Round(f.__puiBorderThickness or 2)
+    local inset = f.__puiBorderThickness
     if sub.applicationInset ~= inset then
       sub.applicationInset = inset
       engineBar:ClearAllPoints()
@@ -1603,20 +1335,11 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
       engineBar:SetFrameLevel(applicationFrameLevel)
     end
 
-    local maxStacks = tonumber(cfg.maxStacks) or 1
-    if maxStacks < 1 then
-      maxStacks = 1
-    end
-
+    local maxStacks = cfg.maxStacks
     sub.applicationThresholdAlpha = cfg.activeAuraEnabled == true
-      and (tonumber(cfg.activeAlpha) or 100) / 100 or 1
+      and cfg.activeAlpha / 100 or 1
     engineBar:SetAlpha(1)
-    local displayBar = engineBar
-
-    local engineTexture = engineBar:GetStatusBarTexture()
-    if engineTexture then
-      engineTexture:SetAlpha(1)
-    end
+    engineBar:GetStatusBarTexture():SetAlpha(1)
 
     AuraWidget.ConfigureApplicationThresholds(
       sub,
@@ -1636,13 +1359,13 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
 
     local dividerFrame = sub.applicationDividerFrame
     dividerFrame:ClearAllPoints()
-    dividerFrame:SetAllPoints(displayBar)
-    dividerFrame:SetFrameStrata(displayBar:GetFrameStrata())
+    dividerFrame:SetAllPoints(engineBar)
+    dividerFrame:SetFrameStrata(engineBar:GetFrameStrata())
 
     sub.applicationThresholdTopFrameLevel =
-      displayBar:GetFrameLevel() + (sub.applicationThresholdLayerCount or 0)
+      engineBar:GetFrameLevel() + (sub.applicationThresholdLayerCount or 0)
     dividerFrame:SetFrameLevel(math.max(
-      displayBar:GetFrameLevel() + 3,
+      engineBar:GetFrameLevel() + 3,
       sub.applicationThresholdTopFrameLevel + 1
     ))
     dividerFrame:Show()
@@ -1699,8 +1422,8 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
 
       self:ApplyFont(sub.applicationText, cfg.font, cfg.fontSize, cfg.outline)
       AuraWidget.ConfigureApplicationCount(sub, sub.applicationFormatter)
-      local x = tonumber(cfg.fontOffsetX) or 0
-      local y = 2 + (tonumber(cfg.fontOffsetY) or 0)
+      local x = cfg.fontOffsetX
+      local y = 2 + cfg.fontOffsetY
       if sub.applicationTextPoint ~= "BOTTOM"
         or sub.applicationTextX ~= x
         or sub.applicationTextY ~= y
@@ -1867,7 +1590,7 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
     end
 
     local hideNumbers = cfg.showText == false
-      or (tonumber(cfg.durationCountFontSize) or 0) <= 0
+      or cfg.durationCountFontSize <= 0
     if sub.durationNumbersHidden ~= hideNumbers then
       sub.durationNumbersHidden = hideNumbers
       sub.durationCooldown:SetHideCountdownNumbers(hideNumbers)
@@ -1875,9 +1598,8 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
 
     AuraWidget.ConfigureDurationCooldown(sub)
 
-    local engineText = PUI_GetCooldownNumbersFontString(sub.durationCooldown)
     self:ApplyFont(
-      engineText,
+      sub.durationCooldown:GetCountdownFontString(),
       cfg.durationFont,
       cfg.durationCountFontSize,
       cfg.durationOutline
@@ -1890,10 +1612,10 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
   local activeDesaturated = activeAppearanceEnabled and cfg.desaturateActive == true
   self:ApplyButtonAlpha(button, f, cfg)
   sub.icon:SetDesaturated(activeDesaturated)
-  if sub.applicationBar and sub.applicationBar:GetStatusBarTexture() then
+  if sub.applicationBar:GetStatusBarTexture() then
     sub.applicationBar:GetStatusBarTexture():SetDesaturated(activeDesaturated)
   end
-  if sub.durationBar and sub.durationBar:GetStatusBarTexture() then
+  if sub.durationBar:GetStatusBarTexture() then
     sub.durationBar:GetStatusBarTexture():SetDesaturated(activeDesaturated)
   end
 end
@@ -2024,7 +1746,7 @@ function _customBarsAuraDriver:ApplyGroundStyle(f, cfg, duration)
   parts.durationTextHolder:SetAllPoints(f.durFrame)
   parts.durationTextHolder:SetFrameStrata(bar:GetFrameStrata())
   parts.durationTextHolder:SetFrameLevel(bar:GetFrameLevel() + 2)
-  local textEnabled = cfg.showText ~= false and (tonumber(cfg.durationCountFontSize) or 0) > 0
+  local textEnabled = cfg.showText ~= false and cfg.durationCountFontSize > 0
   parts.durationTextHolder:SetShown(textEnabled)
   self:ApplyFont(parts.durationText, cfg.durationFont, cfg.durationCountFontSize, cfg.durationOutline)
   parts.icon:ClearAllPoints()
@@ -2036,7 +1758,7 @@ function _customBarsAuraDriver:ApplyGroundStyle(f, cfg, duration)
   parts.durationCooldown:SetFrameStrata(f.durIconFrame:GetFrameStrata())
   parts.durationCooldown:SetFrameLevel(f.durIconFrame:GetFrameLevel() + 2)
   parts.durationCooldown:SetHideCountdownNumbers(not textEnabled)
-  self:ApplyFont(PUI_GetCooldownNumbersFontString(parts.durationCooldown),
+  self:ApplyFont(parts.durationCooldown:GetCountdownFontString(),
     cfg.durationFont, cfg.durationCountFontSize, cfg.durationOutline)
   parts.durationCooldown:SetShown(cfg.durationHideIconFrame ~= true)
 
@@ -2053,19 +1775,20 @@ function _customBarsAuraDriver:ApplyGroundStyle(f, cfg, duration)
     bgR, bgG, bgB, bgA, edgeR, edgeG, edgeB, edgeA, f.__puiBorderThickness, activeOnly)
   self:ApplyChrome(parts.durationChrome, f.durFrame,
     bgR, bgG, bgB, bgA, edgeR, edgeG, edgeB, edgeA, f.__puiBorderThickness, true)
-  local iconEdge = cfg.durationIconBorderColor or {}
-  local iconSize = tonumber(cfg.durationIconBorderSize) or 0
+  local iconEdgeR, iconEdgeG, iconEdgeB, iconEdgeA = edgeR, edgeG, edgeB, edgeA
+  if cfg.durationIconBorderColor then
+    iconEdgeR, iconEdgeG, iconEdgeB, iconEdgeA = UnpackColor(cfg.durationIconBorderColor)
+  end
   self:ApplyChrome(parts.iconChrome, f.durIconFrame,
-    bgR, bgG, bgB, bgA,
-    iconEdge[1] or iconEdge.r or edgeR, iconEdge[2] or iconEdge.g or edgeG,
-    iconEdge[3] or iconEdge.b or edgeB, iconEdge[4] or iconEdge.a or edgeA,
-    iconSize > 0 and iconSize or f.__puiBorderThickness, cfg.durationHideIconFrame ~= true)
+    bgR, bgG, bgB, bgA, iconEdgeR, iconEdgeG, iconEdgeB, iconEdgeA,
+    cfg.durationIconBorderSize > 0 and cfg.durationIconBorderSize or f.__puiBorderThickness,
+    cfg.durationHideIconFrame ~= true)
   local glowStyle = "NONE"
   if duration ~= nil and cfg.buffGlowEnabled == true
-    and (cfg.buffGlowSpellID == nil or cfg.buffGlowSpellID == tonumber(cfg.trackedSpellID))
+    and (cfg.buffGlowSpellID == nil or cfg.buffGlowSpellID == cfg.trackedSpellID)
   then
     glowStyle = cfg.activeGlowStyle
-    if glowStyle == nil or glowStyle == "NONE" then glowStyle = "PIXEL" end
+    if glowStyle == "NONE" then glowStyle = "PIXEL" end
   end
   parts.glowColor = cfg.buffGlowColor
   Glow.Configure(parts.glow, f:GetWidth(), f:GetHeight(), glowStyle,
@@ -2074,7 +1797,7 @@ function _customBarsAuraDriver:ApplyGroundStyle(f, cfg, duration)
   local desaturated = appearanceEnabled and cfg.desaturateActive == true
   parts.icon:SetDesaturated(desaturated)
   bar:GetStatusBarTexture():SetDesaturated(desaturated)
-  parts.button:SetAlpha(appearanceEnabled and (tonumber(cfg.activeAlpha) or 100) / 100 or 1)
+  parts.button:SetAlpha(appearanceEnabled and cfg.activeAlpha / 100 or 1)
   if parts.groundDuration then
     bar:SetTimerDuration(parts.groundDuration, Enum.StatusBarInterpolation.None, parts.durationDirection)
     parts.durationBinding:SetDuration(parts.groundDuration)
@@ -2105,7 +1828,7 @@ _CustomBars_RefreshDurationSource = function(f, duration, useAura)
     return
   end
 
-  if cfg.buffGlowSpellID == nil or cfg.buffGlowSpellID == tonumber(cfg.trackedSpellID) then
+  if cfg.buffGlowSpellID == nil or cfg.buffGlowSpellID == cfg.trackedSpellID then
     PCMPresentation.DisableCustomBarBuffGlow("buff:" .. tostring(f.__puiBarId))
   else
     PCMPresentation.ConfigureCustomBarBuffGlow("buff:" .. tostring(f.__puiBarId), f, cfg)
@@ -2281,7 +2004,7 @@ function _customBarsAuraDriver:Attach(f, cfg)
   local unit, filter = DurationSource:GetAuraUnitAndFilter(cfg)
   local candidate = self:ResolveCandidate(cfg)
   local mode = self:GetMode(f, cfg)
-  local textEnabled = (tonumber(cfg.durationCountFontSize) or 0) > 0
+  local textEnabled = cfg.durationCountFontSize > 0
   local previous = self.attachments[f]
 
   if previous and previous.slot.unit ~= unit then
@@ -2347,10 +2070,9 @@ local function _BB_ApplyViewerIconHiddenState()
 end
 
 local function _BB_CustomTrackerUsesAuraGlow(cfg)
-  if type(cfg) ~= "table"
-    or cfg.enabled == false
+  if cfg.enabled == false
     or cfg.buffGlowHideViewerIcon ~= true
-    or ns.Modules.CooldownManager:AllowsCurrentSpecialization(cfg) ~= true
+    or ns.Modules.CooldownManager.AllowsCurrentSpecialization(cfg) ~= true
   then
     return false
   end
@@ -2363,7 +2085,7 @@ local function _BB_CustomTrackerUsesAuraGlow(cfg)
     return cfg.activeAuraEnabled == true and cfg.activeGlowStyle ~= "NONE"
   end
 
-  if cfg.presentation == "BUTTON" and type(cfg.icon) == "table" then
+  if cfg.presentation == "BUTTON" then
     local auraKind = cfg.kind == "duration" or cfg.kind == "stack"
     return cfg.icon.activeAuraGlowStyle ~= nil
       and cfg.icon.activeAuraGlowStyle ~= "NONE"
@@ -2375,10 +2097,10 @@ end
 
 local function _BB_GetCustomTrackerGlowAuraSpellID(cfg)
   if cfg.presentation == "BUTTON" and (cfg.kind == "duration" or cfg.kind == "stack") then
-    return tonumber(cfg.trackedSpellID)
+    return cfg.trackedSpellID
   end
 
-  return tonumber(cfg.buffGlowSpellID or cfg.trackedSpellID)
+  return cfg.buffGlowSpellID or cfg.trackedSpellID
 end
 
 local function _BB_RebuildGlowAuraHiddenState()
@@ -2387,14 +2109,14 @@ local function _BB_RebuildGlowAuraHiddenState()
   local resolved = {}
 
   local function AddSpell(spellID)
-    if not spellID or spellID <= 0 then
+    if not spellID then
       return
     end
 
     local spellIDs = resolved[spellID]
     if spellIDs == nil then
       local _, resolvedSpellIDs = ns.Modules.CooldownManager:ResolveCustomBarAuraEntry(spellID)
-      spellIDs = type(resolvedSpellIDs) == "table" and resolvedSpellIDs or false
+      spellIDs = resolvedSpellIDs or false
       resolved[spellID] = spellIDs
     end
 
@@ -2408,7 +2130,7 @@ local function _BB_RebuildGlowAuraHiddenState()
   end
 
   local function AddStore(store)
-    for _, cfg in pairs(store or {}) do
+    for _, cfg in pairs(store) do
       if _BB_CustomTrackerUsesAuraGlow(cfg) then
         AddSpell(_BB_GetCustomTrackerGlowAuraSpellID(cfg))
       end
@@ -2428,7 +2150,7 @@ local function _BB_RefreshViewerHiddenState()
   if not needsViewerIdentity then
     local db = _GetStackBarsDB()
     for _, cfg in pairs(db) do
-      if type(cfg) == "table" and cfg.enabled ~= false and cfg.hideViewerIcon == true then
+      if cfg.enabled ~= false and cfg.hideViewerIcon == true then
         needsViewerIdentity = true
         break
       end
@@ -2444,11 +2166,7 @@ function API.RefreshViewerHiddenState()
 end
 
 function API.ShouldHideViewerEntry(entry)
-  if type(entry) ~= "table" then
-    return false
-  end
-
-  local spellIDs = entry.identitySpellIDs or {}
+  local spellIDs = entry.identitySpellIDs
   for index = 1, #spellIDs do
     local spellID = spellIDs[index]
     if _glowAuraHiddenBySpellID[spellID] then
@@ -2482,25 +2200,19 @@ end
 
 
 local function _CustomBars_DeleteRuntimeBar(id)
-  local key = id
-  local f = _CustomBars.frames[key]
-
-  if not f then
-    key = tonumber(id)
-    f = key and _CustomBars.frames[key]
-  end
+  local f = _CustomBars.frames[id]
   if not f then
     return
   end
 
-  PCMPresentation.ReleaseCustomBarBuffGlow("buff:" .. tostring(key))
-  CustomIcons:Delete("aura:" .. tostring(key))
+  PCMPresentation.ReleaseCustomBarBuffGlow("buff:" .. tostring(id))
+  CustomIcons:Delete("aura:" .. tostring(id))
   f.__puiCfg = nil
-  f.__puiRetiredBarID = key
-  _CustomBars.frames[key] = nil
+  f.__puiRetiredBarID = id
+  _CustomBars.frames[id] = nil
   _customBarsAuraDriver:Release(f)
 
-  local moverKey = "PCM_CustomStackBar_" .. tostring(key)
+  local moverKey = "PCM_CustomStackBar_" .. tostring(id)
   local ghost = FrameUtil:RefreshGhostMover(moverKey)
   if ghost then
     ghost:Hide()
@@ -2520,7 +2232,7 @@ local function _BB_RebuildCustomBars()
 
   local db = _GetStackBarsDB()
   for id, cfg in pairs(db) do
-    if type(cfg) == "table" and cfg.enabled ~= false then
+    if cfg.enabled ~= false then
       FrameUtil.RefreshSmartSnapState("PCM_CustomStackBar_" .. tostring(id))
     end
   end
@@ -2533,16 +2245,7 @@ API.RebuildCustomBars = _BB_RebuildCustomBars
 function API.DeleteCustomBar(id)
   FrameUtil.ClearSmartSnapForKey("PCM_CustomStackBar_" .. tostring(id))
 
-  local db = _GetStackBarsDB()
-  if db then
-    db[id] = nil
-
-    local numID = tonumber(id)
-    if numID ~= nil then
-      db[numID] = nil
-    end
-  end
-
+  _GetStackBarsDB()[id] = nil
   _CustomBars_DeleteRuntimeBar(id)
   API.RebuildCustomBars()
 end
@@ -2588,7 +2291,7 @@ function API.RefreshCustomBarStyle(id)
   _customBarsAuraDriver:ApplyStyle(frame, frame.__puiCfg)
   local cfg = frame.__puiCfg
   if frame.__puiGroundSelected ~= true
-    or (cfg.buffGlowSpellID ~= nil and cfg.buffGlowSpellID ~= tonumber(cfg.trackedSpellID))
+    or (cfg.buffGlowSpellID ~= nil and cfg.buffGlowSpellID ~= cfg.trackedSpellID)
   then
     PCMPresentation.RefreshCustomBarBuffGlowStyle("buff:" .. tostring(id), cfg)
   end
@@ -2599,17 +2302,13 @@ function BB:ApplySettings(flags)
     return
   end
 
-  if not flags then
-    return
-  end
-
   if flags.profile == true then
     _cache.cm = nil
   end
 
   if flags.theme == true then
     for _, frame in pairs(_CustomBars.frames) do
-      local cfg = frame and frame.__puiCfg
+      local cfg = frame.__puiCfg
       if cfg then
         _CustomBars_ApplyAppearance(frame, cfg)
         _customBarsAuraDriver:ApplyStyle(frame, cfg)
@@ -2623,10 +2322,6 @@ function BB:SoftRebuild(flags)
     return
   end
 
-  if not flags then
-    return
-  end
-
   if flags.profile == true or flags.layout == true or flags.movers == true then
     _BB_ScheduleRebuildPasses()
   end
@@ -2637,7 +2332,7 @@ function BB:_OnVisibilityEvent(event)
   _CustomBars._lastCombatState = isInCombat
 
   for _, f in pairs(_CustomBars.frames) do
-    if f and f.__puiCfg then
+    if f.__puiCfg then
       _CustomBars_ApplyVisibility(f, f.__puiCfg, isInCombat)
     end
   end
@@ -2651,14 +2346,10 @@ local function _BB_RefreshTrackedSpellAvailability()
   _customBarsAuraDriver:InvalidateCandidateCache()
 
   local db = _GetStackBarsDB()
-  if type(db) ~= "table" then
-    return false
-  end
-
   local changed = false
 
   for _, cfg in pairs(db) do
-    if type(cfg) == "table" and cfg.enabled ~= false then
+    if cfg.enabled ~= false then
       local previousCooldownID = cfg.__puiCooldownID
       local previousAvailable = cfg.__puiTrackedAvailable == true
       local available = _CustomBars_IsTrackedSpellAvailable(cfg)
@@ -2757,8 +2448,8 @@ function BB:_OnCooldownViewerSpellOverrideUpdated(baseSpellID, overrideSpellID)
   end
 
   for _, cfg in pairs(_GetStackBarsDB()) do
-    if type(cfg) == "table" and cfg.enabled ~= false then
-      local trackedSpellID = tonumber(cfg.trackedSpellID)
+    if cfg.enabled ~= false then
+      local trackedSpellID = cfg.trackedSpellID
       local candidate = _customBarsAuraDriver.candidateCache[cfg]
       local spellIDs = candidate and candidate.spellIDs
       if not spellIDs
@@ -2849,231 +2540,48 @@ function BB:OnDisable()
   _customBarsAuraDriver:DetachAll()
 
   for id, f in pairs(_CustomBars.frames) do
-    if f then
-      DurationSource:Detach(f)
-      _customBarsAuraDriver:ClearGroundDuration(f)
-      PCMPresentation.DisableCustomBarBuffGlow("buff:" .. tostring(id))
-      CustomIcons:Release("aura:" .. tostring(id))
-      f:Hide()
-    end
+    DurationSource:Detach(f)
+    _customBarsAuraDriver:ClearGroundDuration(f)
+    PCMPresentation.DisableCustomBarBuffGlow("buff:" .. tostring(id))
+    CustomIcons:Release("aura:" .. tostring(id))
+    f:Hide()
   end
 end
 
 
-local function EnsureStackBarDefaults(bar, id)
-  if not bar then
-    bar = {}
-  end
-
-  if id and not bar.id then
-    bar.id = id
-  end
-
-  if bar.enabled == nil then
-    bar.enabled = true
-  end
-
-  if bar.showOnlyWhenActive == nil then
-    bar.showOnlyWhenActive = false
-  end
-
-  bar.viewerName = (type(bar.viewerName) == "string" and bar.viewerName ~= "") and bar.viewerName or "BuffIconCooldownViewer"
-
-  ns.Modules.CooldownManager:NormalizeSpecAssignments(bar)
-  ns.Modules.CooldownManager:NormalizeCustomBarBuffGlow(bar)
-
-  if bar.auraTrackMode ~= "target_debuff" and bar.auraTrackMode ~= "automatic" then
-    bar.auraTrackMode = "player_buff"
-  end
-
-  bar.kind = (type(bar.kind) == "string" and bar.kind ~= "") and bar.kind or "stack"
-  ns.Modules.CooldownManager:NormalizeCustomTrackerPresentation(bar, bar.kind)
-  DurationSource:Normalize(bar)
-
-  if type(bar.label) ~= "string" or bar.label == "" then
-    if bar.kind == "duration" then
-      bar.label = "Duration Bar " .. tostring(bar.id or id or "")
-    else
-      bar.label = "Stack Duration Bar " .. tostring(bar.id or id or "")
+local function AddStackBar(cfg)
+  local stackBars = _GetStackBarsDB()
+  local nextId = 1
+  for id in pairs(stackBars) do
+    if id >= nextId then
+      nextId = id + 1
     end
   end
 
-  bar.maxStacks = bar.maxStacks or 3
-  if bar.kind == "duration" then
-    bar.maxStacks = 1
-  end
-
-  bar.width     = bar.width or 250
-  bar.height    = bar.height or 25
-  bar.fontSize  = bar.fontSize or 14
-
-  if bar.showSpellIconNextToBar == nil then
-    bar.showSpellIconNextToBar = true
-  end
-
-  if bar.kind == "duration" then
-    bar.showDuration = true
-  else
-    bar.showDuration = bar.showDuration == true
-  end
-  if bar.hideDurationWhenMissing == nil then
-    bar.hideDurationWhenMissing = true
-  end
-  bar.durationAnchor = (type(bar.durationAnchor) == "string" and bar.durationAnchor ~= "") and bar.durationAnchor or "BOTTOM"
-  bar.durationHeight = tonumber(bar.durationHeight) or 10
-  if bar.durationHeight < 2 then bar.durationHeight = 2 end
-  if bar.durationHeight > 40 then bar.durationHeight = 40 end
-
-  bar.durationIconSize = tonumber(bar.durationIconSize) or nil
-  if bar.durationIconSize ~= nil then
-    if bar.durationIconSize < 8 then bar.durationIconSize = 8 end
-    if bar.durationIconSize > 86 then bar.durationIconSize = 86 end
-  end
-
-  bar.durationCountFontSize = tonumber(bar.durationCountFontSize) or 14
-
-  if bar.durationHideIconFrame == nil then
-    bar.durationHideIconFrame = false
-  end
-  if bar.durationCountFontSize < 0 then bar.durationCountFontSize = 0 end
-  if bar.durationCountFontSize > 32 then bar.durationCountFontSize = 32 end
-
-  bar.durationGap = tonumber(bar.durationGap) or 2
-  if bar.durationGap < 0 then bar.durationGap = 0 end
-  if bar.durationGap > 20 then bar.durationGap = 20 end
-
-  if bar.durationBarFillMode ~= "fill" and bar.durationBarFillMode ~= "drain" then
-    bar.durationBarFillMode = "drain"
-  end
-
-  bar.fontOffsetX = tonumber(bar.fontOffsetX) or 0
-  bar.fontOffsetY = tonumber(bar.fontOffsetY) or 0
-
-  bar.stackTexture    = (bar.stackTexture ~= "") and bar.stackTexture or nil
-  bar.durationTexture = (bar.durationTexture ~= "") and bar.durationTexture or nil
-
-  if not bar.stackTexture then
-    bar.stackTexture = "Pleebar"
-  end
-  if not bar.durationTexture then
-    bar.durationTexture = "Pleebar"
-  end
-
-  if bar.useClassColor == nil then
-    bar.useClassColor = true
-  end
-
-  -- Only used when useClassColor is false.
-  bar.barColor  = (type(bar.barColor) == "table") and bar.barColor or nil
-
-  -- Duration-only settings.
-  bar.orientation = (type(bar.orientation) == "string" and bar.orientation ~= "") and bar.orientation or "horizontal"
-  if bar.orientation ~= "vertical" then
-    bar.orientation = "horizontal"
-  end
-
-  bar.fillDirection = (type(bar.fillDirection) == "string" and bar.fillDirection ~= "") and bar.fillDirection or nil
-  if bar.fillDirection ~= "LEFT" and bar.fillDirection ~= "RIGHT" and bar.fillDirection ~= "UP" and bar.fillDirection ~= "DOWN" then
-    bar.fillDirection = nil
-  end
-  if not bar.fillDirection then
-    bar.fillDirection = (bar.orientation == "vertical") and "UP" or "RIGHT"
-  end
-
-  bar.borderSize = tonumber(bar.borderSize) or 2
-  if bar.borderSize < 0 then bar.borderSize = 0 end
-  if bar.borderSize > 12 then bar.borderSize = 12 end
-  bar.borderColor = (type(bar.borderColor) == "table") and bar.borderColor or nil
-  bar.backgroundColor = (type(bar.backgroundColor) == "table") and bar.backgroundColor or nil
-
-  bar.font      = bar.font or nil
-  bar.outline   = bar.outline or "OUTLINE"
-
-  return bar
+  cfg.specAssignments = {
+    [ns.Modules.CooldownManager:GetCurrentSpecializationID()] = { enabled = true },
+  }
+  stackBars[nextId] = EnsureStackBarDefaults(cfg, nextId)
+  return nextId, cfg
 end
 
 local function CreateNewStackBar()
-  local stackBars = _GetStackBarsDB()
-  if not stackBars then
-    return nil, nil
-  end
-
-  local nextId = 1
-  for id in pairs(stackBars) do
-    if type(id) == "number" and id >= nextId then
-      nextId = id + 1
-    end
-  end
-
-  local cfg = EnsureStackBarDefaults({
-    id             = nextId,
-    label          = "Stack Duration Bar " .. nextId,
-    viewerName     = "BuffIconCooldownViewer",
-    specAssignments = {
-      [ns.Modules.CooldownManager:GetCurrentSpecializationID()] = { enabled = true },
-    },
-    maxStacks      = 3,
-  }, nextId)
-
-  -- Write into the options root (may be a live ref or a copy, depending on PCM_ConfigExports).
-  stackBars[nextId] = cfg
-
-
-
-  return nextId, cfg
+  return AddStackBar({ kind = "stack" })
 end
 
 local function CreateNewDurationBar()
-  local stackBars = _GetStackBarsDB()
-  if not stackBars then
-    return nil, nil
-  end
-
-  local nextId = 1
-  for id in pairs(stackBars) do
-    if type(id) == "number" and id >= nextId then
-      nextId = id + 1
-    end
-  end
-
-  local cfg = EnsureStackBarDefaults({
-    id             = nextId,
-    label          = "Duration Bar " .. nextId,
-    viewerName     = "BuffIconCooldownViewer",
-    specAssignments = {
-      [ns.Modules.CooldownManager:GetCurrentSpecializationID()] = { enabled = true },
-    },
-    maxStacks      = 1,
-  }, nextId)
-
-  cfg.kind = "duration"
-  cfg.durationSource = "automatic"
-  cfg.auraTrackMode = "automatic"
-
-  -- Defaults requested for duration-only:
-  cfg.width  = 250
-  cfg.height = 25
-
-  -- Prefer this LSM key if present in the user's media list.
-  cfg.durationTexture = cfg.durationTexture or "Pleebar"
-
-  -- Duration-only bars always show the spell icon on the LEFT (outside the bar).
-  -- (Runtime layout enforces this regardless of durationAnchor.)
-  cfg.showDuration = true
-  cfg.durationAnchor = "LEFT"
-
-  -- Write into the options root (may be a live ref or a copy, depending on PCM_ConfigExports).
-  stackBars[nextId] = cfg
-  return nextId, cfg
+  return AddStackBar({
+    kind = "duration",
+    durationSource = "automatic",
+    auraTrackMode = "automatic",
+    durationAnchor = "LEFT",
+  })
 end
 
 
 _PCM_BB_Enabled = P:Def("_PCM_BB_Enabled", _PCM_BB_Enabled)
-_BB_State = P:Def("_BB_State", _BB_State)
 _GetBuffsDB = P:Def("_GetBuffsDB", _GetBuffsDB)
 _GetStackBarsDB = P:Def("_GetStackBarsDB", _GetStackBarsDB)
-PUI_GetCooldownNumbersFontString = P:Def("PUI_GetCooldownNumbersFontString", PUI_GetCooldownNumbersFontString)
-_CustomBars_EnsureDefaults = P:Def("_CustomBars_EnsureDefaults", _CustomBars_EnsureDefaults)
 _CustomBars_GetAccentRGBA = P:Def("_CustomBars_GetAccentRGBA", _CustomBars_GetAccentRGBA)
 _CustomBars_GetLayoutGeometry = P:Def("_CustomBars_GetLayoutGeometry", _CustomBars_GetLayoutGeometry)
 _CustomBars_GetAnchorVisualOffset = P:Def("_CustomBars_GetAnchorVisualOffset", _CustomBars_GetAnchorVisualOffset)
