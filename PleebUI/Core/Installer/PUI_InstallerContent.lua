@@ -28,7 +28,7 @@ local specGuides = {
   DEATHKNIGHT = {
     { "Blood", "Runes and Bone Shield", "Bone Shield is a tracked effect, not a power resource." },
     { "Frost", "Runes", "Explore rune recharge direction and ready-state indicators." },
-    { "Unholy", "Runes", "Pet warnings are configured separately under Quality of Life." },
+    { "Unholy", "Runes", "Pet warnings are configured separately under Combat Tools." },
   },
   DEMONHUNTER = {
     { "Havoc", "Primary power", "A secondary resource is not required; trackers are optional." },
@@ -597,7 +597,7 @@ local function BuildPage(key)
     Text("Keep useful items and group tools nearby.\n• Choose items or group tools.\n• Battle resurrection and bloodlust can be enabled separately.")
     Choices("Configure", {
       { "Items and racials", { "CooldownManager", "consumables" }, "cooldowns" },
-      { "Battle resurrection, bloodlust, and group tools", { "Quality", "groupTab" }, "quality" },
+      { "Battle resurrection, bloodlust, and group tools", { "CombatTools", "groupTab" }, "quality" },
     }, 1, function(choice) Preview(choice[3], choice[2]); Settings(choice[2]) end)
   elseif key == "meters" then
     Text("Meters summarize combat.\n• Current follows the current session.\n• Overall combines session data; choose a fight on the live meter.")
@@ -626,10 +626,11 @@ local function BuildPage(key)
   elseif key == "convenience" then
     Text("Choose the helpers you want.\n• Automation changes game interactions.\n• Visual reminders are separate and optional.")
     Choices("Feature", {
-      { "Loot and repair", { "Quality", "automationTab" } },
-      { "Cursor ring and crosshair", { "Quality", "cursorTab" }, "quality" },
-      { "Combat and pet warnings", { "Quality", "combatTab" }, "quality" },
-      { "Movement reminders", { "MovementWarning" }, "movement" },
+      { "Loot and repair", { "Quality", "itemsTab" } },
+      { "Cursor ring and crosshair", { "CombatTools", "cursorTab" }, "quality" },
+      { "Combat and pet warnings", { "CombatTools", "combatTab" }, "quality" },
+      { "Combat timer and messages", { "CombatTools", "statusTab" }, "quality" },
+      { "Movement reminders", { "CombatTools", "MovementWarning" }, "movement" },
     }, 1, function(choice)
       if choice[3] then Preview(choice[3], choice[2]) end
       Settings(choice[2])

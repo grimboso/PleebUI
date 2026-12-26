@@ -94,7 +94,7 @@ Skins.Register("Blizzard_AuctionHouseUI", "AuctionHouseFrame", {
       preference:SetScript("OnEnter", function(button)
         GameTooltip:SetOwner(button, "ANCHOR_TOP")
         GameTooltip:SetText("Always use current expansion")
-        GameTooltip:AddLine("Apply the current-expansion filter when opening the Auction House. This is the same setting as Quality of Life.", 1, 1, 1, true)
+        GameTooltip:AddLine("Apply the current-expansion filter when opening the Auction House. This is the same setting as Convenience > Items and loot.", 1, 1, 1, true)
         GameTooltip:Show()
       end)
       preference:SetScript("OnLeave", GameTooltip_Hide)

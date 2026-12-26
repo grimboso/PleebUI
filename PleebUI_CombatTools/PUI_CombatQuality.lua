@@ -148,8 +148,8 @@ local function EnsureCombatMsgFrame()
     label = "Combat Message",
     defaultVisibility = { Solo = false },
     moduleKey = "quality",
-    moduleLabel = "Quality of Life",
-    optionsString = "Quality,combatTab",
+    moduleLabel = "Combat Tools",
+    optionsString = "CombatTools,statusTab",
     savePosition = function()
       SaveMoverPosition(f, "combatMessageAnchor")
     end,
@@ -282,8 +282,8 @@ local function EnsureCombatTimer()
     label = "Combat Timer",
     onPreviewVisibilityChanged = RefreshCombatTimerVisibility,
     moduleKey = "quality",
-    moduleLabel = "Quality of Life",
-    optionsString = "Quality,combatTab",
+    moduleLabel = "Combat Tools",
+    optionsString = "CombatTools,statusTab",
     smartSnap = {
       family = "positionOnly",
     },
@@ -530,8 +530,8 @@ local function EnsureCombatWarningFrame()
     label = "Combat Warning",
     defaultVisibility = { Solo = false },
     moduleKey = "quality",
-    moduleLabel = "Quality of Life",
-    optionsString = "Quality,combatTab",
+    moduleLabel = "Combat Tools",
+    optionsString = "CombatTools,combatTab",
     smartSnap = {
       family = "positionOnly",
     },
@@ -1000,8 +1000,8 @@ local function EnsurePetWarnFrame()
     label = "Pet Warning",
     isAvailable = function() return Quality:IsPetWarningAvailable() end,
     moduleKey = "quality",
-    moduleLabel = "Quality of Life",
-    optionsString = "Quality,combatTab",
+    moduleLabel = "Combat Tools",
+    optionsString = "CombatTools,combatTab",
     savePosition = function()
       SaveMoverPosition(f, "petWarningAnchor")
     end,
@@ -1435,7 +1435,10 @@ function CombatQuality:ApplyRuntimeSettings()
   ns.Theme.ApplyFont(CombatTimerText, "body", q.combatTimerFontSize, nil, "qualityOfLife")
   ApplyCombatTimerAppearance(CombatTimerFrame, q)
   ApplyPetWarnings()
-  if ns.Client.IsForever then ns.WeaponWarnings.Apply(q) end
+  if ns.Client.IsForever then
+    ns.WeaponWarnings.Apply(q)
+    ns.ConsumableReminder.Apply(q)
+  end
   ns.RaidUtilityModule.ApplyAll()
   ApplyCrosshair(not not q.crosshair)
   ApplyCursorRing((not not q.cursorRingShowInner) or (not not q.cursorRingShowOutline))
@@ -1469,8 +1472,10 @@ local function Quality_RefreshPreview(root)
   local q = GetQ()
   local isCursor = root.__puiQualityPreviewTab == "cursorTab"
   local isGroup = root.__puiQualityPreviewTab == "groupTab"
+  local isBuff = root.__puiQualityPreviewTab == "buffTab"
 
-  root.CombatSamples:SetShown(not isCursor and not isGroup)
+  root.CombatSamples:SetShown(not isCursor and not isGroup and not isBuff)
+  if ns.Client.IsForever then root.BuffSamples:SetShown(isBuff) end
   root.CursorLabel:SetShown(isCursor)
   root.CrosshairLabel:SetShown(isCursor)
   root.GroupSamples:SetShown(isGroup)
@@ -1481,6 +1486,14 @@ local function Quality_RefreshPreview(root)
   root.ClickRing:SetShown(isCursor and q.cursorRingShowOutline ~= false)
   root.Horizontal:SetShown(isCursor and q.crosshair)
   root.Vertical:SetShown(isCursor and q.crosshair)
+
+  if isBuff then
+    root.Title:SetText("Buff reminders")
+    root.PreviewHelp:SetText("Disabled reminders are dimmed")
+    ns.ConsumableReminder.RefreshPreview(root.BuffSamples.consumables, q)
+    ns.WeaponWarnings.RefreshPreview(root.BuffSamples.weapons, q, math.max(1, root:GetWidth() - 24))
+    return
+  end
 
   if isGroup then
     root.Title:SetText("Group tools — sample displays")
@@ -1520,7 +1533,7 @@ local function Quality_RefreshPreview(root)
       crosshairColor.r, crosshairColor.g, crosshairColor.b, crosshairColor.a
     )
 
-    root.Title:SetText("Position indicators")
+    root.Title:SetText("Cursor and crosshair")
     root.CursorLabel:SetText("Cursor ring")
     root.CrosshairLabel:SetText("Screen-center crosshair")
     return
@@ -1626,6 +1639,15 @@ local function Quality_BuildPreview(_, _, shell, path)
     root.CombatSamples = CreateFrame("Frame", nil, root)
     root.CombatSamples:SetAllPoints(root)
     root.samples = {}
+    if ns.Client.IsForever then
+      local samples = CreateFrame("Frame", nil, root)
+      samples:SetAllPoints(root)
+      samples.consumables = ns.ConsumableReminder.CreatePreview(samples)
+      samples.consumables:SetPoint("BOTTOM", samples, "CENTER", 0, 6)
+      samples.weapons = ns.WeaponWarnings.CreatePreview(samples)
+      samples.weapons:SetPoint("CENTER", samples, "CENTER", 0, -30)
+      root.BuffSamples = samples
+    end
 
     local ringTexture = [[Interface\AddOns\PleebUI\Media\Textures\Pleebring.tga]]
 
@@ -1712,11 +1734,7 @@ local function Quality_BuildPreview(_, _, shell, path)
   ns.Theme.ApplyFont(root.Title, "header")
   root.Title:SetTextColor(colors.text[1], colors.text[2], colors.text[3], colors.text[4])
 
-  if root.__puiQualityPreviewTab == "automationTab" then
-    root:Hide()
-  else
-    Quality_RefreshPreview()
-  end
+  Quality_RefreshPreview()
   return true
 end
 
@@ -1958,10 +1976,9 @@ function CombatQuality.BuildOptions(context)
     )
     options.args.combatTab = {
       type = "group",
-      name = "Combat",
+      name = "Warnings",
       order = 1,
       args = {
-        combatStatus = combatStatus,
         combatWarnings = warnings,
         petWarnings = visual.petWarnings,
       },
@@ -1969,8 +1986,8 @@ function CombatQuality.BuildOptions(context)
 
     options.args.cursorTab = {
       type = "group",
-      name = "Position indicators",
-      order = 2,
+      name = "Cursor and crosshair",
+      order = 5,
       args = {
         cursorRing = ring,
         crosshairSettings = crosshair,
@@ -1980,7 +1997,7 @@ function CombatQuality.BuildOptions(context)
     options.args.groupTab = {
       type = "group",
       name = "Group tools",
-      order = 3,
+      order = 6,
       args = {
         battleResLust = visual.battleResLust,
         raidUtility = visual.raidUtility,
@@ -2033,9 +2050,15 @@ function CombatQuality.BuildOptions(context)
     }
     warnings.args.combatWarningFontSize.name = "Font size"
     warnings.args.combatWarningFontSize.order = 50
-    options.args.combatTab.args.combatMessages = combatStatus.args.message
-    options.args.combatTab.args.combatTimer = combatStatus.args.timer
-    options.args.combatTab.args.combatStatus = nil
+    options.args.statusTab = {
+      type = "group",
+      name = "Timer and messages",
+      order = 4,
+      args = {
+        combatMessages = combatStatus.args.message,
+        combatTimer = combatStatus.args.timer,
+      },
+    }
 
     local pets = visual.petWarnings.args
     local missingGroup = pets.missingPet
@@ -2103,7 +2126,9 @@ function CombatQuality.BuildOptions(context)
     end
 
     if ns.Client.IsForever then
-      options.args.combatTab.args.weaponWarnings = {
+      local buffArgs = {}
+      options.args.buffTab = { type = "group", name = "Buff reminders", order = 2, args = buffArgs }
+      buffArgs.weaponWarnings = {
         type = "group",
         name = "Weapon buffs",
         order = 15,
@@ -2122,8 +2147,40 @@ function CombatQuality.BuildOptions(context)
           },
         },
       }
+      buffArgs.consumableReminder = {
+        type = "group",
+        name = "Consumables",
+        order = 16,
+        inline = true,
+        args = {
+          enabled = {
+            type = "toggle",
+            name = "Remind me on ready checks",
+            desc = "On a ready check in a raid, shows an icon for each buff you are missing or that has 5 minutes or less left. Click it to use the item. Only includes consumables you have in your bags and can use.",
+            order = 1,
+            get = function() return ns.ConsumableReminder.IsEnabled(GetQ()) end,
+            set = function(_, value)
+              GetQ().consumableReminder = value
+              RequestApply()
+            end,
+          },
+          types = {
+            type = "multiselect",
+            name = "Buff types",
+            desc = "Untick a type to stop being reminded about it.",
+            order = 2,
+            values = ns.ConsumableReminder.TypeNames,
+            disabled = function() return not ns.ConsumableReminder.IsEnabled(GetQ()) end,
+            get = function(_, key) return ns.ConsumableReminder.IsTypeEnabled(GetQ(), key) end,
+            set = function(_, key, value)
+              ns.ConsumableReminder.SetTypeEnabled(GetQ(), key, value)
+              RequestApply()
+            end,
+          },
+        },
+      }
       if playerClass == "ROGUE" then
-        options.args.combatTab.args.weaponWarnings.args.stones = {
+        buffArgs.weaponWarnings.args.stones = {
           type = "toggle",
           name = "Also track stones",
           desc = "Reminds you about a sharpening stone or weightstone as well as a poison on each weapon.",
@@ -2139,9 +2196,38 @@ function CombatQuality.BuildOptions(context)
     end
 
     options.args.qualityTab, options.args.automationTab = nil, nil
-    for _, tab in pairs(options.args) do tab.args.addon = Addon:GetCombatToolsAddonControl() end
+    for _, tab in pairs(options.args) do
+      tab.arg = { puiExplicit = true }
+      tab.args.addon = Addon:GetCombatToolsAddonControl()
+    end
     return options.args
 end
 
 CombatQuality.RefreshPreview = Quality_RefreshPreview
 CombatQuality.BuildPreview = Quality_BuildPreview
+
+Addon:RegisterOptionsSection("CombatTools", function(addon)
+  return {
+    GetOptions = function()
+      return {
+        type = "group",
+        name = "Combat Tools",
+        childGroups = "tab",
+        args = CombatQuality.BuildOptions(ns.QualityAPI.BuildOptionsContext(addon)),
+      }
+    end,
+  }
+end, 80, "Combat Tools", nil, {
+  allowPreview = true,
+  page = {
+    previewAlwaysShown = true,
+    tabsBeforeHeader = true,
+    previewWidth = 340,
+    previewHeight = 190,
+    previewPathMatches = function(path)
+      return path[2] == "combatTab" or path[2] == "statusTab" or path[2] == "cursorTab" or path[2] == "groupTab"
+        or path[2] == "buffTab"
+    end,
+    buildPreview = Quality_BuildPreview,
+  },
+})

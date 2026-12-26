@@ -192,7 +192,7 @@ local function EnsurePetHappinessFrame()
     onPreviewVisibilityChanged = function()
       if ns.Flags.IsEditing then RefreshPetHappiness() end
     end,
-    optionsString = "Quality,combatTab",
+    optionsString = "CombatTools,combatTab",
     smartSnap = {
       family = "positionOnly",
       isRuntimeActive = IsPetHappinessActive,
@@ -278,7 +278,7 @@ local function EnsureSalveAnchor()
     onPreviewVisibilityChanged = function(visible)
       HunterTools:OnEditModeChanged(visible)
     end,
-    optionsString = "Quality,combatTab",
+    optionsString = "CombatTools,combatTab",
     smartSnap = {
       family = "positionOnly",
       isRuntimeActive = function()

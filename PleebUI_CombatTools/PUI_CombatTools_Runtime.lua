@@ -1,6 +1,4 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
-local Addon = ns.Addon
-for _, key in ipairs({ "combatTab", "cursorTab", "groupTab" }) do Addon:UnregisterOptionsSection(key) end
 local Runtime = {}
 ns.CombatToolsRuntime = Runtime
 local host = CreateFrame("Frame")

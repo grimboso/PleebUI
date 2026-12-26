@@ -1443,184 +1443,106 @@ function ns.QualityAPI.BuildOptionsContext(AddonObj)
     return { GetQ = GetQ, RequestApply = RequestApply, ToggleOption = ToggleOption, DisabledWhenOff = DisabledWhenOff, DisabledWhenPetFeatureOff = DisabledWhenPetFeatureOff, DescriptionOption = DescriptionOption, RangeOption = RangeOption, InputOption = InputOption, ColorOption = ColorOption, DisabledInviteFilters = DisabledInviteFilters, RefreshMerchantDriverOption = RefreshMerchantDriverOption }
 end
 
+function ns.QualityAPI.BuildScreenEffectsOptions(AddonObj)
+  local context = ns.QualityAPI.BuildOptionsContext(AddonObj)
+  local ToggleOption = context.ToggleOption
+  local DescriptionOption = context.DescriptionOption
+
+  return {
+    type = "group",
+    name = "Screen effects and weather",
+    order = 1,
+    inline = true,
+    arg = { puiExplicit = true },
+    args = {
+      glow = ToggleOption("Disable screen glow", "disableScreenGlow", 1),
+      effects = ToggleOption("Disable screen effects", "disableScreenEffects", 2),
+      effectsHelp = DescriptionOption("Disables death desaturation, nether and Ven'ari screen effects.", 3),
+      weather = ToggleOption("Adjust weather density", "customWeatherDensity", 4),
+      density = context.RangeOption("Weather density", "weatherDensity", 0, 3, 1, 5, context.DisabledWhenOff("customWeatherDensity")),
+      help = DescriptionOption("Weather density: 0 hides weather, 3 shows full density. Applies to regular and raid graphics. Disabling a control restores its previous setting.", 6),
+    },
+  }
+end
+
 local function QualityProvider(AddonObj)
   local provider = {}
   function provider:GetOptions()
     local context = ns.QualityAPI.BuildOptionsContext(AddonObj)
     local DisabledInviteFilters = context.DisabledInviteFilters
     local RefreshMerchantDriverOption = context.RefreshMerchantDriverOption
-    local GetQ = context.GetQ
-    local RequestApply = context.RequestApply
     local ToggleOption = context.ToggleOption
     local DisabledWhenOff = context.DisabledWhenOff
-    local DisabledWhenPetFeatureOff = context.DisabledWhenPetFeatureOff
     local DescriptionOption = context.DescriptionOption
-    local RangeOption = context.RangeOption
     local InputOption = context.InputOption
-    local ColorOption = context.ColorOption
-    local options = {
+
+    local loot = {
       type = "group",
-      name = "Quality of Life",
-      order = 15,
-      childGroups = "tab",
+      name = "Loot",
+      order = 10,
+      inline = true,
       args = {
-        automationTab = {
-          type = "group",
-          name = "Automation",
-          order = 2,
-          args = {
-            loot = {
-              type = "group",
-              name = "Loot",
-              order = 15,
-              inline = true,
-              args = {
-                autoLoot = ToggleOption("Auto loot", "autoLoot", 1),
-                fasterLooting = ToggleOption("Faster looting", "fasterLooting", 2, nil, DisabledWhenOff("autoLoot")),
-              },
-            },
-            merchant = {
-              type = "group",
-              name = "Merchant",
-              order = 20,
-              inline = true,
-              args = {
-                autoRepair = ToggleOption("Auto repair", "autoRepair", 1, RefreshMerchantDriverOption),
-                guildRepairFirst = ToggleOption("Use guild funds first", "guildRepairFirst", 2, nil, DisabledWhenOff("autoRepair")),
-                autoRepairShowSummary = ToggleOption("Show repair cost in chat", "autoRepairShowSummary", 3, nil, DisabledWhenOff("autoRepair")),
-                autoSellJunk = ToggleOption("Auto sell junk", "autoSellJunk", 4, RefreshMerchantDriverOption),
-              },
-            },
-            mythicPlus = {
-              type = "group",
-              name = "Mythic+",
-              order = 25,
-              inline = true,
-              args = {
-                autoKeystone = ToggleOption("Auto insert keystone", "autoKeystone", 1),
-              },
-            },
-            auctionHouse = {
-              type = "group",
-              name = "Auction house",
-              order = 30,
-              inline = true,
-              args = {
-                auctionHouseCurrentExpansionOnly = ToggleOption("Current expansion only", "auctionHouseCurrentExpansionOnly", 1),
-              },
-            },
-            roleCheck = {
-              type = "group",
-              name = "Role checks",
-              order = 32,
-              inline = true,
-              args = {
-                autoAcceptRoleCheck = ToggleOption("Auto accept role checks", "autoAcceptRoleCheck", 1),
-                roleCheckHelp = DescriptionOption("Accept role checks from:", 2, DisabledWhenOff("autoAcceptRoleCheck")),
-                acceptRoleCheckFriends = ToggleOption("Friends", "acceptRoleCheckFriends", 3, nil, DisabledWhenOff("autoAcceptRoleCheck")),
-                acceptRoleCheckBattleNetFriends = ToggleOption("Battle.net friends", "acceptRoleCheckBattleNetFriends", 4, nil, DisabledWhenOff("autoAcceptRoleCheck")),
-                acceptRoleCheckGuildMembers = ToggleOption("Guild members", "acceptRoleCheckGuildMembers", 5, nil, DisabledWhenOff("autoAcceptRoleCheck")),
-                acceptRoleCheckCommunityMembers = ToggleOption("Community members", "acceptRoleCheckCommunityMembers", 6, nil, DisabledWhenOff("autoAcceptRoleCheck")),
-              },
-            },
-            invites = {
-              type = "group",
-              name = "Invites",
-              order = 34,
-              inline = true,
-              args = {
-                autoAcceptInvites = ToggleOption("Auto accept invites", "autoAcceptInvites", 1),
-                invitesHelp = DescriptionOption("Accept invites from:", 2, DisabledWhenOff("autoAcceptInvites")),
-                acceptInviteEveryone = ToggleOption("Everyone", "acceptInviteEveryone", 3, nil, DisabledWhenOff("autoAcceptInvites")),
-                acceptInviteFriends = ToggleOption("Friends", "acceptInviteFriends", 4, nil, DisabledInviteFilters),
-                acceptInviteBattleNetFriends = ToggleOption("Battle.net friends", "acceptInviteBattleNetFriends", 5, nil, DisabledInviteFilters),
-                acceptInviteGuildMembers = ToggleOption("Guild members", "acceptInviteGuildMembers", 6, nil, DisabledInviteFilters),
-                acceptInviteCommunityMembers = ToggleOption("Community members", "acceptInviteCommunityMembers", 7, nil, DisabledInviteFilters),
-              },
-            },
-            dialogs = {
-              type = "group",
-              name = "Dialogs",
-              order = 36,
-              inline = true,
-              args = {
-                easyItemDestroy = ToggleOption("Easy item deletion", "easyItemDestroy", 1),
-                fasterMovieSkip = ToggleOption("Skip movies faster", "fasterMovieSkip", 2),
-              },
-            },
-            uiAndCamera = {
-              type = "group",
-              name = "UI and camera",
-              order = 40,
-              inline = true,
-              args = {
-                hideTalkingHead = ToggleOption("Hide talking head", "hideTalkingHead", 1),
-                hideRestedZzz = ToggleOption("Hide rested Zzz", "hideRestedZzz", 2),
-                maxCameraZoom = ToggleOption("Max camera zoom", "maxCameraZoom", 3),
-                suppressGuildAchievementToasts = ToggleOption("Suppress guild achievement toasts", "suppressGuildAchievementToasts", 4),
-                showAuraSpellIDs = ToggleOption(
-                  "Show aura spell IDs outside /pui",
-                  "showAuraSpellIDs",
-                  6,
-                  function(_, value)
-                    ns.AuraTooltipSettings.ApplyPreference(value == true)
-                  end
-                ),
-              },
-            },
-          },
-        },
+        autoLoot = ToggleOption("Auto loot", "autoLoot", 1),
+        fasterLooting = ToggleOption("Faster looting", "fasterLooting", 2, nil, DisabledWhenOff("autoLoot")),
       },
     }
-
-    local automation = options.args.automationTab.args
-    automation.loot.args.fasterLooting.desc =
+    loot.args.fasterLooting.desc =
       "Speeds up Auto loot. Hold Shift to loot manually. Binding prompts still require confirmation."
-    automation.merchant.args.autoRepair.desc =
+
+    local merchant = {
+      type = "group",
+      name = "Items and merchants",
+      order = 20,
+      inline = true,
+      args = {
+        autoRepair = ToggleOption("Auto repair", "autoRepair", 1, RefreshMerchantDriverOption),
+        guildRepairFirst = ToggleOption("Use guild funds first", "guildRepairFirst", 2, nil, DisabledWhenOff("autoRepair")),
+        autoRepairShowSummary = ToggleOption("Show repair cost in chat", "autoRepairShowSummary", 3, nil, DisabledWhenOff("autoRepair")),
+        autoSellJunk = ToggleOption("Auto sell junk", "autoSellJunk", 4, RefreshMerchantDriverOption),
+        easyItemDestroy = ToggleOption("Easy item deletion", "easyItemDestroy", 6),
+      },
+    }
+    merchant.args.autoRepair.desc =
       "Automatically repairs at merchants. Hold Shift when opening a merchant to skip automatic repair and junk selling."
-    automation.merchant.args.autoSellJunk.desc =
+    merchant.args.autoSellJunk.desc =
       "Automatically sells poor-quality items. Hold Shift when opening a merchant to skip both merchant automations."
-    automation.dialogs.args.easyItemDestroy.desc =
+    merchant.args.easyItemDestroy.desc =
       "Automatically fills the required confirmation text when deleting an item. You still confirm the deletion."
 
-    if ns.Client.IsForever then
-      automation.loot.args.flightTimer = ToggleOption("Show flight-path timer", "flightTimer", 6)
-      automation.loot.args.flightTimer.desc = "Shows an estimated countdown to your destination."
-    else
-      automation.loot.args.autoKeystone = automation.mythicPlus.args.autoKeystone
-      automation.loot.args.autoKeystone.order = 3
-      automation.merchant.args.auctionHouseCurrentExpansionOnly = automation.auctionHouse.args.auctionHouseCurrentExpansionOnly
-      automation.merchant.args.auctionHouseCurrentExpansionOnly.name = "Auction house: current expansion only"
-      automation.merchant.args.auctionHouseCurrentExpansionOnly.desc = "Applies the current-expansion filter when opening the auction house."
-      automation.merchant.args.auctionHouseCurrentExpansionOnly.order = 5
-    end
-    automation.loot.args.entryCountdown = ToggleOption("Show entry countdown bar", "entryCountdown", 5)
-    automation.loot.args.entryCountdown.desc = ns.Client.IsForever
+    local queues = {
+      type = "group",
+      name = "Queues and dungeons",
+      order = 10,
+      inline = true,
+      args = {
+        entryCountdown = ToggleOption("Show entry countdown bar", "entryCountdown", 1),
+      },
+    }
+    queues.args.entryCountdown.desc = ns.Client.IsForever
       and "Shows the time left to accept party invites and battleground queues."
       or "Shows the time left to accept party invites and PvP queues. Dungeon queues use a 40-second estimate."
 
-    local interfaceSettings = automation.uiAndCamera
-    if ns.Client.IsForever then
-      automation.roleCheck = nil
-      interfaceSettings.args.hideTalkingHead = nil
-    end
-    automation.loot.name = "Everyday conveniences"
-    automation.loot.args.fasterMovieSkip = automation.dialogs.args.fasterMovieSkip
-    automation.loot.args.fasterMovieSkip.order = 4
-    automation.merchant.name = "Items and merchants"
-    automation.merchant.args.easyItemDestroy = automation.dialogs.args.easyItemDestroy
-    automation.merchant.args.easyItemDestroy.order = 6
-    interfaceSettings.name = "Interface and camera"
-    local confirmations = {
-      type = "group", name = "Summons and resurrection", inline = true, order = 35,
+    local invites = {
+      type = "group",
+      name = "Invites",
+      order = 30,
+      inline = true,
       args = {
-        summons = ToggleOption("Auto accept summons", "autoAcceptSummons", 1),
-        resurrection = ToggleOption("Auto accept resurrection", "autoAcceptResurrection", 2),
-        help = DescriptionOption("Opt in to accept ordinary summons and resurrection outside combat. Special summon warnings, resurrection sickness and recovery timers still require confirmation.", 3),
+        autoAcceptInvites = ToggleOption("Auto accept invites", "autoAcceptInvites", 1),
+        invitesHelp = DescriptionOption("Accept invites from:", 2, DisabledWhenOff("autoAcceptInvites")),
+        acceptInviteEveryone = ToggleOption("Everyone", "acceptInviteEveryone", 3, nil, DisabledWhenOff("autoAcceptInvites")),
+        acceptInviteFriends = ToggleOption("Friends", "acceptInviteFriends", 4, nil, DisabledInviteFilters),
+        acceptInviteBattleNetFriends = ToggleOption("Battle.net friends", "acceptInviteBattleNetFriends", 5, nil, DisabledInviteFilters),
+        acceptInviteGuildMembers = ToggleOption("Guild members", "acceptInviteGuildMembers", 6, nil, DisabledInviteFilters),
+        acceptInviteCommunityMembers = ToggleOption("Community members", "acceptInviteCommunityMembers", 7, nil, DisabledInviteFilters),
       },
     }
+
     local whisperInvites = {
-      type = "group", name = "Whisper invites", inline = true, order = 36,
+      type = "group",
+      name = "Whisper invites",
+      order = 40,
+      inline = true,
       args = {
         enabled = ToggleOption("Invite by whisper keyword", "whisperInvites", 1),
         keyword = InputOption("Keywords", "whisperInviteKeyword", 2, DisabledWhenOff("whisperInvites")),
@@ -1630,58 +1552,90 @@ local function QualityProvider(AddonObj)
         guild = ToggleOption("Guild members", "whisperInviteGuildMembers", 6, nil, DisabledWhenOff("whisperInvites")),
       },
     }
-    local accessibility = {
-      type = "group", name = "Accessibility", inline = true, order = 45,
+
+    local confirmations = {
+      type = "group",
+      name = "Summons and resurrection",
+      order = 50,
+      inline = true,
       args = {
-        glow = ToggleOption("Disable screen glow", "disableScreenGlow", 1),
-        effects = ToggleOption("Disable screen effects", "disableScreenEffects", 2),
-        effectsHelp = DescriptionOption("Disables death desaturation, nether and Ven'ari screen effects.", 3),
-        weather = ToggleOption("Adjust weather density", "customWeatherDensity", 4),
-        density = RangeOption("Weather density", "weatherDensity", 0, 3, 1, 5, DisabledWhenOff("customWeatherDensity")),
-        help = DescriptionOption("Weather density: 0 hides weather, 3 shows full density. Applies to regular and raid graphics. Disabling a control restores its previous setting.", 6),
+        summons = ToggleOption("Auto accept summons", "autoAcceptSummons", 1),
+        resurrection = ToggleOption("Auto accept resurrection", "autoAcceptResurrection", 2),
+        help = DescriptionOption("Opt in to accept ordinary summons and resurrection outside combat. Special summon warnings, resurrection sickness and recovery timers still require confirmation.", 3),
       },
     }
-    options.args.automationTab.args = {
-      loot = automation.loot, merchant = automation.merchant,
-      roleCheck = automation.roleCheck, invites = automation.invites,
-      uiAndCamera = interfaceSettings,
-      confirmations = confirmations, whisperInvites = whisperInvites,
-      accessibility = accessibility,
+
+    local interface = {
+      type = "group",
+      name = "Interface and camera",
+      order = 10,
+      inline = true,
+      args = {
+        hideRestedZzz = ToggleOption("Hide rested Zzz", "hideRestedZzz", 2),
+        maxCameraZoom = ToggleOption("Max camera zoom", "maxCameraZoom", 3),
+        suppressGuildAchievementToasts = ToggleOption("Suppress guild achievement toasts", "suppressGuildAchievementToasts", 4),
+        fasterMovieSkip = ToggleOption("Skip movies faster", "fasterMovieSkip", 5),
+        showAuraSpellIDs = ToggleOption("Show aura spell IDs outside /pui", "showAuraSpellIDs", 6, function(_, value)
+          ns.AuraTooltipSettings.ApplyPreference(value == true)
+        end),
+      },
     }
-    options.args.automationTab.name = "Convenience"
-    options.args.automationTab.order = 4
 
-
-    local tabs
-    if ns.Modules.CombatQuality then
-      tabs = ns.Modules.CombatQuality.BuildOptions(context)
+    local roleCheck
+    if ns.Client.IsForever then
+      interface.args.flightTimer = ToggleOption("Show flight-path timer", "flightTimer", 7)
+      interface.args.flightTimer.desc = "Shows an estimated countdown to your destination."
     else
-      tabs = {}
-      for _, spec in ipairs({ { "combatTab", "Combat", 1 }, { "cursorTab", "Position indicators", 2 }, { "groupTab", "Group tools", 3 } }) do
-        tabs[spec[1]] = { type = "group", name = spec[2], order = spec[3], args = ns.CombatToolsDisabledOptions:GetOptions().args }
-      end
+      interface.args.hideTalkingHead = ToggleOption("Hide talking head", "hideTalkingHead", 1)
+      queues.args.autoKeystone = ToggleOption("Auto insert keystone", "autoKeystone", 2)
+      merchant.args.auctionHouseCurrentExpansionOnly =
+        ToggleOption("Auction house: current expansion only", "auctionHouseCurrentExpansionOnly", 5)
+      merchant.args.auctionHouseCurrentExpansionOnly.desc =
+        "Applies the current-expansion filter when opening the auction house."
+      roleCheck = {
+        type = "group",
+        name = "Role checks",
+        order = 20,
+        inline = true,
+        args = {
+          autoAcceptRoleCheck = ToggleOption("Auto accept role checks", "autoAcceptRoleCheck", 1),
+          roleCheckHelp = DescriptionOption("Accept role checks from:", 2, DisabledWhenOff("autoAcceptRoleCheck")),
+          acceptRoleCheckFriends = ToggleOption("Friends", "acceptRoleCheckFriends", 3, nil, DisabledWhenOff("autoAcceptRoleCheck")),
+          acceptRoleCheckBattleNetFriends = ToggleOption("Battle.net friends", "acceptRoleCheckBattleNetFriends", 4, nil, DisabledWhenOff("autoAcceptRoleCheck")),
+          acceptRoleCheckGuildMembers = ToggleOption("Guild members", "acceptRoleCheckGuildMembers", 5, nil, DisabledWhenOff("autoAcceptRoleCheck")),
+          acceptRoleCheckCommunityMembers = ToggleOption("Community members", "acceptRoleCheckCommunityMembers", 6, nil, DisabledWhenOff("autoAcceptRoleCheck")),
+        },
+      }
     end
-    for key, tab in pairs(tabs) do options.args[key] = tab end
-    for _, tab in pairs(options.args) do tab.arg = { puiExplicit = true } end
-    return options
+
+    return {
+      type = "group",
+      name = "Convenience",
+      childGroups = "tab",
+      args = {
+        itemsTab = {
+          type = "group", name = "Items and loot", order = 1, arg = { puiExplicit = true },
+          args = { loot = loot, merchant = merchant },
+        },
+        socialTab = {
+          type = "group", name = "Group and social", order = 2, arg = { puiExplicit = true },
+          args = {
+            queues = queues, roleCheck = roleCheck, invites = invites,
+            whisperInvites = whisperInvites, confirmations = confirmations,
+          },
+        },
+        interfaceTab = {
+          type = "group", name = "Interface and camera", order = 3, arg = { puiExplicit = true },
+          args = { interface = interface },
+        },
+      },
+    }
   end
   return provider
 end
 
-Addon:RegisterOptionsSection("Quality", QualityProvider, 80, "Quality of Life", nil, {
-  allowPreview = true,
-  page = {
-    previewAlwaysShown = true,
-    tabsBeforeHeader = true,
-    previewWidth = 340,
-    previewHeight = 190,
-    previewPathMatches = function(path)
-      return ns.Modules.CombatQuality ~= nil and (path[2] == "combatTab" or path[2] == "cursorTab" or path[2] == "groupTab" or path[2] == "automationTab")
-    end,
-    buildPreview = function(...)
-      if ns.Modules.CombatQuality then return ns.Modules.CombatQuality.BuildPreview(...) end
-    end,
-  },
+Addon:RegisterOptionsSection("Quality", QualityProvider, 90, "Convenience", nil, {
+  page = { tabsBeforeHeader = true },
 })
 
 

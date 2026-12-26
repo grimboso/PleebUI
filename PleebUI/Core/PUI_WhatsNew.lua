@@ -18,17 +18,17 @@ local RELEASE_1_4 = {
     {
       title = "Consumable Tracker",
       description = "Added a movable combat tracker for health potions, combat resurrection items, Healthstones, equipped trinkets, racial abilities, and other supported consumables. It includes counts, item quality, keybinds, tooltips, on-use trinket filtering, duration swipes and glows, and combat-only visibility.",
-      location = "PleebUI > Combat frames > Cooldown Manager > Consumable Tracker",
+      location = "PleebUI > Cooldown Manager > Consumable Tracker",
     },
     {
       title = "Vertical and configurable Buff Bars",
       description = "Cooldown Manager Buff Bars can now be horizontal or vertical, place their icon on either side or end of the bar or hide it completely, choose the drain direction, and grow in the direction that fits your layout.",
-      location = "PleebUI > Combat frames > Cooldown Manager > Buff Bars",
+      location = "PleebUI > Cooldown Manager > Buff Bars",
     },
     {
       title = "Per-icon Cooldown Manager settings",
       description = "Essential, Utility, and Buff Icon viewers now support dedicated per-icon override pages. Their previews also represent the selected viewer directly, and clicking a preview icon can take you to that icon's settings.",
-      location = "PleebUI > Combat frames > Cooldown Manager > Essential / Utility / Buff Icons > Icon overrides",
+      location = "PleebUI > Cooldown Manager > Essential / Utility / Buff Icons > Icon overrides",
     },
     {
       title = "Flexible cooldown groups",
@@ -38,17 +38,17 @@ local RELEASE_1_4 = {
     {
       title = "Smarter Cooldown Manager keybinds",
       description = "Cooldown Manager keybind text now resolves live Action Bar bindings for spells, items, equipped trinkets, and supported macros, with compact key labels and event-driven updates when bindings or Action Bar assignments change.",
-      location = "PleebUI > Combat frames > Cooldown Manager > Texts and Fonts / Consumable Tracker > Show keybinds",
+      location = "PleebUI > Cooldown Manager > Texts and Fonts / Consumable Tracker > Show keybinds",
     },
     {
       title = "Dedicated Party and Raid dispel controls",
       description = "Party and Raid frames now have their own Dispels page with independent health-bar coloring, border highlighting, and a high-resolution Blizzard-style dispel icon. The icon has its own size, anchor, and X/Y positioning controls with a dedicated preview.",
-      location = "PleebUI > Combat frames > Unit Frames > Party / Raid > Dispels",
+      location = "PleebUI > Unit Frames > Party / Raid > Dispels",
     },
     {
       title = "Shortened Unit Frame values",
       description = "Added a Shorten values option for health and resource text using compact values such as 12.3k and 1.2m while leaving percent-only displays unchanged.",
-      location = "PleebUI > Combat frames > Unit Frames > General settings",
+      location = "PleebUI > Unit Frames > General settings",
     },
     {
       title = "Character Sheet stat inspection",
@@ -58,7 +58,7 @@ local RELEASE_1_4 = {
     {
       title = "Hunter Emergency Salve warning",
       description = "Added a movable FEIGN warning for Hunters using Emergency Salve when a supported Poison or Disease is present, with configurable warning size and color plus an Edit Mode preview.",
-      location = "PleebUI > Quality of Life > Combat > Emergency Salve / PleebUI Edit Mode (/pe)",
+      location = "PleebUI > Combat Tools > Warnings > Emergency Salve / PleebUI Edit Mode (/pe)",
     },
     {
       title = "Native Action Bar keybindings",
@@ -125,7 +125,7 @@ local RELEASE_1_5 = {
     {
       title = "Keyboard navigation and movement",
       description = "Navigate options, dialogs, dropdowns, colors, and supported previews with Tab, arrow keys, Enter, and Space. F1 opens contextual help. Save a mouse or keyboard Edit Mode preference, use /pek for one keyboard session, and press F6 to switch between movers and toolbar controls. Mouse interaction clears keyboard focus.",
-      location = "PleebUI > Accessibility > Controls and motion / PleebUI Edit Mode (/pek)",
+      location = "PleebUI > General > Accessibility > Controls and motion / PleebUI Edit Mode (/pek)",
     },
     {
       title = "Action Bar previews and simpler setup",
@@ -140,32 +140,32 @@ local RELEASE_1_5 = {
     {
       title = "Unit Frame options and previews",
       description = "Unit Frame settings are organized by purpose, with clearer layout, text, aura, and indicator controls. Improved castbar and aura previews make it easier to see changes, and section resets help without resetting the whole profile.",
-      location = "PleebUI > Combat frames > Unit Frames",
+      location = "PleebUI > Unit Frames",
     },
     {
       title = "More Cast Bar text control",
       description = "Place cast target text independently, limit spell-name width, choose cast-time display modes, and set a separate border color. Spell names stay on one line, and instant casts clear stale target text. Instant Cast and Evoker Empower controls have dedicated pages with castbar previews.",
-      location = "PleebUI > Combat frames > Unit Frames > select a frame > Cast Bar / Instant / Empower",
+      location = "PleebUI > Unit Frames > select a frame > Cast Bar / Instant / Empower",
     },
     {
       title = "Clearer Resource Display setup",
       description = "The Resource Display opens on Health and uses compact pages named for your class resources and tracked effects. Individual bar previews and direct preview navigation make setup easier. Turning off a glow cue preserves its selected buff.",
-      location = "PleebUI > Combat frames > Personal Resource Display",
+      location = "PleebUI > Personal Resource Display",
     },
     {
       title = "Soul Fragment display choices",
       description = "Choose whether Vengeance Soul Fragments appear on the Soul Cleave and Spirit Bomb cooldown icons, the Personal Resource Display bar, both, or neither. Both settings pages share the same choice, and previews follow it.",
-      location = "PleebUI > Combat frames > Personal Resource Display > Soul Fragments / Cooldown Manager > icon settings",
+      location = "PleebUI > Personal Resource Display > Soul Fragments / Cooldown Manager > icon settings",
     },
     {
       title = "Spell use counts on cooldown icons",
       description = "Cooldown icons can show Blizzard's spell use counts as well as supported charge counts, with per-icon appearance settings.",
-      location = "PleebUI > Combat frames > Cooldown Manager > Essential / Utility > count settings",
+      location = "PleebUI > Cooldown Manager > Essential / Utility > count settings",
     },
     {
       title = "Growing or fixed Buff Bar groups",
       description = "Cooldown Manager Buff Bars can keep fixed slots or pack active bars together, growing in your chosen direction instead of leaving gaps when buffs disappear.",
-      location = "PleebUI > Combat frames > Cooldown Manager > Buff Bars",
+      location = "PleebUI > Cooldown Manager > Buff Bars",
     },
     {
       title = "Cooldown tracking after loading screens",
@@ -174,23 +174,23 @@ local RELEASE_1_5 = {
     },
     {
       title = "Quality of Life settings, organized",
-      description = "Find tools under Combat, Position indicators, Group tools, and Convenience. Missing or dead pet, idle pet, and low-health warnings have independent appearance controls. Combat samples and movement reminders can be previewed together, and Emergency Salve is grouped with Hunter tools.",
-      location = "PleebUI > Quality of Life",
+      description = "Combat Tools has its own pages for warnings, timers, cursor displays, and group tools. Everyday helpers are under Convenience. Missing or dead pet, idle pet, and low-health warnings have independent appearance controls. Combat samples and movement reminders can be previewed together, and Emergency Salve is grouped with Hunter tools.",
+      location = "PleebUI > Combat Tools / Convenience",
     },
     {
       title = "Independent movement reminders",
       description = "Configure supported movement reminders separately, including their selected spell, display type, size, colors, and visibility. The options preview shows reminders side by side and follows the selected display settings.",
-      location = "PleebUI > Movement Reminder",
+      location = "PleebUI > Combat Tools > Movement Reminder",
     },
     {
       title = "Auto loot setting",
       description = "Enable Blizzard auto loot from PleebUI's Convenience page, alongside Faster looting and the existing everyday conveniences.",
-      location = "PleebUI > Quality of Life > Convenience > Everyday conveniences",
+      location = "PleebUI > Convenience > Items and loot",
     },
     {
       title = "Separate buff and debuff appearance",
       description = "Player buffs and debuffs have independent icon sizes, border thickness, fonts, outlines, and text colors. Debuff borders use Blizzard's debuff-type colors, while text can follow the UI theme or use a custom color.",
-      location = "PleebUI > Player Buffs",
+      location = "PleebUI > General > Player Buffs",
     },
     {
       title = "Character Sheet sockets and icon search",
@@ -200,17 +200,17 @@ local RELEASE_1_5 = {
     {
       title = "Minimap controls in one place",
       description = "Minimap settings now expose Blizzard border, tracking, calendar, clock, top-panel, and launcher visibility controls together. Hiding the PleebUI launcher is respected when addon buttons are arranged.",
-      location = "PleebUI > Minimap",
+      location = "PleebUI > General > Minimap",
     },
     {
       title = "Damage Meter setup and refresh controls",
       description = "Damage Meter settings use consistent sections and tree navigation, with combat refresh rates up to 20 Hz. Deleting a saved meter window asks for confirmation, and unavailable history controls explain their dependencies.",
-      location = "PleebUI > Damage Meters",
+      location = "PleebUI > General > Damage Meters",
     },
     {
       title = "Accessibility presets with Undo",
       description = "A dedicated Accessibility category brings together color presets, an interactive palette preview, and combat readability settings. Combat readability includes a session Undo that restores values you have not subsequently edited. Larger pointer targets make controls easier to reach.",
-      location = "PleebUI > Accessibility",
+      location = "PleebUI > General > Accessibility",
     },
     {
       title = "Responsive settings and preview polish",
@@ -220,17 +220,17 @@ local RELEASE_1_5 = {
     {
       title = "Saved options window size and position",
       description = "The options window remembers its geometry across sessions. Width, height, horizontal position, vertical position, and Center window controls provide another way to arrange it, with sizing kept inside the scaled screen.",
-      location = "PleebUI > General > UI Theme > Layout and appearance",
+      location = "PleebUI > General > UI Settings > Layout and appearance",
     },
     {
       title = "More options text and font controls",
       description = "Set fonts, sizes, outlines, shadows, and SLUG rendering separately for options text categories, with curated defaults and resets. Font selectors preview the font itself. Separate SLUG settings apply to options text and supported runtime text.",
-      location = "PleebUI > General > UI Theme > Text",
+      location = "PleebUI > General > UI Settings > Text",
     },
     {
       title = "Color tools and clearer controls",
       description = "Color controls now include numeric editing, opacity, copy and paste, recent colors, favorites, and saved palettes. Thin control borders, clearer hover and focus states, larger navigation targets, and opaque tooltips improve readability. Disabled controls retain explanations.",
-      location = "PleebUI options > color controls / PleebUI > General > UI Theme",
+      location = "PleebUI options > color controls / PleebUI > General > UI Settings",
     },
     {
       title = "More precise slider editing",
@@ -240,7 +240,7 @@ local RELEASE_1_5 = {
     {
       title = "Optional settings animations",
       description = "Options pages and navigation highlights use smoother transitions. Turn Animate options off from Accessibility if you prefer immediate changes. Page construction, font choices, dropdown layouts, and window resizing also avoid repeated layout work.",
-      location = "PleebUI > Accessibility > Controls and motion",
+      location = "PleebUI > General > Accessibility > Controls and motion",
     },
   },
 }
@@ -252,57 +252,57 @@ local CURRENT_RELEASE = {
     {
       title = "Interactive Edit Mode guide",
       description = "Choose Mouse, Keyboard, or Both and practice settings navigation, mover selection, group movement, and Undo / Redo with sample controls. The practice area keeps its own layout and history, so your real settings stay untouched. Replay the guide whenever you need it.",
-      location = "PleebUI > Edit Mode > Getting started > Edit Mode guide / Accessibility > Controls and motion",
+      location = "PleebUI > General > Edit Mode > Getting started > Edit Mode guide / Accessibility > Controls and motion",
     },
     {
       title = "Dedicated Edit Mode settings page",
       description = "Set your preferred input, keyboard nudge step, frame snapping, Smart Snap, snap distance, grid, compact movers, and screen dimming from the main options. These controls share the toolbar's saved settings.",
-      location = "PleebUI > Edit Mode > Settings",
+      location = "PleebUI > General > Edit Mode > Settings",
     },
     {
       title = "Accessibility text and size shortcuts",
       description = "Accessibility now includes options text size, window scale, and global text controls. Changes use the same profile settings as UI Theme, so either page updates the same appearance.",
-      location = "PleebUI > Accessibility > Text and size",
+      location = "PleebUI > General > Accessibility > Text and size",
     },
     {
       title = "Death Knight rune recharge",
       description = "Rune segments now animate their recharge with selectable direction, optional recharge time, ready glow, and completion effects. Ready runes return to full opacity, countdowns appear only after recharge starts, and recharging runes do not retain ready glows. Rune artwork and resource colors follow Blood, Frost, or Unholy in both live frames and previews.",
-      location = "PleebUI > Combat frames > Personal Resource Display > Runes",
+      location = "PleebUI > Personal Resource Display > Runes",
     },
     {
       title = "Dungeon and PvP entry countdowns",
       description = "Show the remaining acceptance time on supported dungeon and PvP queue prompts. The dungeon countdown uses a 40-second estimate.",
-      location = "PleebUI > Quality of Life > Convenience > Everyday conveniences > Show entry countdown",
+      location = "PleebUI > Convenience > Group and social > Show entry countdown bar",
     },
     {
       title = "Optional summon and resurrection acceptance",
       description = "Opt in to accept ordinary summons and resurrection outside combat. Special summon warnings, resurrection sickness, and recovery timers still require confirmation.",
-      location = "PleebUI > Quality of Life > Convenience > Summons and resurrection",
+      location = "PleebUI > Convenience > Group and social > Summons and resurrection",
     },
     {
       title = "Whisper keyword invites",
       description = "Invite trusted friends, Battle.net friends, or guild members when they whisper one of your chosen keywords. Enter multiple keywords separated by commas, such as invite, inv, +. Matching ignores case and surrounding spaces; invites require permission to invite and stop during combat or restricted chat.",
-      location = "PleebUI > Quality of Life > Convenience > Whisper invites",
+      location = "PleebUI > Convenience > Group and social > Whisper invites",
     },
     {
       title = "Screen effects and weather controls",
       description = "Disable screen glow, disable supported death and special screen effects, or choose weather density for regular and raid graphics. Turning these controls off restores their previous settings.",
-      location = "PleebUI > Quality of Life > Convenience > Accessibility",
+      location = "PleebUI > General > Accessibility > Screen effects",
     },
     {
       title = "Larger combat timer and Edit Mode preview",
       description = "The combat timer supports font sizes up to 72 and has an Edit Mode sample. Its mover resizes to fit the displayed text.",
-      location = "PleebUI > Quality of Life > Combat > Combat timer / PleebUI Edit Mode (/pe)",
+      location = "PleebUI > Combat Tools > Timer and messages > Time in combat / PleebUI Edit Mode (/pe)",
     },
     {
       title = "Repair summaries and profile refresh fixes",
       description = "Repair summaries print through the normal chat window after repairs complete, with guild-first repair and personal-funds fallback. Movement reminder settings and castbar configuration refresh when profiles change, and missing reminder color components are restored.",
-      location = "PleebUI > Quality of Life > Convenience > Items and merchants / applies automatically",
+      location = "PleebUI > Convenience > Items and loot > Items and merchants / applies automatically",
     },
     {
       title = "Cooldown count layering",
       description = "Cooldown counts remain above active-aura duration icons, keeping the count readable when both displays are present.",
-      location = "PleebUI > Combat frames > Cooldown Manager",
+      location = "PleebUI > Cooldown Manager",
     },
   },
 }
@@ -324,7 +324,7 @@ local RELEASE_1_3 = {
     {
       title = "Personal Resource Display rebuild",
       description = "The Resource Display and Secondary resources were rebuilt around specialization-relevant class resources and tracked effects, with shared or per-resource appearance, visibility, spacing, text, width, detach, and positioning controls.",
-      location = "PleebUI > Combat frames > Personal Resource Display > Secondary",
+      location = "PleebUI > Personal Resource Display > Secondary",
     },
     {
       title = "Player Unit Frame in the Resource Display",
@@ -334,22 +334,22 @@ local RELEASE_1_3 = {
     {
       title = "Stack color shifts",
       description = "PRD tracked effects and PCM stack trackers can now change the full bar color at any number of configured stack thresholds instead of being limited to a fixed set of colors.",
-      location = "PleebUI > Combat frames > Personal Resource Display / Cooldown Manager > Stack color shifts",
+      location = "PleebUI > Personal Resource Display / Cooldown Manager > Stack color shifts",
     },
     {
       title = "Guided custom tracker creation",
       description = "Added a guided custom tracker setup with a live preview for creating custom buttons and bars without building every setting manually first.",
-      location = "PleebUI > Combat frames > Cooldown Manager > Custom trackers > Create custom tracker",
+      location = "PleebUI > Cooldown Manager > Custom trackers > Create custom tracker",
     },
     {
       title = "Expanded PCM custom trackers",
       description = "Custom trackers now have a more unified editor and runtime, Smart Snap alignment, richer state visibility and opacity controls, active-aura behavior, glow controls, bar direction and total-width settings, and cleaner per-tracker layout handling.",
-      location = "PleebUI > Combat frames > Cooldown Manager > Custom trackers",
+      location = "PleebUI > Cooldown Manager > Custom trackers",
     },
     {
       title = "Unit Frame aura system rework",
       description = "Unit Frame aura displays were reworked around Midnight 12.1 AuraContainers, with separate default buffs, defensives and externals, important buffs, and debuffs while keeping custom Aura Groups and Aura Slots in the Aura Manager.",
-      location = "PleebUI > Combat frames > Unit Frames > select a frame > Auras > Aura Manager",
+      location = "PleebUI > Unit Frames > select a frame > Auras > Aura Manager",
     },
     {
       title = "Action Bar controls",
@@ -364,7 +364,7 @@ local RELEASE_1_3 = {
     {
       title = "Historical Damage Meter breakdowns",
       description = "Saved encounters now retain the player spell and target breakdown data needed for historical analysis, with a dedicated segment browser and an Always show me option for keeping your own row visible.",
-      location = "PleebUI Damage Meters > segment picker / PleebUI > Damage Meters > Window settings",
+      location = "PleebUI Damage Meters > segment picker / PleebUI > General > Damage Meters > Window settings",
     },
     {
       title = "Character Sheet display menu",
@@ -374,12 +374,12 @@ local RELEASE_1_3 = {
     {
       title = "Faster settings workflow and accessibility",
       description = "Added settings search, a direct All settings path from mover Quick Settings, a Combat readability preset, and an optional stripe pattern so dispel highlights do not rely on color alone.",
-      location = "PleebUI options / PleebUI > General > UI Theme > Combat readability / PleebUI Edit Mode (/pe)",
+      location = "PleebUI options / PleebUI > General > UI Settings > Combat readability / PleebUI Edit Mode (/pe)",
     },
     {
       title = "Chat compatibility and skinning rework",
       description = "PleebUI Chat now leaves Blizzard in control of message routing, whispers, temporary windows, and tab behavior while keeping PleebUI visuals, history, URL, and copy tools with safer combat-lockdown handling.",
-      location = "PleebUI > Chat",
+      location = "PleebUI > General > Chat",
     },
     {
       title = "Performance and Midnight 12.1 stability",
@@ -396,12 +396,12 @@ local RELEASE_1_2 = {
     {
       title = "PCM buff glow",
       description = "Added buff-triggered custom glows for PCM custom bars, with selectable buff sources, glow thickness, and color.",
-      location = "PleebUI > Combat frames > Cooldown Manager > Custom bars > Select a bar > Buff glow",
+      location = "PleebUI > Cooldown Manager > Custom bars > Select a bar > Buff glow",
     },
     {
       title = "2D and 3D portraits",
       description = "Added configurable portraits to Player, Target, Focus, Boss, and Party frames, with 2D or 3D styles plus side, width, and zoom controls.",
-      location = "PleebUI > Combat frames > Unit Frames > Player / Target / Focus / Boss Frames / Party > Portrait",
+      location = "PleebUI > Unit Frames > Player / Target / Focus / Boss Frames / Party > Portrait",
     },
     {
       title = "Extra Action Bars",
@@ -411,12 +411,12 @@ local RELEASE_1_2 = {
     {
       title = "Class colored names",
       description = "Added an option to class-color Unit Frame names independently of the health bar color.",
-      location = "PleebUI > Combat frames > Unit Frames > General settings > Unit Frame Appearance > Class colored names",
+      location = "PleebUI > Unit Frames > General settings > Unit Frame Appearance > Class colored names",
     },
     {
       title = "PleebUI minimap button",
       description = "Added an option to anchor the PleebUI launcher directly to the minimap instead of keeping it in the addon button bucket.",
-      location = "PleebUI > Minimap > General > Anchor PleebUI button to minimap",
+      location = "PleebUI > General > Minimap > General > Anchor PleebUI button to minimap",
     },
     {
       title = "Game Menu shortcuts",
@@ -426,7 +426,7 @@ local RELEASE_1_2 = {
     {
       title = "Options UI scaling",
       description = "Expanded Options UI scaling to 75-200% in 1% steps and improved slider resizing for smoother adjustments.",
-      location = "PleebUI > General > UI Theme > Options layout > Options UI scale",
+      location = "PleebUI > General > UI Settings > Options layout > Options UI scale",
     },
     {
       title = "Clearer options tooltips",

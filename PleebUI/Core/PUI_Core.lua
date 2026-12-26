@@ -1838,14 +1838,24 @@ local PUI_OPTIONS_SECTION_UX = {
     },
   },
 
+  CombatTools = {
+    label = "Combat Tools",
+    order = 80,
+    meta = {
+      navDescription = "Warnings, reminders, timers, cursor, and group tools.",
+      pageTitle = "Combat Tools",
+      pageDescription = "Set up combat warnings, reminders, and group tools.",
+      pageHelp = "Use /pe to move the displays.",
+    },
+  },
   Quality = {
-    label = "Quality of Life",
+    label = "Convenience",
     order = 90,
     meta = {
-      navDescription = "Automation, loot, dialogs, and helpers.",
-      pageTitle = "Quality of Life",
-      pageDescription = "Set up automation and small gameplay helpers.",
-      pageHelp = "Automation can be disabled separately for each activity.",
+      navDescription = "Loot, merchants, invites, and interface helpers.",
+      pageTitle = "Convenience",
+      pageDescription = "Set up automation and small everyday helpers.",
+      pageHelp = "Each helper can be turned on separately.",
     },
   },
   Profiles = {

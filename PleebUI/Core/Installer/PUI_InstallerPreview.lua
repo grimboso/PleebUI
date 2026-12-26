@@ -3,7 +3,7 @@ local Preview = {}
 ns.InstallerPreview = Preview
 Preview.AnimatedKinds = { unitframes = true, prd = true, actionbars = true, cooldowns = true }
 local owners = { unitframes = {}, actionbars = {}, cooldowns = {}, prd = {}, quality = {}, meters = {}, everyday = {}, movement = {} }
-local settingsRoots = { unitframes = "unitframes", actionbars = "ACTIONBARS", cooldowns = "CooldownManager", prd = "PRD", quality = "Quality" }
+local settingsRoots = { unitframes = "unitframes", actionbars = "ACTIONBARS", cooldowns = "CooldownManager", prd = "PRD", quality = "CombatTools" }
 local current
 local openOptions
 local draftTimer
@@ -188,7 +188,7 @@ local function BuildCurrent()
     end
   elseif request.kind == "quality" then
     if ns.Modules.CombatQuality then
-      ns.Registry.Options.Quality.meta.page.buildPreview(navigation, owner, owner, request.path)
+      ns.Registry.Options.CombatTools.meta.page.buildPreview(navigation, owner, owner, request.path)
       request.box = owner.__puiQualityPreviewRoot
     else
       local box = owner.disabledBox

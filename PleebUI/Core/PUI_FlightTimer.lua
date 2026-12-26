@@ -30,8 +30,9 @@ end
 local function RegisterFlightTimerMover()
   mover = FrameUtil:EnsureGhostMover(MOVER_KEY, {
     label = "Flight Path Timer",
-    moduleKey = "quality",
-    moduleLabel = "Quality of Life",
+    moduleKey = "convenience",
+    moduleLabel = "Convenience",
+    optionsString = "Quality,interfaceTab",
     isAvailable = function()
       return enabled
     end,

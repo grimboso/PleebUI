@@ -441,7 +441,7 @@ Theme.FontSizeScopes = {
   { key = "resourceDisplay", label = "Resource Display" },
   { key = "playerBuffs", label = "Player Buffs" },
   { key = "minimap", label = "Minimap" },
-  { key = "qualityOfLife", label = "Quality of Life" },
+  { key = "qualityOfLife", label = "Combat Tools and Convenience" },
 }
 
 local _PUI_FontSizeOffset = 0
@@ -3563,6 +3563,11 @@ local function AccessibilityOptionsProvider()
       },
     }
 
+    options.args.screenEffects = {
+      type = "group", name = "Screen effects", order = 5,
+      args = { effects = ns.QualityAPI.BuildScreenEffectsOptions(Addon) },
+    }
+
     local controls = options.args.controls.args
     controls.largerPointerTargets = {
       type = "toggle", name = "Larger pointer targets", order = 5,
@@ -4100,7 +4105,7 @@ ThemeFontsProvider = PUI_OptionsProfiler:Def("ThemeFontsProvider", function()
             },
             qualityOfLife = {
               type = "toggle",
-              name = "Quality of Life",
+              name = "Combat Tools and Convenience",
               order = 10,
               width = 0.5,
               get = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > get #13", function() return Theme.GetFontSizeScope("qualityOfLife") end),
@@ -4225,6 +4230,6 @@ Addon:RegisterOptionsSection("UITheme", UIThemeOptionsProvider, 15, "UI Settings
 Addon:RegisterOptionsSection("Accessibility", AccessibilityOptionsProvider, 16, "Accessibility", nil, {
   preview = false,
   navSection = "General",
-  navDescription = "Text size, color presets, readability, and navigation.",
+  navDescription = "Text size, color presets, readability, screen effects, and navigation.",
   pageDescription = "Adjust text, size, colors, controls, and keyboard navigation for the current profile.",
 })

@@ -130,7 +130,10 @@ local ROOT_CONTROLS = {
     { "general/enabled", "Enable skyriding display" }, { "vigor/width", "Bar width" },
     { "vigor/height", "Bar height" }, { "general/showSpeedText", "Show speed" },
   },
-  MovementWarning = { { "general/enabled", "Show movement reminders" } },
+  Quality = {
+    { "loot/autoLoot", "Auto loot" }, { "loot/fasterLooting", "Faster looting" },
+    { "merchant/autoRepair", "Auto repair" }, { "merchant/autoSellJunk", "Sell junk" },
+  },
 }
 
 local function ResolveOption(source, path)
@@ -210,10 +213,11 @@ local function LessonControls(path, node)
       if relative and #definitions < 6 then definitions[#definitions + 1] = { table.concat(relative, "/"), definition[2] } end
     end
     return definitions
-  elseif path[1] == "Quality" then
-    if path[2] == "automationTab" then
-      return { { "loot/fasterLooting", "Faster looting" }, { "loot/autoKeystone", "Insert keystone", optional = ns.Client.IsForever },
-        { "merchant/autoRepair", "Auto repair" }, { "merchant/autoSellJunk", "Sell junk" } }
+  elseif path[1] == "CombatTools" then
+    if path[2] == "MovementWarning" then
+      return { { "general/enabled", "Show movement reminders" } }
+    elseif path[2] == "statusTab" then
+      return { { "combatMessages/showText", "Show combat messages" }, { "combatTimer/showText", "Show combat timer" } }
     elseif path[2] == "cursorTab" then
       return { { "innerRing/shown", "Show cursor ring" }, { "innerRing/size", "Cursor ring size" },
         { "clickRing/shown", "Show click ring" }, { "crosshairSettings/crosshair", "Show crosshair" } }
@@ -221,8 +225,9 @@ local function LessonControls(path, node)
       return { { "battleResLust/bresWidgetEnable", "Show battle resurrection" },
         { "battleResLust/lustWidgetEnable", "Show bloodlust" }, { "battleResLust/bresLustWidgetIconSize", "Icon size" } }
     end
-    return { { "combatStatus/message/showText", "Show combat messages" },
-      { "combatStatus/timer/showText", "Show combat timer" }, { "petWarnings/missingPetWarning", "Warn about missing pet", optional = true } }
+    return { { "combatWarnings/noTargetWarning", "Warn when you have no target" },
+      { "combatWarnings/notAttackingWarning", "Warn when out of melee range" },
+      { "petWarnings/missingPetWarning", "Warn about missing pet" } }
   elseif path[1] == "DamageMeters" then
     return path[2] == "general" and { { "feature/enabled", "Enable damage meters" },
       { "bar/height", "Row height" }, { "bar/fontSize", "Text size" } } or { { "shown", "Show this window" } }
@@ -251,12 +256,9 @@ local function BuildOptions()
     or path[1] == "unitframes" and not ns.Modules.UnitFrames
     or path[1] == "PLAYER_BUFFS" and not ns.Modules.PlayerBuffs
     or path[1] == "Chat" and not ns.Modules.ChatLinks
-    or path[1] == "MovementWarning" and not ns.Modules.MovementWarning
+    or path[1] == "CombatTools" and not ns.Modules.CombatQuality
   then
     return record.factory(Addon):GetOptions()
-  end
-  if path[1] == "Quality" and path[2] ~= "automationTab" and not ns.Modules.CombatQuality then
-    return ns.CombatToolsDisabledOptions:GetOptions()
   end
   local previousPath = ns._PUIActiveOptionsPath
   ns._PUIActiveOptionsPath = path

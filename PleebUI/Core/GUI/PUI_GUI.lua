@@ -288,6 +288,12 @@ local function _PUI_ClearOptionsProviderCache(rec)
   rec.__puiOptions = nil
   rec.__puiOptionsByPathKey = nil
   rec.__puiSearchEntries = nil
+
+  -- Pages registered under a parent are indexed with the parent's search entries.
+  local parent = rec.parentKey and optionsRegistry[rec.parentKey]
+  if parent then
+    parent.__puiSearchEntries = nil
+  end
 end
 _PUI_ClearOptionsProviderCache = PUI_OptionsProfiler:Def("_PUI_ClearOptionsProviderCache", _PUI_ClearOptionsProviderCache)
 
@@ -400,28 +406,13 @@ local _PUI_RefreshCustomPageShell
 local _PUI_HideActiveCustomOptionsPage
 
 local function _PUI_GetFirstSelectableRegistryKey()
-  local nodes = _PUI_GetSortedRegistryNodes()
-  local childrenByParent = {}
-
-  for i = 1, #nodes do
-    local node = nodes[i]
-    if node.parentKey and node.parentKey ~= "" then
-      childrenByParent[node.parentKey] = true
-    end
-  end
-
-  for i = 1, #nodes do
-    local node = nodes[i]
-    if node.parentKey and node.parentKey ~= "" then
-      return node.key
-    end
-
-    if not childrenByParent[node.key] then
+  for _, node in ipairs(_PUI_GetSortedRegistryNodes()) do
+    if not node.parentKey or node.parentKey == "" then
       return node.key
     end
   end
 
-  return nodes[1] and nodes[1].key or nil
+  return nil
 end
 _PUI_GetFirstSelectableRegistryKey = PUI_OptionsProfiler:Def("_PUI_GetFirstSelectableRegistryKey", _PUI_GetFirstSelectableRegistryKey)
 
@@ -431,7 +422,8 @@ local PUI_DEFAULT_OPTIONS_CHILD = {
   ACTIONBARS = "general",
   CooldownManager = "overview",
   PRD = "health",
-  Quality = "combatTab",
+  CombatTools = "combatTab",
+  Quality = "itemsTab",
 }
 
 local function _PUI_IsRootRegistryKey(sectionKey)
@@ -1044,11 +1036,16 @@ local function _PUI_DoesOptionsPathExist(path)
       primary = true,
       secondary = true,
     },
-    Quality = {
+    CombatTools = {
       combatTab = true,
+      statusTab = true,
       cursorTab = true,
       groupTab = true,
-      automationTab = true,
+    },
+    Quality = {
+      itemsTab = true,
+      socialTab = true,
+      interfaceTab = true,
     },
     ACTIONBARS = {
       general = true,
@@ -1338,7 +1335,7 @@ local PUI_ROOT_NAV_GENERAL_KEYS = {
   DamageMeters = true,
   PLAYER_BUFFS = true,
   Dragonriding = true,
-  Quality = true,
+  UITheme = true,
 }
 
 local PUI_ROOT_NAV_GENERAL_LABELS = {
@@ -1350,7 +1347,39 @@ local PUI_ROOT_NAV_MAIN_ORDER = {
   "CooldownManager",
   "PRD",
   "unitframes",
+  "CombatTools",
+  "Quality",
   "Profiles",
+}
+
+local PUI_ROOT_NAV_CHILD_ADDONS = {
+  ACTIONBARS = "PleebUI_ActionBars",
+  Chat = "PleebUI_Chat",
+  CombatTools = "PleebUI_CombatTools",
+  CooldownManager = "PleebUI_CooldownManager",
+  DamageMeters = "PleebUI_DamageMeters",
+  PLAYER_BUFFS = "PleebUI_PlayerBuffs",
+  PRD = "PleebUI_PRD",
+  unitframes = "PleebUI_UnitFrames",
+}
+
+-- Profile tables that a module creates on first use can be missing right after a profile change.
+local PUI_ROOT_NAV_MODULE_SWITCHED_OFF = {
+  BlizzardWindows = function()
+    local db = Addon.db.profile.pui.blizzardSkins
+    return db ~= nil and db.enabled == false
+  end,
+  Chat = function() return Addon.ChatLinksDB.profile.manualDisabled == true end,
+  DamageMeters = function() return Addon.DamageMetersDB.profile.enabled == false end,
+  Dragonriding = function()
+    local db = Addon.db.profile.dragonriding
+    return db ~= nil and db.enabled == false
+  end,
+  Minimap = function() return ns.Registry.Minimap.db.profile.enabled == false end,
+  PLAYER_BUFFS = function()
+    local db = Addon.db.profile.playerBuffs
+    return db ~= nil and db.enabled == false
+  end,
 }
 
 local PUI_ROOT_NAV_SEARCH_ALIAS_BY_KEY = {
@@ -1366,7 +1395,8 @@ local PUI_ROOT_NAV_SEARCH_ALIAS_BY_KEY = {
   Chat = "CH",
   Minimap = "MM",
   Dragonriding = "SK",
-  Quality = "QL",
+  CombatTools = "Quality of Life",
+  Quality = "Quality of Life",
   Profiles = "PR",
   PluginsOverview = "Plugins Integrations",
 }
@@ -1403,6 +1433,18 @@ end
 _PUI_SetRootNavGroupExpanded = PUI_OptionsProfiler:Def("_PUI_SetRootNavGroupExpanded", _PUI_SetRootNavGroupExpanded)
 
 
+local function _PUI_IsRootNavModuleOff(key)
+  local addonName = PUI_ROOT_NAV_CHILD_ADDONS[key]
+  if addonName and not C_AddOns.IsAddOnLoaded(addonName) then
+    return true
+  end
+
+  local isSwitchedOff = PUI_ROOT_NAV_MODULE_SWITCHED_OFF[key]
+  return isSwitchedOff ~= nil and isSwitchedOff()
+end
+_PUI_IsRootNavModuleOff = PUI_OptionsProfiler:Def("_PUI_IsRootNavModuleOff", _PUI_IsRootNavModuleOff)
+
+
 local function _PUI_CopyRootNavNode(node, label, groupKey, isChild)
   local copy = {}
   for key, value in pairs(node) do
@@ -1425,6 +1467,11 @@ local function _PUI_CopyRootNavNode(node, label, groupKey, isChild)
     meta.navChild = isChild == true
     meta.navExpandable = not isChild
     meta.navExpanded = not isChild and _PUI_IsRootNavGroupExpanded(groupKey) or false
+  end
+
+  if _PUI_IsRootNavModuleOff(node.key) then
+    meta.navModuleOff = true
+    meta.navBadge = "Off"
   end
 
   copy.meta = meta
@@ -1451,6 +1498,9 @@ local function _PUI_BuildRootNavGroups(nodes)
   end
 
   table.sort(generalChildren, PUI_OptionsProfiler:DefCallback("_PUI_BuildRootNavGroups > table.sort", function(a, b)
+    if a.key == "UITheme" or b.key == "UITheme" then
+      return a.key == "UITheme" and b.key ~= "UITheme"
+    end
     local aLabel = string.lower(PUI_ROOT_NAV_GENERAL_LABELS[a.key] or a.label)
     local bLabel = string.lower(PUI_ROOT_NAV_GENERAL_LABELS[b.key] or b.label)
     if aLabel == bLabel then
@@ -1471,14 +1521,8 @@ local function _PUI_BuildRootNavGroups(nodes)
   local out = {}
   local placed = {}
 
-  local function AddGroup(rootKey, label, groupKey, children)
-    local root = roots[rootKey]
-    if not root then
-      return
-    end
-
-    out[#out + 1] = _PUI_CopyRootNavNode(root, label, groupKey, false)
-    placed[rootKey] = true
+  local function AddGroup(header, groupKey, children)
+    out[#out + 1] = header
 
     for i = 1, #children do
       local child = children[i]
@@ -1491,18 +1535,27 @@ local function _PUI_BuildRootNavGroups(nodes)
   AddGroup = PUI_OptionsProfiler:DefCallback("_PUI_BuildRootNavGroups > AddGroup", AddGroup)
 
 
-  AddGroup("UITheme", "General", "General", generalChildren)
+  AddGroup(_PUI_CopyRootNavNode({
+    key = "__pui_nav_group_general",
+    label = "General",
+    order = 0,
+    meta = {
+      navFolder = true,
+      navDescription = "UI settings, accessibility, window skins, and the pages for chat, minimap, and other displays.",
+    },
+  }, nil, "General", false), "General", generalChildren)
 
   for i = 1, #PUI_ROOT_NAV_MAIN_ORDER do
     local key = PUI_ROOT_NAV_MAIN_ORDER[i]
     local node = roots[key]
     if node then
-      out[#out + 1] = node
+      out[#out + 1] = _PUI_CopyRootNavNode(node)
       placed[key] = true
     end
   end
 
-  AddGroup("PluginsOverview", "Plugins", "Plugins", pluginChildren)
+  placed.PluginsOverview = true
+  AddGroup(_PUI_CopyRootNavNode(roots.PluginsOverview, "Plugins", "Plugins", false), "Plugins", pluginChildren)
 
   for i = 1, #nodes do
     local node = nodes[i]
@@ -1783,6 +1836,13 @@ local function _PUI_IndexRootNavProvider(node)
         if type(childKey) == "string" and type(childOpt) == "table" then
           _PUI_IndexOptionsSearchTree(entries, childOpt, childKey, rootPath, rootLabels, 1)
         end
+      end
+    end
+
+    for _, childNode in ipairs(_PUI_GetSortedRegistryNodes()) do
+      if childNode.parentKey == node.key and not childNode.rec.ownerKey then
+        _PUI_IndexOptionsSearchTree(entries, _PUI_CreateProviderOption(childNode, searchPath),
+          childNode.key, { node.key }, { node.label }, 1)
       end
     end
   end
@@ -2212,13 +2272,13 @@ local function _PUI_RefreshRootRegistryNav(frame)
     search.__puiPlaceholder:SetPoint("LEFT", search, "LEFT", 10, 0)
     search.__puiPlaceholder:SetPoint("RIGHT", search, "RIGHT", -10, 0)
     search.__puiPlaceholder:SetJustifyH("LEFT")
-    search.__puiPlaceholder:SetText("Search")
+    search.__puiPlaceholder:SetText("Search settings")
 
     ns.Theme.ApplyFont(search.__puiPlaceholder, "tiny", 10)
 
     search:SetScript("OnEnter", PUI_OptionsProfiler:DefCallback("_PUI_RefreshRootRegistryNav > search.SetScript OnEnter", function(self)
       OptionsTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      OptionsTooltip:SetText("Search", 1, 1, 1, 1, true)
+      OptionsTooltip:SetText("Search settings", 1, 1, 1, 1, true)
       OptionsTooltip:AddLine("Type at least 2 letters to search settings.", 0.78, 0.78, 0.82, true)
       OptionsTooltip:AddLine("Press Enter to open the first result.", 0.55, 0.68, 0.86, true)
       OptionsTooltip:Show()
@@ -2622,7 +2682,7 @@ local function _PUI_RefreshRootRegistryNav(frame)
 
       if meta and meta.navExpandable == true then
         _PUI_SetRootNavGroupExpanded(meta.navGroup, not meta.navExpanded)
-        if node.key == _PUI_GetSelectedRootRegistryKey() then
+        if meta.navFolder or node.key == _PUI_GetSelectedRootRegistryKey() then
           _PUI_RefreshRootRegistryNav(frame)
         else
           Addon:OpenOptions({ node.key }, false, true)
@@ -2697,6 +2757,22 @@ local function _PUI_RefreshRootRegistryNav(frame)
   end
 end
 _PUI_RefreshRootRegistryNav = PUI_OptionsProfiler:Def("_PUI_RefreshRootRegistryNav", _PUI_RefreshRootRegistryNav)
+
+
+local function _PUI_RefreshRootNavOffTags(frame)
+  if frame.__puiRootNavSearchNormalized then
+    return
+  end
+
+  for _, button in ipairs(frame.__puiRootNavHost.__puiButtons) do
+    local node = button.__puiNode
+    if button:IsShown() and (node.meta.navModuleOff == true) ~= _PUI_IsRootNavModuleOff(node.key) then
+      _PUI_RefreshRootRegistryNav(frame)
+      return
+    end
+  end
+end
+_PUI_RefreshRootNavOffTags = PUI_OptionsProfiler:Def("_PUI_RefreshRootNavOffTags", _PUI_RefreshRootNavOffTags)
 
 
 local function _PUI_RememberLastSectionFromPath(path)
@@ -3991,11 +4067,17 @@ local PUI_SHELL_TOP_TAB_UX = {
     appearance = { name = "Appearance", desc = "Chat window colors and fonts for messages, tabs, and input." },
     tools = { name = "Copying and fading", desc = "Copy-window appearance and fading for chat windows, text, and tabs." },
   },
-  Quality = {
-    combatTab = { name = "Combat", desc = "Combat messages, time in combat, and class-specific warning previews." },
-    cursorTab = { name = "Position indicators", desc = "Cursor rings and a separate screen-center crosshair." },
+  CombatTools = {
+    combatTab = { name = "Warnings", desc = "Target, range, pet, and class-specific warnings." },
+    buffTab = { name = "Buff reminders", desc = "Reminders for missing weapon buffs and consumables." },
+    statusTab = { name = "Timer and messages", desc = "Time in combat and messages when combat starts or ends." },
+    cursorTab = { name = "Cursor and crosshair", desc = "Cursor rings and a separate screen-center crosshair." },
     groupTab = { name = "Group tools", desc = "Battle resurrection, Bloodlust, and raid utilities." },
-    automationTab = { name = "Convenience", desc = "Looting, items, merchants, group invitations, and interface helpers." },
+  },
+  Quality = {
+    itemsTab = { name = "Items and loot", desc = "Looting, repairs, selling junk, and item deletion." },
+    socialTab = { name = "Group and social", desc = "Invites, role checks, queues, summons, and resurrection." },
+    interfaceTab = { name = "Interface and camera", desc = "Movies, camera zoom, and interface clutter." },
   },
 }
 
@@ -4788,6 +4870,7 @@ do
         Addon:OpenOptions(targetPath, false, true)
       else
         Reconcile(session, dialog)
+        _PUI_RefreshRootNavOffTags(session.frame)
       end
       if session.afterSelect then
         local afterSelect = session.afterSelect

@@ -2,7 +2,7 @@ local _, ns = ...
 
 local Addon = ns.Addon
 
-local DisabledCombatTools = { name = "Combat Tools" }
+local DisabledCombatTools = {}
 
 local function IsCombatToolsAddonChangeBlocked()
   return InCombatLockdown() or not C_AddOns.DoesAddOnExist("PleebUI_CombatTools")
@@ -20,7 +20,7 @@ end
 function DisabledCombatTools:GetOptions()
   return {
     type = "group",
-    name = self.name,
+    name = "Combat Tools",
     arg = { puiExplicit = true },
     args = {
       disabled = {
@@ -48,13 +48,17 @@ local BuildDisabledPage = Addon:CreateDisabledChildAddonPage(
   function() Addon:SetCombatToolsAddonEnabled(true) end
 )
 
-ns.CombatToolsDisabledOptions = DisabledCombatTools
-ns.CombatToolsDisabledPage = { ownsHeader = true, build = BuildDisabledPage, refresh = BuildDisabledPage }
-for _, tab in ipairs({ { "combatTab", "Combat", 1 }, { "cursorTab", "Position indicators", 2 }, { "groupTab", "Group tools", 3 }, { "MovementWarning", "Movement Reminder", 3 } }) do
-  local provider = { name = tab[2], GetOptions = DisabledCombatTools.GetOptions }
-  local record = Addon:RegisterOptionsSection(tab[1], function() return provider end, tab[3], tab[2], "Quality")
-  record.customPage = ns.CombatToolsDisabledPage
+local record = Addon:RegisterOptionsSection("CombatTools", function()
+  return DisabledCombatTools
+end, 80, "Combat Tools")
+record.resolveOptionsPath = function()
+  return { "CombatTools" }
 end
+record.customPage = {
+  ownsHeader = true,
+  build = BuildDisabledPage,
+  refresh = BuildDisabledPage,
+}
 
 function Addon:GetCombatToolsAddonControl()
   return {

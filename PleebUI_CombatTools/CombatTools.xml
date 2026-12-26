@@ -4,6 +4,7 @@
   <Script file="PUI_MovementWarning.lua"/>
   <Script file="PUI_RaidUtility.lua"/>
   <Script file="PUI_WeaponWarnings.lua"/>
+  <Script file="PUI_ConsumableReminder.lua"/>
   <Script file="PUI_CombatQuality.lua"/>
   <Script file="PUI_Profiling.lua"/>
 </Ui>

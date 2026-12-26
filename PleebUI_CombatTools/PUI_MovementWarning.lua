@@ -731,7 +731,7 @@ function MovementWarning:OnInitialize()
     onChanged = function() self:RefreshWarning() end,
   })
   Addon:RegisterOptionsSection("MovementWarning", function() return self end, 3,
-    "Movement Reminder", "Quality", {
+    "Movement Reminder", "CombatTools", {
       allowPreview = true,
       page = {
         previewAlwaysShown = true,
