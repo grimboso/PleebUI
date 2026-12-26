@@ -1,8 +1,6 @@
 local addonName = ...
 local pleebug = LibStub("LibPleebug-1")
 pleebug:RegisterAddon(addonName, "Cooldown Manager", {
-  PUI_PCM_AuraSlotDriver = "Aura Slot Updates",
-  PUI_PCM_AuraWidget = "Aura Widgets",
   PUI_PCM_Hooks = "Blizzard Widget Hooks",
   PUI_PCM_DB = "Settings Data",
   PUI_PCM_AbilityCatalog = "Ability Catalog",

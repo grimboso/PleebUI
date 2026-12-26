@@ -1,14 +1,17 @@
-local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
-local Runtime = {}
-ns.CombatToolsRuntime = Runtime
+local _, ns = ...
+
+local JobQueue = {}
+ns.JobQueue = JobQueue
 local host = CreateFrame("Frame")
 host:Hide()
+local starts = {}
 local jobs = {}
 local requests = {}
 local ownerGenerations = {}
+local moduleOrder = { "UnitFrames", "PartyFrames", "RaidFrames", "CastBar" }
 
 local function UpdateHost()
-  if #jobs > 0 then
+  if next(starts) or #jobs > 0 then
     host:RegisterEvent("PLAYER_LOGIN")
     host:RegisterEvent("PLAYER_ENTERING_WORLD")
     host:Show()
@@ -18,7 +21,12 @@ local function UpdateHost()
   end
 end
 
-function Runtime:Request(owner, method, argument)
+function JobQueue:ScheduleStart(owner)
+  starts[owner] = true
+  UpdateHost()
+end
+
+function JobQueue:Request(owner, method, argument)
   local pending = requests[owner]
   if not pending then
     pending = {}
@@ -39,8 +47,9 @@ function Runtime:Request(owner, method, argument)
   UpdateHost()
 end
 
-function Runtime:Cancel(owner)
+function JobQueue:Cancel(owner)
   ownerGenerations[owner] = (ownerGenerations[owner] or 0) + 1
+  starts[owner] = nil
   requests[owner] = nil
   for index = #jobs, 1, -1 do
     if jobs[index].owner == owner then table.remove(jobs, index) end
@@ -50,14 +59,19 @@ end
 
 local function Flush()
   host:Hide()
+  for index = 1, #moduleOrder do
+    local owner = ns.Modules[moduleOrder[index]]
+    if owner and starts[owner] then
+      starts[owner] = nil
+      if owner:IsEnabled() then owner:StartRuntime() end
+    end
+  end
   local pending = jobs
   jobs = {}
   requests = {}
   for index = 1, #pending do
     local job = pending[index]
-    if job.generation == ownerGenerations[job.owner]
-      and (job.owner == ns.Modules.CombatQuality or job.owner:IsEnabled())
-    then
+    if job.generation == ownerGenerations[job.owner] and job.owner:IsEnabled() then
       job.owner[job.method](job.owner, job.argument)
     end
   end

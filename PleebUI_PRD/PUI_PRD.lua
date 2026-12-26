@@ -1027,7 +1027,7 @@ end
 function M:StopRuntime()
   self._puiRuntimeStartPending = nil
   self._puiRuntimeFrame:Hide()
-  ns.PRDAuraWidget.StopRuntime()
+  ns.AuraWidget.StopRuntime("PRD")
   ns.PRDForeverExtras.Stop()
   if ns.PRDSwingTimer.available then
     ns.PRDSwingTimer.Stop()

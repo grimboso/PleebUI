@@ -827,7 +827,7 @@ function HunterTools:OnInitialize()
 end
 
 function HunterTools:ApplySettings()
-  ns.CombatToolsRuntime:Request(self, "ApplyRuntimeSettings")
+  ns.JobQueue:Request(self, "ApplyRuntimeSettings")
 end
 
 function HunterTools:OnEnable()
@@ -835,7 +835,7 @@ function HunterTools:OnEnable()
 end
 
 function HunterTools:OnDisable()
-  ns.CombatToolsRuntime:Cancel(self)
+  ns.JobQueue:Cancel(self)
   self:UnregisterAllEvents()
   RefreshSalvePreview(false)
   if PetHappinessFrame then

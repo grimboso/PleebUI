@@ -1265,7 +1265,7 @@ function Quality:ApplyAll()
   ApplyHideElements()
 
   if ns.Modules.CombatQuality then
-    ns.CombatToolsRuntime:Request(ns.Modules.CombatQuality, "ApplyRuntimeSettings")
+    ns.JobQueue:Request(ns.Modules.CombatQuality, "ApplyRuntimeSettings")
   end
 
   C_CVar.SetCVar("autoLootDefault", q.autoLoot and "1" or "0")

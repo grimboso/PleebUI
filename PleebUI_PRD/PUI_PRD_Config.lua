@@ -6,7 +6,7 @@ local OptionsUtil = ns.OptionsUtil
 local Presentation = ns.Presentation
 local Theme = ns.Theme
 local FrameUtil = ns.FrameUtil
-local AuraWidget = ns.PRDAuraWidget
+local AuraWidget = ns.AuraWidget
 local Glow = ns.Glow
 local LSM = ns.LSM
 

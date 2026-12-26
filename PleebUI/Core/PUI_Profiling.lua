@@ -24,6 +24,7 @@ pleebug:RegisterAddon(addonName, "PleebUI", {
   EditMode_QuickSettings = "Edit Mode Quick Settings",
   EditMode_TestMode = "Edit Mode Test Mode",
   PUI_UnitFramesDefaults = "Unit Frame Defaults",
+  PUI_AuraSlotDriver = "Aura Slot Updates",
   PUI_AuraWidget = "Aura Widgets",
   PUI_Glow = "Glows",
   PUI_BarWidget = "Bar Widgets",

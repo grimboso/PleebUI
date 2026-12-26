@@ -328,7 +328,7 @@ function Addon:ApplyOptionsChange(kind, flags)
   if kind == "UnitFrames" or kind == "CastBar" then
     local module = ns.Modules[kind]
     if module then
-      ns.UFRuntime:Request(module, "ApplyOptions", flags)
+      ns.JobQueue:Request(module, "ApplyOptions", flags)
       if kind == "UnitFrames" then ns.UFPreview.RefreshAuraManagerPreview() end
     end
     return

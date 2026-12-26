@@ -1,8 +1,6 @@
 local addonName = ...
 local pleebug = LibStub("LibPleebug-1")
 pleebug:RegisterAddon(addonName, "Resource Display", {
-  PUI_PRD_AuraSlotDriver = "Aura Slot Updates",
-  PUI_PRD_AuraWidget = "Aura Widgets",
   PUI_PRD = "Resource Display Core",
   PUI_PRD_Primary = "Primary Bars",
   PUI_PRD_Secondary_Registry = "Resource Definitions",

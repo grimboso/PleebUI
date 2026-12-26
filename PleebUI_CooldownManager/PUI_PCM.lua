@@ -1986,7 +1986,7 @@ function Cooldowns:OnDisable()
   ns.PCMAbilityRuntime:Disable()
   ns.PCMAuraRuntime:Disable()
   self:_PCM_RunDisableTeardown()
-  ns.PCMAuraWidget.StopRuntime()
+  ns.AuraWidget.StopRuntime("CooldownManager")
 end
 
 function Cooldowns:_RefreshCustomTrackerLayout()

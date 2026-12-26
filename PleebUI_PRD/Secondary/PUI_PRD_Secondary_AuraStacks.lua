@@ -1,8 +1,8 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 local Secondary = ns.PRDSecondary
-local AuraWidget = ns.PRDAuraWidget
-local AuraSlotDriver = ns.PRDAuraSlotDriver
+local AuraWidget = ns.AuraWidget
+local AuraSlotDriver = ns.AuraSlotDriver
 local Glow = ns.Glow
 local P = ns.Pleebug:DropIn({}, { name = "PRD_Secondary_AuraStacks" })
 local _, PLAYER_CLASS = UnitClass("player")
@@ -881,6 +881,7 @@ local function EnsureNativeTrack(owner, resource, view)
   end
 
   AuraWidget.ConfigureApplicationThresholdSource(
+    "PRD",
     track.parts,
     track.auraSlot,
     spellSet

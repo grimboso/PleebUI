@@ -8,8 +8,8 @@ local GameTooltip = GameTooltip
 local C_Timer = C_Timer
 local C_Secrets = C_Secrets
 local Presentation = ns.Presentation
-local AuraSlotDriver = ns.PCMAuraSlotDriver
-local AuraWidget = ns.PCMAuraWidget
+local AuraSlotDriver = ns.AuraSlotDriver
+local AuraWidget = ns.AuraWidget
 local Glow = ns.Glow
 local BarWidget = ns.BarWidget
 local IconSkin = ns.IconSkin
@@ -1309,6 +1309,7 @@ function CustomIcons:ConfigureAura(key, cfg, options)
     end
   end
   AuraWidget.ConfigureApplicationThresholdSource(
+    "CooldownManager",
     record.auraParts,
     record.auraSlot,
     options.candidateSpellIDs

@@ -10,6 +10,7 @@
   <Script file="GUI\PUI_EditBox.lua"/>
   <Script file="GUI\PUI_ColorPicker.lua"/>
   <Script file="GUI\PUI_Window.lua"/>
+  <Script file="PUI_JobQueue.lua"/>
   <Script file="PUI_Profiles.lua"/>
   <Script file="PUI_ChildAddons.lua"/>
   <Script file="GUI\PUI_TabGroup.lua"/>
@@ -55,6 +56,7 @@
   <Script file="PUI_Chat.lua"/>
   <Include file="Widgets\PUI_AuraTemplates.xml"/>
   <Include file="Widgets\PUI_BarTemplates.xml"/>
+  <Script file="Widgets\PUI_AuraSlotDriver.lua"/>
   <Script file="Widgets\PUI_AuraWidget.lua"/>
   <Script file="Widgets\PUI_Glow.lua"/>
   <Script file="Widgets\PUI_ProcGlow.lua"/>

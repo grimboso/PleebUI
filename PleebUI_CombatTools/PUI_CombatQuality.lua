@@ -1426,6 +1426,10 @@ function Quality:RefreshFonts()
 end
 
 
+function CombatQuality:IsEnabled()
+  return true
+end
+
 function CombatQuality:ApplyRuntimeSettings()
   local q = RefreshQ()
   EnsureCombatMsgFrame():RefreshState()

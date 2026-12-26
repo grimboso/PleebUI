@@ -747,7 +747,7 @@ function MovementWarning:OnInitialize()
 end
 
 function MovementWarning:ApplySettings()
-  ns.CombatToolsRuntime:Request(self, "ApplyRuntimeSettings")
+  ns.JobQueue:Request(self, "ApplyRuntimeSettings")
 end
 
 function MovementWarning:OnEnable()
@@ -755,7 +755,7 @@ function MovementWarning:OnEnable()
 end
 
 function MovementWarning:OnDisable()
-  ns.CombatToolsRuntime:Cancel(self)
+  ns.JobQueue:Cancel(self)
   self:UnregisterAllEvents()
   if anchor then
     for index = 1, #rows do

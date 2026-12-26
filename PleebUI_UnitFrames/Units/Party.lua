@@ -1278,11 +1278,11 @@ end
 
 function PartyFrames:OnEnable()
   shutdownFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
-  ns.UFRuntime:ScheduleStart(self)
+  ns.JobQueue:ScheduleStart(self)
 end
 
 function PartyFrames:OnDisable()
-  ns.UFRuntime:Cancel(self)
+  ns.JobQueue:Cancel(self)
   self:UnregisterAllEvents()
   self.__puiDeferredRefresh = nil
   self.pendingGroupUpdate = nil

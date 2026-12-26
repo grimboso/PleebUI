@@ -1,7 +1,7 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 local M = ns.Modules.PRD
-local AuraWidget = ns.PRDAuraWidget
+local AuraWidget = ns.AuraWidget
 local Secondary = setmetatable({}, { __index = ns.ResourceSettings })
 ns.PRDSecondary = Secondary
 

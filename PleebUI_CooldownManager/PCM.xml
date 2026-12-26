@@ -1,6 +1,4 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-  <Script file="PUI_PCM_AuraSlotDriver.lua"/>
-  <Script file="PUI_PCM_AuraWidget.lua"/>
   <Script file="PUI_PCM_Hooks.lua"/>
   <Script file="PUI_PCM_DB.lua"/>
   <Script file="PUI_PCM_AbilityCatalog.lua"/>

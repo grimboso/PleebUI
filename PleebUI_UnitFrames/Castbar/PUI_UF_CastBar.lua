@@ -738,11 +738,11 @@ function CastBar:StartRuntime()
 end
 
 function CastBar:OnEnable()
-  ns.UFRuntime:ScheduleStart(self)
+  ns.JobQueue:ScheduleStart(self)
 end
 
 function CastBar:OnDisable()
-  ns.UFRuntime:Cancel(self)
+  ns.JobQueue:Cancel(self)
   self:DisablePlayerCastbarEvents()
 
   for _, bar in pairs(self.bars) do

@@ -1441,11 +1441,11 @@ function RaidFrames:SetMoversVisible(show)
 end
 
 function RaidFrames:OnEnable()
-  ns.UFRuntime:ScheduleStart(self)
+  ns.JobQueue:ScheduleStart(self)
 end
 
 function RaidFrames:OnDisable()
-  ns.UFRuntime:Cancel(self)
+  ns.JobQueue:Cancel(self)
   self:UnregisterAllEvents()
   self.__puiDeferredRefresh = nil
   self.__puiTopologyCreationPending = nil

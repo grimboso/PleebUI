@@ -1283,16 +1283,16 @@ function Addon:RefreshIconFonts(atWorldEntry, profileRefresh)
   if not profileRefresh then
     self:ApplyFontSettings()
     if ns.Modules.UnitFrames then
-      ns.UFRuntime:Request(ns.Modules.UnitFrames, "SafeRefresh", "text")
+      ns.JobQueue:Request(ns.Modules.UnitFrames, "SafeRefresh", "text")
     end
     if ns.Modules.PartyFrames then
-      ns.UFRuntime:Request(ns.Modules.PartyFrames, "RefreshText")
+      ns.JobQueue:Request(ns.Modules.PartyFrames, "RefreshText")
     end
     if ns.Modules.RaidFrames then
-      ns.UFRuntime:Request(ns.Modules.RaidFrames, "RefreshText")
+      ns.JobQueue:Request(ns.Modules.RaidFrames, "RefreshText")
     end
     if ns.Modules.CastBar then
-      ns.UFRuntime:Request(ns.Modules.CastBar, "RefreshFromProfile")
+      ns.JobQueue:Request(ns.Modules.CastBar, "RefreshFromProfile")
     end
     if ns.Modules.PRD then
       ns.Modules.PRD:RefreshIconFonts()
@@ -1405,7 +1405,7 @@ local function _PUI_UB_ApplySoftTarget(target, flags)
   local module = ns.Modules[target]
   if module then
     if target == "UnitFrames" or target == "CastBar" then
-      ns.UFRuntime:Request(module, "SoftRebuild", flags)
+      ns.JobQueue:Request(module, "SoftRebuild", flags)
     else
       module:SoftRebuild(flags)
     end
@@ -1583,13 +1583,13 @@ function Addon:_FlushUpdateBus(targets)
   local partyFrames = ns.Modules.PartyFrames
   flags = targets.PartyFrames
   if flags and partyFrames then
-    ns.UFRuntime:Request(partyFrames, "Refresh")
+    ns.JobQueue:Request(partyFrames, "Refresh")
   end
 
   local raidFrames = ns.Modules.RaidFrames
   flags = targets.RaidFrames
   if flags and raidFrames then
-    ns.UFRuntime:Request(raidFrames, "Refresh")
+    ns.JobQueue:Request(raidFrames, "Refresh")
   end
 
   local dragonriding = ns.Modules.Dragonriding
@@ -1617,7 +1617,7 @@ function Addon:_FlushUpdateBus(targets)
   local unitFrames = ns.Modules.UnitFrames
   flags = targets.UnitFrames
   if flags and unitFrames then
-    ns.UFRuntime:Request(unitFrames, "ApplySettings", flags)
+    ns.JobQueue:Request(unitFrames, "ApplySettings", flags)
 
     if flags.profile ~= true and (flags.layout == true or flags.movers == true) then
       _PUI_UB_RequestSoftTarget(ub, "UnitFrames", flags)

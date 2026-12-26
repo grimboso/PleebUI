@@ -21,9 +21,9 @@ local Theme = ns.Theme
 local Pixel = ns.Pixel
 local Round = Pixel.Round
 local FrameScale = ns.FrameScale
-local AuraWidget = ns.PCMAuraWidget
+local AuraWidget = ns.AuraWidget
 local Glow = ns.Glow
-local AuraSlotDriver = ns.PCMAuraSlotDriver
+local AuraSlotDriver = ns.AuraSlotDriver
 local BarWidget = ns.BarWidget
 local FrameUtil = ns.FrameUtil
 local LSM = ns.LSM
@@ -2180,7 +2180,7 @@ function _customBarsAuraDriver:CreateSlot(unit, filter, candidate, f, cfg, appli
     end
 
     AuraWidget.ConfigureApplicationThresholdSource(
-      sub, sub.auraSlot, candidate.spellIDs
+      "CooldownManager", sub, sub.auraSlot, candidate.spellIDs
     )
     self:SetSlotAttached(sub, true)
 
@@ -2216,7 +2216,7 @@ function _customBarsAuraDriver:CreateSlot(unit, filter, candidate, f, cfg, appli
   })
 
   AuraWidget.ConfigureApplicationThresholdSource(
-    sub, sub.auraSlot, candidate.spellIDs
+    "CooldownManager", sub, sub.auraSlot, candidate.spellIDs
   )
   self:SetSlotAttached(sub, true)
   return sub

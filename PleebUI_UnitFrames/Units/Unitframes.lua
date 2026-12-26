@@ -2177,11 +2177,11 @@ function UF:StartRuntime()
 end
 
 function UF:OnEnable()
-  ns.UFRuntime:ScheduleStart(self)
+  ns.JobQueue:ScheduleStart(self)
 end
 
 function UF:OnDisable()
-  ns.UFRuntime:Cancel(self)
+  ns.JobQueue:Cancel(self)
   self.__puiRuntimeAvailable = nil
   UFTags.UnregisterNicknameCallback()
 
