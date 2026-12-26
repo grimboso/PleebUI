@@ -1397,7 +1397,7 @@ function GroupManager:CreateGroup(kind)
       text = "Your group was saved. Reload the UI to apply the layout now.",
       yesText = "Reload now",
       noText = "Later",
-      onYes = ReloadUI,
+      reloadUI = true,
     })
   end
   return group.id

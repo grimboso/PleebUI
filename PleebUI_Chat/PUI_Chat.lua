@@ -88,8 +88,6 @@ local function _PUI_ConfirmDisablePUIChatAndReload(self)
     dbp.manualDisabled = true
 
     _PUI_GetChatConflictDB().chattynator = "chattynator"
-
-    ReloadUI()
   end
 
   Addon:PUI_ConfirmAction({
@@ -97,13 +95,8 @@ local function _PUI_ConfirmDisablePUIChatAndReload(self)
     text    = "This will disable PleebUI Chat and reload the UI.\n\nYou can re-enable PleebUI Chat later by disabling Chattynator (or resetting Chat settings).",
     yesText = "Disable + Reload",
     noText  = CANCEL,
-    onYes   = function()
-      if InCombatLockdown() then
-        Addon:Print("|cffff4444[PUI]|r Cannot reload while in combat.")
-        return
-      end
-      onYes()
-    end,
+    reloadUI = true,
+    onYes   = onYes,
   })
 end
 
@@ -114,8 +107,6 @@ local function _PUI_ConfirmDisablePUIChatAndReload_PrAt(self)
     dbp.manualDisabled = true
 
     _PUI_GetChatConflictDB().prat = "prat"
-
-    ReloadUI()
   end
 
   Addon:PUI_ConfirmAction({
@@ -123,13 +114,8 @@ local function _PUI_ConfirmDisablePUIChatAndReload_PrAt(self)
     text    = "This will disable PleebUI Chat and reload the UI.\n\nYou can re-enable PleebUI Chat later by disabling Prat (or resetting Chat settings).",
     yesText = "Disable + Reload",
     noText  = CANCEL,
-    onYes   = function()
-      if InCombatLockdown() then
-        Addon:Print("|cffff4444[PUI]|r Cannot reload while in combat.")
-        return
-      end
-      onYes()
-    end,
+    reloadUI = true,
+    onYes   = onYes,
   })
 end
 

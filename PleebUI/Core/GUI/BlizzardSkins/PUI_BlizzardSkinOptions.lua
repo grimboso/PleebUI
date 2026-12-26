@@ -217,7 +217,15 @@ function Options:GetOptions()
       reload = {
         type = "execute", name = "Reload to apply", order = 4,
         disabled = function() return InCombatLockdown() end,
-        func = function() if not InCombatLockdown() then ReloadUI() end end,
+        func = function()
+          Addon:PUI_ConfirmAction({
+            title = "Reload required",
+            text = "Reload the UI to apply your window skin changes?",
+            yesText = "Reload now",
+            noText = "Later",
+            reloadUI = true,
+          })
+        end,
       },
     },
   }

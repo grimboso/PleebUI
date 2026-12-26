@@ -950,9 +950,9 @@ local function UFCB_BuildGeneralAurasArgs()
           title = "Reload required",
           text = "Changing PleebUI unit frames requires reloading the UI.",
           yesText = "Apply + Reload",
+          reloadUI = true,
           onYes = function()
             UF:SetQuickSetupValue("enabled", v)
-            ReloadUI()
           end,
           onNo = function()
             ns.OptionsLifecycle.RefreshModel({ "unitframes" })
@@ -4730,9 +4730,9 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
       title = "Reload required",
       text = "Changing Blizzard raid frames requires reloading the UI.",
       yesText = "Apply + Reload",
+      reloadUI = true,
       onYes = function()
         GetDB().hideBlizzard = value
-        ReloadUI()
       end,
       onNo = function()
         ns.OptionsLifecycle.RefreshModel({ "unitframes" })
@@ -4928,10 +4928,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
       party.db.profile.usePartyFramesInArena = false
     end
 
-    if reloadAfterReset then
-      ReloadUI()
-      return
-    end
+    if reloadAfterReset then return end
 
     if resetArenaLayout and isRaid and party:IsEnabled() then
       party:RefreshRoster()
@@ -4960,6 +4957,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
       title = "Reset " .. groupedKind .. " layout and core settings",
       text = resetDescription .. (requiresReload and "\n\nThis will reload the UI." or ""),
       yesText = requiresReload and "Reset + Reload" or "Reset",
+      reloadUI = requiresReload,
       onYes = function()
         if UFCB_BlockCombat() then return end
         ApplyGeneralDefaults(requiresReload)

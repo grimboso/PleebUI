@@ -788,7 +788,7 @@ local function _PCM_OnNativeSettingsHidden()
       text = "Cooldown Manager changes were saved. Reload the UI to update your icons now.",
       yesText = "Reload now",
       noText = "Later",
-      onYes = ReloadUI,
+      reloadUI = true,
     })
   end
 end

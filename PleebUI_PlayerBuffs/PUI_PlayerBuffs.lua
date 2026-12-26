@@ -22,7 +22,6 @@ local CVarCallbackRegistry = _G.CVarCallbackRegistry
 local CreateFont = _G.CreateFont
 local CreateFrame = _G.CreateFrame
 local InCombatLockdown = _G.InCombatLockdown
-local ReloadUI = _G.ReloadUI
 local UIParent = _G.UIParent
 local math_ceil = _G.math.ceil
 local math_max = _G.math.max
@@ -1219,15 +1218,7 @@ function PlayerBuffs:GetOptions()
                 text = "Changing Player Buffs requires a reload.\n\nReload now?",
                 yesText = "Reload",
                 noText = "Cancel",
-                onYes = function()
-                  if InCombatLockdown() then
-                    RevertEnabled()
-                    Addon:Print("|cffff4444[PUI]|r Cannot reload while in combat.")
-                    return
-                  end
-
-                  ReloadUI()
-                end,
+                reloadUI = true,
                 onNo = RevertEnabled,
               })
             end,

@@ -14,6 +14,7 @@ local ChildAddons = {
 local ProfileCheckHost = CreateFrame("Frame")
 ProfileCheckHost:Hide()
 local ReloadPromptCallback
+local ReloadPromptRequested
 local SessionAddonStates = {}
 local ChildAddonLabels = {
   PleebUI_ActionBars = "Action Bars",
@@ -54,12 +55,8 @@ function Addon:MigrateChildAddonProfiles(saved)
   end
 end
 
-function Addon:ApplyChildAddonProfile()
-  if InCombatLockdown() then
-    self:QueueChildAddonProfileCheck()
-    return
-  end
-  local enabled = self.db.profile.childAddons
+local function SaveProfileAddonStates()
+  local enabled = Addon.db.profile.childAddons
   local character = UnitNameUnmodified("player")
   for _, addonName in ipairs(ChildAddons) do
     if C_AddOns.DoesAddOnExist(addonName) then
@@ -70,7 +67,6 @@ function Addon:ApplyChildAddonProfile()
       end
     end
   end
-  ReloadUI()
 end
 
 function Addon:ChildAddonProfileNeedsReload()
@@ -109,12 +105,39 @@ local function DismissReloadPrompt()
     dialog:Hide()
     dialog._onYes, dialog._onNo = nil, nil
   end
-  ReloadPromptCallback = nil
+  ReloadPromptCallback, ReloadPromptRequested = nil, nil
+end
+
+local function ShowReloadPrompt(text, requested)
+  DismissReloadPrompt()
+  ReloadPromptCallback = function()
+    DismissReloadPrompt()
+    SaveProfileAddonStates()
+  end
+  ReloadPromptRequested = requested
+  Addon:PUI_ConfirmAction({
+    title = "Reload required",
+    text = text,
+    yesText = "Apply and reload",
+    noText = "Later",
+    reloadUI = true,
+    onYes = ReloadPromptCallback,
+    onNo = DismissReloadPrompt,
+  })
+end
+
+function Addon:ApplyChildAddonProfile()
+  ShowReloadPrompt("Your changes need a reload to take effect.\n\nApply them and reload the UI?", true)
+end
+
+local function IsRequestedPromptShown()
+  local dialog = Addon._PUIConfirmDialog
+  return ReloadPromptRequested and dialog:IsShown() and dialog._onYes == ReloadPromptCallback
 end
 
 local function CheckProfileAddons()
   ProfileCheckHost:Hide()
-  if not IsLoggedIn() then return end
+  if not IsLoggedIn() or IsRequestedPromptShown() then return end
   DismissReloadPrompt()
   if _G.PleebUIOnboardingFrame and _G.PleebUIOnboardingFrame:IsShown() then return end
   if not Addon:ChildAddonProfileNeedsReload() then
@@ -125,23 +148,7 @@ local function CheckProfileAddons()
     ProfileCheckHost:RegisterEvent("PLAYER_REGEN_ENABLED")
     return
   end
-  local profileName = Addon.db:GetCurrentProfile()
-  ReloadPromptCallback = function()
-    DismissReloadPrompt()
-    if Addon.db:GetCurrentProfile() ~= profileName then
-      Addon:QueueChildAddonProfileCheck()
-      return
-    end
-    Addon:ApplyChildAddonProfile()
-  end
-  Addon:PUI_ConfirmAction({
-    title = "Reload required",
-    text = "This profile requires a reload to function properly.\n\nApply this profile's addon choices and reload the UI?",
-    yesText = "Apply and reload",
-    noText = "Later",
-    onYes = ReloadPromptCallback,
-    onNo = DismissReloadPrompt,
-  })
+  ShowReloadPrompt("This profile requires a reload to function properly.\n\nApply this profile's addon choices and reload the UI?")
   ProfileCheckHost:RegisterEvent("PLAYER_REGEN_DISABLED")
 end
 
