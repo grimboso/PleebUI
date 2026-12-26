@@ -604,7 +604,7 @@ function Core:RefreshOptionState(flags, barKey)
         end
         if STANDARD_BAR_KEYS[key] then
           if flags.buttonLock then button:SetAttribute("buttonlock", self.lockActionBars ~= false) end
-          if flags.keyDown then button:SetAttribute("useOnKeyDown", self.castOnKeyDown ~= false) end
+          if flags.keyDown then button:SetAttribute("pui-cast-on-down", self.castOnKeyDown ~= false) end
           if flags.grid and button.__puiActionActive and button.__puiHasAction ~= true then
             button:SetAlpha((self.alwaysShowGrid ~= false or self.actionGridShown == true) and 1 or 0)
           end
@@ -614,16 +614,13 @@ function Core:RefreshOptionState(flags, barKey)
   end
   if flags.text and (not barKey or barKey == "1") then
     local skin = self:GetEffectiveSkin("1", 35)
-    local index = 1
-    while _G["SpellFlyoutPopupButton" .. index] do
-      local button = _G["SpellFlyoutPopupButton" .. index]
+    for button in pairs(self.subsystems.standard.skinnedFlyoutButtons) do
       self:ApplyAuxiliaryFonts(button, skin, flags.text)
       if flags.text.cooldown then
         self:QueueCooldownFont(button.cooldown, skin)
         self:ApplyButtonCooldownAppearance(button, skin)
       end
       button.__puiActionBarSkin = skin
-      index = index + 1
     end
   end
   if flags.grid or flags.buttonLock or flags.petCooldowns then
@@ -749,13 +746,13 @@ function Core:ApplyButtonAppearance(button, skin)
   self:ApplyButtonCooldownAppearance(button, skin)
 end
 
-function Core:CreateBar(key, frameName, moverKey, label, defaultPoint, dbKey)
+function Core:CreateBar(key, frameName, moverKey, label, defaultPoint, dbKey, parent)
   local existing = self.bars[key]
   if existing then
     return existing
   end
 
-  local frame = CreateFrame("Frame", frameName, UIParent, "SecureHandlerStateTemplate")
+  local frame = CreateFrame("Frame", frameName, parent or UIParent, "SecureHandlerStateTemplate")
   frame:SetFrameStrata("LOW")
   frame:SetFrameLevel(1)
   frame:SetClampedToScreen(true)
@@ -1377,7 +1374,7 @@ function Core:ReassignBarBindings(bar, mapping)
     for keyIndex = 1, select("#", GetBindingKey(bindingAction)) do
       local key = select(keyIndex, GetBindingKey(bindingAction))
       if key and key ~= "" then
-        SetOverrideBindingClick(bar.frame, false, key, buttonName, "LeftButton")
+        SetOverrideBindingClick(bar.frame, false, key, buttonName, "PUI_Keybind")
       end
     end
   end

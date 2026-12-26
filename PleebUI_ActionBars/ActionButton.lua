@@ -44,8 +44,8 @@ local ActionBarActionButtonMixin = ActionBarActionButtonMixin
 local BaseActionButtonMixin = BaseActionButtonMixin
 local ActionButtonSpellAlertManager = ActionButtonSpellAlertManager
 local useOwnedProcGlow = ns.Client.IsRetail122
-local procGlow = useOwnedProcGlow and LibStub("LibCustomGlow-1.0")
-local PROC_GLOW_STYLE = { key = "PUI_ActionButtonProc", startAnim = true }
+local Glow = ns.Glow
+local PROC_GLOW_DESIGN = { blizzardColor = true }
 local ActionButton_UpdateRangeIndicator = ActionButton_UpdateRangeIndicator
 local ClearNewActionHighlight = ClearNewActionHighlight
 local pairs = pairs
@@ -103,17 +103,6 @@ local PUI_UPDATE_STATE_SNIPPET = [[
     self:SetAttribute("action", nil)
     self:SetAttribute("typerelease", nil)
   end
-
-  local pressAndHold = false
-  if action then
-    local actionType, id, subType = GetActionInfo(action)
-    if actionType == "spell" then
-      pressAndHold = IsPressHoldReleaseSpell(id)
-    elseif actionType == "macro" and subType == "spell" then
-      pressAndHold = IsPressHoldReleaseSpell(id)
-    end
-  end
-  self:SetAttribute("pressAndHoldAction", pressAndHold)
 
   if active then
     self:SetAttribute("statehidden", nil)
@@ -288,15 +277,16 @@ end
 
 local function SetButtonProcGlow(button, shown)
   if useOwnedProcGlow then
-    if (button.__puiProcGlowActive == true) == shown then
-      return
-    end
+    local glow = button.__puiProcGlow
     if shown then
-      procGlow.ProcGlow_Start(button, PROC_GLOW_STYLE)
-    else
-      procGlow.ProcGlow_Stop(button, PROC_GLOW_STYLE.key)
+      if not glow then
+        glow = Glow.Attach(button, 8)
+        button.__puiProcGlow = glow
+      end
+      Glow.Show(glow, "PROC", nil, PROC_GLOW_DESIGN)
+    elseif glow then
+      Glow.Hide(glow)
     end
-    button.__puiProcGlowActive = shown or nil
   elseif shown then
     ActionButtonSpellAlertManager:ShowAlert(button)
   else
@@ -541,81 +531,55 @@ local function PostClick(button)
   end
 end
 
-local function SetupSecureDragAndClick(button, header)
-  button:SetAttribute("PUI_PickupButton", [[
-    local action = ...
-    if not action then
-      return false
-    end
-    return "action", action
-  ]])
+local BUTTON_PRESS_SNIPPET = [[
+  local fromKeybind = button == "PUI_Keybind"
 
-  button:SetAttribute("PUI_OnDragStart", [[
-    if self:GetAttribute("buttonlock") and not IsModifiedClick("PICKUPACTION") then
-      return false
-    end
+  if down then
+    -- A mouse press that can start a drag must wait for the release, or it would cast first.
+    -- Hold spells still start on the press, because the release ends their cast.
+    local canDrag = not fromKeybind
+      and (not self:GetAttribute("buttonlock") or IsModifiedClick("PICKUPACTION"))
+
+    -- Read the slot on every press because its contents can change during combat.
     local action = self:GetAttribute("action")
-    if not action then
-      return false
-    end
-    return self:RunAttribute("PUI_PickupButton", action)
-  ]])
-
-  button:SetAttribute("PUI_OnReceiveDrag", [[
-    local kind, value = ...
-    if not kind or not value then
-      return false
-    end
-    local action = self:GetAttribute("action")
-    if not action then
-      return false
-    end
-    return self:RunAttribute("PUI_PickupButton", action)
-  ]])
-
-  button:SetScript("OnDragStart", nil)
-  header:WrapScript(button, "OnDragStart", [[
-    return self:RunAttribute("PUI_OnDragStart")
-  ]])
-  header:WrapScript(button, "OnDragStart", [[
-    return "message", "update"
-  ]], [[
-    self:RunAttribute("PUI_UpdateState", self:GetAttribute("state"))
-    self:CallMethod("UpdateAction")
-  ]])
-
-  button:SetScript("OnReceiveDrag", nil)
-  header:WrapScript(button, "OnReceiveDrag", [[
-    return self:RunAttribute("PUI_OnReceiveDrag", kind, value, ...)
-  ]])
-  header:WrapScript(button, "OnReceiveDrag", [[
-    return "message", "update"
-  ]], [[
-    self:RunAttribute("PUI_UpdateState", self:GetAttribute("state"))
-    self:CallMethod("UpdateAction")
-  ]])
-
-  header:WrapScript(button, "OnClick", [[
-    if button ~= "Keybind"
-      and ((self:GetAttribute("unlockedpreventdrag") and not self:GetAttribute("buttonlock")) or IsModifiedClick("PICKUPACTION"))
-    then
-      local useOnKeyDown = self:GetAttribute("useOnKeyDown")
-      if useOnKeyDown ~= false then
-        self:SetAttribute("PUI_ToggledOnDown", true)
-        self:SetAttribute("PUI_ToggledOnDownBackup", useOnKeyDown)
-        self:SetAttribute("useOnKeyDown", false)
+    local isHoldSpell = false
+    if action then
+      local actionType, id, subType = GetActionInfo(action)
+      if actionType == "spell" or (actionType == "macro" and subType == "spell") then
+        isHoldSpell = IsPressHoldReleaseSpell(id)
       end
     end
-    if button == "Keybind" then
-      return "LeftButton"
-    end
-  ]], [[
-    if self:GetAttribute("PUI_ToggledOnDown") then
-      self:SetAttribute("useOnKeyDown", self:GetAttribute("PUI_ToggledOnDownBackup"))
-      self:SetAttribute("PUI_ToggledOnDown", nil)
-      self:SetAttribute("PUI_ToggledOnDownBackup", nil)
-    end
-  ]])
+
+    self:SetAttribute("pressAndHoldAction", isHoldSpell)
+    self:SetAttribute("useOnKeyDown", self:GetAttribute("pui-cast-on-down") and not canDrag)
+  end
+
+  if fromKeybind then
+    return "LeftButton"
+  end
+]]
+
+local BUTTON_DRAG_SNIPPET = [[
+  local action = self:GetAttribute("action")
+  if not action or (self:GetAttribute("buttonlock") and not IsModifiedClick("PICKUPACTION")) then
+    return false
+  end
+  return "action", action
+]]
+
+-- Picking up a slot while holding something places it there.
+local BUTTON_DROP_SNIPPET = [[
+  local action = self:GetAttribute("action")
+  if not action or not kind then
+    return false
+  end
+  return "action", action
+]]
+
+local function SetupButtonInput(button, header)
+  header:WrapScript(button, "OnClick", BUTTON_PRESS_SNIPPET)
+  header:WrapScript(button, "OnDragStart", BUTTON_DRAG_SNIPPET)
+  header:WrapScript(button, "OnReceiveDrag", BUTTON_DROP_SNIPPET)
 end
 
 local function SpellVFXCastingAnimOnHide(frame)
@@ -708,8 +672,7 @@ function Engine:CreateButton(name, header)
   button:SetAttribute("checkmouseovercast", true)
   button:SetAttribute("useparent-unit", true)
   button:SetAttribute("buttonlock", Core.lockActionBars ~= false)
-  button:SetAttribute("unlockedpreventdrag", true)
-  button:SetAttribute("useOnKeyDown", Core.castOnKeyDown ~= false)
+  button:SetAttribute("pui-cast-on-down", Core.castOnKeyDown ~= false)
   button:SetAttribute("state", "0")
   button:SetAttribute("pui-active", false)
 
@@ -736,11 +699,10 @@ function Engine:CreateButton(name, header)
     if self.action then
       ClearNewActionHighlight(self.action, true)
     end
-    Engine:ApplyButtonSecureState(self)
     Engine:QueueButtonRefresh(self)
   end
 
-  SetupSecureDragAndClick(button, header)
+  SetupButtonInput(button, header)
 
   self.buttons[button] = true
   self:ApplyButtonSecureState(button)
@@ -752,7 +714,7 @@ function Engine:ConfigureButton(button, bindingAction, barLabel, buttonIndex)
   button.__puiBarLabel = barLabel
   button.__puiButtonIndex = buttonIndex
   button:SetAttribute("buttonlock", Core.lockActionBars ~= false)
-  button:SetAttribute("useOnKeyDown", Core.castOnKeyDown ~= false)
+  button:SetAttribute("pui-cast-on-down", Core.castOnKeyDown ~= false)
 
   button.GetHotkey = GetHotkey
   button.GetBindings = GetBindings
@@ -1313,11 +1275,6 @@ end
 
 function Engine:QueueActionSlotRefresh(action)
   if action == 0 then
-    for button in pairs(self.buttons) do
-      if button.__puiActionActive then
-        self:ApplyButtonSecureState(button)
-      end
-    end
     self:QueueAllButtonRefresh()
     return
   end
@@ -1328,9 +1285,7 @@ function Engine:QueueActionSlotRefresh(action)
   end
 
   for index = 1, #buttons do
-    local button = buttons[index]
-    self:ApplyButtonSecureState(button)
-    self:QueueButtonRefresh(button)
+    self:QueueButtonRefresh(buttons[index])
   end
 end
 
@@ -1777,7 +1732,12 @@ function Engine:DispatchSpellCastVisual(event, ...)
         elseif event == "UNIT_SPELLCAST_EMPOWER_START" then
           button:PlaySpellCastAnim(ACTION_BUTTON_CAST_TYPE.Empowered)
         elseif event == "UNIT_SPELLCAST_EMPOWER_STOP" then
-          button:StopSpellCastAnim(false, ACTION_BUTTON_CAST_TYPE.Empowered)
+          -- The payload is secret as a whole, and a secret spell ID already returned above.
+          if select(4, ...) then
+            button:StopSpellCastAnim(false, ACTION_BUTTON_CAST_TYPE.Empowered)
+          else
+            button:PlaySpellInterruptedAnim()
+          end
         elseif event == "UNIT_SPELLCAST_CHANNEL_START" then
           button:PlaySpellCastAnim(ACTION_BUTTON_CAST_TYPE.Channel)
         elseif event == "UNIT_SPELLCAST_CHANNEL_STOP" then
@@ -1875,7 +1835,7 @@ IsButtonFlashing = P:Def("ActionButton:IsButtonFlashing", IsButtonFlashing)
 ClearButtonFlash = P:Def("ActionButton:ClearButtonFlash", ClearButtonFlash)
 FlashDriverOnUpdate = P:Def("ActionButton:FlashDriverOnUpdate", FlashDriverOnUpdate)
 ApplyButtonFlashState = P:Def("ActionButton:ApplyButtonFlashState", ApplyButtonFlashState)
-SetupSecureDragAndClick = P:Def("ActionButton:SetupSecureDragAndClick", SetupSecureDragAndClick)
+SetupButtonInput = P:Def("ActionButton:SetupButtonInput", SetupButtonInput)
 SpellVFXCastingAnimOnHide = P:Def("ActionButton:SpellVFXCastingAnimOnHide", SpellVFXCastingAnimOnHide)
 SpellVFXCastingFinishAnimOnFinished = P:Def("ActionButton:SpellVFXCastingFinishAnimOnFinished", SpellVFXCastingFinishAnimOnFinished)
 PlayTargettingReticleAnim = P:Def("ActionButton:PlayTargettingReticleAnim", PlayTargettingReticleAnim)

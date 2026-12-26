@@ -23,6 +23,7 @@ local StandardBars = {
   enabled = false,
   enabledBars = {},
   disabledBlizzardBindingSinks = {},
+  skinnedFlyoutButtons = {},
 }
 local P = select(1, ns.Pleebug:DropIn(StandardBars))
 
@@ -164,8 +165,9 @@ local BAR_DEFS = {
 -- The secure state handler only runs when the driver result changes.
 local BONUS_PAGE_DRIVER = "[bonusbar:1]bonus1;[bonusbar:2]bonus2;[bonusbar:3]bonus3;[bonusbar:4]bonus4"
 
-local CUSTOM_MAIN_PAGE_DRIVER = table.concat({
-  "[vehicleui][possessbar]vehicle",
+local MAIN_PAGE_DRIVER = table.concat({
+  "[possessbar]vehicle",
+  "[vehicleui]vehicleui",
   "[overridebar]override",
   "[shapeshift]shapeshift",
   "[bar:2]2",
@@ -178,37 +180,25 @@ local CUSTOM_MAIN_PAGE_DRIVER = table.concat({
   "1",
 }, ";")
 
-local BLIZZARD_VEHICLE_MAIN_PAGE_DRIVER = table.concat({
-  "[possessbar]vehicle",
-  "[shapeshift]shapeshift",
-  "[bar:2]2",
-  "[bar:3]3",
-  "[bar:4]4",
-  "[bar:5]5",
-  "[bar:6]6",
-  "[bonusbar:5]dragon",
-  BONUS_PAGE_DRIVER,
-  "1",
-}, ";")
-
-local CUSTOM_MAIN_SPECIAL_BINDING_DRIVER = "[petbattle]normal;[overridebar][vehicleui][possessbar][shapeshift][bonusbar:5]special;normal"
-local BLIZZARD_VEHICLE_MAIN_SPECIAL_BINDING_DRIVER = "[petbattle]normal;[overridebar][vehicleui]blizzard;[possessbar][shapeshift][bonusbar:5]special;normal"
-
-local function GetMainPageDriver()
-  return Core.useBlizzardVehicleUI
-    and BLIZZARD_VEHICLE_MAIN_PAGE_DRIVER
-    or CUSTOM_MAIN_PAGE_DRIVER
-end
-
-local function GetMainSpecialBindingDriver()
-  return Core.useBlizzardVehicleUI
-    and BLIZZARD_VEHICLE_MAIN_SPECIAL_BINDING_DRIVER
-    or CUSTOM_MAIN_SPECIAL_BINDING_DRIVER
-end
+local MAIN_SPECIAL_BINDING_DRIVER = "[petbattle]normal;[overridebar][vehicleui][possessbar][shapeshift][bonusbar:5]special;normal"
 
 local MAIN_PAGE_SNIPPET = [[
   if newstate == "vehicle" then
     newstate = self:GetAttribute("pui-vehicle-page")
+  elseif newstate == "vehicleui" then
+    -- A vehicle UI can be active without an action bar of its own.
+    if HasVehicleActionBar() then
+      newstate = self:GetAttribute("pui-vehicle-page")
+    elseif HasOverrideActionBar() then
+      newstate = self:GetAttribute("pui-override-page")
+    elseif HasTempShapeshiftActionBar() then
+      newstate = self:GetAttribute("pui-temp-shapeshift-page")
+    else
+      newstate = GetActionBarPage()
+      if newstate == 1 and HasBonusActionBar() then
+        newstate = GetBonusBarIndex()
+      end
+    end
   elseif newstate == "override" then
     newstate = self:GetAttribute("pui-override-page")
   elseif newstate == "shapeshift" then
@@ -228,30 +218,35 @@ local MAIN_PAGE_SNIPPET = [[
   self:ChildUpdate("state", newstate)
 ]]
 
+-- Blizzard shows its override bar only for skinned vehicles and overrides, so its visibility
+-- decides which bar is shown and receives the keys.
 local MAIN_SPECIAL_BINDING_SNIPPET = [[
   self:ClearBindings()
 
-  if newstate == "special" then
-    for index = 1, 12 do
-      local nativeBinding = ("ACTIONBUTTON%d"):format(index)
-      local targetButton = ("PUI_ActionButton%d"):format(index)
+  local special = self:GetAttribute("state-specialbindings") == "special"
+  local useBlizzardBar = special and self:GetFrameRef("blizzardBarWatcher"):IsVisible()
+  local barContainer = self:GetFrameRef("barContainer")
 
-      for keyIndex = 1, select("#", GetBindingKey(nativeBinding)) do
-        local key = select(keyIndex, GetBindingKey(nativeBinding))
-        if key then
-          self:SetBindingClick(true, key, targetButton, "LeftButton")
-        end
-      end
-    end
-  elseif newstate == "blizzard" then
-    for index = 1, 6 do
-      local nativeBinding = ("ACTIONBUTTON%d"):format(index)
-      local targetButton = ("OverrideActionBarButton%d"):format(index)
+  if useBlizzardBar then
+    barContainer:Hide()
+  else
+    barContainer:Show()
+  end
 
-      for keyIndex = 1, select("#", GetBindingKey(nativeBinding)) do
-        local key = select(keyIndex, GetBindingKey(nativeBinding))
-        if key then
-          self:SetBindingClick(true, key, targetButton, "LeftButton")
+  if not special then
+    return
+  end
+
+  for index = 1, useBlizzardBar and 6 or 12 do
+    local nativeBinding = ("ACTIONBUTTON%d"):format(index)
+
+    for keyIndex = 1, select("#", GetBindingKey(nativeBinding)) do
+      local key = select(keyIndex, GetBindingKey(nativeBinding))
+      if key then
+        if useBlizzardBar then
+          self:SetBinding(true, key, nativeBinding)
+        else
+          self:SetBindingClick(true, key, ("PUI_ActionButton%d"):format(index), "PUI_Keybind")
         end
       end
     end
@@ -347,22 +342,40 @@ local function DeactivateBarButtons(bar)
   end
 end
 
+local function ClearMainSpecialBindings(bar)
+  local controller = bar.specialBindingController
+  UnregisterStateDriver(controller, "specialbindings")
+  -- Clearing the state also makes the next registration apply its bindings again.
+  controller:SetAttribute("state-specialbindings", nil)
+  bar.specialBindingDriverRegistered = nil
+end
+
 local function RefreshMainSpecialBindings(bar, def)
   if def.uiKey ~= "1" or not bar.specialBindingController then
     return
   end
 
-  local controller = bar.specialBindingController
-  UnregisterStateDriver(controller, "specialbindings")
-  controller:Execute([[ self:ClearBindings() ]])
-  bar.specialBindingDriverRegistered = nil
+  ClearMainSpecialBindings(bar)
 
   if not StandardBars.inHousingEditor and IsEnabled(def) then
-    local driver = GetMainSpecialBindingDriver()
-    RegisterStateDriver(controller, "specialbindings", driver)
-    bar.specialBindingDriver = driver
+    RegisterStateDriver(bar.specialBindingController, "specialbindings", MAIN_SPECIAL_BINDING_DRIVER)
     bar.specialBindingDriverRegistered = true
   end
+end
+
+local function CreateMainSpecialBindingController()
+  local controller = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
+  local watcher = CreateFrame("Frame", nil, _G.OverrideActionBar, "SecureHandlerShowHideTemplate")
+  local refreshSnippet = [[ self:GetFrameRef("controller"):RunAttribute("pui-refresh-bindings") ]]
+
+  controller:SetFrameRef("blizzardBarWatcher", watcher)
+  controller:SetFrameRef("barContainer", StandardBars.barContainer)
+  controller:SetAttribute("pui-refresh-bindings", MAIN_SPECIAL_BINDING_SNIPPET)
+  controller:SetAttribute("_onstate-specialbindings", [[ self:RunAttribute("pui-refresh-bindings") ]])
+  watcher:SetFrameRef("controller", controller)
+  watcher:SetAttribute("_onshow", refreshSnippet)
+  watcher:SetAttribute("_onhide", refreshSnippet)
+  return controller
 end
 
 local function ConfigurePaging(bar, def)
@@ -379,18 +392,13 @@ local function ConfigurePaging(bar, def)
     bar.pageSnippetConfigured = true
   end
 
-  local driver = GetMainPageDriver()
-  if bar.pageDriver ~= driver then
-    UnregisterStateDriver(bar.frame, "page")
-    RegisterStateDriver(bar.frame, "page", driver)
-    bar.pageDriver = driver
+  if not bar.pageDriverRegistered then
+    RegisterStateDriver(bar.frame, "page", MAIN_PAGE_DRIVER)
     bar.pageDriverRegistered = true
   end
 
   if not bar.specialBindingController then
-    local controller = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
-    controller:SetAttribute("_onstate-specialbindings", MAIN_SPECIAL_BINDING_SNIPPET)
-    bar.specialBindingController = controller
+    bar.specialBindingController = CreateMainSpecialBindingController()
   end
 
   if not bar.specialBindingDriverRegistered then
@@ -399,13 +407,18 @@ local function ConfigurePaging(bar, def)
 end
 
 local function CreateBar(def, barIndex)
+  if not StandardBars.barContainer then
+    StandardBars.barContainer = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
+  end
+
   local bar = Core:CreateBar(
     def.key,
     def.frameName,
     def.moverKey,
     def.label,
     def.defaultPoint,
-    def.uiKey
+    def.uiKey,
+    StandardBars.barContainer
   )
 
   bar.definition = def
@@ -459,9 +472,6 @@ local function GetVisibilityDriver(def)
   end
 
   local driver = { "[petbattle]hide" }
-  if Core.useBlizzardVehicleUI then
-    driver[#driver + 1] = "[overridebar][vehicleui]hide"
-  end
   if def.uiKey ~= "1" and visibility.hideWithPossess then
     driver[#driver + 1] = "[possessbar][shapeshift]hide"
   end
@@ -807,12 +817,12 @@ end
 
 function StandardBars:SkinFlyoutButtons()
   local skin = Core:GetEffectiveSkin("1", 35)
-  local index = 1
-  while true do
-    local button = _G["SpellFlyoutPopupButton" .. index]
-    if not button then break end
+  -- The flyout draws unnamed buttons from a pool, so remember each one for later settings changes.
+  for _, button in ipairs(_G.SpellFlyout.buttons) do
+    self.skinnedFlyoutButtons[button] = true
+  end
+  for button in pairs(self.skinnedFlyoutButtons) do
     Core:ApplyButtonAppearance(button, skin)
-    index = index + 1
   end
 end
 
@@ -878,12 +888,8 @@ function StandardBars:Disable()
       if def.uiKey == "1" then
         UnregisterStateDriver(bar.frame, "page")
         bar.pageDriverRegistered = nil
-        bar.pageDriver = nil
         if bar.specialBindingController then
-          UnregisterStateDriver(bar.specialBindingController, "specialbindings")
-          bar.specialBindingController:Execute([[ self:ClearBindings() ]])
-          bar.specialBindingDriverRegistered = nil
-          bar.specialBindingDriver = nil
+          ClearMainSpecialBindings(bar)
         end
       end
       bar.frame:Hide()
@@ -919,8 +925,6 @@ GetVisibilityDriver = P:Def("GetVisibilityDriver", GetVisibilityDriver)
 LoadEnabledState = P:Def("LoadEnabledState", LoadEnabledState)
 IsEnabled = P:Def("IsEnabled", IsEnabled)
 GetCurrentMainPage = P:Def("GetCurrentMainPage", GetCurrentMainPage)
-GetMainPageDriver = P:Def("GetMainPageDriver", GetMainPageDriver)
-GetMainSpecialBindingDriver = P:Def("GetMainSpecialBindingDriver", GetMainSpecialBindingDriver)
 UpdateBarActionStates = P:Def("UpdateBarActionStates", UpdateBarActionStates)
 ApplyBarFlyoutDirection = P:Def("ApplyBarFlyoutDirection", ApplyBarFlyoutDirection)
 CreateButtons = P:Def("CreateButtons", CreateButtons)
