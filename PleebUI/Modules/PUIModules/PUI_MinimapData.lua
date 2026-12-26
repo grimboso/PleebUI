@@ -59,89 +59,9 @@ local RestoreCapturedButtons
 local LayoutButtons
 
 
--- Minimap click routing and shared quick menu
-local function BuildQuickMenu(_, rootDescription)
-  rootDescription:CreateTitle("PleebUI Quick Menu")
-
-  local hiddenUI = rootDescription:CreateButton("Hidden UI")
-  hiddenUI:CreateButton("Calendar", function()
-    _G.GameTimeFrame:Click()
-  end)
-  hiddenUI:CreateButton(_G.TIMEMANAGER_TITLE, function()
-    _G.ToggleFrame(_G.TimeManagerFrame)
-  end)
-  hiddenUI:CreateButton(_G.CHAT_CHANNELS, _G.ToggleChannelFrame)
-  hiddenUI:CreateButton("Currency", function()
-    _G.ToggleCharacter("TokenFrame")
-  end)
-  hiddenUI:CreateButton("Reputation", function()
-    _G.ToggleCharacter("ReputationFrame")
-  end)
-  hiddenUI:CreateButton(_G.PROFESSIONS_BUTTON, _G.ToggleProfessionsBook)
-
-  local expansionButton = _G.ExpansionLandingPageMinimapButton
-  if expansionButton
-    and expansionButton:IsShown()
-    and type(expansionButton.title) == "string"
-    and expansionButton.title ~= ""
-  then
-    hiddenUI:CreateButton("Expansion Overview", function()
-      expansionButton:ToggleLandingPage()
-    end)
-  end
-
-  if _G.C_Housing.IsHousingServiceEnabled() then
-    hiddenUI:CreateButton(_G.HOUSING_MICRO_BUTTON, function()
-      _G.HousingFramesUtil.ToggleHousingDashboard()
-    end)
-  end
-
-  local game = rootDescription:CreateButton("Game")
-  game:CreateButton(_G.CHARACTER_BUTTON, function()
-    _G.ToggleCharacter("PaperDollFrame")
-  end)
-  game:CreateButton(_G.SPELLBOOK, _G.PlayerSpellsUtil.ToggleSpellBookFrame)
-  game:CreateButton(_G.TALENTS_BUTTON, _G.PlayerSpellsUtil.ToggleClassTalentFrame)
-  if not ns.Client.IsForever then
-    game:CreateButton(_G.QUESTLOG_BUTTON, _G.ToggleQuestLog)
-  end
-  game:CreateButton(_G.LFG_TITLE, _G.ToggleLFDParentFrame)
-  game:CreateButton(_G.COLLECTIONS, _G.ToggleCollectionsJournal)
-  game:CreateButton(_G.ACHIEVEMENT_BUTTON, _G.ToggleAchievementFrame)
-  game:CreateButton(_G.ENCOUNTER_JOURNAL, function()
-    if not _G.C_AddOns.IsAddOnLoaded("Blizzard_EncounterJournal") then
-      _G.LoadAddOnWithErrorHandling("Blizzard_EncounterJournal")
-    end
-    _G.ToggleFrame(_G.EncounterJournal)
-  end)
-  game:CreateButton(_G.SOCIAL_BUTTON, _G.ToggleFriendsFrame)
-  game:CreateButton(_G.GUILD, _G.ToggleGuildFrame)
-
-  local pleebUI = rootDescription:CreateButton("PleebUI")
-  pleebUI:CreateButton("Open settings", function()
-    Addon:OpenOptions()
-  end)
-  pleebUI:CreateButton("Edit Mode", function()
-    Addon:SetEditMode(not Addon:IsEditMode())
-  end)
-  pleebUI:CreateButton("PleebUI test mode", function()
-    Addon:SetEditMode(not Addon:IsEditMode())
-  end)
-  pleebUI:CreateButton(_IsBucketEnabled() and "Disable addon button bucket" or "Enable addon button bucket", function()
-    local profile = _GetMinimapProfile()
-    profile.bucketEnabled = not profile.bucketEnabled
-    MinimapData.Initialize()
-  end)
-  pleebUI:CreateButton("Reload UI", _G.ReloadUI)
-end
-
-local function Minimap_OnMouseUp(self, button)
+local function Minimap_OnMouseUp(_, button)
   if button == "RightButton" then
-    if _G.IsShiftKeyDown() then
-      _G.MenuUtil.CreateContextMenu(self, BuildQuickMenu)
-    else
-      _G.MinimapCluster.Tracking.Button:OpenMenu()
-    end
+    _G.MinimapCluster.Tracking.Button:OpenMenu()
   elseif button == "MiddleButton" then
     _G.GameTimeFrame:Click()
   end
@@ -227,13 +147,11 @@ function MinimapData.InitializeLauncher()
     type = "launcher",
     text = "PleebUI",
     icon = iconPath,
-    OnClick = function(frame, btn)
+    OnClick = function(_, btn)
       if btn == "LeftButton" then
         Addon:OpenOptions()
       elseif btn == "MiddleButton" then
         _G.GameTimeFrame:Click()
-      elseif btn == "RightButton" then
-        _G.MenuUtil.CreateContextMenu(frame, BuildQuickMenu)
       end
     end,
 
@@ -242,14 +160,12 @@ function MinimapData.InitializeLauncher()
       tt:AddLine("PleebUI", 1, 1, 1)
       tt:AddLine("Left-click: Open Settings", 0.7, 0.7, 0.7)
       tt:AddLine("Middle-click: Calendar", 0.7, 0.7, 0.7)
-      tt:AddLine("Right-click: Quick Menu", 0.7, 0.7, 0.7)
     end,
   })
 
   LDBIcon:Register("PleebUI", dataObj, db)
   MinimapData.__puiLauncherInitialized = true
 
-  -- Store the actual button frame so the dropdown can anchor correctly.
   MinimapData.IconButton = LDBIcon:GetMinimapButton("PleebUI")
 
   return true
@@ -1401,7 +1317,6 @@ end
 
   _GetMinimapProfile = P:Def("_GetMinimapProfile", _GetMinimapProfile)
   _IsBucketEnabled = P:Def("_IsBucketEnabled", _IsBucketEnabled)
-  BuildQuickMenu = P:Def("BuildQuickMenu", BuildQuickMenu)
   Minimap_OnMouseUp = P:Def("Minimap_OnMouseUp", Minimap_OnMouseUp)
   MinimapData.InstallMinimapClicks = P:Def("MinimapData.InstallMinimapClicks", MinimapData.InstallMinimapClicks)
   MinimapData.SetBucketEnabled = P:Def("MinimapData.SetBucketEnabled", MinimapData.SetBucketEnabled)
