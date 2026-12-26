@@ -65,4 +65,5 @@
   <Script file="PUI_FlightPathDistances.lua"/>
   <Script file="PUI_FlightTimer.lua"/>
   <Script file="PUI_Quality.lua"/>
+  <Script file="PUI_RecipeListCallbacks.lua"/>
 </Ui>
