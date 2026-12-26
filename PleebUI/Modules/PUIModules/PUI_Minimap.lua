@@ -507,6 +507,7 @@ function MinimapModule:RefreshCoordinateUpdates()
   end
 
   local db = self.db.profile
+  -- Coordinates need a repeating timer, so it never runs in keystones or raid combat.
   local inInstance, instanceType = IsInInstance()
   local paused = C_ChallengeMode.IsChallengeModeActive()
     or (inInstance and instanceType == "raid" and InCombatLockdown())

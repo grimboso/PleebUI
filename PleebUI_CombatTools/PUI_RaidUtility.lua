@@ -2346,6 +2346,7 @@ function Module.BuildRaidUtilityOptions(ctx)
         order = 10,
         inline = true,
         args = {
+          raidUtilityPvPHelp = ctx.DescriptionOption("Ready check, pull timer and marker windows are always hidden in battlegrounds and arenas.", 2),
           raidUtilityShowOnlyInGroup = {
             type = "toggle",
             name = "Show only in group",

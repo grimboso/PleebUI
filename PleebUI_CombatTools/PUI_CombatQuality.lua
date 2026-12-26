@@ -1886,6 +1886,7 @@ function CombatQuality.BuildOptions(context)
             raidUtility = raidUtilityModule.BuildRaidUtilityOptions({
               GetQ = GetQ,
               RequestApply = RequestApply,
+              DescriptionOption = DescriptionOption,
               Clamp = Clamp,
             }),
           },

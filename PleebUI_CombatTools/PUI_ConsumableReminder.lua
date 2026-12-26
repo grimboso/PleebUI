@@ -448,6 +448,7 @@ local function StopReminder()
 end
 
 local function StartReminder()
+  -- Raid only by design: party ready checks do not show the reminder.
   if InCombatLockdown() or not IsInRaid() then return end
   if not row then
     row = CreateFrame("Frame", nil, UIParent)
