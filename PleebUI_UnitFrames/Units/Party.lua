@@ -1157,6 +1157,13 @@ function PartyFrames:RefreshAuraAvailability()
   end)
 end
 
+local function RefreshPartyRosterFrames(owner)
+  IteratePartyFrames(owner, function(frame)
+    UpdatePartyRosterIdentity(frame, true)
+  end)
+  owner:RefreshAuraAvailability()
+end
+
 function PartyFrames:RefreshRoster()
   local db = self.db.profile
   if db.enabled == false or not self._initialRefreshComplete or not self:IsEnabled() then
@@ -1169,6 +1176,9 @@ function PartyFrames:RefreshRoster()
   end
 
   if InCombatLockdown() then
+    if updateParty then
+      RefreshPartyRosterFrames(self)
+    end
     self.pendingGroupUpdate = true
     self:RegisterEvent("PLAYER_REGEN_ENABLED")
     return
@@ -1181,10 +1191,7 @@ function PartyFrames:RefreshRoster()
   end
 
   if updateParty then
-    IteratePartyFrames(self, function(frame)
-      UpdatePartyRosterIdentity(frame, true)
-    end)
-    self:RefreshAuraAvailability()
+    RefreshPartyRosterFrames(self)
     self:RefreshGroupLayout()
   end
 end
@@ -1350,6 +1357,7 @@ local P = select(1, ns.Pleebug:DropIn(PartyFrames, { name = "UnitFrames.Party", 
   BuildPartyAuraDB = P:Def("BuildPartyAuraDB", BuildPartyAuraDB)
   RegisterPartyAuraAvailabilityEvents = P:Def("RegisterPartyAuraAvailabilityEvents", RegisterPartyAuraAvailabilityEvents)
   UpdatePartyRosterIdentity = P:Def("UpdatePartyRosterIdentity", UpdatePartyRosterIdentity)
+  RefreshPartyRosterFrames = P:Def("RefreshPartyRosterFrames", RefreshPartyRosterFrames)
   RefreshPartyFrameConfiguration = P:Def("RefreshPartyFrameConfiguration", RefreshPartyFrameConfiguration)
   IteratePartyMemberFrames = P:Def("IteratePartyMemberFrames", IteratePartyMemberFrames)
   IteratePartyFrames = P:Def("IteratePartyFrames", IteratePartyFrames)

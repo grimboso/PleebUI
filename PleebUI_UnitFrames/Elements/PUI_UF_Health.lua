@@ -86,15 +86,13 @@ end
 local function EnableGroupHealthColor(frame)
   if not frame.__puiGroupKind then return end
 
-  -- Class data can arrive after the frame is shown, and a slot can change players without a readable GUID.
+  -- Class data can arrive after the frame is shown.
   frame:RegisterEvent("UNIT_NAME_UPDATE", RefreshGroupHealthColor)
-  frame:RegisterEvent("GROUP_ROSTER_UPDATE", RefreshGroupHealthColor, true)
   return true
 end
 
 local function DisableGroupHealthColor(frame)
   frame:UnregisterEvent("UNIT_NAME_UPDATE", RefreshGroupHealthColor)
-  frame:UnregisterEvent("GROUP_ROSTER_UPDATE", RefreshGroupHealthColor)
 end
 
 UpdateGroupHealthColor = P:Def("UpdateGroupHealthColor", UpdateGroupHealthColor)

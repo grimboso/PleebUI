@@ -948,7 +948,6 @@ local function EnableGroupHealthText(frame)
   frame:RegisterEvent("UNIT_MAXHEALTH", QueueHealthText)
   frame:RegisterEvent("UNIT_CONNECTION", QueueHealthText)
   frame:RegisterEvent("PLAYER_FLAGS_CHANGED", QueueHealthText)
-  frame:RegisterEvent("GROUP_ROSTER_UPDATE", QueueHealthText, true)
   return true
 end
 
@@ -957,7 +956,6 @@ local function DisableGroupHealthText(frame)
   frame:UnregisterEvent("UNIT_MAXHEALTH", QueueHealthText)
   frame:UnregisterEvent("UNIT_CONNECTION", QueueHealthText)
   frame:UnregisterEvent("PLAYER_FLAGS_CHANGED", QueueHealthText)
-  frame:UnregisterEvent("GROUP_ROSTER_UPDATE", QueueHealthText)
 end
 
 FlushHealthTexts = P:Def("FlushHealthTexts", FlushHealthTexts)
