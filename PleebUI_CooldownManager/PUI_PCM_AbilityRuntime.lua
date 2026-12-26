@@ -19,6 +19,7 @@ local C_Item = C_Item
 local C_Secrets = C_Secrets
 local C_Spell = C_Spell
 local C_SpellActivationOverlay = C_SpellActivationOverlay
+local C_StringUtil = C_StringUtil
 local GetInventoryItemCooldown = GetInventoryItemCooldown
 local GetInventoryItemID = GetInventoryItemID
 local issecretvalue = issecretvalue
@@ -904,16 +905,24 @@ local function RefreshDisplayCount(record)
     return
   end
 
-  local spellID = record.runtimeSpellID
   if record.runtimeHasCharges then
-    spellID = record.runtimeChargeSpellID
+    PCMPresentation.SetDisplayCount(record.parts, C_Spell.GetSpellDisplayCount(record.runtimeChargeSpellID))
+    return
   end
+
+  local spellID = record.runtimeSpellID
   if not spellID then
     PCMPresentation.SetDisplayCount(record.parts, nil)
     return
   end
 
-  PCMPresentation.SetDisplayCount(record.parts, C_Spell.GetSpellDisplayCount(spellID))
+  local castCount = C_Spell.GetSpellCastCount(spellID)
+  if ns.Client.IsRetail122 and IsSecret(castCount) then
+    -- 12.2 does not allow a secret cast count to be formatted.
+    PCMPresentation.SetDisplayCount(record.parts, C_Spell.GetSpellDisplayCount(spellID))
+    return
+  end
+  PCMPresentation.SetDisplayCount(record.parts, C_StringUtil.TruncateWhenZero(castCount))
 end
 
 local function RefreshUsableState(record)
