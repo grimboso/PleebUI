@@ -214,7 +214,7 @@ local function _PUI_InstallAceGUIHooks()
             button:SetPoint("TOPRIGHT", widget.treeframe, "TOPRIGHT", widget.showscroll and -22 or 0, -10)
           else
             button:SetPoint("TOPLEFT", widget.buttons[index - 1], "BOTTOMLEFT", 0, 0)
-            button:SetPoint("TOPRIGHT", widget.buttons[index - 1], "BOTTOMRIGHT", 0, 0)
+            button:SetPoint("RIGHT", widget.buttons[1], "RIGHT", 0, 0)
           end
           button.__puiTreeButtonLayoutKey = nil
         end

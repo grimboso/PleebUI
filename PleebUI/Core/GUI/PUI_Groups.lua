@@ -711,6 +711,7 @@ local function _PUI_StyleTreeButtons(widget)
   local topInset = metrics.treeGroupTopInset
   local useCustomCards = _PUI_TreeGroupUsesCustomCards(widget)
   local buttons = widget.buttons
+  local firstButton
   local prev
   local smoothTree = widget.__puiTreePixelScroll == true
   local buttonParent = smoothTree and widget.__puiTreeViewport or widget.treeframe
@@ -745,12 +746,13 @@ local function _PUI_StyleTreeButtons(widget)
         button.__puiTreeButtonLayoutKey = buttonLayoutKey
         button:ClearAllPoints()
 
+        -- Two anchors to the previous row double the layout work per row and can freeze the game.
         if prev and smoothTree then
           button:SetPoint("TOPLEFT", prev, "TOPLEFT", indent - previousIndent, -rowStep)
-          button:SetPoint("TOPRIGHT", prev, "TOPRIGHT", 0, -rowStep)
+          button:SetPoint("RIGHT", firstButton, "RIGHT", 0, 0)
         elseif prev then
           button:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", indent - previousIndent, -buttonGap)
-          button:SetPoint("TOPRIGHT", prev, "BOTTOMRIGHT", 0, -buttonGap)
+          button:SetPoint("RIGHT", firstButton, "RIGHT", 0, 0)
         elseif smoothTree then
           button:SetPoint("TOPLEFT", buttonParent, "TOPLEFT", indent, 0)
           button:SetPoint("TOPRIGHT", buttonParent, "TOPRIGHT", 0, 0)
@@ -760,6 +762,7 @@ local function _PUI_StyleTreeButtons(widget)
         end
       end
 
+      firstButton = firstButton or button
       prev = button
     else
       button.__puiTreeButtonLayoutKey = nil
