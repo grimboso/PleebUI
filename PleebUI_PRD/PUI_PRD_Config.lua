@@ -1182,7 +1182,11 @@ local function PRDPreview_LayoutTimer(bar, config)
     timer = CreateFrame("Frame", nil, bar.frame)
     timer.background = timer:CreateTexture(nil, "BACKGROUND")
     timer.background:SetAllPoints(timer)
+    timer.base = timer:CreateTexture(nil, "BORDER")
     timer.fill = timer:CreateTexture(nil, "ARTWORK")
+    timer.textHolder = CreateFrame("Frame", nil, timer)
+    timer.textHolder:SetAllPoints(timer)
+    timer.text = timer.textHolder:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
     bar.__puiTimer = timer
   end
 
@@ -1200,8 +1204,19 @@ local function PRDPreview_LayoutTimer(bar, config)
   timer.fill:ClearAllPoints()
   timer.fill:SetPoint("TOPLEFT", timer, "TOPLEFT", inset, -inset)
   timer.fill:SetPoint("BOTTOMLEFT", timer, "BOTTOMLEFT", inset, inset)
-  timer.fill:SetTexture(PRDPreview_FetchStatusbar(config.texture))
-  timer.fill:SetVertexColor(unpack(behavior.timerColor))
+  local texture = PRDPreview_FetchStatusbar(config.texture)
+  local r, g, b, a = unpack(behavior.timerColor)
+  timer.fill:SetTexture(texture)
+  timer.fill:SetVertexColor(r, g, b, a)
+  timer.base:ClearAllPoints()
+  timer.base:SetPoint("TOPLEFT", timer, "TOPLEFT", inset, -inset)
+  timer.base:SetPoint("BOTTOMRIGHT", timer, "BOTTOMRIGHT", -inset, inset)
+  timer.base:SetTexture(texture)
+  timer.base:SetVertexColor(r, g, b, a * 0.25)
+  timer.textHolder:SetFrameLevel(bar.frame:GetFrameLevel() + 30)
+  ns.PRDSecondary.AnchorTimerText(timer.text, timer, behavior.timerTextPosition)
+  ns.PRDSecondary.ApplyResourceFont(ns.Modules.PRD, timer.text, config.timerText)
+  timer.text:SetShown(behavior.showTimerText)
   ns.Modules.PRD:ApplyBarBorder(timer, inset, behavior.timerBorderColor)
   timer:Show()
 end
@@ -1379,6 +1394,7 @@ local function PRDPreview_UpdateSecondaryBar(
     local remaining = sample or 1 - (now % 9) / 9
     timer.fill:SetShown(remaining > 0)
     timer.fill:SetWidth(math_max(1, (timer:GetWidth() - timer.inset * 2) * remaining))
+    timer.text:SetFormattedText("%.0f", remaining * 20)
   end
   if buffActive and ns.PRDSecondary.ShouldShowApplicationCountdown(config) then
     bar.__puiApplicationCountdownReady = true
@@ -4365,6 +4381,36 @@ do
         get = function() return unpack(behavior.timerBorderColor) end,
         set = function(_, r, g, b, a)
           behavior.timerBorderColor = { r, g, b, a }
+          Addon:ApplyOptionsChange("PRD", { secondaryAppearance = true })
+        end,
+      }
+      args.showTimerText = {
+        type = "toggle", name = "Show countdown", order = 9,
+        desc = "Shows the seconds left of Voidform on the timer.",
+        disabled = function() return not behavior.showTimer end,
+        get = function() return behavior.showTimerText end,
+        set = function(_, value)
+          behavior.showTimerText = value
+          Addon:ApplyOptionsChange("PRD", { secondaryAppearance = true })
+        end,
+      }
+      args.timerTextSize = {
+        type = "range", name = "Countdown size", order = 10,
+        min = 6, max = 32, step = 1,
+        disabled = function() return not (behavior.showTimer and behavior.showTimerText) end,
+        get = function() return behavior.timerTextSize end,
+        set = function(_, value)
+          behavior.timerTextSize = value
+          Addon:ApplyOptionsChange("PRD", { secondaryAppearance = true })
+        end,
+      }
+      args.timerTextPosition = {
+        type = "select", name = "Countdown position", order = 11,
+        values = { LEFT = "Left", CENTER = "Center", RIGHT = "Right" },
+        disabled = function() return not (behavior.showTimer and behavior.showTimerText) end,
+        get = function() return behavior.timerTextPosition end,
+        set = function(_, value)
+          behavior.timerTextPosition = value
           Addon:ApplyOptionsChange("PRD", { secondaryAppearance = true })
         end,
       }

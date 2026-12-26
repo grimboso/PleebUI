@@ -866,6 +866,9 @@ function Secondary:GetResourceSettings(profile, resourceKey, classToken, specID,
     if behavior.timerBorderColor == nil then behavior.timerBorderColor = { 0.20, 0.20, 0.24, 1 } end
     behavior.timerHeight = math.max(1, math.min(20, tonumber(behavior.timerHeight) or 5))
     if behavior.timerColor == nil then behavior.timerColor = { 0.90, 0.75, 1, 1 } end
+    if behavior.showTimerText == nil then behavior.showTimerText = true end
+    if behavior.timerTextPosition == nil then behavior.timerTextPosition = "RIGHT" end
+    behavior.timerTextSize = math.max(6, math.min(32, tonumber(behavior.timerTextSize) or 10))
   end
 
   if resourceKey == "RUNES" then

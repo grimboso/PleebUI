@@ -147,6 +147,7 @@ local function BuildResourceConfigStateKey(config)
     config.timerHeight, behavior.timerPosition, behavior.timerBorderSize,
     behavior.timerBorderColor[1], behavior.timerBorderColor[2], behavior.timerBorderColor[3], behavior.timerBorderColor[4],
     behavior.timerColor[1], behavior.timerColor[2], behavior.timerColor[3], behavior.timerColor[4],
+    behavior.showTimerText and 1 or 0, behavior.timerTextPosition, config.timerText.font.size,
   }, "|")
 end
 
@@ -262,6 +263,14 @@ local function ResolveResourceConfig(profile, definition, specID)
       flags = font.flags or "",
       useGlobalFont = font.useGlobalFont == true,
     },
+    timerText = {
+      font = {
+        font = font.font,
+        size = tonumber(sourceBehavior.timerTextSize) or 10,
+        flags = font.flags or "",
+        useGlobalFont = font.useGlobalFont == true,
+      },
+    },
     inactiveAlpha = tonumber(settings.inactiveAlpha) or shared.inactiveAlpha or 0.15,
     showDividers = settings.showDividers ~= false,
     stackTickValues = settings.stackTickValues or "ALL",
@@ -294,6 +303,8 @@ local function ResolveResourceConfig(profile, definition, specID)
       timerBorderSize = tonumber(sourceBehavior.timerBorderSize) or 1,
       timerBorderColor = CopyColor(sourceBehavior.timerBorderColor, 0.20, 0.20, 0.24, 1),
       timerColor = CopyColor(sourceBehavior.timerColor, 0.90, 0.75, 1, 1),
+      showTimerText = sourceBehavior.showTimerText == true,
+      timerTextPosition = sourceBehavior.timerTextPosition or "RIGHT",
     },
     cues = {
       desaturateMode = sourceCues.desaturateMode or "NONE",

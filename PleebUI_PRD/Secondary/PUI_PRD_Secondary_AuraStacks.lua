@@ -462,22 +462,56 @@ local function ConfigureTimerButton(track, button, initializing)
 
   local parts = AuraWidget.BindApplicationDurationButton(button)
   local config = track.config
-  local content = track.timerFrame.content
+  local behavior = config.behavior
+  local frame = track.timerFrame
+  local level = frame:GetFrameLevel() + 1
+  local inset = Secondary.GetBorderThicknessForHeight(behavior.timerBorderSize, config.timerHeight)
 
   button:ClearAllPoints()
-  button:SetAllPoints(content)
-  button:SetFrameStrata(content:GetFrameStrata())
-  button:SetFrameLevel(content:GetFrameLevel() + 1)
+  button:SetAllPoints(frame)
+  button:SetFrameStrata(frame:GetFrameStrata())
+  button:SetFrameLevel(level)
   button:EnableMouse(false)
 
+  local border = track.timerBorder
+  if not border then
+    track.timerBackground = button:CreateTexture(nil, "BACKGROUND")
+    track.timerBackground:SetAllPoints(button)
+    track.timerBase = button:CreateTexture(nil, "BORDER")
+    border = CreateFrame("Frame", nil, button, "DisableUntrustedLayoutScriptsTemplate")
+    border:SetAllPoints(button)
+    track.timerBorder = border
+  end
+  track.timerBackground:SetColorTexture(unpack(config.style.bgColor))
+  border:SetFrameLevel(level + 20)
+  track.view:ApplyBarBorder(border, inset, behavior.timerBorderColor)
+
+  local texture = Secondary.FetchStatusbarTexture(config.texture)
+  local r, g, b, a = unpack(behavior.timerColor)
   local bar = parts.durationBar
   bar:ClearAllPoints()
-  bar:SetAllPoints(button)
-  bar:SetFrameLevel(button:GetFrameLevel() + 1)
-  bar:SetStatusBarTexture(Secondary.FetchStatusbarTexture(config.texture))
-  bar:SetStatusBarColor(unpack(config.behavior.timerColor))
+  bar:SetPoint("TOPLEFT", button, "TOPLEFT", inset, -inset)
+  bar:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -inset, inset)
+  bar:SetFrameLevel(level + 1)
+  bar:SetStatusBarTexture(texture)
+  bar:SetStatusBarColor(r, g, b, a)
   AuraWidget.ConfigureDurationBar(parts, Enum.StatusBarInterpolation.Immediate,
     Enum.StatusBarTimerDirection.RemainingTime)
+
+  -- Voidform can be paused without a remaining time; this keeps the bar visible then.
+  track.timerBase:SetAllPoints(bar)
+  track.timerBase:SetTexture(texture)
+  track.timerBase:SetVertexColor(r, g, b, a * 0.25)
+
+  if behavior.showTimerText then
+    parts.durationTextHolder:SetAllPoints(button)
+    parts.durationTextHolder:SetFrameLevel(level + 21)
+    Secondary.AnchorTimerText(parts.durationText, button, behavior.timerTextPosition)
+    Secondary.ApplyResourceFont(track.view, parts.durationText, config.timerText)
+    AuraWidget.ConfigureDurationText(parts, ns.BarWidget.GetDurationFormatter())
+  else
+    AuraWidget.DisableDurationText(parts)
+  end
 end
 
 local function ConfigureNativeTimer(track)
@@ -486,9 +520,6 @@ local function ConfigureNativeTimer(track)
   local frame = track.timerFrame
 
   if height <= 0 then
-    if frame then
-      frame:Hide()
-    end
     return
   end
 
@@ -496,35 +527,17 @@ local function ConfigureNativeTimer(track)
   if not frame then
     frame = CreateFrame("Frame", nil, host)
     frame:EnableMouse(false)
-    frame.background = frame:CreateTexture(nil, "BACKGROUND")
-    frame.background:SetAllPoints(frame)
-    frame.content = CreateFrame("Frame", nil, frame)
-    frame.border = CreateFrame("Frame", nil, frame)
-    frame.border:SetAllPoints(frame)
     track.timerFrame = frame
   elseif frame:GetParent() ~= host then
     frame:SetParent(host)
   end
 
-  local behavior = config.behavior
-  local edge = behavior.timerPosition == "ABOVE" and "TOP" or "BOTTOM"
+  local edge = config.behavior.timerPosition == "ABOVE" and "TOP" or "BOTTOM"
   frame:ClearAllPoints()
   frame:SetPoint(edge .. "LEFT", host, edge .. "LEFT", 0, 0)
   frame:SetPoint(edge .. "RIGHT", host, edge .. "RIGHT", 0, 0)
   frame:SetHeight(height)
-
-  local level = host:GetFrameLevel() + 1
-  frame:SetFrameLevel(level)
-  frame.content:SetFrameLevel(level + 1)
-  frame.border:SetFrameLevel(level + 20)
-  frame.background:SetColorTexture(unpack(config.style.bgColor))
-
-  local inset = Secondary.GetBorderThicknessForHeight(behavior.timerBorderSize, height)
-  frame.content:ClearAllPoints()
-  frame.content:SetPoint("TOPLEFT", frame, "TOPLEFT", inset, -inset)
-  frame.content:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, inset)
-  track.view:ApplyBarBorder(frame.border, inset, behavior.timerBorderColor)
-  frame:Show()
+  frame:SetFrameLevel(host:GetFrameLevel() + 1)
 
   if track.timerSlot then
     ConfigureTimerButton(track, track.timerButton)
@@ -813,7 +826,6 @@ local function EnsureNativeTrack(owner, resource, view)
   track.parent = view._puiSecondaryContent
   track.config = resource.config
   track.enabled = true
-  track.active = resource.active
 
   local unit = definition.unit or "player"
   local filter = definition.filter or "HELPFUL|PLAYER"
@@ -860,7 +872,8 @@ local function EnsureNativeTrack(owner, resource, view)
   ConfigureFiveBarSlots(track)
   ConfigureOverflowLayers(track)
   ConfigureNativeTimer(track)
-  SetTrackSlotsActive(track, track.active)
+  SetTrackSlotsActive(track, true)
+  track.active = resource.active
   return track
 end
 
@@ -895,7 +908,6 @@ local function RefreshActiveResources(owner)
       if track.active ~= active then
         track.active = active
         resource.frame:SetShown(active)
-        SetTrackSlotsActive(track, active)
         owner:LayoutAttachedBars()
         if active then
           Secondary.ConfigureResourceBuffCue(owner, resource.frame, resource.config)
@@ -1071,6 +1083,7 @@ local function RefreshNativeText(owner)
       track.maximum = resource.maximum
       track.parent = view._puiSecondaryContent
       ConfigureNativeButton(owner, track, track.button, nil, true)
+      ConfigureNativeTimer(track)
     end
   end
 end

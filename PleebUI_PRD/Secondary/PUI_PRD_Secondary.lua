@@ -215,6 +215,12 @@ function Secondary.GetBorderThicknessForHeight(borderSize, height)
   return math.min(Pixel.Round(borderSize), maximum)
 end
 
+function Secondary.AnchorTimerText(text, parent, position)
+  local offset = position == "LEFT" and 2 or position == "RIGHT" and -2 or 0
+  text:ClearAllPoints()
+  text:SetPoint(position, parent, position, offset, 0)
+end
+
 local function _GetSecondaryBorderThickness(self)
   local config = self.secondaryResourceConfig
   if config.timerHeight > 0 then

@@ -1476,17 +1476,20 @@ function M:LayoutAttachedBars()
 
   for _, rec in ipairs(_PRD_LAYOUT_ACTIVE) do
     local resource = resourceByKey[rec.key]
-    if not resource or resource.active then
-      if previousKey then
-        currentTop = currentTop + self:GetStackGap(previousKey, rec.key)
-      end
+    local top = currentTop
+    if previousKey then
+      top = top + self:GetStackGap(previousKey, rec.key)
+    end
 
-      local barFrame = rec.frame
-      barFrame:ClearAllPoints()
-      barFrame:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 0, -currentTop)
-      barFrame:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", 0, -currentTop)
-      barFrame:SetHeight(rec.height)
-      currentTop = currentTop + rec.height
+    -- Inactive bars keep a position because Blizzard can show their aura before the override event.
+    local barFrame = rec.frame
+    barFrame:ClearAllPoints()
+    barFrame:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 0, -top)
+    barFrame:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", 0, -top)
+    barFrame:SetHeight(rec.height)
+
+    if not resource or resource.active then
+      currentTop = top + rec.height
       previousKey = rec.key
       count = count + 1
     end
