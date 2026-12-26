@@ -1,7 +1,5 @@
 local _, ns = ...
 
-local Addon = ns.Addon
-
 ns.DamageMetersDefaults = {
   profile = {
     enabled = true,
@@ -61,64 +59,4 @@ ns.DamageMetersDefaults = {
       nextRecordID = 0,
     },
   },
-}
-
-local DisabledDamageMeters = {}
-
-local function IsDamageMetersAddonChangeBlocked()
-  return InCombatLockdown() or not C_AddOns.DoesAddOnExist("PleebUI_DamageMeters")
-end
-
-function Addon:SetDamageMetersAddonEnabled(enabled)
-  if IsDamageMetersAddonChangeBlocked() then
-    return
-  end
-
-  self.db.profile.childAddons.PleebUI_DamageMeters = enabled == true
-  self:ApplyChildAddonProfile()
-end
-
-function DisabledDamageMeters:GetOptions()
-  return {
-    type = "group",
-    name = "Damage Meters",
-    arg = { puiExplicit = true },
-    args = {
-      disabled = {
-        type = "description",
-        name = "|cff808080Addon disabled|r",
-        order = 1,
-      },
-      enableAddon = {
-        type = "execute",
-        name = "Enable addon and reload",
-        desc = "Enable Damage Meters for this profile and reload the UI. Your settings are kept.",
-        order = 2,
-        disabled = IsDamageMetersAddonChangeBlocked,
-        func = function()
-          Addon:SetDamageMetersAddonEnabled(true)
-        end,
-      },
-    },
-  }
-end
-
-local BuildDisabledPage = Addon:CreateDisabledChildAddonPage(
-  "__puiDisabledDamageMeters",
-  IsDamageMetersAddonChangeBlocked,
-  function() Addon:SetDamageMetersAddonEnabled(true) end
-)
-
-local record = Addon:RegisterOptionsSection("DamageMeters", function()
-  return DisabledDamageMeters
-end, 55, "Damage Meters", nil, {
-  preview = false,
-})
-record.resolveOptionsPath = function()
-  return { "DamageMeters" }
-end
-record.customPage = {
-  ownsHeader = true,
-  build = BuildDisabledPage,
-  refresh = BuildDisabledPage,
 }

@@ -1232,28 +1232,8 @@ local function ActionBarsOptionsProvider(Addon)
     shared.layout.order = 20
     shared.size = nil
 
-    shared.behavior.args.addon = {
-      type = "group",
-      name = function() return "" end,
-      inline = true,
-      hidden = false,
-      order = 0,
-      arg = { puiExplicit = true },
-      args = {
-        disableAddon = {
-          type = "execute",
-          name = "Disable addon and reload",
-          desc = "Disable Action Bars for this profile and reload the UI. Your settings are kept.",
-          order = 10,
-          disabled = function()
-            return InCombatLockdown()
-          end,
-          func = function()
-            Addon:SetActionBarsAddonEnabled(false)
-          end,
-        },
-      },
-    }
+    shared.behavior.args.addon = Addon:GetChildAddonControl("PleebUI_ActionBars")
+    shared.behavior.args.addon.order = 0
 
     if ns.Client.IsForever then
       shared.behavior.args.addon.args.upgradeSpellRanks = {

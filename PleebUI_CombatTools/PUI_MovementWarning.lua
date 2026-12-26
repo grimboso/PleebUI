@@ -588,7 +588,7 @@ function MovementWarning:GetOptions()
   local options = {
     type = "group", name = "Movement Reminder", arg = { puiExplicit = true },
     args = {
-      addon = Addon:GetCombatToolsAddonControl(),
+      addon = Addon:GetChildAddonControl("PleebUI_CombatTools"),
       general = {
         type = "group", name = "General", inline = true, order = 10,
         args = {

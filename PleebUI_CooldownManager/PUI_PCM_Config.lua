@@ -9547,18 +9547,7 @@ local function _PCM_BuildUnifiedManagerArgs(activeKey, activePath)
   end
   if activeKey == "overview" then
     overviewArgs = CreateGroupArgs()
-    overviewArgs.addon = {
-      type = "group", name = function() return "" end, inline = true, order = -10,
-      arg = { puiExplicit = true },
-      args = {
-        disableAddon = {
-          type = "execute", name = "Disable addon and reload", order = 1,
-          desc = "Disable Cooldown Manager for this profile and reload the UI. Your settings are kept.",
-          disabled = InCombatLockdown,
-          func = function() Addon:SetCooldownManagerAddonEnabled(false) end,
-        },
-      },
-    }
+    overviewArgs.addon = Addon:GetChildAddonControl("PleebUI_CooldownManager")
     overviewArgs.enabled = {
       type = "toggle", name = "Enable Cooldown Manager", order = 1,
       disabled = InCombatLockdown,

@@ -11,6 +11,16 @@ local ChildAddons = {
   "PleebUI_CombatTools",
   "PleebUI_Chat",
 }
+local OptionsSections = {
+  PleebUI_ActionBars = { key = "ACTIONBARS", name = "Action bars", order = 30 },
+  PleebUI_DamageMeters = { key = "DamageMeters", order = 55, meta = { preview = false } },
+  PleebUI_PRD = { key = "PRD", order = 40, meta = { preview = false } },
+  PleebUI_CooldownManager = { key = "CooldownManager", order = 50 },
+  PleebUI_UnitFrames = { key = "unitframes", order = 40 },
+  PleebUI_PlayerBuffs = { key = "PLAYER_BUFFS", order = 32 },
+  PleebUI_CombatTools = { key = "CombatTools", order = 80 },
+  PleebUI_Chat = { key = "Chat", order = 60 },
+}
 local ProfileCheckHost = CreateFrame("Frame")
 ProfileCheckHost:Hide()
 local ReloadPromptCallback
@@ -172,7 +182,28 @@ ProfileCheckHost:SetScript("OnEvent", function(self, event)
 end)
 ProfileCheckHost:RegisterEvent("PLAYER_LOGIN")
 
-function Addon:CreateDisabledChildAddonPage(cacheKey, isBlocked, onEnable)
+local function SetChildAddonEnabled(addonName, enabled)
+  if InCombatLockdown() then return end
+
+  Addon.db.profile.childAddons[addonName] = enabled
+  Addon:ApplyChildAddonProfile()
+end
+
+function Addon:GetChildAddonControl(addonName)
+  return {
+    type = "group", name = function() return "" end, inline = true, hidden = false, order = -10,
+    arg = { puiExplicit = true },
+    args = { disableAddon = {
+      type = "execute", name = "Disable addon and reload", order = 10,
+      desc = "Disable " .. ChildAddonLabels[addonName] .. " for this profile and reload the UI. Your settings are kept.",
+      disabled = InCombatLockdown,
+      func = function() SetChildAddonEnabled(addonName, false) end,
+    } },
+  }
+end
+
+local function CreateDisabledPage(addonName, isBlocked)
+  local cacheKey = "__puiDisabled" .. addonName
   local function RefreshEnableButton(panel)
     panel.enableButton:SetEnabled(not isBlocked())
   end
@@ -189,7 +220,7 @@ function Addon:CreateDisabledChildAddonPage(cacheKey, isBlocked, onEnable)
       local button = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
       button:SetText("Enable addon and reload")
       button:SetPoint("TOP", panel.text, "BOTTOM", 0, -16)
-      button:SetScript("OnClick", onEnable)
+      button:SetScript("OnClick", function() SetChildAddonEnabled(addonName, true) end)
       panel.enableButton = button
       panel:SetScript("OnShow", function(self)
         self:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -220,4 +251,51 @@ function Addon:CreateDisabledChildAddonPage(cacheKey, isBlocked, onEnable)
     RefreshEnableButton(panel)
     return panel
   end
+end
+
+-- A loaded child addon replaces its section here with its own settings.
+local function RegisterDisabledSection(addonName)
+  local label = ChildAddonLabels[addonName]
+  local section = OptionsSections[addonName]
+  local name = section.name or label
+  local function IsBlocked()
+    return InCombatLockdown() or not C_AddOns.DoesAddOnExist(addonName)
+  end
+
+  local provider = {}
+  function provider:GetOptions()
+    return {
+      type = "group",
+      name = name,
+      arg = { puiExplicit = true },
+      args = {
+        disabled = {
+          type = "description",
+          name = "|cff808080Addon disabled|r",
+          order = 1,
+        },
+        enableAddon = {
+          type = "execute",
+          name = "Enable addon and reload",
+          desc = "Enable " .. label .. " for this profile and reload the UI. Your settings are kept.",
+          order = 2,
+          disabled = IsBlocked,
+          func = function() SetChildAddonEnabled(addonName, true) end,
+        },
+      },
+    }
+  end
+
+  local record = Addon:RegisterOptionsSection(section.key, function()
+    return provider
+  end, section.order, name, nil, section.meta)
+  record.resolveOptionsPath = function()
+    return { section.key }
+  end
+  local build = CreateDisabledPage(addonName, IsBlocked)
+  record.customPage = { ownsHeader = true, build = build, refresh = build }
+end
+
+for _, addonName in ipairs(ChildAddons) do
+  RegisterDisabledSection(addonName)
 end

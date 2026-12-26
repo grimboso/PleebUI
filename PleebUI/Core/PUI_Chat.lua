@@ -1,7 +1,5 @@
 local _, ns = ...
 
-local Addon = ns.Addon
-
 ns.ChatDefaults = {
     profile = {
       enabled         = true,   -- last runtime state (auto-managed)
@@ -92,74 +90,3 @@ ns.ChatDefaults = {
       },
     },
   }
-
-local DisabledChat = {}
-
-local function IsChatAddonChangeBlocked()
-  return InCombatLockdown() or not C_AddOns.DoesAddOnExist("PleebUI_Chat")
-end
-
-function Addon:SetChatAddonEnabled(enabled)
-  if IsChatAddonChangeBlocked() then
-    return
-  end
-
-  self.db.profile.childAddons.PleebUI_Chat = enabled == true
-  self:ApplyChildAddonProfile()
-end
-
-function DisabledChat:GetOptions()
-  return {
-    type = "group",
-    name = "Chat",
-    arg = { puiExplicit = true },
-    args = {
-      disabled = {
-        type = "description",
-        name = "|cff808080Addon disabled|r",
-        order = 1,
-      },
-      enableAddon = {
-        type = "execute",
-        name = "Enable addon and reload",
-        desc = "Enable Chat for this profile and reload the UI. Your settings are kept.",
-        order = 2,
-        disabled = IsChatAddonChangeBlocked,
-        func = function()
-          Addon:SetChatAddonEnabled(true)
-        end,
-      },
-    },
-  }
-end
-
-local BuildDisabledPage = Addon:CreateDisabledChildAddonPage(
-  "__puiDisabledChat",
-  IsChatAddonChangeBlocked,
-  function() Addon:SetChatAddonEnabled(true) end
-)
-
-local record = Addon:RegisterOptionsSection("Chat", function()
-  return DisabledChat
-end, 60, "Chat")
-record.resolveOptionsPath = function()
-  return { "Chat" }
-end
-record.customPage = {
-  ownsHeader = true,
-  build = BuildDisabledPage,
-  refresh = BuildDisabledPage,
-}
-
-function Addon:GetChatAddonControl()
-  return {
-    type = "group", name = function() return "" end, inline = true, order = -10,
-    arg = { puiExplicit = true },
-    args = { disableAddon = {
-      type = "execute", name = "Disable addon and reload", order = 1,
-      desc = "Disable Chat for this profile and reload the UI. Your settings are kept.",
-      disabled = InCombatLockdown,
-      func = function() Addon:SetChatAddonEnabled(false) end,
-    } },
-  }
-end

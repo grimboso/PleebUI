@@ -538,28 +538,8 @@ function DamageMeters:GetOptions()
   breakdown.args = {
     details = { type = "group", name = "Spell breakdown", inline = true, order = 10, args = details },
   }
-  general.args.addon = {
-    type = "group",
-    name = function() return "" end,
-    inline = true,
-    hidden = false,
-    order = 0,
-    arg = { puiExplicit = true },
-    args = {
-      disableAddon = {
-        type = "execute",
-        name = "Disable addon and reload",
-        desc = "Disable Damage Meters for this profile and reload the UI. Your settings are kept.",
-        order = 10,
-        disabled = function()
-          return InCombatLockdown()
-        end,
-        func = function()
-          ns.Addon:SetDamageMetersAddonEnabled(false)
-        end,
-      },
-    },
-  }
+  general.args.addon = ns.Addon:GetChildAddonControl("PleebUI_DamageMeters")
+  general.args.addon.order = 0
   general.args.bar = { type = "group", name = "Bars", order = 20, inline = true, arg = { puiExplicit = true }, args = {
     showSpecIcons = appearance.showSpecIcons, height = appearance.barHeight, spacing = appearance.barSpacing,
     headerHeight = appearance.headerHeight, opacity = appearance.barAlpha, fontSize = appearance.fontSize,

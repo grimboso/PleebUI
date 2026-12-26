@@ -7904,18 +7904,7 @@ local function UFCB_BuildGeneralRootLeafSpecs()
     appearance[key] = nil
   end
   local general = UFCB_BuildGeneralAurasArgs()
-  general.addon = {
-    type = "group", name = function() return "" end, inline = true, order = -10,
-    arg = { puiExplicit = true },
-    args = {
-      disableAddon = {
-        type = "execute", name = "Disable addon and reload", order = 1,
-        desc = "Disable Unit Frames for this profile and reload the UI. Your settings are kept.",
-        disabled = InCombatLockdown,
-        func = function() Addon:SetUnitFramesAddonEnabled(false) end,
-      },
-    },
-  }
+  general.addon = Addon:GetChildAddonControl("PleebUI_UnitFrames")
   general.usePartyFramesInArena = UFCB_BuildArenaPartyToggle(4)
   general.enableUnitMouseoverTooltips = appearance.enableUnitMouseoverTooltips
   general.portraitsEnabled = appearance.portraitsEnabled

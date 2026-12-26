@@ -329,7 +329,7 @@ function PlayerBuffs:GetOptions()
     type = "group",
     name = "Player Buffs",
     args = {
-      addon = Addon:GetPlayerBuffsAddonControl(),
+      addon = Addon:GetChildAddonControl("PleebUI_PlayerBuffs"),
       general = {
         type = "group",
         name = "Player buffs",

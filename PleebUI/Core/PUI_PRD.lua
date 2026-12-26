@@ -1,7 +1,5 @@
 local _, ns = ...
 
-local Addon = ns.Addon
-
 ns.PRDDefaults = {
   profile = {
     enabled = true,
@@ -181,64 +179,4 @@ ns.PRDDefaults = {
   char = {
     __puiSeededHidePrimaryBySpec = false,
   },
-}
-
-local DisabledPRD = {}
-
-local function IsPRDAddonChangeBlocked()
-  return InCombatLockdown() or not C_AddOns.DoesAddOnExist("PleebUI_PRD")
-end
-
-function Addon:SetPRDAddonEnabled(enabled)
-  if IsPRDAddonChangeBlocked() then
-    return
-  end
-
-  self.db.profile.childAddons.PleebUI_PRD = enabled == true
-  self:ApplyChildAddonProfile()
-end
-
-function DisabledPRD:GetOptions()
-  return {
-    type = "group",
-    name = "Resource Display",
-    arg = { puiExplicit = true },
-    args = {
-      disabled = {
-        type = "description",
-        name = "|cff808080Addon disabled|r",
-        order = 1,
-      },
-      enableAddon = {
-        type = "execute",
-        name = "Enable addon and reload",
-        desc = "Enable Resource Display for this profile and reload the UI. Your settings are kept.",
-        order = 2,
-        disabled = IsPRDAddonChangeBlocked,
-        func = function()
-          Addon:SetPRDAddonEnabled(true)
-        end,
-      },
-    },
-  }
-end
-
-local BuildDisabledPage = Addon:CreateDisabledChildAddonPage(
-  "__puiDisabledPRD",
-  IsPRDAddonChangeBlocked,
-  function() Addon:SetPRDAddonEnabled(true) end
-)
-
-local record = Addon:RegisterOptionsSection("PRD", function()
-  return DisabledPRD
-end, 40, "Resource Display", nil, {
-  preview = false,
-})
-record.resolveOptionsPath = function()
-  return { "PRD" }
-end
-record.customPage = {
-  ownsHeader = true,
-  build = BuildDisabledPage,
-  refresh = BuildDisabledPage,
 }

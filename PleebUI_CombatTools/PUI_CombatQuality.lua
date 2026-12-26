@@ -2203,7 +2203,7 @@ function CombatQuality.BuildOptions(context)
     options.args.qualityTab, options.args.automationTab = nil, nil
     for _, tab in pairs(options.args) do
       tab.arg = { puiExplicit = true }
-      tab.args.addon = Addon:GetCombatToolsAddonControl()
+      tab.args.addon = Addon:GetChildAddonControl("PleebUI_CombatTools")
     end
     return options.args
 end

@@ -1,7 +1,5 @@
 local _, ns = ...
 
-local Addon = ns.Addon
-
 ns.ActionBarsDefaults = {
   char = { spellRanks = {} },
   profile = {
@@ -101,62 +99,4 @@ ns.ActionBarsDefaults = {
 
     overrides = {},
   },
-}
-
-local DisabledActionBars = {}
-
-local function IsActionBarsAddonChangeBlocked()
-  return InCombatLockdown() or not C_AddOns.DoesAddOnExist("PleebUI_ActionBars")
-end
-
-function Addon:SetActionBarsAddonEnabled(enabled)
-  if IsActionBarsAddonChangeBlocked() then
-    return
-  end
-
-  self.db.profile.childAddons.PleebUI_ActionBars = enabled == true
-  self:ApplyChildAddonProfile()
-end
-
-function DisabledActionBars:GetOptions()
-  return {
-    type = "group",
-    name = "Action bars",
-    arg = { puiExplicit = true },
-    args = {
-      disabled = {
-        type = "description",
-        name = "|cff808080Addon disabled|r",
-        order = 1,
-      },
-      enableAddon = {
-        type = "execute",
-        name = "Enable addon and reload",
-        desc = "Enable Action Bars for this profile and reload the UI. Your settings are kept.",
-        order = 2,
-        disabled = IsActionBarsAddonChangeBlocked,
-        func = function()
-          Addon:SetActionBarsAddonEnabled(true)
-        end,
-      },
-    },
-  }
-end
-
-local BuildDisabledPage = Addon:CreateDisabledChildAddonPage(
-  "__puiDisabledActionBars",
-  IsActionBarsAddonChangeBlocked,
-  function() Addon:SetActionBarsAddonEnabled(true) end
-)
-
-local record = Addon:RegisterOptionsSection("ACTIONBARS", function()
-  return DisabledActionBars
-end, 30, "Action bars")
-record.resolveOptionsPath = function()
-  return { "ACTIONBARS" }
-end
-record.customPage = {
-  ownsHeader = true,
-  build = BuildDisabledPage,
-  refresh = BuildDisabledPage,
 }

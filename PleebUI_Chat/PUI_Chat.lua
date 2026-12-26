@@ -1167,7 +1167,7 @@ local function ChatProvider(AddonObj)
     options.arg = { puiExplicit = true }
     options.args = {
       general = { type = "group", name = "General", order = 10, args = {
-        addon = Addon:GetChatAddonControl(),
+        addon = Addon:GetChildAddonControl("PleebUI_Chat"),
         features = { type = "group", name = "Features and formatting", inline = true, order = 10, args = featureArgs },
         history = sections.tweaks,
       } },

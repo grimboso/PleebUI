@@ -3608,24 +3608,7 @@ do
     args.layoutGroup.args.detached.disabled = healthAppearanceDisabled
     args.layoutGroup.args.width.disabled = function() return s.db.hideHealth == true end
     local sections = PRD_ArrangeSettingsSections(args)
-    sections.general.args.addon = {
-      type = "group",
-      name = function() return "" end,
-      inline = true,
-      hidden = false,
-      order = -10,
-      arg = { puiExplicit = true },
-      args = {
-        disableAddon = {
-          type = "execute",
-          name = "Disable addon and reload",
-          desc = "Disable Resource Display for this profile and reload the UI. Your settings are kept.",
-          order = 10,
-          disabled = function() return InCombatLockdown() end,
-          func = function() Addon:SetPRDAddonEnabled(false) end,
-        },
-      },
-    }
+    sections.general.args.addon = Addon:GetChildAddonControl("PleebUI_PRD")
     return sections
   end
 
