@@ -278,7 +278,17 @@ local function CS_ACCENT()
   return ColorFromTheme("accent", CS_FALLBACK_ACCENT)
 end
 
-local MIDNIGHT_ENCHANTABLE_SLOTS = {
+local ENCHANTABLE_SLOTS = ns.Client.IsForever and {
+  [INVSLOT_NECK] = true,
+  [INVSLOT_BACK] = true,
+  [INVSLOT_CHEST] = true,
+  [INVSLOT_WRIST] = true,
+  [INVSLOT_HAND] = true,
+  [INVSLOT_LEGS] = true,
+  [INVSLOT_FEET] = true,
+  [INVSLOT_MAINHAND] = true,
+  [INVSLOT_OFFHAND] = true,
+} or {
   [INVSLOT_HEAD] = true,
   [INVSLOT_SHOULDER] = true,
   [INVSLOT_CHEST] = true,
@@ -290,11 +300,23 @@ local MIDNIGHT_ENCHANTABLE_SLOTS = {
   [INVSLOT_OFFHAND] = true,
 }
 
-local function IsEnchantableSlot(slotId)
-  return MIDNIGHT_ENCHANTABLE_SLOTS[slotId] == true
+local function HasPermanentEnchant(itemLink)
+  local enchantID = itemLink:match("item:%d+:([^:|]*)")
+  return enchantID ~= nil and enchantID ~= "" and enchantID ~= "0"
 end
 
-local function CS_IsEnchantWarningLevel(unit)
+local function IsEnchantMissing(unit, slotId, itemLink)
+  if not ENCHANTABLE_SLOTS[slotId] or HasPermanentEnchant(itemLink) then
+    return false
+  end
+
+  -- Shields and held off-hands can only be enchanted on Forever.
+  if slotId == INVSLOT_OFFHAND and not ns.Client.IsForever
+    and select(6, C_Item.GetItemInfoInstant(itemLink)) == Enum.ItemClass.Armor
+  then
+    return false
+  end
+
   return UnitLevel(unit) >= GetMaxLevelForPlayerExpansion()
 end
 
@@ -388,7 +410,7 @@ local function SkinItemSlotButton(button)
   end
 
   -- Blizzard can restore slot masks/chrome during its own refresh paths.
-  IconSkin.MakeIconSquare(button, { crop = 0.08 })
+  IconSkin.StripIconMasks(button)
 end
 
 
@@ -2096,26 +2118,15 @@ local function GetSlotEnchantInfo(unit, slotId)
     return nil, false
   end
 
-  local enchantRequired = IsEnchantableSlot(slotId) and CS_IsEnchantWarningLevel(unit)
-
-  if slotId == INVSLOT_OFFHAND and enchantRequired then
-    local itemClassID = select(6, C_Item.GetItemInfoInstant(itemLink))
-    if itemClassID == Enum.ItemClass.Armor then
-      enchantRequired = false
-    end
+  if IsEnchantMissing(unit, slotId, itemLink) then
+    return nil, true
   end
 
   if cache and cache.enchantChecked then
-    return cache.enchantAtlas, cache.missingEnchant and true or false
+    return cache.enchantAtlas, false
   end
 
-  local hasEnchant = false
-  local enchantID = itemLink:match("item:%d+:([^:|]*)")
-  if enchantID and enchantID ~= "" and enchantID ~= "0" then
-    hasEnchant = true
-  end
-
-  if hasEnchant then
+  if HasPermanentEnchant(itemLink) then
     local text = CharacterSheet.GetPermanentEnchantText(CS_GetCachedInventoryTooltipData(cache, unit, slotId))
     if not text then return nil, false end
 
@@ -2123,7 +2134,6 @@ local function GetSlotEnchantInfo(unit, slotId)
     if cache then
       cache.enchantChecked = true
       cache.enchantAtlas = enchantAtlas
-      cache.missingEnchant = false
     end
     return enchantAtlas, false
   end
@@ -2131,10 +2141,9 @@ local function GetSlotEnchantInfo(unit, slotId)
   if cache then
     cache.enchantChecked = true
     cache.enchantAtlas = nil
-    cache.missingEnchant = enchantRequired
   end
 
-  return nil, enchantRequired
+  return nil, false
 end
 
 local function GetGemInfo(unit, slotId)
@@ -2534,7 +2543,7 @@ UpdateItemSlotOverlay = function(button, unit, allowDurability)
 
     -- Missing enchant override (only if no durability warning active).
     if not r then
-      if missingEnchant and IsEnchantableSlot(slotId) then
+      if missingEnchant then
         r, g, b, a = 1.00, 0.20, 0.20, 1.00
       end
     end
@@ -3598,8 +3607,7 @@ end
   CS_CONTROL = P:Def("CS_CONTROL", CS_CONTROL)
   CS_B = P:Def("CS_B", CS_B)
   CS_ACCENT = P:Def("CS_ACCENT", CS_ACCENT)
-  IsEnchantableSlot = P:Def("IsEnchantableSlot", IsEnchantableSlot)
-  CS_IsEnchantWarningLevel = P:Def("CS_IsEnchantWarningLevel", CS_IsEnchantWarningLevel)
+  IsEnchantMissing = P:Def("IsEnchantMissing", IsEnchantMissing)
   StripTextures = P:Def("StripTextures", StripTextures)
   SkinItemSlotButton = P:Def("SkinItemSlotButton", SkinItemSlotButton)
   EnsureShellHost = P:Def("EnsureShellHost", EnsureShellHost)
@@ -3651,6 +3659,7 @@ end
   CharacterSheet.RefreshTheme = P:Def("CharacterSheet.RefreshTheme", CharacterSheet.RefreshTheme)
 
 CharacterSheet.GetShowEnchants = CS_GetShowEnchants
+CharacterSheet.IsEnchantMissing = IsEnchantMissing
 
 CharacterSheet.InspectSkinHelpers = {
   GetTextColor = GetTextColor,

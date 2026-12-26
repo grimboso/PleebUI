@@ -109,15 +109,16 @@ end
 local function PaintGearSlot(slot)
   local gear = gearSlots[slot]
   if not gear then return end
-  local icon = gear.icon
-  -- Forever resets the icon crop when Blizzard refreshes the slot texture.
-  icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   Skins.Hide(slot.IconBorder)
   local color = Theme.GetColors().border
   local quality = GetInventoryItemQuality("player", slot:GetID())
   if not issecretvalue(quality) and quality and quality > Enum.ItemQuality.Common then
     local r, g, b = C_Item.GetItemQualityColor(quality)
     color = { r, g, b, 1 }
+  end
+  local link = GetInventoryItemLink("player", slot:GetID())
+  if not issecretvalue(link) and link and CharacterSheet.IsEnchantMissing("player", slot:GetID(), link) then
+    color = { 1, 0.2, 0.2, 1 }
   end
   IconSkin.ApplySimpleBorder(slot, Theme.GetEdgeSize(), color)
   RefreshGearLabels(slot, gear)
@@ -168,7 +169,7 @@ end
 
 local function InstallGearSlot(slot)
   local icon = GetItemButtonIconTexture(slot)
-  local gear = { icon = icon }
+  local gear = {}
   gearSlots[slot] = gear
   if slot ~= CharacterAmmoSlot then
     gear.item = Item:CreateFromEquipmentSlot(slot:GetID())
