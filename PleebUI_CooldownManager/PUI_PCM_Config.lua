@@ -15,6 +15,7 @@ local Cooldowns = ns.Modules.CooldownManager
 local OptionsUtil = ns.OptionsUtil
 local PCMPresentation = ns.PCMPresentation
 local AuraWidget = ns.PCMAuraWidget
+local Glow = ns.Glow
 local IconSkin = ns.IconSkin
 local IconSettings = ns.PCMIconSettings
 local DB = ns.PCM_DBExports
@@ -673,7 +674,7 @@ local function _PCM_RefreshCustomBuffTracking(addedBuff)
       text = "New buff tracking was saved. Reload the UI to show the new icon now.",
       yesText = "Reload now",
       noText = "Later",
-      onYes = ReloadUI,
+      reloadUI = true,
     })
   end
 end
@@ -2116,6 +2117,43 @@ local function _PCM_BuildEssentialGlowArgs(cm)
   return args
 end
 
+local function _PCM_AddIconAuraGlowDesignOptions(args, entry, order, Refresh)
+  Glow.AddDesignOptions(args, "auraGlow", order, {
+    GetStyle = function()
+      if entry.hideAura == true or entry.settingsFamily ~= "buff" and entry.hasAura ~= true then return "NONE" end
+      return IconSettings:GetField(entry, "appearance", "auraGlowStyle") or "NONE"
+    end,
+    GetDesign = function() return IconSettings:GetField(entry, "appearance", "auraGlowDesign") end,
+    SetDesign = function(design)
+      IconSettings:SetField(entry, "appearance", "auraGlowDesign", design)
+      Refresh()
+    end,
+    GetColor = function() return IconSettings:GetField(entry, "appearance", "auraGlowColor") or { 1, 1, 1, 1 } end,
+    SetColor = function(color)
+      IconSettings:SetField(entry, "appearance", "auraGlowColor", color)
+      Refresh()
+    end,
+  })
+end
+
+local function _PCM_GetIconAuraGlowStyle(entry)
+  return Glow.ResolveStyle(
+    IconSettings:GetField(entry, "appearance", "auraGlowStyle") or "NONE",
+    IconSettings:GetField(entry, "appearance", "auraGlowDesign")
+  )
+end
+
+local function _PCM_SetIconAuraGlowStyle(entry, value)
+  local style, design = Glow.StoreStyle(value, IconSettings:GetField(entry, "appearance", "auraGlowDesign"))
+  IconSettings:SetField(entry, "appearance", "auraGlowDesign", design)
+  IconSettings:SetField(entry, "appearance", "auraGlowStyle", style ~= "NONE" and style or nil)
+end
+
+local function _PCM_IsIconAuraGlowColorDisabled(entry)
+  local style = IconSettings:GetField(entry, "appearance", "auraGlowStyle")
+  return style == nil or Glow.UsesBlizzardColor(style, IconSettings:GetField(entry, "appearance", "auraGlowDesign"))
+end
+
 local ICON_INHERIT = "__INHERIT"
 local ICON_SETTING_SOURCES = {
   EssentialCooldownViewer = "Essential",
@@ -2568,22 +2606,10 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       type = "select",
       name = "Glow",
       order = 65,
-      values = {
-        NONE = "None",
-        PIXEL = "Pixel",
-        AUTOCAST = "Autocast",
-        PROC = "Proc",
-      },
-      get = function()
-        return IconSettings:GetField(entry, "appearance", "auraGlowStyle") or "NONE"
-      end,
+      values = Glow.GetStyleValues(true),
+      get = function() return _PCM_GetIconAuraGlowStyle(entry) end,
       set = function(_, value)
-        IconSettings:SetField(
-          entry,
-          "appearance",
-          "auraGlowStyle",
-          value == "NONE" and nil or value
-        )
+        _PCM_SetIconAuraGlowStyle(entry, value)
         RefreshAuraPreview()
       end,
     }
@@ -2592,9 +2618,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       name = "Glow color",
       order = 66,
       hasAlpha = true,
-      disabled = function()
-        return IconSettings:GetField(entry, "appearance", "auraGlowStyle") == nil
-      end,
+      disabled = function() return _PCM_IsIconAuraGlowColorDisabled(entry) end,
       get = function()
         return _PCM_GetColorComponents(
           IconSettings:GetField(entry, "appearance", "auraGlowColor") or { 1, 0.55, 0.1, 1 }
@@ -2605,6 +2629,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
         RefreshAuraPreview()
       end,
     }
+    _PCM_AddIconAuraGlowDesignOptions(args, entry, 66.1, RefreshAuraPreview)
     args.customTexture = {
       type = "input",
       name = "Custom texture",
@@ -3144,15 +3169,12 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
     desc = "Show a glow while the spell's aura is active, including buffs with no duration. Requires the duration timer to be enabled.",
     order = 98.1,
     hidden = entry.hasAura ~= true or entry.hideAura == true,
-    values = glowStyles,
+    values = Glow.GetStyleValues(true),
     get = function()
-      return IconSettings:GetField(entry, "appearance", "auraGlowStyle") or "NONE"
+      return _PCM_GetIconAuraGlowStyle(entry)
     end,
     set = function(_, value)
-      if value == "NONE" then
-        value = nil
-      end
-      IconSettings:SetField(entry, "appearance", "auraGlowStyle", value)
+      _PCM_SetIconAuraGlowStyle(entry, value)
       RefreshActiveAuraGlow()
     end,
   }
@@ -3163,9 +3185,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
     order = 98.2,
     hasAlpha = true,
     hidden = entry.hasAura ~= true or entry.hideAura == true,
-    disabled = function()
-      return IconSettings:GetField(entry, "appearance", "auraGlowStyle") == nil
-    end,
+    disabled = function() return _PCM_IsIconAuraGlowColorDisabled(entry) end,
     get = function()
       return _PCM_GetColorComponents(
         IconSettings:GetField(entry, "appearance", "auraGlowColor") or { 1, 1, 1, 1 }
@@ -3176,6 +3196,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       RefreshActiveAuraGlow()
     end,
   }
+  _PCM_AddIconAuraGlowDesignOptions(args, entry, 98.21, RefreshActiveAuraGlow)
 
   args.customTexture = {
     type = "input",
@@ -4927,16 +4948,22 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
       type = "select",
       name = "Active aura glow",
       order = 25.4,
-      values = glowStyles,
+      values = Glow.GetStyleValues(true),
       hidden = function()
         local _, icon = GetIcon()
         return HiddenWhenIconOff() or not auraKind and not (icon and icon.activeAuraEnabled == true)
       end,
       get = function()
         local _, icon = GetIcon()
-        return icon and icon.activeAuraGlowStyle or "NONE"
+        return icon and Glow.ResolveStyle(icon.activeAuraGlowStyle, icon.activeAuraGlowDesign) or "NONE"
       end,
-      set = function(_, value) SetIconValue("activeAuraGlowStyle", value) end,
+      set = function(_, value)
+        local _, icon = GetIcon()
+        if not icon then return end
+        local style
+        style, icon.activeAuraGlowDesign = Glow.StoreStyle(value, icon.activeAuraGlowDesign)
+        SetIconValue("activeAuraGlowStyle", style)
+      end,
     },
     activeAuraHideViewerIcon = {
       type = "toggle",
@@ -4968,6 +4995,10 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
       name = "Active aura glow color",
       order = 25.5,
       hasAlpha = true,
+      disabled = function()
+        local _, icon = GetIcon()
+        return icon ~= nil and Glow.UsesBlizzardColor(icon.activeAuraGlowStyle, icon.activeAuraGlowDesign)
+      end,
       hidden = function()
         local _, icon = GetIcon()
         return HiddenWhenIconOff()
@@ -5287,6 +5318,35 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
     },
   }
 
+  local glowDesignArgs = {}
+  Glow.AddDesignOptions(glowDesignArgs, "activeAuraGlow", 25.6, {
+    GetStyle = function()
+      local _, icon = GetIcon()
+      if HiddenWhenIconOff() or not icon or not auraKind and icon.activeAuraEnabled ~= true then return "NONE" end
+      return icon.activeAuraGlowStyle or "NONE"
+    end,
+    GetDesign = function()
+      local _, icon = GetIcon()
+      return icon and icon.activeAuraGlowDesign
+    end,
+    SetDesign = function(design) SetIconValue("activeAuraGlowDesign", design) end,
+    GetColor = function()
+      local _, icon = GetIcon()
+      return icon and icon.activeAuraGlowColor or { 1, 0.55, 0.1, 1 }
+    end,
+    SetColor = function(color) SetIconValue("activeAuraGlowColor", color) end,
+    GetThickness = function()
+      local cfg = GetIcon()
+      return cfg and tonumber(cfg.buffGlowThickness) or 2
+    end,
+    SetThickness = function(value)
+      local cfg = GetIcon()
+      if not cfg then return end
+      cfg.buffGlowThickness = value
+      RebuildRuntime()
+    end,
+  })
+
   local readyArgs = {
     readyAlpha = args.readyAlpha,
     desaturateReady = args.desaturateReady,
@@ -5305,6 +5365,9 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
     activeAuraHideViewerIcon = args.activeAuraHideViewerIcon,
     activeAuraGlowColor = args.activeAuraGlowColor,
   }
+  for key, option in pairs(glowDesignArgs) do
+    activeArgs[key] = option
+  end
 
   if auraKind then
     activeArgs.showCount = args.showCount
@@ -7018,12 +7081,11 @@ _PCM_BuildCustomBarBuffGlowGroup = function(GetCfg, RebuildRuntime, trackKey, or
     return cfg and (IsAuraTracker(cfg) or cfg.activeAuraEnabled == true) or false
   end
 
-  local glowStyles = {
-    NONE = "None",
-    PIXEL = "Pixel",
-    AUTOCAST = "Autocast",
-    PROC = "Proc",
-  }
+  local function GetActiveGlowStyle()
+    if not IsGlowEnabled() then return "NONE" end
+    local style = GetGlowConfig().activeGlowStyle
+    return style ~= "NONE" and style or "PIXEL"
+  end
 
   local function GetGlowSource()
     local cfg = GetGlowConfig()
@@ -7042,7 +7104,7 @@ _PCM_BuildCustomBarBuffGlowGroup = function(GetCfg, RebuildRuntime, trackKey, or
     end
   end
 
-  return {
+  local group = {
     type = "group",
     name = "When active",
     order = order or 55,
@@ -7108,16 +7170,16 @@ _PCM_BuildCustomBarBuffGlowGroup = function(GetCfg, RebuildRuntime, trackKey, or
         type = "select",
         name = "Active glow",
         order = 4,
-        values = glowStyles,
+        values = Glow.GetStyleValues(true),
         hidden = function() return not IsActiveAuraEnabled() end,
         get = function()
           local cfg = GetGlowConfig()
-          return cfg and cfg.activeGlowStyle or "NONE"
+          return cfg and Glow.ResolveStyle(cfg.activeGlowStyle, cfg.buffGlowDesign) or "NONE"
         end,
         set = function(_, value)
           local cfg = GetGlowConfig()
           if not cfg then return end
-          cfg.activeGlowStyle = value
+          cfg.activeGlowStyle, cfg.buffGlowDesign = Glow.StoreStyle(value, cfg.buffGlowDesign)
           cfg.buffGlowEnabled = value ~= "NONE"
             and (IsAuraTracker(cfg) or cfg.activeAuraEnabled == true)
           RebuildRuntime()
@@ -7224,32 +7286,15 @@ _PCM_BuildCustomBarBuffGlowGroup = function(GetCfg, RebuildRuntime, trackKey, or
           RebuildRuntime()
         end,
       },
-      thickness = {
-        type = "range",
-        name = "Glow thickness",
-        order = 13,
-        min = 1,
-        max = 8,
-        step = 1,
-        hidden = function()
-          return not IsGlowEnabled()
-        end,
-        get = function()
-          local cfg = GetGlowConfig()
-          return cfg and tonumber(cfg.buffGlowThickness) or 2
-        end,
-        set = function(_, value)
-          local cfg = GetGlowConfig()
-          if not cfg then return end
-          cfg.buffGlowThickness = math.floor((tonumber(value) or 2) + 0.5)
-          RefreshGlowStyle()
-        end,
-      },
       color = {
         type = "color",
         name = "Glow color",
         order = 14,
         hasAlpha = true,
+        disabled = function()
+          local cfg = GetGlowConfig()
+          return cfg ~= nil and Glow.UsesBlizzardColor(cfg.activeGlowStyle, cfg.buffGlowDesign)
+        end,
         hidden = function()
           return not IsGlowEnabled()
         end,
@@ -7276,6 +7321,42 @@ _PCM_BuildCustomBarBuffGlowGroup = function(GetCfg, RebuildRuntime, trackKey, or
       },
     },
   }
+
+  Glow.AddDesignOptions(group.args, "glow", 15, {
+    GetStyle = GetActiveGlowStyle,
+    GetDesign = function()
+      local cfg = GetGlowConfig()
+      return cfg and cfg.buffGlowDesign
+    end,
+    SetDesign = function(design)
+      local cfg = GetGlowConfig()
+      if not cfg then return end
+      cfg.buffGlowDesign = design
+      RefreshGlowStyle()
+    end,
+    GetColor = function()
+      local cfg = GetGlowConfig()
+      return cfg and (cfg.activeGlowColor or cfg.buffGlowColor) or { 0.25, 0.75, 1, 1 }
+    end,
+    SetColor = function(color)
+      local cfg = GetGlowConfig()
+      if not cfg then return end
+      cfg.activeGlowColor = color
+      cfg.buffGlowColor = color
+      RefreshGlowStyle()
+    end,
+    GetThickness = function()
+      local cfg = GetGlowConfig()
+      return cfg and tonumber(cfg.buffGlowThickness) or 2
+    end,
+    SetThickness = function(value)
+      local cfg = GetGlowConfig()
+      if not cfg then return end
+      cfg.buffGlowThickness = value
+      RefreshGlowStyle()
+    end,
+  })
+  return group
 end
 
 local STACK_THRESHOLD_COLOR_VALUES = {

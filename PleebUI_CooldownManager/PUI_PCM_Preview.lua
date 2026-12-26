@@ -33,6 +33,7 @@ local BarWidget = ns.BarWidget
 local Presentation = ns.Presentation
 local PCMPresentation = ns.PCMPresentation
 local AuraWidget = ns.PCMAuraWidget
+local Glow = ns.Glow
 local IconSkin = ns.IconSkin
 local IconSettings = ns.PCMIconSettings
 local GroupManager = ns.PCMGroupManager
@@ -112,7 +113,7 @@ local function PCMPreview_GlowColor(color, fallback)
   }
 end
 
-local function PCMPreview_ConfigureGlow(owner, frame, width, height, style, color, options)
+local function PCMPreview_ConfigureGlow(owner, frame, width, height, style, color, design, thickness)
   style = style or "NONE"
   if style == "NONE" then
     if owner.__puiPCMPreviewGlow then
@@ -123,22 +124,24 @@ local function PCMPreview_ConfigureGlow(owner, frame, width, height, style, colo
 
   color = PCMPreview_GlowColor(color, { 1, 0.55, 0.1, 1 })
   if not owner.__puiPCMPreviewGlow then
-    owner.__puiPCMPreviewGlow = AuraWidget.CreateSlotGlow(
+    owner.__puiPCMPreviewGlow = Glow.Create(
       frame,
       width,
       height,
       style,
       color,
-      options
+      design,
+      thickness
     )
   else
-    AuraWidget.ConfigureSlotGlow(
+    Glow.Configure(
       owner.__puiPCMPreviewGlow,
       width,
       height,
       style,
       color,
-      options
+      design,
+      thickness
     )
   end
   owner.__puiPCMPreviewGlow.root:Show()
@@ -1013,6 +1016,8 @@ local function PCMPreview_ConfigureViewerPanel(box, panel, definition, root)
     icon.__puiPCMPreviewCooldownGlowColor = appearance and appearance.cooldownGlowColor or { 1, 1, 1, 1 }
     icon.__puiPCMPreviewAuraGlowStyle = appearance and appearance.auraGlowStyle or "NONE"
     icon.__puiPCMPreviewAuraGlowColor = appearance and appearance.auraGlowColor or { 1, 1, 1, 1 }
+    icon.__puiPCMPreviewAuraGlowDesign = appearance and appearance.auraGlowDesign
+    icon.__puiPCMPreviewAuraGlowThickness = nil
     icon.__puiPCMPreviewGlowState = nil
     icon.__puiPCMPreviewDuration = 7 + index * 2
     icon.__puiPCMPreviewPhaseOffset = index * 0.8
@@ -1175,6 +1180,8 @@ local function PCMPreview_ConfigureBuffIconPanel(box, panel, root, pcmRoot)
     icon.__puiPCMPreviewCooldownGlowColor = nil
     icon.__puiPCMPreviewAuraGlowStyle = appearance and appearance.auraGlowStyle or "NONE"
     icon.__puiPCMPreviewAuraGlowColor = appearance and appearance.auraGlowColor or { 1, 1, 1, 1 }
+    icon.__puiPCMPreviewAuraGlowDesign = appearance and appearance.auraGlowDesign
+    icon.__puiPCMPreviewAuraGlowThickness = nil
     icon.__puiPCMPreviewGlowState = nil
     icon.__puiPCMPreviewResolvedSwipe = nil
     icon.cooldown:SetDrawEdge(swipe.showDuration and swipe.durationEdge)
@@ -2359,7 +2366,8 @@ local function PCMPreview_ConfigureCustomBar(
       math_max(1, bar.frame:GetHeight()),
       glowStyle,
       glowColor,
-      { pixelThickness = (tonumber(config.buffGlowThickness) or 2) * zoom }
+      config.buffGlowDesign,
+      (tonumber(config.buffGlowThickness) or 2) * zoom
     )
     bar.__puiPCMPreviewGlow.root:Hide()
     bar.__puiPCMPreviewCustomGlowEnabled = true
@@ -2494,12 +2502,14 @@ local function PCMPreview_ConfigureCustomPanel(box, panel)
     local auraTracker = entry.kind == "duration" or entry.kind == "stack"
     local auraGlowStyle = iconConfig.activeAuraGlowStyle or "NONE"
     local auraGlowColor = iconConfig.activeAuraGlowColor
+    local auraGlowDesign = iconConfig.activeAuraGlowDesign
     if auraTracker and auraGlowStyle == "NONE" and config.buffGlowEnabled == true then
       auraGlowStyle = config.activeGlowStyle
       if auraGlowStyle == nil or auraGlowStyle == "NONE" then
         auraGlowStyle = "PIXEL"
       end
       auraGlowColor = config.buffGlowColor
+      auraGlowDesign = config.buffGlowDesign
     end
     icon.__puiPCMPreviewReadyGlowStyle = statefulIcon and iconConfig.readyGlowStyle or "NONE"
     icon.__puiPCMPreviewReadyGlowColor = iconConfig.readyGlowColor
@@ -2507,6 +2517,8 @@ local function PCMPreview_ConfigureCustomPanel(box, panel)
     icon.__puiPCMPreviewCooldownGlowColor = iconConfig.cooldownGlowColor
     icon.__puiPCMPreviewAuraGlowStyle = auraGlowStyle
     icon.__puiPCMPreviewAuraGlowColor = auraGlowColor
+    icon.__puiPCMPreviewAuraGlowDesign = auraGlowDesign
+    icon.__puiPCMPreviewAuraGlowThickness = config.buffGlowThickness
     icon.__puiPCMPreviewAutoAura = auraTracker or iconConfig.activeAuraEnabled == true
     icon.__puiPCMPreviewCooldownSwipeEnabled = iconConfig.showSwipe == true
     icon.__puiPCMPreviewDurationSwipeEnabled = iconConfig.showSwipe == true
@@ -2755,6 +2767,8 @@ local function PCMPreview_ConfigureConsumablesPanel(box, panel)
       and (definition.tracksDuration == true or definition.equipSlot ~= nil or definition.spellIDs ~= nil)
     icon.__puiPCMPreviewAuraGlowStyle = cfg.glowDuringDurationSwipe and "PIXEL" or "NONE"
     icon.__puiPCMPreviewAuraGlowColor = { 1, 0.55, 0.1, 1 }
+    icon.__puiPCMPreviewAuraGlowDesign = nil
+    icon.__puiPCMPreviewAuraGlowThickness = nil
     icon.__puiPCMPreviewGlowState = nil
     icon.__puiPCMPreviewDuration = 10 + index
     icon.__puiPCMPreviewPhaseOffset = index * 0.6
@@ -3040,7 +3054,8 @@ local function PCMPreview_RenderInstallerIcon(host, entry, draft, state)
     math_max(1, icon.frame:GetHeight()),
     shown and glowStyle or "NONE",
     glowColor,
-    active and { pixelThickness = tonumber(config.buffGlowThickness) or 2 } or nil
+    active and config.buffGlowDesign or nil,
+    active and config.buffGlowThickness or nil
   )
 
   icon.frame:Show()
@@ -3168,7 +3183,8 @@ local function PCMPreview_RenderInstallerBar(host, entry, draft, state)
     math_max(1, bar.frame:GetHeight()),
     shown and glowStyle or "NONE",
     glowColor,
-    active and { pixelThickness = tonumber(config.buffGlowThickness) or 2 } or nil
+    active and config.buffGlowDesign or nil,
+    active and config.buffGlowThickness or nil
   )
 
   bar.frame:Show()
@@ -3424,9 +3440,13 @@ local function PCMPreview_UpdateIcon(icon, phase)
     icon.__puiPCMPreviewGlowState = glowState
     local style
     local color
+    local design
+    local thickness
     if glowState == "AURA" then
       style = icon.__puiPCMPreviewAuraGlowStyle
       color = icon.__puiPCMPreviewAuraGlowColor
+      design = icon.__puiPCMPreviewAuraGlowDesign
+      thickness = icon.__puiPCMPreviewAuraGlowThickness
     elseif glowState == "COOLDOWN" then
       style = icon.__puiPCMPreviewCooldownGlowStyle
       color = icon.__puiPCMPreviewCooldownGlowColor
@@ -3442,8 +3462,12 @@ local function PCMPreview_UpdateIcon(icon, phase)
       math_max(1, icon.frame:GetHeight()),
       style or "NONE",
       color,
-      nil
+      design,
+      thickness
     )
+    if glowState == "AURA" and icon.__puiPCMPreviewGlow then
+      Glow.PlayBurst(icon.__puiPCMPreviewGlow)
+    end
   end
 end
 

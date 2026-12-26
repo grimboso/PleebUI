@@ -1006,6 +1006,7 @@ function Secondary:GetResourceSettings(profile, resourceKey, classToken, specID,
     cues.buffGlowEnabled = (tonumber(cues.buffGlowSpellID) or 0) > 0
   end
   cues.buffGlowType = nil
+  if cues.buffGlowStyle == nil then cues.buffGlowStyle = "PIXEL" end
   if cues.buffGlowColor == nil then cues.buffGlowColor = { 0.25, 0.75, 1, 1 } end
 
   return settings

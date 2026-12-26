@@ -25,6 +25,7 @@ pleebug:RegisterAddon(addonName, "PleebUI", {
   EditMode_TestMode = "Edit Mode Test Mode",
   PUI_UnitFramesDefaults = "Unit Frame Defaults",
   PUI_AuraWidget = "Aura Widgets",
+  PUI_Glow = "Glows",
   PUI_BarWidget = "Bar Widgets",
   PUI_TotemTracker = "Totems",
   PUI_Presentation = "Widget Presentation",

@@ -22,6 +22,7 @@ local Pixel = ns.Pixel
 local Round = Pixel.Round
 local FrameScale = ns.FrameScale
 local AuraWidget = ns.PCMAuraWidget
+local Glow = ns.Glow
 local AuraSlotDriver = ns.PCMAuraSlotDriver
 local BarWidget = ns.BarWidget
 local FrameUtil = ns.FrameUtil
@@ -1756,7 +1757,7 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
     local texturePath, orientation, reverseFill, r, g, b, a = self:GetBarAppearance(cfg, true)
     if sub.durationTexture ~= texturePath then
       sub.durationTexture = texturePath
-      engineBar:SetStatusBarTexture(texturePath)
+      Pixel.SetStatusBarTexture(engineBar, texturePath)
     end
 
     if sub.durationOrientation ~= orientation then
@@ -2000,7 +2001,7 @@ function _customBarsAuraDriver:ApplyGroundStyle(f, cfg, duration)
     parts.durationChrome = self:CreateChrome(button)
     parts.iconChrome = self:CreateChrome(button)
     parts.frameChrome = self:CreateChrome(button)
-    parts.glow = AuraWidget.CreateSlotGlow(button, f:GetWidth(), f:GetHeight(), "NONE", cfg.buffGlowColor)
+    parts.glow = Glow.Create(button, f:GetWidth(), f:GetHeight(), "NONE", cfg.buffGlowColor)
     parts.durationBinding = BarWidget.CreateDurationBinding(parts.durationText)
     parts.expiryCooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
     parts.expiryCooldown:SetAllPoints(f)
@@ -2018,7 +2019,7 @@ function _customBarsAuraDriver:ApplyGroundStyle(f, cfg, duration)
   local texture, orientation, reverse, r, g, b, a = self:GetBarAppearance(cfg, true)
   parts.button:SetFrameStrata(f:GetFrameStrata())
   local bar = parts.durationBar
-  bar:SetStatusBarTexture(texture)
+  Pixel.SetStatusBarTexture(bar, texture)
   bar:SetOrientation(orientation)
   bar:SetReverseFill(reverse)
   bar:SetStatusBarColor(r, g, b, a)
@@ -2077,8 +2078,8 @@ function _customBarsAuraDriver:ApplyGroundStyle(f, cfg, duration)
     if glowStyle == nil or glowStyle == "NONE" then glowStyle = "PIXEL" end
   end
   parts.glowColor = cfg.buffGlowColor
-  AuraWidget.ConfigureSlotGlow(parts.glow, f:GetWidth(), f:GetHeight(), glowStyle,
-    parts.glowColor, { pixelThickness = tonumber(cfg.buffGlowThickness) or 2 })
+  Glow.Configure(parts.glow, f:GetWidth(), f:GetHeight(), glowStyle,
+    parts.glowColor, cfg.buffGlowDesign, cfg.buffGlowThickness)
   local appearanceEnabled = cfg.activeAuraEnabled == true
   local desaturated = appearanceEnabled and cfg.desaturateActive == true
   parts.icon:SetDesaturated(desaturated)
@@ -2101,7 +2102,7 @@ function _customBarsAuraDriver:ClearGroundDuration(f)
   parts.durationCooldown:Clear()
   parts.durationBinding:Disable()
   parts.durationText:SetText("")
-  AuraWidget.ConfigureSlotGlow(parts.glow, f:GetWidth(), f:GetHeight(), "NONE", parts.glowColor)
+  Glow.Configure(parts.glow, f:GetWidth(), f:GetHeight(), "NONE", parts.glowColor)
   BarWidget.StopTimerBar(parts.durationBar)
 end
 

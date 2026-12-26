@@ -7,6 +7,7 @@ local Presentation = ns.Presentation
 local Theme = ns.Theme
 local FrameUtil = ns.FrameUtil
 local AuraWidget = ns.PRDAuraWidget
+local Glow = ns.Glow
 local LSM = ns.LSM
 
 local P = ns.Pleebug:DropIn({}, { name = "PRD_Config" })
@@ -1655,9 +1656,9 @@ local function PRDPreview_RefreshLayout(box)
       bar.__puiPreviewConfig = config
       if config.cues.buffGlowSpellID > 0 then
         if not bar.__puiBuffGlow then
-          bar.__puiBuffGlow = AuraWidget.CreateSlotGlow(bar.frame, width, height, "PIXEL", config.cues.buffGlowColor, { pixelThickness = 2 })
+          bar.__puiBuffGlow = Glow.Create(bar.frame, width, height, config.cues.buffGlowStyle, config.cues.buffGlowColor, config.cues.buffGlowDesign)
         else
-          AuraWidget.ConfigureSlotGlow(bar.__puiBuffGlow, width, height, "PIXEL", config.cues.buffGlowColor, { pixelThickness = 2 })
+          Glow.Configure(bar.__puiBuffGlow, width, height, config.cues.buffGlowStyle, config.cues.buffGlowColor, config.cues.buffGlowDesign)
         end
         bar.__puiBuffGlow.root:Hide()
       elseif bar.__puiBuffGlow then
@@ -5219,6 +5220,24 @@ do
               Addon:ApplyOptionsChange("PRD", { secondaryCues = true })
             end,
           },
+          buffGlowStyle = {
+            type = "select",
+            name = "Buff glow style",
+            order = 10.7,
+            values = Glow.GetStyleValues(),
+            arg = { puiDisabledReason = function()
+              if cues.buffGlowEnabled ~= true then return "Enable Glow while a buff is active first." end
+              return "Enter a buff spell ID first."
+            end },
+            disabled = BuffGlowDisabled,
+            get = function()
+              return cues.buffGlowStyle
+            end,
+            set = function(_, value)
+              cues.buffGlowStyle = value
+              Addon:ApplyOptionsChange("PRD", { secondaryCues = true })
+            end,
+          },
           buffGlowColor = {
             type = "color",
             name = "Buff glow color",
@@ -5226,9 +5245,12 @@ do
             hasAlpha = true,
             arg = { puiDisabledReason = function()
               if cues.buffGlowEnabled ~= true then return "Enable Glow while a buff is active first." end
-              return "Enter a buff spell ID first."
+              if BuffGlowDisabled() then return "Enter a buff spell ID first." end
+              return "Turn off Use Blizzard's glow color first."
             end },
-            disabled = BuffGlowDisabled,
+            disabled = function()
+              return BuffGlowDisabled() or Glow.UsesBlizzardColor(cues.buffGlowStyle, cues.buffGlowDesign)
+            end,
             get = function()
               local color = cues.buffGlowColor or { 0.25, 0.75, 1, 1 }
               return color[1] or 0.25, color[2] or 0.75, color[3] or 1, color[4] or 1
@@ -5242,6 +5264,20 @@ do
       },
 
     }
+    Glow.AddDesignOptions(args.cueGroup.args, "buffGlow", 11.1, {
+      GetStyle = function() return BuffGlowDisabled() and "NONE" or cues.buffGlowStyle end,
+      GetDesign = function() return cues.buffGlowDesign end,
+      SetDesign = function(design)
+        cues.buffGlowDesign = design
+        Addon:ApplyOptionsChange("PRD", { secondaryCues = true })
+      end,
+      GetColor = function() return cues.buffGlowColor end,
+      SetColor = function(color)
+        cues.buffGlowColor = color
+        Addon:ApplyOptionsChange("PRD", { secondaryCues = true })
+      end,
+    })
+
     local appearance = args.appearance
     appearance.name = "Appearance"
     appearance.order = 20

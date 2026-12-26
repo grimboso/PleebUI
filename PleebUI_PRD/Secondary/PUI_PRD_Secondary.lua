@@ -12,7 +12,7 @@ local PLAYER_CLASS = select(2, UnitClass("player"))
 local M     = ns.Modules.PRD
 local Secondary = ns.PRDSecondary
 local AuraSlotDriver = ns.PRDAuraSlotDriver
-local AuraWidget = ns.PRDAuraWidget
+local Glow = ns.Glow
 
 
 local _GetSecondaryInactiveAlpha
@@ -1643,22 +1643,22 @@ local function _ConfigureResourceBuffCueButton(track, initializing)
   local width = math.max(1, track.anchorFrame:GetWidth())
   local height = math.max(1, track.anchorFrame:GetHeight())
   if initializing == true then
-    track.cueGlow = AuraWidget.CreateSlotGlow(
+    track.cueGlow = Glow.Create(
       track.button,
       width,
       height,
-      "PIXEL",
+      track.config.cues.buffGlowStyle,
       color,
-      { pixelThickness = 2 }
+      track.config.cues.buffGlowDesign
     )
   elseif track.cueGlow then
-    AuraWidget.ConfigureSlotGlow(
+    Glow.Configure(
       track.cueGlow,
       width,
       height,
-      "PIXEL",
+      track.config.cues.buffGlowStyle,
       color,
-      { pixelThickness = 2 }
+      track.config.cues.buffGlowDesign
     )
   end
   return true

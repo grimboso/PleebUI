@@ -5,6 +5,7 @@ local BarWidget = ns.BarWidget
 local IconSkin = ns.IconSkin
 local AuraSlotDriver = ns.PCMAuraSlotDriver
 local AuraWidget = ns.PCMAuraWidget
+local Glow = ns.Glow
 local Theme = ns.Theme
 local LSM = ns.LSM
 local Round = ns.Pixel.Round
@@ -327,7 +328,7 @@ local function EnsureChargeSlots(parts, count)
         slot.offsetBar = offsetBar
 
         local mask = frame:CreateMaskTexture()
-        mask:SetTexture(WHITE_TEXTURE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        ns.Pixel.SetTexture(mask, WHITE_TEXTURE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
         mask:SetAllPoints(slot.fullBar)
         slot.rechargeMask = mask
       end
@@ -467,7 +468,7 @@ local function LayoutChargeSlots(parts, state)
     if slot.rechargeMask and slot.rechargeTexture then
       slot.rechargeTexture:RemoveMaskTexture(slot.rechargeMask)
     end
-    slot.rechargeBar:SetStatusBarTexture(texture)
+    ns.Pixel.SetStatusBarTexture(slot.rechargeBar, texture)
     if slot.rechargeMask then
       slot.rechargeTexture = slot.rechargeBar:GetStatusBarTexture()
       slot.rechargeTexture:AddMaskTexture(slot.rechargeMask)
@@ -482,7 +483,7 @@ local function LayoutChargeSlots(parts, state)
     slot.fullBar:ClearAllPoints()
     slot.fullBar:SetSize(contentWidth, contentHeight)
     slot.fullBar:SetPoint("BOTTOMLEFT", slot.frame, "BOTTOMLEFT", leftInset, bottomInset)
-    slot.fullBar:SetStatusBarTexture(texture)
+    ns.Pixel.SetStatusBarTexture(slot.fullBar, texture)
     local resolvedFull = cfg.usePerSlotColors == true and cfg.useDifferentFullColor ~= true and slotColor or fullColor
     slot.fullBar:SetStatusBarColor(resolvedFull[1], resolvedFull[2], resolvedFull[3], resolvedFull[4])
     slot.fullBar:SetOrientation(vertical and "VERTICAL" or "HORIZONTAL")
@@ -621,7 +622,7 @@ function PCMBarAdapter.ApplyStyle(parts, state)
     parts.background:Show()
   end
   if parts.status then
-    parts.status:SetStatusBarTexture(BarWidget.ResolveStatusBarTexture(textureKey, FALLBACK_BAR_TEXTURE))
+    ns.Pixel.SetStatusBarTexture(parts.status, BarWidget.ResolveStatusBarTexture(textureKey, FALLBACK_BAR_TEXTURE))
     parts.status:SetStatusBarColor(color[1], color[2], color[3], color[4])
   end
   if state.applyBorder ~= false then
@@ -1275,20 +1276,22 @@ function PCMPresentation.ConfigureOwnedAuraLayer(parts, button, unit, style)
   local glowColor = CopyColor(appearance.auraGlowColor, { 1, 1, 1, 1 })
   local auraSize = math_max(1, tonumber(style.size) or 1)
   if auraParts.ownedAuraGlow then
-    AuraWidget.ConfigureSlotGlow(
+    Glow.Configure(
       auraParts.ownedAuraGlow,
       auraSize,
       auraSize,
       glowStyle,
-      glowColor
+      glowColor,
+      appearance.auraGlowDesign
     )
   elseif glowStyle ~= "NONE" then
-    auraParts.ownedAuraGlow = AuraWidget.CreateSlotGlow(
+    auraParts.ownedAuraGlow = Glow.Create(
       button,
       auraSize,
       auraSize,
       glowStyle,
-      glowColor
+      glowColor,
+      appearance.auraGlowDesign
     )
   end
 end
@@ -1639,6 +1642,7 @@ end
 
 function PCMPresentation.DeactivateOwnedIcon(parts)
   StopOwnedProcGlow(parts)
+  if parts.totemGlow then parts.totemGlow.root:Hide() end
   if parts.ownedStateGlowKey then
     PCMPresentation.ApplyCustomTrackerStateGlow(parts.ownedStateGlowKey, nil)
   end
@@ -1800,6 +1804,27 @@ function PCMPresentation.ApplyCustomTrackerStateGlow(trackKey, targetFrame, styl
   }
 end
 
+local function SetTotemGlow(parts, appearance)
+  local glow = parts.totemGlow
+  local style = appearance and appearance.auraGlowStyle or "NONE"
+  if style == "NONE" then
+    if glow then glow.root:Hide() end
+    return
+  end
+
+  local frame = parts.frame
+  local width, height = frame:GetWidth(), frame:GetHeight()
+  local color = CopyColor(appearance.auraGlowColor, { 1, 1, 1, 1 })
+  if glow then
+    Glow.Configure(glow, width, height, style, color, appearance.auraGlowDesign)
+  else
+    glow = Glow.Create(frame, width, height, style, color, appearance.auraGlowDesign)
+    parts.totemGlow = glow
+  end
+  glow.root:Show()
+  Glow.PlayBurst(glow)
+end
+
 function PCMPresentation.ApplyOwnedStateAppearance(parts, cooldownID, appearance, stateName, atMaxCharges)
   appearance = appearance or {}
   local alpha = 1
@@ -1808,8 +1833,6 @@ function PCMPresentation.ApplyOwnedStateAppearance(parts, cooldownID, appearance
 
   if stateName == "AURA" then
     alpha = tonumber(appearance.auraAlpha) or 1
-    glowStyle = appearance.auraGlowStyle
-    glowColor = appearance.auraGlowColor
   elseif stateName == "COOLDOWN" then
     alpha = tonumber(appearance.cooldownAlpha) or 1
     glowStyle = appearance.cooldownGlowStyle
@@ -1830,6 +1853,7 @@ function PCMPresentation.ApplyOwnedStateAppearance(parts, cooldownID, appearance
   parts.frame:SetAlpha(alpha)
   parts.frame:SetMouseMotionEnabled(parts.tooltipsEnabled == true and alpha > 0)
 
+  SetTotemGlow(parts, stateName == "AURA" and appearance or nil)
   parts.ownedStateGlowKey = parts.ownedStateGlowKey or ("pcm-owned:" .. tostring(cooldownID))
   PCMPresentation.ApplyCustomTrackerStateGlow(
     parts.ownedStateGlowKey,
@@ -1878,12 +1902,6 @@ local function ResolveCustomBarAuraGlow(track)
   return style, CopyColor(cfg.activeGlowColor, { 1, 0.55, 0.1, 1 })
 end
 
-local function GetCustomBarAuraGlowOptions(track)
-  return {
-    pixelThickness = tonumber(track.config and track.config.buffGlowThickness) or 2,
-  }
-end
-
 local function ConfigureCustomBarBuffGlowButton(track, initializing)
   if initializing ~= true and CustomBarBuffGlowRestyleLocked() then
     track.stylePending = true
@@ -1908,27 +1926,28 @@ local function ConfigureCustomBarBuffGlowButton(track, initializing)
   button:SetAlpha(track.contextAlpha or 1)
 
   local glowStyle, glowColor = ResolveCustomBarAuraGlow(track)
-  local glowOptions = GetCustomBarAuraGlowOptions(track)
   local width = math_max(1, anchorFrame:GetWidth())
   local height = math_max(1, anchorFrame:GetHeight())
 
   if initializing == true then
-    track.auraGlow = AuraWidget.CreateSlotGlow(
+    track.auraGlow = Glow.Create(
       button,
       width,
       height,
       glowStyle,
       glowColor,
-      glowOptions
+      track.config.buffGlowDesign,
+      track.config.buffGlowThickness
     )
   elseif track.auraGlow then
-    AuraWidget.ConfigureSlotGlow(
+    Glow.Configure(
       track.auraGlow,
       width,
       height,
       glowStyle,
       glowColor,
-      glowOptions
+      track.config.buffGlowDesign,
+      track.config.buffGlowThickness
     )
   end
 

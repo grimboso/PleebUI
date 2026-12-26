@@ -10,6 +10,7 @@ local C_Secrets = C_Secrets
 local Presentation = ns.Presentation
 local AuraSlotDriver = ns.PCMAuraSlotDriver
 local AuraWidget = ns.PCMAuraWidget
+local Glow = ns.Glow
 local BarWidget = ns.BarWidget
 local IconSkin = ns.IconSkin
 local FrameUtil = ns.FrameUtil
@@ -662,21 +663,15 @@ local function SpellSetsMatch(left, right)
   return true
 end
 
-local function ResolveCueGlowStyle(record)
-  local style = record.cfg.activeGlowStyle
+local function ResolveCueGlow(record)
+  local style, design = record.cfg.activeGlowStyle, record.cfg.buffGlowDesign
   if style == nil or style == "NONE" then
-    style = record.icon.activeAuraGlowStyle
+    style, design = record.icon.activeAuraGlowStyle, record.icon.activeAuraGlowDesign
   end
   if style == nil or style == "NONE" then
     style = "PIXEL"
   end
-  return style
-end
-
-local function GetSlotGlowOptions(record)
-  return {
-    pixelThickness = tonumber(record.cfg.buffGlowThickness) or 2,
-  }
+  return style, design
 end
 
 local function ResolveButtonAuraSpellIDs(record, cueOnly)
@@ -719,25 +714,27 @@ local function ConfigureActiveAuraParts(record, button, parts, initializing)
   button:EnableMouse(false)
 
   local glowStyle = icon.activeAuraEnabled == true and icon.activeAuraGlowStyle or "NONE"
+  local glowDesign = icon.activeAuraGlowDesign
   local glowColor = CopyColor(icon.activeAuraGlowColor, { 1, 0.55, 0.1, 1 })
-  local glowOptions = GetSlotGlowOptions(record)
   if initializing == true then
-    parts.activeAuraGlow = AuraWidget.CreateSlotGlow(
+    parts.activeAuraGlow = Glow.Create(
       button,
       icon.size,
       icon.size,
       glowStyle,
       glowColor,
-      glowOptions
+      glowDesign,
+      record.cfg.buffGlowThickness
     )
   elseif parts.activeAuraGlow then
-    AuraWidget.ConfigureSlotGlow(
+    Glow.Configure(
       parts.activeAuraGlow,
       icon.size,
       icon.size,
       glowStyle,
       glowColor,
-      glowOptions
+      glowDesign,
+      record.cfg.buffGlowThickness
     )
   end
 
@@ -845,13 +842,14 @@ local function ConfigureCueAuraParts(record, button, parts, initializing)
   AuraWidget.DisableApplicationBar(parts)
 
   local size = record.icon.size
-  local style = ResolveCueGlowStyle(record)
+  local style, design = ResolveCueGlow(record)
   local color = CopyColor(record.cfg.buffGlowColor, { 0.25, 0.75, 1, 1 })
-  local options = GetSlotGlowOptions(record)
   if initializing == true then
-    parts.cueGlow = AuraWidget.CreateSlotGlow(button, size, size, style, color, options)
+    parts.cueGlow = Glow.Create(button, size, size, style, color,
+      design, record.cfg.buffGlowThickness)
   elseif parts.cueGlow then
-    AuraWidget.ConfigureSlotGlow(parts.cueGlow, size, size, style, color, options)
+    Glow.Configure(parts.cueGlow, size, size, style, color,
+      design, record.cfg.buffGlowThickness)
   end
 
   button:SetAlpha(1)
@@ -1073,32 +1071,34 @@ local function ConfigureAuraParts(record, button, parts, initializing)
   ApplyChrome(button, icon)
 
   local glowStyle = icon.activeAuraGlowStyle or "NONE"
+  local glowDesign = icon.activeAuraGlowDesign
   local glowColor = CopyColor(icon.activeAuraGlowColor, { 1, 0.55, 0.1, 1 })
   if glowStyle == "NONE"
     and record.cfg.buffGlowEnabled == true
     and (record.cfg.buffGlowSpellID == nil or record.cfg.buffGlowSpellID == tonumber(record.cfg.trackedSpellID))
   then
-    glowStyle = ResolveCueGlowStyle(record)
+    glowStyle, glowDesign = ResolveCueGlow(record)
     glowColor = CopyColor(record.cfg.buffGlowColor, { 0.25, 0.75, 1, 1 })
   end
-  local glowOptions = GetSlotGlowOptions(record)
   if initializing == true then
-    parts.activeAuraGlow = AuraWidget.CreateSlotGlow(
+    parts.activeAuraGlow = Glow.Create(
       button,
       icon.size,
       icon.size,
       glowStyle,
       glowColor,
-      glowOptions
+      glowDesign,
+      record.cfg.buffGlowThickness
     )
   elseif parts.activeAuraGlow then
-    AuraWidget.ConfigureSlotGlow(
+    Glow.Configure(
       parts.activeAuraGlow,
       icon.size,
       icon.size,
       glowStyle,
       glowColor,
-      glowOptions
+      glowDesign,
+      record.cfg.buffGlowThickness
     )
   end
 
@@ -1178,12 +1178,13 @@ end
 local function ConfigureGroundIcon(record)
   local icon = record.icon
   local glowStyle = icon.activeAuraGlowStyle or "NONE"
+  local glowDesign = icon.activeAuraGlowDesign
   local glowColor = CopyColor(icon.activeAuraGlowColor, { 1, 0.55, 0.1, 1 })
   if glowStyle == "NONE"
     and record.cfg.buffGlowEnabled == true
     and (record.cfg.buffGlowSpellID == nil or record.cfg.buffGlowSpellID == tonumber(record.cfg.trackedSpellID))
   then
-    glowStyle = ResolveCueGlowStyle(record)
+    glowStyle, glowDesign = ResolveCueGlow(record)
     glowColor = CopyColor(record.cfg.buffGlowColor, { 0.25, 0.75, 1, 1 })
   end
   if record.groundDuration == nil then glowStyle = "NONE" end
@@ -1196,12 +1197,12 @@ local function ConfigureGroundIcon(record)
     parts.durationCooldown:SetScript("OnCooldownDone", function()
       ns.PCMCustomDurationSource:Expire(record)
     end)
-    parts.activeAuraGlow = AuraWidget.CreateSlotGlow(button, icon.size, icon.size,
-      glowStyle, glowColor, GetSlotGlowOptions(record))
+    parts.activeAuraGlow = Glow.Create(button, icon.size, icon.size,
+      glowStyle, glowColor, glowDesign, record.cfg.buffGlowThickness)
     button:Hide()
   else
-    AuraWidget.ConfigureSlotGlow(parts.activeAuraGlow, icon.size, icon.size,
-      glowStyle, glowColor, GetSlotGlowOptions(record))
+    Glow.Configure(parts.activeAuraGlow, icon.size, icon.size,
+      glowStyle, glowColor, glowDesign, record.cfg.buffGlowThickness)
   end
   parts.groundGlowColor = glowColor
   local button = parts.button
@@ -1242,7 +1243,7 @@ local function ClearGroundIcon(record)
   parts.durationCooldown:Clear()
   parts.durationBinding:Disable()
   parts.durationText:SetText("")
-  AuraWidget.ConfigureSlotGlow(parts.activeAuraGlow, record.icon.size, record.icon.size,
+  Glow.Configure(parts.activeAuraGlow, record.icon.size, record.icon.size,
     "NONE", parts.groundGlowColor)
 end
 
@@ -1259,7 +1260,7 @@ local function RefreshAuraDurationSource(record, duration, useAura)
       parts.durationCooldown:Clear()
       parts.durationBinding:Disable()
       parts.durationText:SetText("")
-      AuraWidget.ConfigureSlotGlow(parts.activeAuraGlow, record.icon.size, record.icon.size,
+      Glow.Configure(parts.activeAuraGlow, record.icon.size, record.icon.size,
         "NONE", parts.groundGlowColor)
     end
   end

@@ -7,6 +7,7 @@ local Presentation = ns.Presentation
 local IconSkin = ns.IconSkin
 local AuraSlotDriver = ns.PCMAuraSlotDriver
 local AuraWidget = ns.PCMAuraWidget
+local Glow = ns.Glow
 local BarWidget = ns.BarWidget
 local Theme = ns.Theme
 local LSM = ns.LSM
@@ -18,7 +19,6 @@ local PARTICIPANT_KEY = "pcmConsumables"
 local GROUP_VIEWER_KEY = "ConsumableTracker"
 local GROUP_RECORD_PREFIX = "consumable:"
 local DURATION_GLOW_COLOR = { 1, 0.55, 0.1, 1 }
-local DURATION_GLOW_OPTIONS = { pixelThickness = 2 }
 local COOLDOWN_FONT_STYLE = {
   role = "cooldown",
   scope = "cooldownManager",
@@ -1046,13 +1046,12 @@ local function ConfigureDurationAuraParts(icon, button, frameLevel, showGlow)
   parts.durationCooldown:SetHideCountdownNumbers(true)
 
   if showGlow and not parts.durationGlow then
-    parts.durationGlow = AuraWidget.CreateSlotGlow(
+    parts.durationGlow = Glow.Create(
       button,
       math.max(1, icon.frame:GetWidth()),
       math.max(1, icon.frame:GetHeight()),
       "PIXEL",
-      DURATION_GLOW_COLOR,
-      DURATION_GLOW_OPTIONS
+      DURATION_GLOW_COLOR
     )
   end
 

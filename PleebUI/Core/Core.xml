@@ -59,6 +59,7 @@
   <Include file="Widgets\PUI_AuraTemplates.xml"/>
   <Include file="Widgets\PUI_BarTemplates.xml"/>
   <Script file="Widgets\PUI_AuraWidget.lua"/>
+  <Script file="Widgets\PUI_Glow.lua"/>
   <Script file="Widgets\PUI_BarWidget.lua"/>
   <Script file="Widgets\PUI_Presentation.lua"/>
   <Script file="PUI_FlightPathTimes.lua"/>

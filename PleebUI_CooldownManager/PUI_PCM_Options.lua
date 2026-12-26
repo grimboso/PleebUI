@@ -40,7 +40,7 @@ AssignFields("visibility", "visibility combatOnly hideOutOfCombat outOfCombatAlp
 AssignFields("layout", "desaturateCooldown")
 AssignFields("layout", "texture barTexture stackTexture durationTexture useClassColor buffBarColor buffBarBgColor backgroundColor durationBarColor desaturateReady activeAuraDesaturate customTextureOverride chromeStyle readySaturationOverride readySaturation cooldownSaturationOverride cooldownSaturation auraSaturationOverride auraSaturation")
 AssignFields("text", "cooldownShow showText showDuration showName countCharge countBuff countVisibility showItemQuality keybindToggle showKeybinds chargeShow keybindShow showCount showPips showStackStrip font fontSize fontColor fontOutline outline countFontSize cooldownFontSize keybindFontSize durationFont durationOutline durationCountFontSize countTextColor durationTextColor showCountdown durationTextScale durationTextAnchor durationTextX durationTextY countTextScale countTextAnchor countTextX countTextY")
-AssignFields("glow", "glowDuringDurationSwipe readyGlowStyle readyGlowColor cooldownGlowStyle cooldownGlowColor auraGlowStyle auraGlowColor activeAuraGlowStyle activeAuraGlowColor glow glowColor activeGlowStyle")
+AssignFields("glow", "glowDuringDurationSwipe readyGlowStyle readyGlowColor cooldownGlowStyle cooldownGlowColor auraGlowStyle auraGlowColor activeAuraGlowStyle activeAuraGlowColor glow glowColor activeGlowStyle auraGlowOpacity auraGlowSpeed auraGlowSize auraGlowBurst auraGlowBlizzardColor auraGlowLines auraGlowLength auraGlowThickness auraGlowBorder auraGlowDots auraGlowDotSize")
 AssignFields("advanced", "delete deleteBar resetIcon resetGroups customTexture rotateTexture dynamicTextOnSlot")
 
 local QUICK_SETTINGS = {
@@ -286,7 +286,8 @@ function Options:BuildSections(source, context)
           if key == "showCountdown" or key == "cooldownShow" then option.name, option.order = "Show countdown", 10 end
         end
         if destination == "visibility" then
-          if option.type == "toggle" then option.order = 10 + (tonumber(option.order) or 0) / 100
+          if option.arg and option.arg.puiGlowDesign then option.order = 60 + (tonumber(option.order) or 0) / 100
+          elseif option.type == "toggle" then option.order = 10 + (tonumber(option.order) or 0) / 100
           elseif option.type == "select" then option.order = 30 + (tonumber(option.order) or 0) / 100
           elseif option.type == "range" then
             option.order = 40 + (tonumber(option.order) or 0) / 100
