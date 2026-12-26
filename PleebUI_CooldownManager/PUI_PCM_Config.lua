@@ -466,18 +466,6 @@ local function GetViewerFontConfig(viewerKey)
   return fonts, v
 end
 
-local function _PCM_GetFontColorValue(tbl)
-  local c = tbl and tbl.color or nil
-  local r, g, b, a = 1, 1, 1, 1
-  if type(c) == "table" then
-    r = c.r or c[1] or r
-    g = c.g or c[2] or g
-    b = c.b or c[3] or b
-    a = c.a or c[4] or a
-  end
-  return r, g, b, a
-end
-
 local function _PCM_RefreshBuffIconViewer(viewerKey)
   _PCM_ConfigRefreshViewers(viewerKey, {
     splitFonts = true,
@@ -636,7 +624,7 @@ local function _PCM_BuildBuffIconFontArgs(cm, viewerKey, prefix, fontKey, orderB
     hasAlpha = true,
 
     get = function()
-      return _PCM_GetFontColorValue(GetFontTable())
+      return ns.Util.UnpackColor(GetFontTable().color)
     end,
     set = function(_, r, g, b, a)
       local f = GetFontTable()
@@ -2084,14 +2072,6 @@ local function _PCM_SetIconTriState(entry, section, field, value, trueKey)
   end
 end
 
-local function _PCM_GetColorComponents(color)
-  color = type(color) == "table" and color or {}
-  return color.r or color[1] or 1,
-    color.g or color[2] or 1,
-    color.b or color[3] or 1,
-    color.a or color[4] or 1
-end
-
 local function _PCM_AddRefreshGlowOptions(args, order, context)
   context.name = "Refresh window glow"
   context.desc = "Glow when the buff or debuff can be refreshed without losing time. Not every aura has a refresh window."
@@ -2378,7 +2358,7 @@ local function _PCM_BuildIconTextSettingsArgs(args, viewerKey, entry, role, labe
     set = function(_, enabled)
       local color
       if enabled then
-        local r, g, b, a = _PCM_GetColorComponents(GetViewerFont().color)
+        local r, g, b, a = ns.Util.UnpackColor(GetViewerFont().color)
         color = { r, g, b, a }
       end
       IconSettings:SetField(entry, role, "color", color)
@@ -2395,7 +2375,7 @@ local function _PCM_BuildIconTextSettingsArgs(args, viewerKey, entry, role, labe
       return IconSettings:GetField(entry, role, "color") == nil
     end,
     get = function()
-      return _PCM_GetColorComponents(
+      return ns.Util.UnpackColor(
         IconSettings:GetField(entry, role, "color") or GetViewerFont().color
       )
     end,
@@ -2569,7 +2549,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       hasAlpha = true,
       disabled = function() return _PCM_IsIconGlowColorDisabled(entry, "auraGlow") end,
       get = function()
-        return _PCM_GetColorComponents(
+        return ns.Util.UnpackColor(
           IconSettings:GetField(entry, "appearance", "auraGlowColor") or { 1, 0.55, 0.1, 1 }
         )
       end,
@@ -2777,7 +2757,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       local color
       if enabled then
         local _, viewerSwipe = GetViewerSwipeDB(GetPCMRoot(), viewerKey)
-        local r, g, b, a = _PCM_GetColorComponents(viewerSwipe.cooldownColor or viewerSwipe.swipeColor)
+        local r, g, b, a = ns.Util.UnpackColor(viewerSwipe.cooldownColor or viewerSwipe.swipeColor)
         color = { r, g, b, a }
       end
       IconSettings:SetField(entry, "swipe", "color", color)
@@ -2795,7 +2775,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
     end,
     get = function()
       local _, viewerSwipe = GetViewerSwipeDB(GetPCMRoot(), viewerKey)
-      return _PCM_GetColorComponents(
+      return ns.Util.UnpackColor(
         IconSettings:GetField(entry, "swipe", "color") or viewerSwipe.swipeColor
       )
     end,
@@ -3047,7 +3027,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       return _PCM_IsIconGlowColorDisabled(entry, "readyGlow")
     end,
     get = function()
-      return _PCM_GetColorComponents(
+      return ns.Util.UnpackColor(
         IconSettings:GetField(entry, "appearance", "readyGlowColor") or { 1, 1, 1, 1 }
       )
     end,
@@ -3081,7 +3061,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       return _PCM_IsIconGlowColorDisabled(entry, "cooldownGlow")
     end,
     get = function()
-      return _PCM_GetColorComponents(
+      return ns.Util.UnpackColor(
         IconSettings:GetField(entry, "appearance", "cooldownGlowColor") or { 1, 1, 1, 1 }
       )
     end,
@@ -3122,7 +3102,7 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
     hidden = entry.hasAura ~= true or entry.hideAura == true,
     disabled = function() return _PCM_IsIconGlowColorDisabled(entry, "auraGlow") end,
     get = function()
-      return _PCM_GetColorComponents(
+      return ns.Util.UnpackColor(
         IconSettings:GetField(entry, "appearance", "auraGlowColor") or { 1, 1, 1, 1 }
       )
     end,
@@ -6089,7 +6069,7 @@ local function _PCM_BuildSpellBarLeafArgs(id)
     hasAlpha = true,
     get = function()
       local CM, root, cfg = GetCfg()
-      return _PCM_GetColorComponents(cfg and cfg.fontColor, { 1, 1, 1, 1 })
+      return ns.Util.UnpackColor(cfg and cfg.fontColor, { 1, 1, 1, 1 })
     end,
     set = function(_, r, g, b, a)
       local CM, root, cfg = GetCfg()
@@ -6603,7 +6583,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     hasAlpha = true,
     get = function()
       local CM, root, cfg = GetCfg()
-      return _PCM_GetColorComponents(cfg and cfg.fontColor, { 1, 1, 1, 1 })
+      return ns.Util.UnpackColor(cfg and cfg.fontColor, { 1, 1, 1, 1 })
     end,
     set = function(_, r, g, b, a)
       local CM, root, cfg = GetCfg()
@@ -6775,7 +6755,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     hasAlpha = true,
     get = function()
       local CM, root, cfg = GetCfg()
-      return _PCM_GetColorComponents(cfg and cfg.slotBackgroundColor, { 0.12, 0.12, 0.12, 0.95 })
+      return ns.Util.UnpackColor(cfg and cfg.slotBackgroundColor, { 0.12, 0.12, 0.12, 0.95 })
     end,
     set = function(_, r, g, b, a)
       local CM, root, cfg = GetCfg()
@@ -6831,7 +6811,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     end,
     get = function()
       local CM, root, cfg = GetCfg()
-      return _PCM_GetColorComponents(cfg and cfg.fullChargeColor, cfg and cfg.barColor or { 1, 1, 1, 1 })
+      return ns.Util.UnpackColor(cfg and cfg.fullChargeColor, cfg and cfg.barColor or { 1, 1, 1, 1 })
     end,
     set = function(_, r, g, b, a)
       local CM, root, cfg = GetCfg()
@@ -6916,7 +6896,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
       hasAlpha = true,
       get = function()
         local CM, root, cfg = GetCfg()
-        return _PCM_GetColorComponents(
+        return ns.Util.UnpackColor(
           cfg and cfg[field],
           defaultSlotColors[slotIndex] or cfg and cfg.barColor or { 1, 1, 1, 1 }
         )
@@ -10256,7 +10236,6 @@ ns.Registry.Options.CooldownManager.getSearchEntries = Options.GetSearchEntries
   SetViewerIconsPerRow = P:Def('SetViewerIconsPerRow', SetViewerIconsPerRow)
   GetViewerSwipeDB = P:Def('GetViewerSwipeDB', GetViewerSwipeDB)
   GetViewerFontConfig = P:Def('GetViewerFontConfig', GetViewerFontConfig)
-  _PCM_GetFontColorValue = P:Def('_PCM_GetFontColorValue', _PCM_GetFontColorValue)
   _PCM_RefreshBuffIconViewer = P:Def('_PCM_RefreshBuffIconViewer', _PCM_RefreshBuffIconViewer)
   _PCM_BuildBuffIconFontArgs = P:Def('_PCM_BuildBuffIconFontArgs', _PCM_BuildBuffIconFontArgs)
   _PCM_BuildBuffIconsTabArgs = P:Def('_PCM_BuildBuffIconsTabArgs', _PCM_BuildBuffIconsTabArgs)
@@ -10266,7 +10245,6 @@ ns.Registry.Options.CooldownManager.getSearchEntries = Options.GetSearchEntries
   _PCM_GetIconOutlineValues = P:Def('_PCM_GetIconOutlineValues', _PCM_GetIconOutlineValues)
   _PCM_GetIconTriState = P:Def('_PCM_GetIconTriState', _PCM_GetIconTriState)
   _PCM_SetIconTriState = P:Def('_PCM_SetIconTriState', _PCM_SetIconTriState)
-  _PCM_GetColorComponents = P:Def('_PCM_GetColorComponents', _PCM_GetColorComponents)
   _PCM_BuildIconTextSettingsArgs = P:Def('_PCM_BuildIconTextSettingsArgs', _PCM_BuildIconTextSettingsArgs)
   _PCM_BuildIconOverrideArgs = P:Def('_PCM_BuildIconOverrideArgs', _PCM_BuildIconOverrideArgs)
   _PCM_BuildCooldownViewerTreeArgs = P:Def('_PCM_BuildCooldownViewerTreeArgs', _PCM_BuildCooldownViewerTreeArgs)

@@ -83,7 +83,7 @@ function OptionsUtil.ResolveFontKey(value, useGlobalFont)
     return value
   end
 
-  local fontKey = ns.Theme.GetIconTextGlobal()
+  local fontKey = ns.Theme.GetFont()
   return HasLSMFontKey(fontKey) and fontKey or "FiraSans Heavy"
 end
 OptionsUtil.ResolveFontKey = PUI_OptionsProfiler:Def("OptionsUtil.ResolveFontKey", OptionsUtil.ResolveFontKey)
@@ -91,7 +91,7 @@ OptionsUtil.ResolveFontKey = PUI_OptionsProfiler:Def("OptionsUtil.ResolveFontKey
 
 
 function OptionsUtil.FetchFontPath(value, useGlobalFont)
-  return LSM:Fetch("font", OptionsUtil.ResolveFontKey(value, useGlobalFont), true)
+  return LSM:Fetch("font", OptionsUtil.ResolveFontKey(value, useGlobalFont))
 end
 OptionsUtil.FetchFontPath = PUI_OptionsProfiler:Def("OptionsUtil.FetchFontPath", OptionsUtil.FetchFontPath)
 

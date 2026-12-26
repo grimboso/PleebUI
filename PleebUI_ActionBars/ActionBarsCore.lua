@@ -4,7 +4,6 @@ local Addon = ns.Addon
 local FrameUtil = ns.FrameUtil
 local IconSkin = ns.IconSkin
 local Theme = ns.Theme
-local LSM = ns.LSM
 local Pixel = ns.Pixel
 local FrameScale = ns.FrameScale
 
@@ -22,7 +21,6 @@ Core.subsystemOrder = {}
 Core.bars = {}
 Core.alphaBars = {}
 Core.skinCache = {}
-Core.fontCache = {}
 Core.skinVersion = 0
 Core.pendingRefreshFlags = {}
 Core.pendingSubsystemRefreshes = {}
@@ -36,6 +34,8 @@ local UnregisterStateDriver = UnregisterStateDriver
 local ClearOverrideBindings = ClearOverrideBindings
 local SetOverrideBindingClick = SetOverrideBindingClick
 local GetBindingKey = GetBindingKey
+local GetBindingText = GetBindingText
+local SetBinding = SetBinding
 local SetCVar = SetCVar
 local GetCVar = GetCVar
 local pairs = pairs
@@ -118,12 +118,7 @@ local BLIZZARD_ACTION_BUTTON_PREFIXES = {
 local BLIZZARD_ACTION_BAR_HIDER = CreateFrame("Frame", nil, UIParent)
 BLIZZARD_ACTION_BAR_HIDER:Hide()
 
-local function Clamp(value, low, high)
-  value = tonumber(value) or low
-  if value < low then return low end
-  if value > high then return high end
-  return value
-end
+local Clamp = ns.Util.Clamp
 
 local function NormalizeFlyoutDirection(direction)
   return FLYOUT_DIRECTIONS[direction] and direction or "UP"
@@ -140,15 +135,7 @@ function Core:ShouldShowActionTooltip()
   return self.tooltipMode ~= "nocombat" or not InCombatLockdown()
 end
 
-local function CopyColor(color, fallback)
-  color = type(color) == "table" and color or fallback or { 1, 1, 1, 1 }
-  return {
-    color[1] or 1,
-    color[2] or 1,
-    color[3] or 1,
-    color[4] or 1,
-  }
-end
+local CopyColor = ns.Util.CopyColor
 
 local function PickField(useCustom, customSkin, baseSkin, field)
   if useCustom and customSkin and customSkin[field] ~= nil then
@@ -216,10 +203,6 @@ function Core:InvalidateCaches(flags)
 
   if flags.full or flags.layout or flags.skin or flags.fonts or flags.alpha or flags.text or flags.backdrop then
     self.skinCache = {}
-  end
-
-  if flags.full or flags.fonts then
-    self.fontCache = {}
   end
 
   if flags.full or flags.skin or flags.fonts then
@@ -318,26 +301,6 @@ function Core:GetSpecialSkin(barKey, defaultSize)
   end
 
   return skin
-end
-
-function Core:ResolveFont(face)
-  local themeFont = Theme.iconTextGlobal and Theme.iconTextGlobal.font or nil
-  local key = tostring(face or "") .. "|" .. tostring(themeFont or "")
-  local cached = self.fontCache[key]
-  if cached then
-    return cached
-  end
-
-  local path
-  if face then
-    path = LSM:Fetch("font", face, true)
-  end
-  if not path and themeFont then
-    path = LSM:Fetch("font", themeFont, true)
-  end
-  path = path or STANDARD_TEXT_FONT
-  self.fontCache[key] = path
-  return path
 end
 
 local function HideRegion(region)
@@ -550,7 +513,7 @@ function Core:ApplyAuxiliaryFonts(button, skin, changes)
     local text = button[definition.region]
     if text and (not changes or change) then
       if not changes or change.font then
-        Theme.SetRuntimeFont(text, self:ResolveFont(skin[role .. "FontFace"]),
+        Theme.SetRuntimeFont(text, ns.OptionsUtil.FetchFontPath(skin[role .. "FontFace"]),
           Theme.ResolveFontSize(Clamp(skin[role .. "FontSize"], 6, 72), "actionBars"), skin[role .. "FontOutline"] or "")
         text:SetTextColor(unpack(skin[role .. "FontColor"]))
       end
@@ -568,7 +531,7 @@ end
 function Core:QueueCooldownFont(cooldown, skin)
   if cooldown and not cooldown:IsForbidden() and skin.showCooldownText then
     IconSkin.QueueCooldownText(cooldown, {
-      font = self:ResolveFont(skin.cooldownFontFace),
+      font = skin.cooldownFontFace,
       size = Clamp(skin.cooldownFontSize, 6, 72),
       flags = skin.cooldownFontOutline or "",
       color = CopyColor(skin.cooldownFontColor, skin.fontColor),
@@ -1358,6 +1321,82 @@ function Core:SetBarVisibilityDriver(bar, driver)
   bar.visibilityDriver = visibilityDriver
 end
 
+function Core:BindButtonKeys(bar, button, bindingAction, mouseButton)
+  local buttonName = button:GetName()
+  for index = 1, select("#", GetBindingKey(bindingAction)) do
+    local key = select(index, GetBindingKey(bindingAction))
+    if key and key ~= "" then
+      SetOverrideBindingClick(bar.frame, false, key, buttonName, mouseButton)
+    end
+  end
+end
+
+local function GetAuxiliaryHotkey(button)
+  for _, binding in ipairs(button.__puiBindings) do
+    local key = GetBindingKey(binding)
+    if key then
+      return Core.LibKeyBound:ToShortKey(key)
+    end
+  end
+  return nil
+end
+
+local function UpdateAuxiliaryHotkey(button)
+  local key = GetAuxiliaryHotkey(button)
+  button.HotKey:SetText(key or "")
+  button.HotKey:SetShown(key ~= nil and key ~= "")
+end
+
+local function GetAuxiliaryBindings(button)
+  local names = {}
+  for _, binding in ipairs(button.__puiBindings) do
+    for index = 1, select("#", GetBindingKey(binding)) do
+      local key = select(index, GetBindingKey(binding))
+      if key and key ~= "" then
+        names[#names + 1] = GetBindingText(key, "KEY_")
+      end
+    end
+  end
+  return table.concat(names, ", ")
+end
+
+local function SetAuxiliaryKey(button, key)
+  SetBinding(key, button.__puiBindings[1])
+end
+
+local function ClearAuxiliaryBindings(button)
+  for _, binding in ipairs(button.__puiBindings) do
+    local key = GetBindingKey(binding)
+    while key do
+      SetBinding(key, nil)
+      key = GetBindingKey(binding)
+    end
+  end
+end
+
+local function OnAuxiliaryButtonEnter(button, ...)
+  button:__puiOriginalOnEnter(...)
+  if not Core:ShouldShowActionTooltip()
+    and not GameTooltip:IsForbidden()
+    and GameTooltip:GetOwner() == button
+  then
+    GameTooltip:Hide()
+  end
+  Core.LibKeyBound:Set(button)
+end
+
+-- Pet and stance buttons answer to Blizzard's own binding and to a click binding on the button itself.
+function Core:AttachAuxiliaryBindings(button, bindingAction)
+  button.__puiBindings = { bindingAction, "CLICK " .. button:GetName() .. ":LeftButton" }
+  button.__puiOriginalOnEnter = button:GetScript("OnEnter")
+  button:SetScript("OnEnter", OnAuxiliaryButtonEnter)
+  button.UpdateHotkeys = UpdateAuxiliaryHotkey
+  button.GetHotkey = GetAuxiliaryHotkey
+  button.GetBindings = GetAuxiliaryBindings
+  button.SetKey = SetAuxiliaryKey
+  button.ClearBindings = ClearAuxiliaryBindings
+end
+
 function Core:ReassignBarBindings(bar, mapping)
   if InCombatLockdown() or not bar or not bar.frame then
     return
@@ -1369,14 +1408,7 @@ function Core:ReassignBarBindings(bar, mapping)
   end
 
   for index, button in ipairs(bar.buttons) do
-    local bindingAction = mapping:format(index)
-    local buttonName = button:GetName()
-    for keyIndex = 1, select("#", GetBindingKey(bindingAction)) do
-      local key = select(keyIndex, GetBindingKey(bindingAction))
-      if key and key ~= "" then
-        SetOverrideBindingClick(bar.frame, false, key, buttonName, "PUI_Keybind")
-      end
-    end
+    self:BindButtonKeys(bar, button, mapping:format(index), "PUI_Keybind")
   end
 end
 
@@ -2063,7 +2095,6 @@ Core.InvalidateCaches = P:Def("Core:InvalidateCaches", Core.InvalidateCaches)
 Core.InvalidateBarCache = P:Def("Core:InvalidateBarCache", Core.InvalidateBarCache)
 Core.GetEffectiveSkin = P:Def("Core:GetEffectiveSkin", Core.GetEffectiveSkin)
 Core.GetSpecialSkin = P:Def("Core:GetSpecialSkin", Core.GetSpecialSkin)
-Core.ResolveFont = P:Def("Core:ResolveFont", Core.ResolveFont)
 Core.NormalizeButtonRegions = P:Def("Core:NormalizeButtonRegions", Core.NormalizeButtonRegions)
 Core.ApplyAuxiliaryFonts = P:Def("Core:ApplyAuxiliaryFonts", Core.ApplyAuxiliaryFonts)
 Core.QueueCooldownFont = P:Def("Core:QueueCooldownFont", Core.QueueCooldownFont)
@@ -2083,6 +2114,14 @@ Core.ApplyBarPosition = P:Def("Core:ApplyBarPosition", Core.ApplyBarPosition)
 Core.SaveMoverPosition = P:Def("Core:SaveMoverPosition", Core.SaveMoverPosition)
 Core.RegisterMover = P:Def("Core:RegisterMover", Core.RegisterMover)
 Core.SetBarVisibilityDriver = P:Def("Core:SetBarVisibilityDriver", Core.SetBarVisibilityDriver)
+Core.BindButtonKeys = P:Def("Core:BindButtonKeys", Core.BindButtonKeys)
+Core.AttachAuxiliaryBindings = P:Def("Core:AttachAuxiliaryBindings", Core.AttachAuxiliaryBindings)
+GetAuxiliaryHotkey = P:Def("GetAuxiliaryHotkey", GetAuxiliaryHotkey)
+UpdateAuxiliaryHotkey = P:Def("UpdateAuxiliaryHotkey", UpdateAuxiliaryHotkey)
+GetAuxiliaryBindings = P:Def("GetAuxiliaryBindings", GetAuxiliaryBindings)
+SetAuxiliaryKey = P:Def("SetAuxiliaryKey", SetAuxiliaryKey)
+ClearAuxiliaryBindings = P:Def("ClearAuxiliaryBindings", ClearAuxiliaryBindings)
+OnAuxiliaryButtonEnter = P:Def("OnAuxiliaryButtonEnter", OnAuxiliaryButtonEnter)
 Core.ReassignBarBindings = P:Def("Core:ReassignBarBindings", Core.ReassignBarBindings)
 Core.RegisterSubsystem = P:Def("Core:RegisterSubsystem", Core.RegisterSubsystem)
 Core.ForEachSubsystem = P:Def("Core:ForEachSubsystem", Core.ForEachSubsystem)
@@ -2112,10 +2151,8 @@ Core.DisableAll = P:Def("Core:DisableAll", Core.DisableAll)
 ActionBar.OnInitialize = P:Def("ActionBar:OnInitialize", ActionBar.OnInitialize)
 ActionBar.OnEnable = P:Def("ActionBar:OnEnable", ActionBar.OnEnable)
 ActionBar.OnDisable = P:Def("ActionBar:OnDisable", ActionBar.OnDisable)
-Clamp = P:Def("Clamp", Clamp)
 NormalizeFlyoutDirection = P:Def("NormalizeFlyoutDirection", NormalizeFlyoutDirection)
 NormalizeTooltipMode = P:Def("NormalizeTooltipMode", NormalizeTooltipMode)
-CopyColor = P:Def("CopyColor", CopyColor)
 PickField = P:Def("PickField", PickField)
 PickFontFace = P:Def("PickFontFace", PickFontFace)
 SetCVarIfChanged = P:Def("SetCVarIfChanged", SetCVarIfChanged)

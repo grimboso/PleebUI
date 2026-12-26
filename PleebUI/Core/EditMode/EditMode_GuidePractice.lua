@@ -7,7 +7,7 @@ function Practice.ApplyReadingFont(text, role, minimumSize)
   local Theme = ns.Theme
   local settings = Theme.GetOptionsFontSettings(role)
   local size = Theme.ResolveFontSize(math.max(minimumSize, settings.size) + Theme.GetOptionsFontSize() - 14, "options")
-  text:SetFont(ns.LSM:Fetch(ns.LSM.MediaType.FONT, settings.font), size, "")
+  text:SetFont(ns.OptionsUtil.FetchFontPath(settings.font), size, "")
   text:SetShadowOffset(0, 0)
   text:SetTextColor(unpack(Theme.GetColors().text))
 end

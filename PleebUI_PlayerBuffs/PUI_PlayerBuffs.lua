@@ -64,20 +64,6 @@ local buttonParts = setmetatable({}, { __mode = "k" })
 
 blizzardAuraParent:Hide()
 
-local function CopyTable(src)
-  local out = {}
-
-  for k, v in pairs(src) do
-    if type(v) == "table" then
-      out[k] = CopyTable(v)
-    else
-      out[k] = v
-    end
-  end
-
-  return out
-end
-
 local function MergeDefaults(dst, src)
   for k, v in pairs(src) do
     if type(v) == "table" then
@@ -91,19 +77,7 @@ local function MergeDefaults(dst, src)
   end
 end
 
-local function Clamp(value, minValue, maxValue)
-  value = tonumber(value) or minValue
-
-  if value < minValue then
-    return minValue
-  end
-
-  if value > maxValue then
-    return maxValue
-  end
-
-  return value
-end
+local Clamp = ns.Util.Clamp
 
 local function Round(value)
   return ns.Pixel.Round(tonumber(value) or 0)
@@ -1305,11 +1279,7 @@ function PlayerBuffs:OnDisable()
   self:RefreshMover()
 end
 
-
-
-  CopyTable = P:Def("CopyTable", CopyTable)
   MergeDefaults = P:Def("MergeDefaults", MergeDefaults)
-  Clamp = P:Def("Clamp", Clamp)
   Round = P:Def("Round", Round)
   GetProfileDB = P:Def("GetProfileDB", GetProfileDB)
   GetAuraFrameDB = P:Def("GetAuraFrameDB", GetAuraFrameDB)

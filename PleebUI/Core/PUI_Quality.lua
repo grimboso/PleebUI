@@ -14,15 +14,7 @@ local function GetProfile()
   return Addon.db.profile
 end
 
-local function Clamp(v, lo, hi)
-  v = tonumber(v)
-  if not v then
-    error("Clamp(): expected number", 2)
-  end
-  if v < lo then return lo end
-  if v > hi then return hi end
-  return v
-end
+local Clamp = ns.Util.Clamp
 
 local function NormalizeBool(value, default)
   if value == nil then
@@ -398,7 +390,6 @@ end
 
 ns.QualityAPI = ns.QualityAPI or {}
 ns.QualityAPI.NormalizeDB = NormalizeDB
-ns.QualityAPI.Clamp = Clamp
 ns.QualityAPI.SeedAnchorDefaults = SeedAnchorDefaults
 ns.QualityAPI.PositionDefaults = QUALITY_POSITION_DEFAULTS
 ns.QualityAPI.RaidPositionDefaults = POSITION_DEFAULTS

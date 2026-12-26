@@ -24,7 +24,6 @@ local type = _G.type
 local setmetatable = _G.setmetatable
 local tostring = _G.tostring
 
-local LSM = ns.LSM
 local Theme = ns.Theme
 local OptionsUtil = ns.OptionsUtil
 
@@ -435,12 +434,9 @@ function Text.ApplyUnitTextFont(fontString, unit, kind, baseSize, cfg, useConfig
     outline = "OUTLINE, SLUG"
   end
 
-  local useGlobalFont = fontKey == nil or fontKey == ""
-  fontKey = OptionsUtil.ResolveFontKey(fontKey, useGlobalFont)
-
   ns.Theme.SetRuntimeFont(
     fontString,
-    LSM:Fetch("font", fontKey, true),
+    OptionsUtil.FetchFontPath(fontKey),
     Theme.ResolveFontSize(size, "unitFrames"),
     outline
   )

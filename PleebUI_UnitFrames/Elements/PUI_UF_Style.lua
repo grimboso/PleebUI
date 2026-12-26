@@ -17,14 +17,12 @@ local setmetatable = _G.setmetatable
 local type = _G.type
 local StatusBarInterpolation = _G.Enum.StatusBarInterpolation
 
-local LSM = ns.LSM
-local Theme = ns.Theme
 local UFHealth = ns.UFHealth
 local UFHealPrediction = ns.UFHealPrediction
 local UFPortrait = ns.UFPortrait
 local Pixel = ns.Pixel
 
-local DEFAULT_STATUSBAR_TEXTURE = Theme.GetBarTexture()
+local ResolveStatusBarTexture = ns.BarWidget.ResolveStatusBarTexture
 local BASE_COLORS = {
   bg = { 0, 0, 0, 0.55 },
   border = { 0.10, 0.10, 0.10, 1 },
@@ -105,35 +103,13 @@ local function GetUnitMediaOverride(unit, kind)
 end
 
 function UFStyle.ResolveStatusbarTexture(kind, unit, config)
-  local UF = ns.UnitFrames
-  local configName = GetConfigMediaOverride(config, kind)
-
-  if configName then
-    local texture = LSM:Fetch("statusbar", configName, true)
-    if texture then
-      return texture
-    end
-  end
+  local texture = ns.UnitFrames.Media[kind .. "Texture"]
 
   if unit then
-    local perUnitName = GetUnitMediaOverride(unit, kind)
-    if perUnitName and perUnitName ~= "" then
-      local tex = LSM:Fetch("statusbar", perUnitName, true)
-      if tex then
-        return tex
-      end
-    end
+    texture = ResolveStatusBarTexture(GetUnitMediaOverride(unit, kind), texture)
   end
 
-  if kind == "health" and UF.Media.healthTexture then
-    return UF.Media.healthTexture
-  elseif kind == "power" and UF.Media.powerTexture then
-    return UF.Media.powerTexture
-  elseif kind == "absorb" and UF.Media.absorbTexture then
-    return UF.Media.absorbTexture
-  end
-
-  return DEFAULT_STATUSBAR_TEXTURE
+  return ResolveStatusBarTexture(GetConfigMediaOverride(config, kind), texture)
 end
 
 function UFStyle.ResolveMedia(owner)
@@ -142,9 +118,9 @@ function UFStyle.ResolveMedia(owner)
   local media = owner.Media
   local profileMedia = owner.db.profile.media
 
-  media.healthTexture = LSM:Fetch("statusbar", profileMedia.healthTexture or "Pleebar", true) or DEFAULT_STATUSBAR_TEXTURE
-  media.powerTexture = LSM:Fetch("statusbar", profileMedia.powerTexture or "Pleebar", true) or DEFAULT_STATUSBAR_TEXTURE
-  media.absorbTexture = LSM:Fetch("statusbar", profileMedia.absorbTexture or profileMedia.healthTexture or "Pleebar", true) or DEFAULT_STATUSBAR_TEXTURE
+  media.healthTexture = ResolveStatusBarTexture(profileMedia.healthTexture)
+  media.powerTexture = ResolveStatusBarTexture(profileMedia.powerTexture)
+  media.absorbTexture = ResolveStatusBarTexture(profileMedia.absorbTexture or profileMedia.healthTexture)
 
   owner._fontRev = owner._fontRev + 1
   owner._styleRev = owner._styleRev + 1

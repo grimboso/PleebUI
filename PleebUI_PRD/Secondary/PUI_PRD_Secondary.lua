@@ -4,7 +4,6 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 local Theme = ns.Theme
 local Pixel = ns.Pixel
-local LSM   = ns.LSM
 
 local PLAYER_CLASS = select(2, UnitClass("player"))
 
@@ -89,27 +88,6 @@ function M:RestoreBlizzardDisplayState()
   root:SetHideAltPower(original.hideAltPower)
   self._puiOriginalRootDisplay = nil
   return true
-end
-
-
-local function _FetchStatusbarTexture(key)
-  if type(key) == "string" and key ~= "" then
-    local path = LSM:Fetch("statusbar", key, true)
-    if type(path) == "string" and path ~= "" then
-      return path
-    end
-
-    if key:find("\\", 1, true) or key:find("/", 1, true) then
-      return key
-    end
-  end
-
-  local fallback = LSM:Fetch("statusbar", "Pleebar", true)
-  if type(fallback) == "string" and fallback ~= "" then
-    return fallback
-  end
-
-  return "Interface\\Buttons\\WHITE8X8"
 end
 
 local function _ResolveSecondaryTextureKey(self, secCfg)
@@ -851,7 +829,7 @@ local function _PrepareSecondaryBuild(self, buildMode, segmentCount, dividerCoun
   _ClearSecondaryStructure(self)
 
   local textureKey = _ResolveSecondaryTextureKey(self, secCfg)
-  local texturePath = _FetchStatusbarTexture(textureKey)
+  local texturePath = ns.BarWidget.ResolveStatusBarTexture(textureKey)
   local content = _GetSecondaryContentFrame(self) or self.secondary
   local bar = _EnsureSecondaryBuildBar(self, content)
 
@@ -1232,28 +1210,9 @@ local function _ApplySecondaryAppearance(self)
   _ReflowSecondaryGeometry(self)
 end
 
-
-function Secondary.ApplyResourceFont(self, fs, config)
-  local cfg = config.font
-  local fontPath, fontFlags = self:ResolveIconTextFont()
-  local fontSize = tonumber(cfg.size) or 14
-
-  if cfg.useGlobalFont ~= true and type(cfg.font) == "string" and cfg.font ~= "" and cfg.font ~= "GLOBAL" then
-    local customPath = LSM:Fetch(LSM.MediaType.FONT, cfg.font, true)
-    if type(customPath) == "string" and customPath ~= "" then
-      fontPath = customPath
-    end
-  end
-
-  if type(cfg.flags) == "string" then
-    if cfg.flags == "NONE" or cfg.flags == "" then
-      fontFlags = ""
-    else
-      fontFlags = cfg.flags
-    end
-  end
-
-  local appliedKey = tostring(fontPath) .. "|" .. tostring(fontFlags) .. "|" .. tostring(fontSize)
+function Secondary.ApplyResourceFont(fs, config)
+  local fontPath, fontFlags, fontSize = M.ResolveTextFont(config.font)
+  local appliedKey = fontPath .. "|" .. fontFlags .. "|" .. fontSize
   if fs._puiFontAppliedKey ~= appliedKey then
     fs._puiFontAppliedKey = appliedKey
     ns.Theme.SetRuntimeFont(fs, fontPath, fontSize, fontFlags)
@@ -1570,7 +1529,7 @@ local function _ConfigureResourceBuffCountdown(track)
   text:SetTextColor(sourceText:GetTextColor())
   text:SetShadowColor(sourceText:GetShadowColor())
   text:SetShadowOffset(sourceText:GetShadowOffset())
-  Secondary.ApplyResourceFont(owner, text, config)
+  Secondary.ApplyResourceFont(text, config)
   text:SetText(_FormatApplicationCountdown(config, 0))
   text:SetShown(shown)
 end
@@ -1741,7 +1700,7 @@ local function _PrepareSecondaryText(self, bar)
 
   if self._puiSecFontsDirty then
     self._puiSecFontsDirty = false
-    Secondary.ApplyResourceFont(self, text, self.secondaryResourceConfig)
+    Secondary.ApplyResourceFont(text, self.secondaryResourceConfig)
   end
 
   return text
@@ -1888,7 +1847,6 @@ end
   M.SetBlizzardRootGhosted = P:Def("SetBlizzardRootGhosted", M.SetBlizzardRootGhosted)
   M.SetBlizzardSecondaryShown = P:Def("SetBlizzardSecondaryShown", M.SetBlizzardSecondaryShown)
   M.RestoreBlizzardDisplayState = P:Def("RestoreBlizzardDisplayState", M.RestoreBlizzardDisplayState)
-  _FetchStatusbarTexture = P:Def("_FetchStatusbarTexture", _FetchStatusbarTexture)
   _ResolveSecondaryTextureKey = P:Def("_ResolveSecondaryTextureKey", _ResolveSecondaryTextureKey)
   _GetSecondaryStructureSignature = P:Def("_GetSecondaryStructureSignature", _GetSecondaryStructureSignature)
   _CanReuseSecondaryStructure = P:Def("_CanReuseSecondaryStructure", _CanReuseSecondaryStructure)
@@ -1942,8 +1900,6 @@ end
   _SetSecondaryCenterText = P:Def("_SetSecondaryCenterText", _SetSecondaryCenterText)
   _ApplyDiscreteSecondaryBars = P:Def("_ApplyDiscreteSecondaryBars", _ApplyDiscreteSecondaryBars)
 
-
-Secondary.FetchStatusbarTexture = _FetchStatusbarTexture
 Secondary.UpdateTrackedSpellIcons = _UpdateTrackedSpellIcons
 Secondary.ApplySecondaryAppearance = _ApplySecondaryAppearance
 Secondary.GetSecondaryBorderThickness = _GetSecondaryBorderThickness

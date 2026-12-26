@@ -281,7 +281,6 @@ local function ConfigureNativeCountdownFallback(track, button, sourceText)
     return
   end
 
-  local view = track.view
   if not track.countdownFallbackText then
     track.countdownFallbackText = track.parent:CreateFontString(nil, "OVERLAY")
     track.countdownFallbackText:SetPoint("CENTER", track.parent, "CENTER", 0, 0)
@@ -289,7 +288,7 @@ local function ConfigureNativeCountdownFallback(track, button, sourceText)
 
   local fallbackText = track.countdownFallbackText
   CopyNativeTextStyle(sourceText, fallbackText)
-  Secondary.ApplyResourceFont(view, fallbackText, config)
+  Secondary.ApplyResourceFont(fallbackText, config)
   fallbackText:SetText(
     Secondary.FormatApplicationCountdown(
       config,
@@ -323,7 +322,6 @@ local function CreateNativeResourceView(owner)
     GetBarBorderThickness = owner.GetBarBorderThickness,
     GetBarBorderColor = owner.GetBarBorderColor,
     ApplyBarBorder = owner.ApplyBarBorder,
-    ResolveIconTextFont = owner.ResolveIconTextFont,
   }
 end
 
@@ -377,7 +375,7 @@ local function ConfigureFiveBarButton(track, entry, button, initializing)
   parts.applicationBar:ClearAllPoints()
   parts.applicationBar:SetAllPoints(button)
   parts.applicationBar:SetFrameLevel(button:GetFrameLevel() + 1)
-  parts.applicationBar:SetStatusBarTexture(Secondary.FetchStatusbarTexture(track.config.texture))
+  parts.applicationBar:SetStatusBarTexture(ns.BarWidget.ResolveStatusBarTexture(track.config.texture))
   local r, g, b, a = Secondary.ResolveResourceColor(track.config, track.definition)
   if entry.overflow then
     r, g, b, a = unpack(track.config.behavior.overflowColor)
@@ -487,7 +485,7 @@ local function ConfigureTimerButton(track, button, initializing)
   border:SetFrameLevel(level + 20)
   track.view:ApplyBarBorder(border, inset, behavior.timerBorderColor)
 
-  local texture = Secondary.FetchStatusbarTexture(config.texture)
+  local texture = ns.BarWidget.ResolveStatusBarTexture(config.texture)
   local r, g, b, a = unpack(behavior.timerColor)
   local bar = parts.durationBar
   bar:ClearAllPoints()
@@ -508,7 +506,7 @@ local function ConfigureTimerButton(track, button, initializing)
     parts.durationTextHolder:SetAllPoints(button)
     parts.durationTextHolder:SetFrameLevel(level + 21)
     Secondary.AnchorTimerText(parts.durationText, button, behavior.timerTextPosition)
-    Secondary.ApplyResourceFont(track.view, parts.durationText, config.timerText)
+    Secondary.ApplyResourceFont(parts.durationText, config.timerText)
     AuraWidget.ConfigureDurationText(parts, ns.BarWidget.GetDurationFormatter())
   else
     AuraWidget.DisableDurationText(parts)
@@ -620,7 +618,7 @@ local function ConfigureOverflowButton(track, layer, initializing)
   button:EnableMouse(false)
   bar:SetFrameLevel(GetOverlayFrameLevel(track) + layer.index - 1)
   layer.background:SetColorTexture(background[1], background[2], background[3], 1)
-  layer.fill:SetTexture(Secondary.FetchStatusbarTexture(track.config.texture))
+  layer.fill:SetTexture(ns.BarWidget.ResolveStatusBarTexture(track.config.texture))
   layer.fill:SetVertexColor(ResolveOverflowColor(track, layer.applications))
   LayoutOverflowDividers(track, layer)
 
@@ -723,7 +721,7 @@ local function ConfigureNativeButton(owner, track, button, initializing, textOnl
     engineBar:SetFrameLevel(button:GetFrameLevel() + 1)
 
     local textureKey = track.config.texture or track.definition.texture
-    local texturePath = Secondary.FetchStatusbarTexture(textureKey)
+    local texturePath = ns.BarWidget.ResolveStatusBarTexture(textureKey)
     local r, g, b, a = Secondary.ResolveResourceColor(track.config, track.definition)
 
     view.secondaryStatusBar:Hide()
@@ -796,7 +794,7 @@ local function ConfigureNativeButton(owner, track, button, initializing, textOnl
   if not restricted then
     if formatter then
       CopyNativeTextStyle(sourceText, text)
-      Secondary.ApplyResourceFont(view, text, track.config)
+      Secondary.ApplyResourceFont(text, track.config)
       if not onlyText then
         textHolder:SetFrameLevel(GetOverlayFrameLevel(track)
           + (track.definition.maximumApplications and OVERFLOW_LAYER_COUNT or 0))

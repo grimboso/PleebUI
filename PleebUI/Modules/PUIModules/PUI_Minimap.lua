@@ -1136,7 +1136,7 @@ end
 local bottomZoneLayout
 
 local function ApplyBottomZoneFont(zoneText, db)
-  local font = ns.LSM:Fetch("font", Theme.GetFont(), true)
+  local font = ns.OptionsUtil.FetchFontPath(nil, true)
   local size = math.floor(Theme.ResolveFontSize(db.zoneTextFontSize, "minimap") + 0.5)
   -- Clear the runtime font registration so the global Slug refresh skips this label.
   Theme.RestoreRuntimeFont(zoneText, font, size, "")

@@ -163,15 +163,7 @@ local function BuildResourceConfigStructureKey(config)
   }, "|")
 end
 
-local function CopyColor(color, r, g, b, a)
-  color = color or {}
-  return {
-    tonumber(color[1] or color.r) or r,
-    tonumber(color[2] or color.g) or g,
-    tonumber(color[3] or color.b) or b,
-    tonumber(color[4] or color.a) or a,
-  }
-end
+local CopyColor = ns.Util.CopyColor
 
 local function ResolveResourceConfig(profile, definition, specID)
   local revision = M._puiRuntimeConfigRevision or 0
@@ -198,8 +190,7 @@ local function ResolveResourceConfig(profile, definition, specID)
   local sourceCues = settings.cues
   local sourceAnchor = settings.anchor
   local customColor = CopyColor(
-    colorSource.customColor or definition.defaultColor,
-    1, 1, 1, 1
+    colorSource.customColor or definition.defaultColor
   )
   local stackColorThresholds
   if definition.adapter == "AURA_STACKS"
@@ -214,14 +205,14 @@ local function ResolveResourceConfig(profile, definition, specID)
           enabled = threshold.enabled == true,
           value = threshold.value,
           colorMode = threshold.colorMode,
-          color = CopyColor(threshold.color, 1, 0.82, 0, 1),
+          color = CopyColor(threshold.color, { 1, 0.82, 0, 1 }),
         }
       end
     end
   end
   local dividerColor = CopyColor(
     settings.dividerColor or shared.dividerColor,
-    0.20, 0.20, 0.24, 1
+    { 0.20, 0.20, 0.24, 1 }
   )
 
   local config = {
@@ -253,8 +244,8 @@ local function ResolveResourceConfig(profile, definition, specID)
     stackColorThresholds = stackColorThresholds,
     style = {
       borderSize = tonumber(sourceStyle.borderSize) or 1,
-      borderColor = CopyColor(sourceStyle.borderColor, 0.20, 0.20, 0.24, 1),
-      bgColor = CopyColor(sourceStyle.bgColor, 0, 0, 0, 0.65),
+      borderColor = CopyColor(sourceStyle.borderColor, { 0.20, 0.20, 0.24, 1 }),
+      bgColor = CopyColor(sourceStyle.bgColor, { 0, 0, 0, 0.65 }),
     },
     text = {
       mode = text.mode or "CUR",
@@ -296,16 +287,16 @@ local function ResolveResourceConfig(profile, definition, specID)
       fillMode = sourceBehavior.fillMode or "STACKS",
       simpleRunes = sourceBehavior.simpleRunes == true,
       customRechargeColor = sourceBehavior.customRechargeColor == true,
-      rechargeColor = CopyColor(sourceBehavior.rechargeColor, 0.5, 0.5, 0.5, 1),
+      rechargeColor = CopyColor(sourceBehavior.rechargeColor, { 0.5, 0.5, 0.5, 1 }),
       darkenPartial = sourceBehavior.darkenPartial == true,
       colorChargedPoints = PLAYER_CLASS == "ROGUE" and sourceBehavior.colorChargedPoints == true,
-      chargedColor = CopyColor(sourceBehavior.chargedColor, 0.44, 0.77, 1, 1),
+      chargedColor = CopyColor(sourceBehavior.chargedColor, { 0.44, 0.77, 1, 1 }),
       fiveBarStyle = definition.resourceKey == "MAELSTROM_WEAPON" and sourceBehavior.fiveBarStyle == true,
-      overflowColor = CopyColor(sourceBehavior.overflowColor, 1, 0.6, 0.2, 1),
+      overflowColor = CopyColor(sourceBehavior.overflowColor, { 1, 0.6, 0.2, 1 }),
       timerPosition = sourceBehavior.timerPosition or "BELOW",
       timerBorderSize = tonumber(sourceBehavior.timerBorderSize) or 1,
-      timerBorderColor = CopyColor(sourceBehavior.timerBorderColor, 0.20, 0.20, 0.24, 1),
-      timerColor = CopyColor(sourceBehavior.timerColor, 0.90, 0.75, 1, 1),
+      timerBorderColor = CopyColor(sourceBehavior.timerBorderColor, { 0.20, 0.20, 0.24, 1 }),
+      timerColor = CopyColor(sourceBehavior.timerColor, { 0.90, 0.75, 1, 1 }),
       showTimerText = sourceBehavior.showTimerText == true,
       timerTextPosition = sourceBehavior.timerTextPosition or "RIGHT",
     },
@@ -316,19 +307,18 @@ local function ResolveResourceConfig(profile, definition, specID)
       glowThreshold = tonumber(sourceCues.glowThreshold) or 0,
       glowType = sourceCues.glowType or "PIXEL",
       glowDesign = sourceCues.glowDesign,
-      glowColor = CopyColor(sourceCues.glowColor, 1, 0.82, 0, 1),
+      glowColor = CopyColor(sourceCues.glowColor, { 1, 0.82, 0, 1 }),
       buffGlowSpellID = sourceCues.buffGlowEnabled == true and (tonumber(sourceCues.buffGlowSpellID) or 0) or 0,
       buffGlowStyle = sourceCues.buffGlowStyle or "PIXEL",
       buffGlowDesign = sourceCues.buffGlowDesign,
-      buffGlowColor = CopyColor(sourceCues.buffGlowColor, 0.25, 0.75, 1, 1),
+      buffGlowColor = CopyColor(sourceCues.buffGlowColor, { 0.25, 0.75, 1, 1 }),
       refreshGlowStyle = sourceCues.refreshGlowStyle or "NONE",
       refreshGlowDesign = sourceCues.refreshGlowDesign,
-      refreshGlowColor = CopyColor(sourceCues.refreshGlowColor, unpack(ns.Glow.REFRESH_COLOR)),
+      refreshGlowColor = CopyColor(sourceCues.refreshGlowColor, ns.Glow.REFRESH_COLOR),
     },
     supportsNumericCues = NUMERIC_CUE_RESOURCES[definition.resourceKey] == true,
     defaultColor = CopyColor(
-      definition.defaultColorBySpec and definition.defaultColorBySpec[specID] or definition.defaultColor,
-      1, 1, 1, 1
+      definition.defaultColorBySpec and definition.defaultColorBySpec[specID] or definition.defaultColor
     ),
   }
 
@@ -525,7 +515,6 @@ BuildResourceConfigStructureKey = P:Def(
   "BuildResourceConfigStructureKey",
   BuildResourceConfigStructureKey
 )
-CopyColor = P:Def("CopyColor", CopyColor)
 ResolveResourceConfig = P:Def("ResolveResourceConfig", ResolveResourceConfig)
 ResolveDefinitions = P:Def("ResolveDefinitions", ResolveDefinitions)
 M.GetSecondaryDefinition = P:Def("GetSecondaryDefinition", M.GetSecondaryDefinition)

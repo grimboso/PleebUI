@@ -3,7 +3,6 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 local CastBar = ns.Modules.CastBar
 local Theme = ns.Theme
-local LSM = ns.LSM
 local FrameUtil = ns.FrameUtil
 
 local CreateFrame = CreateFrame
@@ -21,21 +20,8 @@ local function CB_RefreshTestMode()
   end
 end
 
-local function CB_ResolveFontPath(fontKey)
-  if fontKey == ns.FontDropdown.STANDARD_FONT_KEY or not fontKey or fontKey == "" then
-    fontKey = Theme.GetFont("body")
-  end
-
-  return LSM:Fetch("font", fontKey, true)
-end
-
 local function CB_SetFont(fs, fontKey, size, flags)
-  local fontPath = CB_ResolveFontPath(fontKey)
-  if not fontPath then
-    return
-  end
-
-  ns.Theme.SetRuntimeFont(fs, fontPath, Theme.ResolveFontSize(tonumber(size) or 14, "unitFrames"), flags or "")
+  ns.Theme.SetRuntimeFont(fs, ns.OptionsUtil.FetchFontPath(fontKey), Theme.ResolveFontSize(tonumber(size) or 14, "unitFrames"), flags or "")
 end
 
 local function CB_GetBorder(frame, cfg)
@@ -425,7 +411,6 @@ local P = select(1, ns.Pleebug:DropIn(CastBar, { name = "UnitFrames.CastBar.Cons
 
 
   CB_RefreshTestMode = P:Def("CB_RefreshTestMode", CB_RefreshTestMode)
-  CB_ResolveFontPath = P:Def("CB_ResolveFontPath", CB_ResolveFontPath)
   CB_SetFont = P:Def("CB_SetFont", CB_SetFont)
   CB_GetBorder = P:Def("CB_GetBorder", CB_GetBorder)
   CB_CreateCastBarFrame = P:Def("CB_CreateCastBarFrame", CB_CreateCastBarFrame)

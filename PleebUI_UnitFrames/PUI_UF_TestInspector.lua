@@ -12,7 +12,6 @@ local UF = ns.Modules.UnitFrames
 local C_Timer = _G.C_Timer
 local InCombatLockdown = _G.InCombatLockdown
 local math_floor = _G.math.floor
-local pairs = _G.pairs
 local tonumber = _G.tonumber
 local type = _G.type
 
@@ -23,20 +22,6 @@ Inspector.groupRefreshQueued = Inspector.groupRefreshQueued or {}
 
 local function IsBossUnit(unit)
   return type(unit) == "string" and unit:match("^boss%d$") ~= nil
-end
-
-local function CopyTable(source)
-  local output = {}
-
-  for key, value in pairs(source or {}) do
-    if type(value) == "table" then
-      output[key] = CopyTable(value)
-    else
-      output[key] = value
-    end
-  end
-
-  return output
 end
 
 local function ResolveContext(frame)

@@ -300,22 +300,14 @@ local function _CSB_RegisterMover(barData, cfg)
         FrameUtil:RefreshGhostMover(key)
       end,
       getDesign = function()
-        local function CopyColor(color)
-          if type(color) ~= "table" then return nil end
-          return { color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a }
-        end
         return {
           texture = cfg.texture,
           borderSize = cfg.showSlotBorder == true and (cfg.slotBorderThickness or 2) or 0,
-          borderColor = CopyColor(cfg.slotBorderColor),
+          borderColor = ns.Util.CopyValue(cfg.slotBorderColor),
         }
       end,
       applyDesign = function(design)
         if type(design) ~= "table" then return end
-        local function CopyColor(color)
-          if type(color) ~= "table" then return nil end
-          return { color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a }
-        end
         if design.texture ~= nil then
           cfg.texture = design.texture
         end
@@ -326,7 +318,7 @@ local function _CSB_RegisterMover(barData, cfg)
           cfg.slotBorderThickness = borderSize
           cfg.showSlotBorder = borderSize > 0
         end
-        if type(design.borderColor) == "table" then cfg.slotBorderColor = CopyColor(design.borderColor) end
+        if type(design.borderColor) == "table" then cfg.slotBorderColor = ns.Util.CopyColor(design.borderColor) end
         Cooldowns:CooldownStackBars_RefreshBar(barData.id, { presentation = true })
         FrameUtil:RefreshGhostMover(key)
       end,

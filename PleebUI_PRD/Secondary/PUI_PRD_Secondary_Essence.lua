@@ -11,17 +11,7 @@ local ESSENCE_HASTE_REFERENCE_SPELL_ID = 361227
 local ESSENCE_TIME_FORMATTER = C_StringUtil.CreateNumericRuleFormatter()
 ESSENCE_TIME_FORMATTER:AddBreakpoint({ threshold = 0, format = "%.0f" })
 
-local function Clamp01(value)
-  if value == nil then
-    return 0
-  end
-  if type(value) ~= "number" then
-    value = tonumber(value) or 0
-  end
-  if value <= 0 then return 0 end
-  if value >= 1 then return 1 end
-  return value
-end
+local Clamp = ns.Util.Clamp
 
 local function GetEssencePartialFraction(unit)
   local partial = UnitPartialPower(unit, ESSENCE_POWER_TYPE)
@@ -93,7 +83,7 @@ local function UpdateActiveSegment(owner, segment)
   end
 
   local now = GetTime()
-  local predictedFraction = Clamp01((now - start) / duration)
+  local predictedFraction = Clamp((now - start) / duration, 0, 1)
   local authoritativeFraction = GetEssencePartialFraction("player")
 
   if authoritativeFraction ~= nil then
@@ -155,7 +145,7 @@ local function StartSegmentDriver(owner, segment, partialFraction)
     previous._timeText:Hide()
   end
 
-  local normalizedPartial = Clamp01(partialFraction)
+  local normalizedPartial = Clamp(partialFraction, 0, 1)
   if previous == segment then
     local previousAuthoritative = owner._puiEssenceAuthoritativePartial or 0
     if normalizedPartial < previousAuthoritative then
@@ -215,7 +205,7 @@ local function PrepareSegment(owner, segment, texturePath)
     text:SetTextColor(1, 1, 1, 1)
     text:SetShadowOffset(1, -1)
     text:SetShadowColor(0, 0, 0, 1)
-    Secondary.ApplyResourceFont(owner, text, owner.secondaryResourceConfig)
+    Secondary.ApplyResourceFont(text, owner.secondaryResourceConfig)
     segment._timeText = text
 
     segment._puiEssenceDuration = C_DurationUtil.CreateDuration()
@@ -228,7 +218,7 @@ local function PrepareSegment(owner, segment, texturePath)
     segment._puiEssenceTextBinding = binding
   end
   segment._puiEssenceOwner = owner
-  Secondary.ApplyResourceFont(owner, segment._timeText, owner.secondaryResourceConfig)
+  Secondary.ApplyResourceFont(segment._timeText, owner.secondaryResourceConfig)
   segment._puiEssenceTextBinding:Disable()
   segment._timeText:SetText("")
   segment._timeText:Hide()
@@ -251,7 +241,7 @@ local function ApplyVisuals(owner, full, maximum, partialFraction, r, g, b, a)
     return
   end
 
-  partialFraction = Clamp01(partialFraction)
+  partialFraction = Clamp(partialFraction, 0, 1)
   local config = owner.secondaryResourceConfig
   local behavior = config.behavior
   local direction = behavior.rechargeDirection or "LTR"
@@ -402,7 +392,7 @@ local function RefreshText(owner)
   for i = 1, #segments do
     local text = segments[i]._timeText
     if text then
-      Secondary.ApplyResourceFont(owner, text, owner.secondaryResourceConfig)
+      Secondary.ApplyResourceFont(text, owner.secondaryResourceConfig)
     end
   end
 end

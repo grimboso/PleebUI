@@ -5,11 +5,9 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 
 local Theme             = ns.Theme
-local LSM               = ns.LSM
 local Presentation      = ns.Presentation
 local M                 = ns.Modules.PRD
 local Unpack            = unpack
-local _PUI_GlobalFontSig, _PUI_GlobalFontPath, _PUI_GlobalFontFlags
 local _PUI_PRD_GetNativeBarText
 local _PUI_PRD_ApplyNativeTextConfig
 local _PUI_PRD_RefreshNativeTextMouseover
@@ -460,15 +458,7 @@ local function _PUI_PRD_ApplyNativeBarTexture(self, bar, role)
 
   local cfg = self:GetBarAppearance(role)
 
-  local key = cfg.texture
-  if not key or key == "" then
-    key = "Pleebar"
-  end
-
-  local tex = LSM:Fetch("statusbar", key, true)
-  if tex then
-    bar:SetStatusBarTexture(tex)
-  end
+  bar:SetStatusBarTexture(ns.BarWidget.ResolveStatusBarTexture(cfg.texture))
 
   local sbtex = bar:GetStatusBarTexture()
   if sbtex then
@@ -594,7 +584,7 @@ local function _PUI_PRD_ApplyNativeBarEffects(self, bar, role, cfg)
   local tex = nil
   local key = self:GetBarAppearance(role).texture
   if key and key ~= "" then
-    tex = LSM:Fetch("statusbar", key, true)
+    tex = ns.BarWidget.ResolveStatusBarTexture(key)
   end
 
   local r, g, b, a = _PUI_PRD_GetEffectTint(cfg)
@@ -626,30 +616,17 @@ end
 
 local PRDBarPresentation = {}
 
-local function _PUI_PRD_ResolvePresentationFont(config)
-  config = config or {}
-
-  local path, flags = M:ResolveIconTextFont()
-  local key = config.font
-
-  if config.useGlobalFont ~= true
-    and type(key) == "string"
-    and key ~= ""
-    and key ~= "GLOBAL"
-    and key ~= ns.FontDropdown.STANDARD_FONT_KEY
-  then
-    path = LSM:Fetch(LSM.MediaType.FONT, key, true) or path
+function M.ResolveTextFont(config)
+  local flags = config.flags
+  if type(flags) ~= "string" then
+    flags = select(2, Theme.GetIconTextGlobal())
+  end
+  if flags == "NONE" then
+    flags = ""
   end
 
-  if type(config.flags) == "string" then
-    flags = config.flags == "NONE" and "" or config.flags
-  end
-
-  local size = tonumber(config.size) or 14
-  if size < 6 then size = 6 end
-  if size > 72 then size = 72 end
-
-  return path, flags or "", Theme.ResolveFontSize(size, "resourceDisplay")
+  local size = ns.Util.Clamp(tonumber(config.size) or 14, 6, 72)
+  return ns.OptionsUtil.FetchFontPath(config.font, config.useGlobalFont), flags, Theme.ResolveFontSize(size, "resourceDisplay")
 end
 
 local function _PUI_PRD_CreatePreviewBar(parent)
@@ -754,8 +731,7 @@ function PRDBarPresentation.ApplyStyle(instance, state)
   local borderSize = M:GetBarBorderThickness(style, instance.frame)
   local borderColor = M:GetBarBorderColor(style)
   local backgroundColor = style.bgColor or { 0, 0, 0, 0.65 }
-  local textureKey = appearance.texture or "Pleebar"
-  local texture = LSM:Fetch("statusbar", textureKey, true) or textureKey
+  local texture = ns.BarWidget.ResolveStatusBarTexture(appearance.texture)
 
   instance.background:SetColorTexture(
     backgroundColor[1] or backgroundColor.r or 0,
@@ -779,7 +755,7 @@ function PRDBarPresentation.ApplyStyle(instance, state)
     statusTexture:SetTexCoord(0, 1, 0, 1)
   end
 
-  local path, flags, size = _PUI_PRD_ResolvePresentationFont(state.textConfig)
+  local path, flags, size = M.ResolveTextFont(state.textConfig or {})
   local texts = { instance.leftText, instance.rightText, instance.centerText }
   for index = 1, #texts do
     local text = texts[index]
@@ -1253,91 +1229,9 @@ function M:MountHealthBar()
   self:RefreshHealthTexture()
 end
 
-function M:ResolveIconTextFont()
-  local key, flags = Theme.GetIconTextGlobal()
-
-  if not key or key == "" then
-    key = Theme.iconTextGlobal.font
-  end
-  if flags == nil or flags == "" then
-    flags = Theme.iconTextGlobal.flags
-  end
-
-  if key == ns.FontDropdown.STANDARD_FONT_KEY then
-    key = nil
-  end
-
-  if flags == "NONE" or flags == nil then
-    flags = ""
-  end
-
-  local cacheKey = tostring(key or "") .. "|" .. tostring(flags or "")
-  if _PUI_GlobalFontSig == cacheKey and type(_PUI_GlobalFontPath) == "string" then
-    return _PUI_GlobalFontPath, _PUI_GlobalFontFlags or ""
-  end
-
-  local path
-  if key then
-    path = LSM:Fetch(LSM.MediaType.FONT, key, true)
-  end
-
-  if type(path) ~= "string" or path == "" then
-    if type(key) == "string" and (key:find("\\") or key:find("/")) and key:lower():find("%.ttf") then
-      path = key
-    else
-      path = _G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
-    end
-  end
-
-  _PUI_GlobalFontSig   = cacheKey
-  _PUI_GlobalFontPath  = path
-  _PUI_GlobalFontFlags = flags
-
-  return path, flags
-end
-
--- Font helpers
 local function _EnsureFontSet(fs, cfg)
-  if not fs or not fs.SetFont then
-    return
-  end
-
-  local fontPath, fontFlags
-  local fontSize = 14
-
-  local gPath, gFlags = M:ResolveIconTextFont()
-  fontPath = gPath
-  fontFlags = gFlags
-
-  local appearanceText = cfg
-
-  if appearanceText then
-    if type(appearanceText.size) == "number" and appearanceText.size > 0 then
-      fontSize = appearanceText.size
-    end
-
-    if appearanceText.useGlobalFont ~= true and type(appearanceText.font) == "string" and appearanceText.font ~= "" and appearanceText.font ~= "GLOBAL" then
-      local fetched = LSM:Fetch(LSM.MediaType.FONT, appearanceText.font, true)
-      if type(fetched) == "string" and fetched ~= "" then
-        fontPath = fetched
-      end
-    end
-
-    if type(appearanceText.flags) == "string" then
-      if appearanceText.flags == "NONE" or appearanceText.flags == "" then
-        fontFlags = ""
-      else
-        fontFlags = appearanceText.flags
-      end
-    end
-  end
-
-  if type(fontPath) ~= "string" or fontPath == "" then
-    fontPath = gPath
-  end
-
-  fontSize = Theme.ResolveFontSize(fontSize, "resourceDisplay")
-  local sig = tostring(fontPath) .. "|" .. tostring(fontSize) .. "|" .. tostring(fontFlags)
+  local fontPath, fontFlags, fontSize = M.ResolveTextFont(cfg)
+  local sig = fontPath .. "|" .. fontSize .. "|" .. fontFlags
   if _PUI_PRD_NativeFontState[fs] ~= sig then
     _PUI_PRD_NativeFontState[fs] = sig
     ns.Theme.SetRuntimeFont(fs, fontPath, fontSize, fontFlags)
@@ -1641,7 +1535,7 @@ end
   M.RestoreBlizzardBars = P:Def("RestoreBlizzardBars", M.RestoreBlizzardBars)
   M.MountPrimaryBar = P:Def("MountPrimaryBar", M.MountPrimaryBar)
   M.MountHealthBar = P:Def("MountHealthBar", M.MountHealthBar)
-  M.ResolveIconTextFont = P:Def("ResolveIconTextFont", M.ResolveIconTextFont)
+  M.ResolveTextFont = P:Def("ResolveTextFont", M.ResolveTextFont)
   _EnsureFontSet = P:Def("_EnsureFontSet", _EnsureFontSet)
   _PUI_PRD_GetNativeBarText = P:Def("_PUI_PRD_GetNativeBarText", _PUI_PRD_GetNativeBarText)
   _PUI_PRD_ConfigureNativeTextRegion = P:Def("_PUI_PRD_ConfigureNativeTextRegion", _PUI_PRD_ConfigureNativeTextRegion)

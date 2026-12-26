@@ -361,10 +361,7 @@ local function _PCM_DB_Attach(Cooldowns)
   end
 
   local function _ClampBorderThickness(v)
-    v = tonumber(v) or 0
-    if v < 0 then v = 0 end
-    if v > 8 then v = 8 end
-    return v
+    return ns.Util.Clamp(v, 0, 8)
   end
 
   local function _GetBorderDB()

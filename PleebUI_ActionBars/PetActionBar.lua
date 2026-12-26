@@ -1,14 +1,9 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 local Core = ns.ActionBarsCore
-local KeyBound = Core.LibKeyBound
 
 local InCombatLockdown = InCombatLockdown
 local ClearOverrideBindings = ClearOverrideBindings
-local SetOverrideBindingClick = SetOverrideBindingClick
-local GetBindingKey = GetBindingKey
-local GetBindingText = GetBindingText
-local SetBinding = SetBinding
 local GetPetActionInfo = GetPetActionInfo
 local GetPetActionCooldown = GetPetActionCooldown
 local GetPetActionsUsable = GetPetActionsUsable
@@ -16,7 +11,6 @@ local PickupPetAction = PickupPetAction
 local IsPetAttackAction = IsPetAttackAction
 local CooldownFrame_Set = CooldownFrame_Set
 local ipairs = ipairs
-local select = select
 local type = type
 local tonumber = tonumber
 local math_max = math.max
@@ -35,34 +29,6 @@ local P = select(1, ns.Pleebug:DropIn(PetBar))
 
 local function GetDefaultPoint()
   return { "BOTTOM", UIParent, "BOTTOM", 0, 20 }
-end
-
-local function GetPetBinding(index)
-  return format("BONUSACTIONBUTTON%d", index)
-end
-
-local function GetShortKey(binding)
-  local key = GetBindingKey(binding)
-  if key then
-    return KeyBound:ToShortKey(key)
-  end
-  return key
-end
-
-local function UpdateHotkey(button)
-  local hotkey = button.HotKey
-  if not hotkey then return end
-
-  local key = GetShortKey(GetPetBinding(button:GetID()))
-    or GetShortKey("CLICK " .. button:GetName() .. ":LeftButton")
-
-  if key and key ~= "" then
-    hotkey:SetText(key)
-    hotkey:Show()
-  else
-    hotkey:SetText("")
-    hotkey:Hide()
-  end
 end
 
 
@@ -159,19 +125,6 @@ local function UpdatePetButtonFromTemplate(button)
   UpdatePetAction(button, GetPetActionsUsable())
 end
 
-local function OnEnter(button, ...)
-  if button.__puiOriginalOnEnter then
-    button:__puiOriginalOnEnter(...)
-  end
-  if not Core:ShouldShowActionTooltip()
-    and not GameTooltip:IsForbidden()
-    and GameTooltip:GetOwner() == button
-  then
-    GameTooltip:Hide()
-  end
-  KeyBound:Set(button)
-end
-
 local function OnDragStart(button)
   if InCombatLockdown() then return end
   if PetBar.lockActionBars and not IsModifiedClick("PICKUPACTION") then
@@ -189,50 +142,6 @@ local function OnReceiveDrag(button)
     button:SetChecked(false)
     PickupPetAction(button:GetID())
     UpdatePetAction(button, GetPetActionsUsable())
-  end
-end
-
-local function GetHotkey(button)
-  return GetShortKey(GetPetBinding(button:GetID()))
-    or GetShortKey("CLICK " .. button:GetName() .. ":LeftButton")
-end
-
-local function GetBindings(button)
-  local output = ""
-  local bindings = {
-    GetPetBinding(button:GetID()),
-    "CLICK " .. button:GetName() .. ":LeftButton",
-  }
-
-  for _, binding in ipairs(bindings) do
-    for index = 1, select("#", GetBindingKey(binding)) do
-      local key = select(index, GetBindingKey(binding))
-      if key and key ~= "" then
-        if output ~= "" then output = output .. ", " end
-        output = output .. GetBindingText(key, "KEY_")
-      end
-    end
-  end
-
-  return output
-end
-
-local function SetKey(button, key)
-  SetBinding(key, GetPetBinding(button:GetID()))
-end
-
-local function ClearBindings(button)
-  local bindings = {
-    GetPetBinding(button:GetID()),
-    "CLICK " .. button:GetName() .. ":LeftButton",
-  }
-
-  for _, binding in ipairs(bindings) do
-    local key = GetBindingKey(binding)
-    while key do
-      SetBinding(key, nil)
-      key = GetBindingKey(binding)
-    end
   end
 end
 
@@ -257,20 +166,14 @@ local function CreateButton(bar, index)
   button:SetScript("OnEvent", nil)
   button:RegisterForDrag("LeftButton", "RightButton")
 
-  button.__puiOriginalOnEnter = button:GetScript("OnEnter")
-  button:SetScript("OnEnter", OnEnter)
   button:SetScript("OnDragStart", OnDragStart)
   button:SetScript("OnReceiveDrag", OnReceiveDrag)
 
   Core:NormalizeButtonRegions(button)
+  Core:AttachAuxiliaryBindings(button, "BONUSACTIONBUTTON" .. index)
 
   button.Update = UpdatePetButtonFromTemplate
-  button.UpdateHotkeys = UpdateHotkey
-  button.SetHotkeys = UpdateHotkey
-  button.GetHotkey = GetHotkey
-  button.GetBindings = GetBindings
-  button.SetKey = SetKey
-  button.ClearBindings = ClearBindings
+  button.SetHotkeys = button.UpdateHotkeys
   button.GetActionName = GetActionName
 
   bar.buttons[index] = button
@@ -559,7 +462,7 @@ end
 function PetBar:UpdateHotkeys()
   if not self.bar then return end
   for index = 1, self.buttonCount do
-    UpdateHotkey(self.bar.buttons[index])
+    self.bar.buttons[index]:UpdateHotkeys()
   end
 end
 
@@ -688,14 +591,7 @@ function PetBar:UpdateBindings()
 
   ClearOverrideBindings(bar.frame)
   for index = 1, self.buttonCount do
-    local button = bar.buttons[index]
-    local binding = GetPetBinding(index)
-    for keyIndex = 1, select("#", GetBindingKey(binding)) do
-      local key = select(keyIndex, GetBindingKey(binding))
-      if key and key ~= "" then
-        SetOverrideBindingClick(bar.frame, false, key, button:GetName(), "LeftButton")
-      end
-    end
+    Core:BindButtonKeys(bar, bar.buttons[index], "BONUSACTIONBUTTON" .. index, "LeftButton")
   end
   self:UpdateHotkeys()
 end
@@ -763,22 +659,14 @@ PetBar.UpdateBindings = P:Def("PetBar:UpdateBindings", PetBar.UpdateBindings)
 PetBar.OnEvent = P:Def("PetBar:OnEvent", PetBar.OnEvent)
 PetBar.Disable = P:Def("PetBar:Disable", PetBar.Disable)
 GetDefaultPoint = P:Def("GetDefaultPoint", GetDefaultPoint)
-GetPetBinding = P:Def("GetPetBinding", GetPetBinding)
-GetShortKey = P:Def("GetShortKey", GetShortKey)
-UpdateHotkey = P:Def("UpdateHotkey", UpdateHotkey)
 ApplyPetActionContent = P:Def("ApplyPetActionContent", ApplyPetActionContent)
 ApplyPetActionState = P:Def("ApplyPetActionState", ApplyPetActionState)
 ApplyPetActionUsability = P:Def("ApplyPetActionUsability", ApplyPetActionUsability)
 UpdatePetAction = P:Def("UpdatePetAction", UpdatePetAction)
 UpdatePetActionState = P:Def("UpdatePetActionState", UpdatePetActionState)
 UpdatePetButtonFromTemplate = P:Def("UpdatePetButtonFromTemplate", UpdatePetButtonFromTemplate)
-OnEnter = P:Def("OnEnter", OnEnter)
 OnDragStart = P:Def("OnDragStart", OnDragStart)
 OnReceiveDrag = P:Def("OnReceiveDrag", OnReceiveDrag)
-GetHotkey = P:Def("GetHotkey", GetHotkey)
-GetBindings = P:Def("GetBindings", GetBindings)
-SetKey = P:Def("SetKey", SetKey)
-ClearBindings = P:Def("ClearBindings", ClearBindings)
 GetActionName = P:Def("GetActionName", GetActionName)
 CreateButton = P:Def("CreateButton", CreateButton)
 

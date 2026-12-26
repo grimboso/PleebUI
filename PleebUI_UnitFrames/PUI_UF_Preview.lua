@@ -200,17 +200,7 @@ local function CopyPreviewPath(path)
   return output
 end
 
-local function CopyPreviewColor(value, fallback)
-  value = type(value) == "table" and value or fallback
-  fallback = fallback or { 1, 1, 1, 1 }
-
-  return {
-    tonumber(value and (value.r or value[1])) or fallback[1] or 1,
-    tonumber(value and (value.g or value[2])) or fallback[2] or 1,
-    tonumber(value and (value.b or value[3])) or fallback[3] or 1,
-    tonumber(value and (value.a or value[4])) or fallback[4] or 1,
-  }
-end
+local CopyColor = ns.Util.CopyColor
 
 local function ResolveAuraPreviewHealthColor(context, frameColors, themeColors)
   local useClassColor
@@ -234,11 +224,11 @@ local function ResolveAuraPreviewHealthColor(context, frameColors, themeColors)
     local classColor = classToken and RAID_CLASS_COLORS[classToken]
 
     if classColor then
-      return CopyPreviewColor(classColor, { 1, 1, 1, 1 })
+      return CopyColor(classColor, { 1, 1, 1, 1 })
     end
   end
 
-  return CopyPreviewColor(frameColors.healthBar, themeColors.healthBar)
+  return CopyColor(frameColors.healthBar, themeColors.healthBar)
 end
 
 local function ResolveAuraPreviewNameColor(context, frameColors, themeColors)
@@ -259,11 +249,11 @@ local function ResolveAuraPreviewNameColor(context, frameColors, themeColors)
     local classColor = classToken and RAID_CLASS_COLORS[classToken]
 
     if classColor then
-      return CopyPreviewColor(classColor, { 1, 1, 1, 1 })
+      return CopyColor(classColor, { 1, 1, 1, 1 })
     end
   end
 
-  return CopyPreviewColor(colors.nameText, themeColors.nameText)
+  return CopyColor(colors.nameText, themeColors.nameText)
 end
 
 local function CreatePreviewBorder(frame)
@@ -1189,9 +1179,9 @@ local function BuildAuraPreviewFrame(box, canvas, context)
   local frameColors = type(frameDB.colors) == "table" and frameDB.colors or themeColors
   local healthColor = ResolveAuraPreviewHealthColor(context, frameColors, themeColors)
   local nameColor = ResolveAuraPreviewNameColor(context, frameColors, themeColors)
-  local missingColor = CopyPreviewColor(frameColors.healthMissing, themeColors.healthMissing)
-  local borderColor = CopyPreviewColor(frameColors.borderColor or frameColors.border, themeColors.border)
-  local powerColor = CopyPreviewColor(Theme.GetColors().accent, { 0.20, 0.65, 1.00, 1 })
+  local missingColor = CopyColor(frameColors.healthMissing, themeColors.healthMissing)
+  local borderColor = CopyColor(frameColors.borderColor or frameColors.border, themeColors.border)
+  local powerColor = CopyColor(Theme.GetColors().accent, { 0.20, 0.65, 1.00, 1 })
   local layout = ns.UFStyle.CalculateFrameLayout(frameDB, context.styleDB, {
     forceNoPower = forceNoPower,
   })
@@ -3806,7 +3796,6 @@ function Preview.PLAYER_REGEN_DISABLED()
 end
 
 CopyPreviewPath = P:Def("CopyPreviewPath", CopyPreviewPath)
-CopyPreviewColor = P:Def("CopyPreviewColor", CopyPreviewColor)
 ResolveAuraPreviewHealthColor = P:Def("ResolveAuraPreviewHealthColor", ResolveAuraPreviewHealthColor)
 ResolveAuraPreviewNameColor = P:Def("ResolveAuraPreviewNameColor", ResolveAuraPreviewNameColor)
 CreatePreviewBorder = P:Def("CreatePreviewBorder", CreatePreviewBorder)

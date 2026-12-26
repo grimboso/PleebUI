@@ -10,7 +10,6 @@ local AuraWidget = ns.AuraWidget
 local Glow = ns.Glow
 local BarWidget = ns.BarWidget
 local Theme = ns.Theme
-local LSM = ns.LSM
 local Round = ns.Pixel.Round
 local P = select(1, ns.Pleebug:DropIn(Cooldowns, { name = "PCM", bucket = "ConsumableTracker" }))
 
@@ -997,7 +996,7 @@ local function RefreshMover()
 end
 
 local function RefreshCooldownFont(cfg)
-  local fontPath = LSM:Fetch("font", cfg.font, true) or STANDARD_TEXT_FONT
+  local fontPath = ns.OptionsUtil.FetchFontPath(cfg.font)
   local fontSize = Theme.ResolveFontSize(cfg.cooldownFontSize, "cooldownManager")
 
   COOLDOWN_FONT_STYLE.font = cfg.font

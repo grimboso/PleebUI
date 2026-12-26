@@ -197,7 +197,7 @@ function SegmentPicker.ShowRunSummaryTooltip(row, saved)
   GameTooltip:Show()
 end
 
-local Clamp = ns.DamageMeterUtil.Clamp
+local Clamp = ns.Util.Clamp
 local GetWindowDB = Config.GetWindowDB
 local GetWindowSelection = Sessions.GetWindowSelection
 local WindowSelectionsEqual = Sessions.WindowSelectionsEqual

@@ -155,11 +155,6 @@ local function _SB_RegisterMover(id, f, cfg)
     _SB_ApplyAnchor(f, cfg, 0)
   end
 
-  local function CopyColor(color)
-    if type(color) ~= "table" then return nil end
-    return { color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a }
-  end
-
   local moverOpts = {
     moduleKey = "pcm",
     moduleLabel = "Cooldown Manager",
@@ -274,8 +269,8 @@ local function _SB_RegisterMover(id, f, cfg)
         return {
           texture = cfg.texture,
           borderSize = cfg.borderSize or 2,
-          borderColor = CopyColor(cfg.borderColor),
-          backgroundColor = CopyColor(cfg.backgroundColor),
+          borderColor = ns.Util.CopyValue(cfg.borderColor),
+          backgroundColor = ns.Util.CopyValue(cfg.backgroundColor),
         }
       end,
       applyDesign = function(design)
@@ -284,8 +279,8 @@ local function _SB_RegisterMover(id, f, cfg)
           cfg.texture = design.texture
         end
         if design.borderSize ~= nil then cfg.borderSize = Round(design.borderSize) end
-        if type(design.borderColor) == "table" then cfg.borderColor = CopyColor(design.borderColor) end
-        if type(design.backgroundColor) == "table" then cfg.backgroundColor = CopyColor(design.backgroundColor) end
+        if type(design.borderColor) == "table" then cfg.borderColor = ns.Util.CopyColor(design.borderColor) end
+        if type(design.backgroundColor) == "table" then cfg.backgroundColor = ns.Util.CopyColor(design.backgroundColor) end
         Cooldowns:SpellBars_RefreshBar(id, { presentation = true })
         FrameUtil:RefreshGhostMover(key)
       end,

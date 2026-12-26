@@ -1,20 +1,14 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 local Core = ns.ActionBarsCore
-local KeyBound = Core.LibKeyBound
 
 local InCombatLockdown = InCombatLockdown
 local ClearOverrideBindings = ClearOverrideBindings
-local SetOverrideBindingClick = SetOverrideBindingClick
-local GetBindingKey = GetBindingKey
-local GetBindingText = GetBindingText
-local SetBinding = SetBinding
 local GetNumShapeshiftForms = GetNumShapeshiftForms
 local GetShapeshiftFormInfo = GetShapeshiftFormInfo
 local GetShapeshiftFormCooldown = GetShapeshiftFormCooldown
 local CooldownFrame_Set = CooldownFrame_Set
 local ipairs = ipairs
-local select = select
 local type = type
 local format = string.format
 local math_max = math.max
@@ -35,34 +29,6 @@ local function GetDefaultPoint()
     return { "RIGHT", mainBar, "LEFT", -10, 0 }
   end
   return { "BOTTOM", UIParent, "BOTTOM", -300, 80 }
-end
-
-local function GetStanceBinding(index)
-  return format("SHAPESHIFTBUTTON%d", index)
-end
-
-local function GetShortKey(binding)
-  local key = GetBindingKey(binding)
-  if key then
-    return KeyBound:ToShortKey(key)
-  end
-  return key
-end
-
-local function UpdateHotkey(button)
-  local hotkey = button.HotKey
-  if not hotkey then return end
-
-  local key = GetShortKey(GetStanceBinding(button:GetID()))
-    or GetShortKey("CLICK " .. button:GetName() .. ":LeftButton")
-
-  if key and key ~= "" then
-    hotkey:SetText(key)
-    hotkey:Show()
-  else
-    hotkey:SetText("")
-    hotkey:Hide()
-  end
 end
 
 local function UpdateStanceState(button)
@@ -96,63 +62,6 @@ local function UpdateStanceCooldown(button)
   CooldownFrame_Set(button.cooldown, start, duration, enable)
 end
 
-local function OnEnter(button, ...)
-  if button.__puiOriginalOnEnter then
-    button:__puiOriginalOnEnter(...)
-  end
-  if not Core:ShouldShowActionTooltip()
-    and not GameTooltip:IsForbidden()
-    and GameTooltip:GetOwner() == button
-  then
-    GameTooltip:Hide()
-  end
-  KeyBound:Set(button)
-end
-
-local function GetHotkey(button)
-  return GetShortKey(GetStanceBinding(button:GetID()))
-    or GetShortKey("CLICK " .. button:GetName() .. ":LeftButton")
-end
-
-local function GetBindings(button)
-  local output = ""
-  local bindings = {
-    GetStanceBinding(button:GetID()),
-    "CLICK " .. button:GetName() .. ":LeftButton",
-  }
-
-  for _, binding in ipairs(bindings) do
-    for index = 1, select("#", GetBindingKey(binding)) do
-      local key = select(index, GetBindingKey(binding))
-      if key and key ~= "" then
-        if output ~= "" then output = output .. ", " end
-        output = output .. GetBindingText(key, "KEY_")
-      end
-    end
-  end
-
-  return output
-end
-
-local function SetKey(button, key)
-  SetBinding(key, GetStanceBinding(button:GetID()))
-end
-
-local function ClearBindings(button)
-  local bindings = {
-    GetStanceBinding(button:GetID()),
-    "CLICK " .. button:GetName() .. ":LeftButton",
-  }
-
-  for _, binding in ipairs(bindings) do
-    local key = GetBindingKey(binding)
-    while key do
-      SetBinding(key, nil)
-      key = GetBindingKey(binding)
-    end
-  end
-end
-
 local function GetActionName(button)
   local _, _, _, spellID = GetShapeshiftFormInfo(button:GetID())
   local spellName = spellID and C_Spell.GetSpellName(spellID)
@@ -169,18 +78,11 @@ local function CreateButton(bar, index)
   button:UnregisterAllEvents()
   button:SetScript("OnEvent", nil)
 
-  button.__puiOriginalOnEnter = button:GetScript("OnEnter")
-  button:SetScript("OnEnter", OnEnter)
-
   Core:NormalizeButtonRegions(button)
+  Core:AttachAuxiliaryBindings(button, "SHAPESHIFTBUTTON" .. index)
 
   button.Update = UpdateStanceState
   button.UpdateCooldown = UpdateStanceCooldown
-  button.UpdateHotkeys = UpdateHotkey
-  button.GetHotkey = GetHotkey
-  button.GetBindings = GetBindings
-  button.SetKey = SetKey
-  button.ClearBindings = ClearBindings
   button.GetActionName = GetActionName
 
   bar.buttons[index] = button
@@ -325,7 +227,7 @@ function StanceBar:UpdateHotkeys()
   if not self.bar then return end
   for _, button in ipairs(self.bar.buttons) do
     if button:IsShown() then
-      UpdateHotkey(button)
+      button:UpdateHotkeys()
     end
   end
 end
@@ -516,14 +418,7 @@ function StanceBar:UpdateBindings()
   ClearOverrideBindings(bar.frame)
   local count = GetNumShapeshiftForms()
   for index = 1, count do
-    local button = bar.buttons[index]
-    local binding = GetStanceBinding(index)
-    for keyIndex = 1, select("#", GetBindingKey(binding)) do
-      local key = select(keyIndex, GetBindingKey(binding))
-      if key and key ~= "" then
-        SetOverrideBindingClick(bar.frame, false, key, button:GetName(), "LeftButton")
-      end
-    end
+    Core:BindButtonKeys(bar, bar.buttons[index], "SHAPESHIFTBUTTON" .. index, "LeftButton")
   end
   self:UpdateHotkeys()
 end
@@ -580,16 +475,8 @@ StanceBar.UpdateBindings = P:Def("StanceBar:UpdateBindings", StanceBar.UpdateBin
 StanceBar.OnEvent = P:Def("StanceBar:OnEvent", StanceBar.OnEvent)
 StanceBar.Disable = P:Def("StanceBar:Disable", StanceBar.Disable)
 GetDefaultPoint = P:Def("GetDefaultPoint", GetDefaultPoint)
-GetStanceBinding = P:Def("GetStanceBinding", GetStanceBinding)
-GetShortKey = P:Def("GetShortKey", GetShortKey)
-UpdateHotkey = P:Def("UpdateHotkey", UpdateHotkey)
 UpdateStanceState = P:Def("UpdateStanceState", UpdateStanceState)
 UpdateStanceCooldown = P:Def("UpdateStanceCooldown", UpdateStanceCooldown)
-OnEnter = P:Def("OnEnter", OnEnter)
-GetHotkey = P:Def("GetHotkey", GetHotkey)
-GetBindings = P:Def("GetBindings", GetBindings)
-SetKey = P:Def("SetKey", SetKey)
-ClearBindings = P:Def("ClearBindings", ClearBindings)
 GetActionName = P:Def("GetActionName", GetActionName)
 CreateButton = P:Def("CreateButton", CreateButton)
 

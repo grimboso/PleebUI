@@ -229,11 +229,7 @@ Theme.DefaultColors = Theme.DefaultColors or {
   borderSize = 1,
 }
 
-local function _PUI_CopyColor(src)
-  return { src[1], src[2], src[3], src[4] }
-end
-_PUI_CopyColor = PUI_OptionsProfiler:Def("_PUI_CopyColor", _PUI_CopyColor)
-
+local CopyColor = ns.Util.CopyColor
 
 local function _PUI_CopyColorWithAlpha(src, alphaMultiplier)
   return {
@@ -260,7 +256,7 @@ _PUI_BlendControlColor = PUI_OptionsProfiler:Def("_PUI_BlendControlColor", _PUI_
 local function _PUI_CopyColors(src)
   local out = {}
   for k, v in pairs(src) do
-    out[k] = type(v) == "table" and _PUI_CopyColor(v) or v
+    out[k] = type(v) == "table" and CopyColor(v) or v
   end
   return out
 end
@@ -273,7 +269,7 @@ local function DeriveControlColors(colors)
   colors.disabledControl = _PUI_CopyColorWithAlpha(colors.control, 0.45)
   colors.disabledBorder = _PUI_CopyColorWithAlpha(colors.border, 0.45)
   colors.disabledControlBorder = _PUI_CopyColorWithAlpha(colors.controlBorder, 0.45)
-  colors.selection = _PUI_CopyColor(colors.accent)
+  colors.selection = CopyColor(colors.accent)
   colors.hoverBorder = _PUI_BlendControlColor(colors.controlBorder, colors.accent, 0.35)
   colors.hoverControl = _PUI_BlendControlColor(colors.control, colors.accent, 0.08)
   colors.pressedControl = _PUI_BlendControlColor(colors.control, colors.accent, 0.16)
@@ -304,7 +300,7 @@ function Theme.GetColors()
   local function ApplyColorOverride(dstKey, srcKey)
     local src = sdb[srcKey]
     if type(src) == "table" then
-      colors[dstKey] = _PUI_CopyColor(src)
+      colors[dstKey] = CopyColor(src)
     end
   end
   ApplyColorOverride = PUI_OptionsProfiler:DefCallback("Theme.GetColors > ApplyColorOverride", ApplyColorOverride)
@@ -1144,7 +1140,7 @@ function Theme.ApplyFont(fs, role, size, outline, scope)
 
   if fontSlug and not style:find("SLUG", 1, true) then style = style == "" and "SLUG" or style .. ", SLUG" end
 
-  fs:SetFont(LSM:Fetch("font", font, true), size, style)
+  fs:SetFont(ns.OptionsUtil.FetchFontPath(font), size, style)
 
   if fs:GetObjectType() == "FontString" then
     if wantShadow then
@@ -1351,13 +1347,6 @@ function ns.Theme.GetEdgeSize()
   return 1
 end
 ns.Theme.GetEdgeSize = PUI_OptionsProfiler:Def("ns.Theme.GetEdgeSize", ns.Theme.GetEdgeSize)
-
-
-function Theme.UnpackColor(color)
-  return color[1], color[2], color[3], color[4] or 1
-end
-Theme.UnpackColor = PUI_OptionsProfiler:Def("Theme.UnpackColor", Theme.UnpackColor)
-
 
 ns.FontDropdown = {
   STANDARD_FONT_KEY = "__PUI_STANDARD_FONT__",
@@ -1668,8 +1657,7 @@ _PUI_GetAreaDelta = PUI_OptionsProfiler:Def("_PUI_GetAreaDelta", _PUI_GetAreaDel
 
 
 local function ApplyTooltips(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
+  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
   local delta = _PUI_GetAreaDelta(db, area)
   local flags = area.flags
@@ -1689,8 +1677,7 @@ ApplyTooltips = PUI_OptionsProfiler:Def("ApplyTooltips", ApplyTooltips)
 
 
 local function ApplyFriendsList(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
+  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
   local delta = _PUI_GetAreaDelta(db, area)
   local flags = area.flags
@@ -1711,8 +1698,7 @@ ApplyFriendsList = PUI_OptionsProfiler:Def("ApplyFriendsList", ApplyFriendsList)
 
 
 local function ApplyChat(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
+  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
   local delta = _PUI_GetAreaDelta(db, area)
 
@@ -1764,8 +1750,7 @@ ApplyChat = PUI_OptionsProfiler:Def("ApplyChat", ApplyChat)
 
 
 local function ApplyQuestText(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
+  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
   local delta = _PUI_GetAreaDelta(db, area)
   local flags = area.flags
@@ -1778,8 +1763,7 @@ ApplyQuestText = PUI_OptionsProfiler:Def("ApplyQuestText", ApplyQuestText)
 
 
 local function ApplyObjectiveTracker(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
+  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
   local delta = _PUI_GetAreaDelta(db, area)
   local flags = area.flags
@@ -1795,8 +1779,7 @@ ApplyObjectiveTracker = PUI_OptionsProfiler:Def("ApplyObjectiveTracker", ApplyOb
 
 
 local function ApplyAdventureGuide(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
+  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
   local delta = _PUI_GetAreaDelta(db, area)
   local flags = area.flags
@@ -1820,8 +1803,7 @@ ApplyAdventureGuide = PUI_OptionsProfiler:Def("ApplyAdventureGuide", ApplyAdvent
 
 
 local function ApplyCharacterPanel(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
+  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
   local delta = _PUI_GetAreaDelta(db, area)
   local flags = area.flags
@@ -1845,8 +1827,7 @@ ApplyCharacterPanel = PUI_OptionsProfiler:Def("ApplyCharacterPanel", ApplyCharac
 
 
 local function ApplyReputation(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
+  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
   local delta = _PUI_GetAreaDelta(db, area)
   local flags = area.flags
@@ -1867,8 +1848,7 @@ ApplyReputation = PUI_OptionsProfiler:Def("ApplyReputation", ApplyReputation)
 
 
 local function ApplySpellbook(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
+  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
   local delta = _PUI_GetAreaDelta(db, area)
   local flags = area.flags
@@ -1894,8 +1874,7 @@ ApplySpellbook = PUI_OptionsProfiler:Def("ApplySpellbook", ApplySpellbook)
 
 
 local function ApplyAchievements(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
+  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
   local delta = _PUI_GetAreaDelta(db, area)
   local flags = area.flags
@@ -1919,8 +1898,7 @@ ApplyAchievements = PUI_OptionsProfiler:Def("ApplyAchievements", ApplyAchievemen
 
 
 local function ApplyTalentTree(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
+  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
   local delta = _PUI_GetAreaDelta(db, area)
   local flags = area.flags
@@ -1964,8 +1942,7 @@ _PUI_ApplyFontObjectsByPrefixKeepSize = PUI_OptionsProfiler:Def("_PUI_ApplyFontO
 
 
 local function ApplySystemFont(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
+  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
   local delta = _PUI_GetAreaDelta(db, area)
   local flags = area.flags
@@ -1976,8 +1953,7 @@ ApplySystemFont = PUI_OptionsProfiler:Def("ApplySystemFont", ApplySystemFont)
 
 
 local function ApplyGameFont(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
+  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
   local delta = _PUI_GetAreaDelta(db, area)
   local flags = area.flags
@@ -1988,8 +1964,7 @@ ApplyGameFont = PUI_OptionsProfiler:Def("ApplyGameFont", ApplyGameFont)
 
 
 local function ApplyCombatTextFont(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
+  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
   local delta = _PUI_GetAreaDelta(db, area)
   local flags = area.flags
@@ -2001,8 +1976,7 @@ ApplyCombatTextFont = PUI_OptionsProfiler:Def("ApplyCombatTextFont", ApplyCombat
 
 
 local function ApplyGameNormalNumberFont(db, area)
-  local fontKey  = ns.OptionsUtil.ResolveFontKey(area.font, area.useGlobalFont)
-  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey, false)
+  local fontPath = ns.OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
 
   local delta = _PUI_GetAreaDelta(db, area)
   local flags = area.flags
@@ -3179,7 +3153,7 @@ function Theme.GetColorPresetPreviewColors(key)
   local colors = _PUI_CopyColors(Theme.DefaultColors)
 
   for dbKey, runtimeKey in pairs(COLOR_PRESET_PREVIEW_KEYS) do
-    colors[runtimeKey] = _PUI_CopyColor(source[dbKey] or Theme.DefaultColors[runtimeKey])
+    colors[runtimeKey] = CopyColor(source[dbKey] or Theme.DefaultColors[runtimeKey])
   end
   DeriveControlColors(colors)
 
@@ -3201,7 +3175,7 @@ function Theme.ApplyColorPreset(key)
   end
 
   for dbKey, color in pairs(preset.colors or {}) do
-    skinDB[dbKey] = _PUI_CopyColor(color)
+    skinDB[dbKey] = CopyColor(color)
   end
 
   _PUI_ThemeColorsCache = nil

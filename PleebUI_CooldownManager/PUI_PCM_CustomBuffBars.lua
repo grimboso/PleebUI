@@ -26,7 +26,6 @@ local Glow = ns.Glow
 local AuraSlotDriver = ns.AuraSlotDriver
 local BarWidget = ns.BarWidget
 local FrameUtil = ns.FrameUtil
-local LSM = ns.LSM
 local PCMRuntime = ns.PCMRuntime
 local Presentation = ns.Presentation
 local PCMPresentation = ns.PCMPresentation
@@ -900,30 +899,22 @@ local function _CustomBars_RegisterMover(id, f, cfg)
         FrameUtil:RefreshGhostMover(key)
       end,
       getDesign = function()
-        local function CopyColor(color)
-          if type(color) ~= "table" then return nil end
-          return { color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a }
-        end
         return {
           texture = cfg.stackTexture or cfg.durationTexture,
           borderSize = cfg.borderSize,
-          borderColor = CopyColor(cfg.borderColor),
-          backgroundColor = CopyColor(cfg.backgroundColor),
+          borderColor = ns.Util.CopyValue(cfg.borderColor),
+          backgroundColor = ns.Util.CopyValue(cfg.backgroundColor),
         }
       end,
       applyDesign = function(design)
         if type(design) ~= "table" then return end
-        local function CopyColor(color)
-          if type(color) ~= "table" then return nil end
-          return { color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a }
-        end
         if design.texture ~= nil then
           cfg.stackTexture = design.texture
           cfg.durationTexture = design.texture
         end
         if design.borderSize ~= nil then cfg.borderSize = Round(design.borderSize) end
-        if type(design.borderColor) == "table" then cfg.borderColor = CopyColor(design.borderColor) end
-        if type(design.backgroundColor) == "table" then cfg.backgroundColor = CopyColor(design.backgroundColor) end
+        if type(design.borderColor) == "table" then cfg.borderColor = ns.Util.CopyColor(design.borderColor) end
+        if type(design.backgroundColor) == "table" then cfg.backgroundColor = ns.Util.CopyColor(design.backgroundColor) end
         API.RebuildCustomBars()
         FrameUtil:RefreshGhostMover(key)
       end,
@@ -1267,15 +1258,7 @@ function _customBarsAuraDriver:SetSlotAttached(sub, attached)
 end
 
 function _customBarsAuraDriver:ApplyFont(target, fontKey, fontSize, fontFlags)
-  if fontKey == Theme.STANDARD_FONT_KEY then
-    fontKey = nil
-  end
-
-  local fontPath = fontKey and LSM:Fetch("font", fontKey, true)
-    or LSM:Fetch("font", Theme.STANDARD_FONT_KEY, true)
-  if not fontPath and GameFontNormal then
-    fontPath = GameFontNormal:GetFont()
-  end
+  local fontPath = ns.OptionsUtil.FetchFontPath(fontKey)
 
   if fontFlags == "NONE" then
     fontFlags = nil

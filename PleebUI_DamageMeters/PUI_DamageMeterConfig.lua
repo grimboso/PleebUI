@@ -14,7 +14,7 @@ local MAX_WINDOWS = Constants.MAX_WINDOWS
 local BREAKDOWN_ROW_POOL_SIZE = Constants.BREAKDOWN_ROW_POOL_SIZE
 local METER_NAMES = Constants.METER_NAMES
 local SESSION_TYPES = Constants.SESSION_TYPES
-local Clamp = ns.DamageMeterUtil.Clamp
+local Clamp = ns.Util.Clamp
 local Round = ns.Pixel.Round
 
 local DEFAULT_WINDOW_POSITIONS = {

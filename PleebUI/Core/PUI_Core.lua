@@ -1063,7 +1063,7 @@ local function RefreshRuntimeFontSlugNotice()
   frame.toggle:SetEnabled(not InCombatLockdown())
   frame.status:SetText("Runtime text: " .. (enabled and "SLUG enabled" or "SLUG disabled")
     .. (InCombatLockdown() and "\nYou can compare rendering again after combat." or ""))
-  local font = ns.LSM:Fetch("font", ns.Theme.GetFont())
+  local font = ns.OptionsUtil.FetchFontPath(nil, true)
   local size = ns.Theme.ResolveFontSize(16, "general")
   frame.demoOn:SetFont(font, size, "OUTLINE, SLUG")
   frame.demoOff:SetFont(font, size, "OUTLINE")
@@ -1094,7 +1094,7 @@ local function CreateRuntimeFontSlugNotice()
       label.__puiOptionsFontOwned = true
       Theme.ApplyFont(label, role)
     else
-      label:SetFont(ns.LSM:Fetch("font", Theme.GetFont()), Theme.ResolveFontSize(16, "general"), "OUTLINE")
+      label:SetFont(ns.OptionsUtil.FetchFontPath(nil, true), Theme.ResolveFontSize(16, "general"), "OUTLINE")
     end
     local color = Theme.GetColors().text
     label:SetTextColor(color[1], color[2], color[3], color[4])

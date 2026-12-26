@@ -211,11 +211,7 @@ function CharacterSheet:GetShowSocketStrip()
   return not csdb or csdb.showSocketStrip ~= false
 end
 
-local function _Clamp01(v)
-  if v < 0 then return 0 end
-  if v > 1 then return 1 end
-  return v
-end
+local Clamp = ns.Util.Clamp
 
 local function ColorFromTheme(token, fallback)
   local colors = Theme.GetColors()
@@ -251,7 +247,7 @@ local function ColorFromTheme(token, fallback)
     a = fallback and fallback[4] or 1
   end
 
-  r, g, b, a = _Clamp01(r), _Clamp01(g), _Clamp01(b), _Clamp01(a)
+  r, g, b, a = Clamp(r, 0, 1), Clamp(g, 0, 1), Clamp(b, 0, 1), Clamp(a, 0, 1)
   cached = { r, g, b, a }
   CS_COLOR_CACHE[token] = cached
   return r, g, b, a
@@ -3602,7 +3598,6 @@ end
   CS_SetupPaperDollValueHooks = P:Def("CS_SetupPaperDollValueHooks", CS_SetupPaperDollValueHooks)
   ColorFromTheme = P:Def("ColorFromTheme", ColorFromTheme)
   GetTextColor = P:Def("GetTextColor", GetTextColor)
-  _Clamp01 = P:Def("_Clamp01", _Clamp01)
   CS_BG = P:Def("CS_BG", CS_BG)
   CS_CONTROL = P:Def("CS_CONTROL", CS_CONTROL)
   CS_B = P:Def("CS_B", CS_B)

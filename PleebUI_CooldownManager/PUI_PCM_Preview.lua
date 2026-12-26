@@ -51,7 +51,6 @@ local P = select(1, ns.Pleebug:DropIn(PCMPreview, {
 }))
 
 local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8x8"
-local FALLBACK_BAR_TEXTURE = Theme.GetBarTexture()
 
 local VIEWERS = {
   {
@@ -89,29 +88,9 @@ local function PCMPreview_GetEntryPath(entry, fallbackGroupID)
   }
 end
 
-local function PCMPreview_Clamp(value, minimum, maximum)
-  value = tonumber(value) or minimum
+local Clamp = ns.Util.Clamp
 
-  if value < minimum then
-    return minimum
-  end
-
-  if value > maximum then
-    return maximum
-  end
-
-  return value
-end
-
-local function PCMPreview_GlowColor(color, fallback)
-  color = type(color) == "table" and color or fallback or { 1, 1, 1, 1 }
-  return {
-    tonumber(color[1] or color.r) or 1,
-    tonumber(color[2] or color.g) or 1,
-    tonumber(color[3] or color.b) or 1,
-    tonumber(color[4] or color.a) or 1,
-  }
-end
+local UnpackColor = ns.Util.UnpackColor
 
 local function PCMPreview_ConfigureGlow(owner, frame, width, height, style, color, design, thickness)
   style = style or "NONE"
@@ -122,7 +101,7 @@ local function PCMPreview_ConfigureGlow(owner, frame, width, height, style, colo
     return
   end
 
-  color = PCMPreview_GlowColor(color, { 1, 0.55, 0.1, 1 })
+  color = ns.Util.CopyColor(color, { 1, 0.55, 0.1, 1 })
   if not owner.__puiPCMPreviewGlow then
     owner.__puiPCMPreviewGlow = Glow.Create(
       frame,
@@ -204,26 +183,13 @@ local function PCMPreview_UpdateCueGlow(owner, phase)
 end
 
 local function PCMPreview_GetDisplayScale(panel)
-  local zoom = PCMPreview_Clamp(
+  local zoom = Clamp(
     panel and panel.__puiPCMPreviewZoom or 1,
     0.25,
     2
   )
 
   return zoom / Theme.GetOptionsUIScale()
-end
-
-local function PCMPreview_ColorComponents(color, fallback)
-  fallback = fallback or { 1, 1, 1, 1 }
-
-  if type(color) ~= "table" then
-    return fallback[1], fallback[2], fallback[3], fallback[4]
-  end
-
-  return color.r or color[1] or fallback[1],
-    color.g or color[2] or fallback[2],
-    color.b or color[3] or fallback[3],
-    color.a or color[4] or fallback[4]
 end
 
 local function PCMPreview_GetSafeSpellTexture(spellID)
@@ -255,7 +221,7 @@ local function PCMPreview_GetFontConfig(root, viewerKey, role)
 end
 
 local function PCMPreview_ApplyFont(fontString, config, role, fallbackSize, zoom)
-  local size = PCMPreview_Clamp(
+  local size = Clamp(
     (config and config.size or fallbackSize) * (tonumber(zoom) or 1),
     4,
     96
@@ -264,18 +230,12 @@ local function PCMPreview_ApplyFont(fontString, config, role, fallbackSize, zoom
   local flags = config and config.flags
 
   if type(font) == "string" and font ~= "" then
-    local path = ns.LSM:Fetch("font", font, true)
-
-    if path then
-      ns.Theme.SetRuntimeFont(fontString, path, size, flags or "OUTLINE")
-    else
-      Theme.ApplyFont(fontString, role, size, flags or "OUTLINE")
-    end
+    ns.Theme.SetRuntimeFont(fontString, ns.OptionsUtil.FetchFontPath(font), size, flags or "OUTLINE")
   else
     Theme.ApplyFont(fontString, role, size, flags or "OUTLINE")
   end
 
-  local r, g, b, a = PCMPreview_ColorComponents(
+  local r, g, b, a = UnpackColor(
     config and config.color,
     { 1, 1, 1, 1 }
   )
@@ -305,7 +265,7 @@ local function PCMPreview_ApplyBackdrop(frame, background, border, thickness)
   Theme.SetSquareBackdrop(frame, {
     bg = background,
     border = border,
-  }, PCMPreview_Clamp(thickness or Theme.GetEdgeSize(), 1, 6))
+  }, Clamp(thickness or Theme.GetEdgeSize(), 1, 6))
 end
 
 local function PCMPreview_GetGroupEntries(viewerKey, groupID)
@@ -421,8 +381,8 @@ local function PCMPreview_UpdateOrderDrag(box)
   drag.frame:ClearAllPoints()
   drag.frame:SetPoint(
     "CENTER", drag.content, "BOTTOMLEFT",
-    PCMPreview_Clamp(x - left, insetX, width - insetX),
-    PCMPreview_Clamp(y - bottom, insetY, height - insetY)
+    Clamp(x - left, insetX, width - insetX),
+    Clamp(y - bottom, insetY, height - insetY)
   )
 end
 
@@ -696,7 +656,7 @@ local function PCMPreview_CreateBar(parent)
   durationStatus:SetPoint("BOTTOMRIGHT", durationFrame, "BOTTOMRIGHT", -2, 2)
   durationStatus:SetMinMaxValues(0, 1)
   durationStatus:SetValue(1)
-  durationStatus:SetStatusBarTexture(FALLBACK_BAR_TEXTURE)
+  durationStatus:SetStatusBarTexture(Theme.GetBarTexture())
   durationStatus:SetFrameLevel(durationFrame:GetFrameLevel() + 1)
 
   durationValueText:SetPoint("CENTER", durationStatus, "CENTER", 0, 0)
@@ -783,21 +743,21 @@ local function PCMPreview_GetViewerStyle(root, viewerKey, defaultWidth)
   end
 
   return {
-    iconSize = PCMPreview_Clamp(
+    iconSize = Clamp(
       sizes[viewerKey] or style.iconSize or 36,
       ownedViewer and 8 or 12,
       ownedViewer and 96 or 86
     ),
-    spacing = PCMPreview_Clamp(
+    spacing = Clamp(
       spacings[viewerKey] or style.iconSpacing or 2,
       ownedViewer and -20 or 0,
       ownedViewer and 40 or 8
     ),
-    columns = PCMPreview_Clamp(columnCount, 0, 40),
+    columns = Clamp(columnCount, 0, 40),
     growth = growthMode,
     rowGrowth = rowGrowthMode,
     widthMode = widthMode,
-    fixedWidth = PCMPreview_Clamp(
+    fixedWidth = Clamp(
       fixedWidths[viewerKey] or defaultWidth,
       ownedViewer and 1 or 120,
       1000
@@ -813,7 +773,7 @@ local function PCMPreview_GetViewerBorder(root, viewerKey)
 
   return {
     enabled = config.enabled ~= false,
-    thickness = PCMPreview_Clamp(config.thickness or 2, 0, 8),
+    thickness = Clamp(config.thickness or 2, 0, 8),
     color = config.color or { 0.20, 0.20, 0.24, 1 },
   }
 end
@@ -1009,15 +969,15 @@ local function PCMPreview_ConfigureViewerPanel(box, panel, definition, root)
     local record = IconSettings:GetRecordForEntry(entry, false)
     local effectiveSwipe = IconSettings:ResolveSwipeSettings(record and record.swipe, swipe, false)
     local appearance = record and record.appearance
-    local bgR, bgG, bgB, bgA = PCMPreview_ColorComponents(
+    local bgR, bgG, bgB, bgA = UnpackColor(
       background,
       { 0, 0, 0, 0.35 }
     )
-    local borderR, borderG, borderB, borderA = PCMPreview_ColorComponents(
+    local borderR, borderG, borderB, borderA = UnpackColor(
       iconBorder,
       { 0, 0, 0, 1 }
     )
-    local swipeR, swipeG, swipeB, swipeA = PCMPreview_ColorComponents(
+    local swipeR, swipeG, swipeB, swipeA = UnpackColor(
       effectiveSwipe.cooldownColor,
       { 0, 0, 0, 0.8 }
     )
@@ -1219,7 +1179,7 @@ local function PCMPreview_ConfigureBuffIconPanel(box, panel, root, pcmRoot)
     local record = IconSettings:GetRecordForEntry(entry, false)
     local appearance = record and record.appearance or nil
     local swipe = IconSettings:ResolveSwipeSettings(record and record.swipe, PCMPreview_GetViewerSwipe(pcmRoot, viewerKey), true)
-    local br, bg, bb, ba = PCMPreview_ColorComponents(viewerBorder.color, { 0, 0, 0, 1 })
+    local br, bg, bb, ba = UnpackColor(viewerBorder.color, { 0, 0, 0, 1 })
 
     local customTexture = appearance and appearance.texture or nil
     icon.icon:SetTexture(customTexture or entry.texture)
@@ -1244,10 +1204,10 @@ local function PCMPreview_ConfigureBuffIconPanel(box, panel, root, pcmRoot)
     icon.__puiPCMPreviewGlowState = nil
     icon.__puiPCMPreviewResolvedSwipe = nil
     icon.cooldown:SetDrawEdge(swipe.showDuration and swipe.durationEdge)
-    local er, eg, eb, ea = PCMPreview_ColorComponents(swipe.durationEdgeColor, { 1, 1, 1, 1 })
+    local er, eg, eb, ea = UnpackColor(swipe.durationEdgeColor, { 1, 1, 1, 1 })
     icon.cooldown:SetEdgeColor(er, eg, eb, ea)
     icon.cooldown:SetReverse(swipe.durationReverse)
-    local sr, sg, sb, sa = PCMPreview_ColorComponents(swipe.durationColor, { 0, 0, 0, 0.8 })
+    local sr, sg, sb, sa = UnpackColor(swipe.durationColor, { 0, 0, 0, 0.8 })
     icon.cooldown:SetSwipeColor(sr, sg, sb, sa)
     icon.cooldown:SetShown(swipe.showDuration)
     icon.__puiPCMPreviewCooldownEnabled = swipe.showDuration
@@ -1331,7 +1291,7 @@ local function PCMPreview_ConfigureBuffBarPanel(box, panel, style)
   local colors = Theme.GetColors()
   local vertical, _, thickness, iconPlacement, showIcon, iconSize, barWidth, barHeight, rowWidth, rowHeight =
     ns.Modules.PCM_BuffBars.GetLayoutGeometry(config)
-  local spacing = PCMPreview_Clamp(config.rowSpacing or 1, customGroup and -20 or 0, 40)
+  local spacing = Clamp(config.rowSpacing or 1, customGroup and -20 or 0, 40)
   local content = panel.__puiPCMPreviewContent
   local previewZoom = PCMPreview_GetDisplayScale(panel)
   local displayThickness = math_max(6, Round(thickness * previewZoom))
@@ -1342,11 +1302,11 @@ local function PCMPreview_ConfigureBuffBarPanel(box, panel, style)
   rowWidth = math_max(1, Round(rowWidth * previewZoom))
   rowHeight = math_max(1, Round(rowHeight * previewZoom))
 
-  local texture = BarWidget.ResolveStatusBarTexture(config.texture or "Pleebar", FALLBACK_BAR_TEXTURE)
+  local texture = BarWidget.ResolveStatusBarTexture(config.texture)
   local backgroundColor = style.buffBarBgColor or { 0.12, 0.12, 0.12, 0.95 }
   local fillColor = style.buffBarColor or colors.accent
   local borderColor = config.borderColor or { 0.20, 0.20, 0.24, 1 }
-  local borderThickness = PCMPreview_Clamp(config.borderThickness or 2, 0, 6)
+  local borderThickness = Clamp(config.borderThickness or 2, 0, 6)
   local arranging = group and group.data.arrangeWithPleebUI == true
   local grow = not customGroup and config.layoutMode == "GROW" and not arranging
   local displayCount = 0
@@ -1388,7 +1348,7 @@ local function PCMPreview_ConfigureBuffBarPanel(box, panel, style)
   end
 
   if not fillR then
-    fillR, fillG, fillB, fillA = PCMPreview_ColorComponents(
+    fillR, fillG, fillB, fillA = UnpackColor(
       fillColor,
       colors.accent
     )
@@ -1419,11 +1379,11 @@ local function PCMPreview_ConfigureBuffBarPanel(box, panel, style)
       y = startY - growthIndex * (rowHeight + displaySpacing)
     end
 
-    local bgR, bgG, bgB, bgA = PCMPreview_ColorComponents(
+    local bgR, bgG, bgB, bgA = UnpackColor(
       backgroundColor,
       { 0.12, 0.12, 0.12, 0.95 }
     )
-    local borderR, borderG, borderB, borderA = PCMPreview_ColorComponents(
+    local borderR, borderG, borderB, borderA = UnpackColor(
       borderColor,
       { 0.20, 0.20, 0.24, 1 }
     )
@@ -1566,7 +1526,7 @@ local function PCMPreview_GetClassBarColor(config, fallback)
     end
   end
 
-  return PCMPreview_ColorComponents(config.barColor, fallback)
+  return UnpackColor(config.barColor, fallback)
 end
 
 local function PCMPreview_GetStackSegmentColor(config, stackIndex, r, g, b, a)
@@ -1585,7 +1545,7 @@ local function PCMPreview_GetStackSegmentColor(config, stackIndex, r, g, b, a)
           r, g, b, a = PLAYER_CLASS_COLOR.r, PLAYER_CLASS_COLOR.g, PLAYER_CLASS_COLOR.b, 1
         end
       else
-        r, g, b, a = PCMPreview_ColorComponents(threshold.color, { r, g, b, a })
+        r, g, b, a = UnpackColor(threshold.color, { r, g, b, a })
       end
     end
   end
@@ -1741,10 +1701,10 @@ local function PCMPreview_LayoutCustomFrame(
   yOffset,
   zoom
 )
-  local rawWidth = PCMPreview_Clamp(config.width or 250, 50, 600)
-  local rawHeight = PCMPreview_Clamp(config.height or 25, 5, 80)
+  local rawWidth = Clamp(config.width or 250, 50, 600)
+  local rawHeight = Clamp(config.height or 25, 5, 80)
   local isVertical = config.orientation == "vertical"
-  local gap = PCMPreview_Clamp(config.durationGap or 2, 0, 20)
+  local gap = Clamp(config.durationGap or 2, 0, 20)
   local durationAnchor = tostring(config.durationAnchor or "BOTTOM"):upper()
   local durationEnabled = entry.kind == "duration"
     or entry.kind == "stack"
@@ -1808,7 +1768,7 @@ local function PCMPreview_LayoutCustomFrame(
         leftExtent = durationIconSize + gap
       end
     elseif durationEnabled then
-      local durationHeight = PCMPreview_Clamp(
+      local durationHeight = Clamp(
         config.durationHeight or 10,
         2,
         40
@@ -1932,7 +1892,7 @@ local function PCMPreview_LayoutCustomFrame(
       bar.chargeRoot:SetSize(displayBarLength, displayThickness)
     end
   else
-    local borderSize = PCMPreview_Clamp(config.borderSize or 2, 0, 12)
+    local borderSize = Clamp(config.borderSize or 2, 0, 12)
     local inset = math_max(0, Round(borderSize * zoom))
 
     bar.status:SetPoint("TOPLEFT", bar.frame, "TOPLEFT", inset, -inset)
@@ -1965,7 +1925,7 @@ local function PCMPreview_LayoutCustomFrame(
     if entry.kind == "stack" and durationEnabled and not durationUsesIcon then
       local displayDurationHeight = math_max(
         1,
-        Round(PCMPreview_Clamp(config.durationHeight or 10, 2, 40) * zoom)
+        Round(Clamp(config.durationHeight or 10, 2, 40) * zoom)
       )
 
       if durationAnchor == "TOP" then
@@ -2050,7 +2010,7 @@ local function PCMPreview_LayoutCustomFrame(
 end
 
 local function PCMPreview_ConfigureStackSegments(bar, config, zoom)
-  local maxStacks = PCMPreview_Clamp(config.maxStacks or 3, 1, 60)
+  local maxStacks = Clamp(config.maxStacks or 3, 1, 60)
   local r, g, b, a = PCMPreview_GetClassBarColor(
     config,
     { 0.74, 0.48, 0.92, 1 }
@@ -2088,7 +2048,7 @@ local function PCMPreview_GetLiveMaxCharges(spellID)
     return 2
   end
 
-  return PCMPreview_Clamp(chargeInfo.maxCharges, 1, 60)
+  return Clamp(chargeInfo.maxCharges, 1, 60)
 end
 
 local function PCMPreview_ConfigureChargeSlots(bar, config, spellID, zoom, texture)
@@ -2141,7 +2101,7 @@ local function PCMPreview_ConfigureChargeSlots(bar, config, spellID, zoom, textu
 end
 
 local function PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
-  local texture = BarWidget.ResolveStatusBarTexture(config.durationTexture or "Pleebar", FALLBACK_BAR_TEXTURE)
+  local texture = BarWidget.ResolveStatusBarTexture(config.durationTexture)
   local orientation = config.orientation == "vertical" and "VERTICAL" or "HORIZONTAL"
   local direction = tostring(config.fillDirection or ""):upper()
   local reverseFill = orientation == "VERTICAL" and direction == "DOWN"
@@ -2156,18 +2116,18 @@ local function PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
   local borderColor = entry.kind == "stack"
     and { 0.20, 0.20, 0.24, 1 }
     or config.borderColor
-  local bgR, bgG, bgB, bgA = PCMPreview_ColorComponents(
+  local bgR, bgG, bgB, bgA = UnpackColor(
     backgroundColor,
     { 0.12, 0.12, 0.12, 0.95 }
   )
-  local borderR, borderG, borderB, borderA = PCMPreview_ColorComponents(
+  local borderR, borderG, borderB, borderA = UnpackColor(
     borderColor,
     { 0.20, 0.20, 0.24, 1 }
   )
-  local borderSize = PCMPreview_Clamp(config.borderSize or 2, 0, 12)
+  local borderSize = Clamp(config.borderSize or 2, 0, 12)
 
   if type(config.durationBarColor) == "table" then
-    r, g, b, a = PCMPreview_ColorComponents(
+    r, g, b, a = UnpackColor(
       config.durationBarColor,
       { r, g, b, a }
     )
@@ -2234,7 +2194,7 @@ local function PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
   if bar.__puiPCMPreviewDurationIconEnabled then
     local iconBorderR, iconBorderG, iconBorderB, iconBorderA =
       borderR, borderG, borderB, borderA
-    local iconBorderSize = PCMPreview_Clamp(
+    local iconBorderSize = Clamp(
       config.durationIconBorderSize or borderSize,
       0,
       12
@@ -2242,7 +2202,7 @@ local function PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
 
     if type(config.durationIconBorderColor) == "table" then
       iconBorderR, iconBorderG, iconBorderB, iconBorderA =
-        PCMPreview_ColorComponents(
+        UnpackColor(
           config.durationIconBorderColor,
           { borderR, borderG, borderB, borderA }
         )
@@ -2310,15 +2270,15 @@ local function PCMPreview_ConfigureCustomBar(
   local borderColor = entry.kind == "stack"
     and { 0.20, 0.20, 0.24, 1 }
     or config.borderColor
-  local bgR, bgG, bgB, bgA = PCMPreview_ColorComponents(
+  local bgR, bgG, bgB, bgA = UnpackColor(
     backgroundColor,
     { 0.12, 0.12, 0.12, 0.95 }
   )
-  local borderR, borderG, borderB, borderA = PCMPreview_ColorComponents(
+  local borderR, borderG, borderB, borderA = UnpackColor(
     borderColor,
     { 0.20, 0.20, 0.24, 1 }
   )
-  local borderSize = PCMPreview_Clamp(
+  local borderSize = Clamp(
     config.borderSize or config.borderThickness or 2,
     0,
     12
@@ -2755,7 +2715,7 @@ local function PCMPreview_ConfigureConsumablesPanel(box, panel)
   local spacing = Round(math_max(0, tonumber(cfg.spacing) or 4) * displayScale)
   local availableWidth = math_max(1, content:GetWidth())
   local availableHeight = math_max(1, content:GetHeight())
-  local configuredSize = PCMPreview_Clamp(cfg.iconSize or 36, 16, 86) * displayScale
+  local configuredSize = Clamp(cfg.iconSize or 36, 16, 86) * displayScale
   local wrap = math_max(1, math_floor(tonumber(cfg.wrap) or count))
   local horizontal = cfg.orientation ~= "VERTICAL"
   local primaryNegative = cfg.growth == "LEFT" or cfg.growth == "DOWN"
@@ -2878,19 +2838,6 @@ local function PCMPreview_ConfigureConsumablesPanel(box, panel)
   end
 end
 
-
-local function PCMPreview_CopyInstallerValue(value)
-  if type(value) ~= "table" then
-    return value
-  end
-
-  local copy = {}
-  for key, child in pairs(value) do
-    copy[key] = PCMPreview_CopyInstallerValue(child)
-  end
-  return copy
-end
-
 local function PCMPreview_BuildInstallerEntry(draft)
   local kind = draft.kind
   local config
@@ -2903,7 +2850,7 @@ local function PCMPreview_BuildInstallerEntry(draft)
     config = BuffBars.EnsureStackBarDefaults({ kind = kind }, nil)
   end
 
-  local previewDraft = PCMPreview_CopyInstallerValue(draft)
+  local previewDraft = CopyTable(draft)
   ns.PCM_ApplyInstallerDraft(config, previewDraft)
 
   if kind == "cooldown" then
@@ -3463,10 +3410,10 @@ local function PCMPreview_UpdateIcon(icon, phase)
     elseif icon.__puiPCMPreviewAbilityCapability == "CHARGE" then
       edge = swipe.rechargeEdge
     end
-    local r, g, b, a = PCMPreview_ColorComponents(color, { 0, 0, 0, 0.8 })
+    local r, g, b, a = UnpackColor(color, { 0, 0, 0, 0.8 })
     icon.cooldown:SetSwipeColor(r, g, b, a)
     icon.cooldown:SetDrawEdge(edge)
-    local er, eg, eb, ea = PCMPreview_ColorComponents(edgeColor, { 1, 1, 1, 1 })
+    local er, eg, eb, ea = UnpackColor(edgeColor, { 1, 1, 1, 1 })
     icon.cooldown:SetEdgeColor(er, eg, eb, ea)
     icon.cooldown:SetReverse(reverse)
   end
@@ -3899,7 +3846,7 @@ function PCMPreview.Build(addon, frame, shell, path)
   box.__puiPCMPreviewState = previewState
 
   for key, panel in pairs(box.__puiPCMPreviewPanels) do
-    local zoom = PCMPreview_Clamp(previewState.pcmZooms[key] or 1, 0.25, 2)
+    local zoom = Clamp(previewState.pcmZooms[key] or 1, 0.25, 2)
 
     panel.__puiPCMPreviewZoom = zoom
     panel.__puiPCMPreviewZoomControl:SetZoom(zoom)
@@ -3948,9 +3895,7 @@ function PCMPreview.Build(addon, frame, shell, path)
   return true
 end
 
-PCMPreview_Clamp = P:Def("Clamp", PCMPreview_Clamp)
 PCMPreview_GetDisplayScale = P:Def("GetDisplayScale", PCMPreview_GetDisplayScale)
-PCMPreview_ColorComponents = P:Def("ColorComponents", PCMPreview_ColorComponents)
 PCMPreview_GetSafeSpellTexture = P:Def("GetSafeSpellTexture", PCMPreview_GetSafeSpellTexture)
 PCMPreview_GetFontConfig = P:Def("GetFontConfig", PCMPreview_GetFontConfig)
 PCMPreview_ApplyFont = P:Def("ApplyFont", PCMPreview_ApplyFont)

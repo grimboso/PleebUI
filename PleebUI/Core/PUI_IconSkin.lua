@@ -4,7 +4,6 @@ local Addon = ns.Addon
 local IconSkin = Addon:NewModule("IconSkin", "NumyAceEvent-3.0")
 ns.IconSkin = IconSkin
 
-local LSM   = ns.LSM
 local Pixel = ns.Pixel
 local Theme = ns.Theme
 
@@ -472,34 +471,6 @@ function IconSkin.ApplyBorder(target, opts)
   IconSkin.ApplySimpleBorder(target, thickness, color, placement, opts.anchorRegion)
 end
 
-
-local _puiResolvedFontPathCache = {}
-
-local function ResolveFontPath(fontKeyOrPath)
-  if not fontKeyOrPath or type(fontKeyOrPath) ~= "string" then
-    return nil
-  end
-
-  -- Looks like a literal path already.
-  if fontKeyOrPath:find("\\") or fontKeyOrPath:find("/")
-     or fontKeyOrPath:find("%.ttf") or fontKeyOrPath:find("%.otf") then
-    return fontKeyOrPath
-  end
-
-  local cached = _puiResolvedFontPathCache[fontKeyOrPath]
-  if cached then
-    return cached
-  end
-
-  local fetched = LSM:Fetch("font", fontKeyOrPath, true)
-  if fetched then
-    _puiResolvedFontPathCache[fontKeyOrPath] = fetched
-    return fetched
-  end
-
-  return fontKeyOrPath
-end
-
 local function ApplyFontStringStyle(fs, opts)
   if not fs or (fs.IsForbidden and fs:IsForbidden()) then return end
   opts = opts or {}
@@ -509,33 +480,19 @@ local function ApplyFontStringStyle(fs, opts)
   local use = roleDefaults or {}
 
   -- Manual overrides from opts win over Theme.
-  local fontKey  = opts.font or use.font
-  local fontPath = ResolveFontPath(fontKey)
+  local fontPath = ns.OptionsUtil.FetchFontPath(opts.font)
   local size     = tonumber(opts.size or use.size) or nil
   local flags    = opts.flags or use.flags or ""
   local fontSize = Theme.ResolveFontSize(size or 12, opts.scope or "general")
 
-  if fontPath then
-    if state.fontPath ~= fontPath
-      or state.fontSize ~= fontSize
-      or state.fontFlags ~= flags
-    then
-      state.fontPath = fontPath
-      state.fontSize = fontSize
-      state.fontFlags = flags
-      ns.Theme.SetRuntimeFont(fs, fontPath, fontSize, flags)
-    end
-  elseif size then
-    local fallbackFont = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
-    if state.fontPath ~= fallbackFont
-      or state.fontSize ~= fontSize
-      or state.fontFlags ~= flags
-    then
-      state.fontPath = fallbackFont
-      state.fontSize = fontSize
-      state.fontFlags = flags
-      ns.Theme.SetRuntimeFont(fs, fallbackFont, fontSize, flags)
-    end
+  if state.fontPath ~= fontPath
+    or state.fontSize ~= fontSize
+    or state.fontFlags ~= flags
+  then
+    state.fontPath = fontPath
+    state.fontSize = fontSize
+    state.fontFlags = flags
+    ns.Theme.SetRuntimeFont(fs, fontPath, fontSize, flags)
   end
 
   local color = opts.color or use.color
@@ -696,8 +653,7 @@ function IconSkin.StyleCooldownText(cd, opts)
   local cooldownState = GetIconObjectState(cd)
 
   local roleDefaults = Theme.ResolveIconTextRole(opts.role) or {}
-  local fontKey  = opts.font or roleDefaults.font
-  local fontPath = ResolveFontPath(fontKey)
+  local fontPath = ns.OptionsUtil.FetchFontPath(opts.font)
   local baseSize = tonumber(opts.size or roleDefaults.size)
   if not baseSize then
     baseSize = tonumber(IconSkin:GetGlobalCooldownFontSize())
@@ -722,10 +678,6 @@ function IconSkin.StyleCooldownText(cd, opts)
   -- secret strings from frame APIs, and our own cached keys are enough.
   local fs = ResolveCooldownText(cd)
 
-  if not fontPath then
-    fontPath = "Fonts\\FRIZQT__.TTF"
-  end
-
   size = size or 12
 
   if cd.SetCountdownFont
@@ -748,9 +700,6 @@ function IconSkin.StyleCooldownText(cd, opts)
       merged[k] = v
     end
 
-    if fontPath and not merged.font then
-      merged.font = fontPath
-    end
     if baseSize and not merged.size then
       merged.size = baseSize
     end

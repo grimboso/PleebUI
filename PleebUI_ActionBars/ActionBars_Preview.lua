@@ -13,7 +13,7 @@ local SAMPLE_KEYS = {
 local function StyleSampleText(text, skin, prefix)
   ns.Theme.SetRuntimeFont(
     text,
-    Core:ResolveFont(skin[prefix .. "FontFace"]),
+    ns.OptionsUtil.FetchFontPath(skin[prefix .. "FontFace"]),
     Theme.ResolveFontSize(skin[prefix .. "FontSize"], "actionBars"),
     skin[prefix .. "FontOutline"] or ""
   )
@@ -203,7 +203,7 @@ function Preview.Refresh()
     cooldown:SetFrameLevel(cooldownButton:GetFrameLevel() + 1)
     ns.IconSkin.SquareCooldown(cooldown)
     ns.IconSkin.StyleCooldownText(cooldown, {
-      font = Core:ResolveFont(skin.cooldownFontFace),
+      font = skin.cooldownFontFace,
       size = skin.cooldownFontSize,
       flags = skin.cooldownFontOutline or "",
       color = skin.cooldownFontColor,
@@ -235,7 +235,7 @@ local function ApplyPreviewText(box, changes)
       for _, cooldown in ipairs(box.sampleCooldowns) do
         if change.font then
           ns.IconSkin.StyleCooldownText(cooldown, {
-            font = Core:ResolveFont(skin.cooldownFontFace), size = skin.cooldownFontSize,
+            font = skin.cooldownFontFace, size = skin.cooldownFontSize,
             flags = skin.cooldownFontOutline or "", color = skin.cooldownFontColor, scope = "actionBars",
           })
         end

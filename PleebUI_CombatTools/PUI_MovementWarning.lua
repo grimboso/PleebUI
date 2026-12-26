@@ -240,8 +240,8 @@ function MovementWarning:RefreshFonts()
   if not anchor then return end
 
   local db = Addon.db.profile.movementWarning
-  local fontKey, flags = ns.Theme.GetIconTextGlobal()
-  local font = ns.LSM:Fetch("font", fontKey)
+  local _, flags = ns.Theme.GetIconTextGlobal()
+  local font = ns.OptionsUtil.FetchFontPath(nil, true)
   local offset = 0
   for index = 1, trackedCount do
     local row = rows[index]
@@ -501,8 +501,8 @@ function MovementWarning:RefreshOptionsPreview()
   root.title:SetText(count > 0 and "Movement reminders" or "No supported movement spells are currently known")
   local selected = GetSelectedSpells()
   local db = Addon.db.profile.movementWarning
-  local fontKey, flags = ns.Theme.GetIconTextGlobal()
-  local font = ns.LSM:Fetch("font", fontKey)
+  local _, flags = ns.Theme.GetIconTextGlobal()
+  local font = ns.OptionsUtil.FetchFontPath(nil, true)
   local cellHeight = math.max(1, root:GetHeight() - 64)
   local cellWidth = math.max(1, (root:GetWidth() - 40) / math.max(1, count))
   for index, spellID in ipairs(knownSpells) do

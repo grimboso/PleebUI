@@ -157,21 +157,11 @@ Constants.SESSION_TYPES = {
   OVERALL = Enum.DamageMeterSessionType.Overall,
 }
 
-function Util.Clamp(value, minimum, maximum)
-  if value < minimum then
-    return minimum
-  end
-  if value > maximum then
-    return maximum
-  end
-  return value
-end
-
 function Util.GetViewportRowCount(viewport, rowHeight, rowSpacing, maximum)
   local rowStride = rowHeight + rowSpacing
   local height = viewport:GetHeight()
   local visible = math_floor((height + rowSpacing) / rowStride)
-  return Util.Clamp(visible, 1, maximum)
+  return ns.Util.Clamp(visible, 1, maximum)
 end
 
 function Util.IsSecret(value)
@@ -190,7 +180,6 @@ function Util.IsRatePrimaryMeter(meterKey)
   return meterKey == "DPS" or meterKey == "HPS"
 end
 
-Util.Clamp = P:Def("Clamp", Util.Clamp)
 Util.GetViewportRowCount = P:Def("GetViewportRowCount", Util.GetViewportRowCount)
 Util.IsSecret = P:Def("IsSecret", Util.IsSecret)
 Util.IsCountMeter = P:Def("IsCountMeter", Util.IsCountMeter)

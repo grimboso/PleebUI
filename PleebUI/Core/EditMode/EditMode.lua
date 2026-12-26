@@ -219,8 +219,8 @@ function FrameUtil.ApplyGlobalEditFont(fs, sizeOverride, flagsOverride)
     return
   end
 
-  local fontPath, size, flags = ns.Theme.GetRuntimeFont(fs)
-  local globalFontKey, globalFlags = ns.Theme.GetIconTextGlobal()
+  local _, size, flags = ns.Theme.GetRuntimeFont(fs)
+  local globalFlags = select(2, ns.Theme.GetIconTextGlobal())
 
   size = sizeOverride or size or 14
   flags = flagsOverride or flags or "OUTLINE"
@@ -229,14 +229,7 @@ function FrameUtil.ApplyGlobalEditFont(fs, sizeOverride, flagsOverride)
     flags = globalFlags
   end
 
-  local fetched = LSM:Fetch(LSM.MediaType.FONT, globalFontKey, true)
-  if fetched then
-    fontPath = fetched
-  end
-
-  if fontPath then
-    ns.Theme.SetRuntimeFont(fs, fontPath, size, flags)
-  end
+  ns.Theme.SetRuntimeFont(fs, ns.OptionsUtil.FetchFontPath(nil, true), size, flags)
 end
 
 
@@ -1448,17 +1441,7 @@ local function NormalizeSmartSnapSideOffset(value)
   ))
 end
 
-local function CopyValue(value)
-  if type(value) ~= "table" then
-    return value
-  end
-
-  local out = {}
-  for key, child in pairs(value) do
-    out[key] = CopyValue(child)
-  end
-  return out
-end
+local CopyValue = ns.Util.CopyValue
 
 local function ValuesEqual(first, second)
   if first == second then

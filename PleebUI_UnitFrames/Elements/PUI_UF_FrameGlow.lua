@@ -28,18 +28,7 @@ local __PUI_SHARED_MOUSEOVER_FRAME_GLOW_SIZE = 3
 local Round = ns.Pixel.Round
 
 local function ClampBorderSize(value, fallback)
-  value = tonumber(value)
-  if value == nil then
-    value = fallback or 3
-  end
-
-  if value < 0 then
-    return 0
-  elseif value > 12 then
-    return 12
-  end
-
-  return value
+  return ns.Util.Clamp(tonumber(value) or fallback or 3, 0, 12)
 end
 
 local function ScaleBorderSize(value)

@@ -29,19 +29,7 @@ local P = ns.Pleebug:DropIn({}, {
   bucket = "PRD",
 })
 
-
-
-local function PRD_CopySmartSnapValue(value)
-  if type(value) ~= "table" then
-    return value
-  end
-
-  local copy = {}
-  for key, child in pairs(value) do
-    copy[key] = PRD_CopySmartSnapValue(child)
-  end
-  return copy
-end
+local CopyValue = ns.Util.CopyValue
 
 local function PRD_GetSmartSnapDesign(appearance)
   if not appearance then
@@ -52,8 +40,8 @@ local function PRD_GetSmartSnapDesign(appearance)
   return {
     texture = appearance.texture,
     borderSize = style.borderSize,
-    borderColor = PRD_CopySmartSnapValue(style.borderColor),
-    backgroundColor = PRD_CopySmartSnapValue(style.bgColor),
+    borderColor = CopyValue(style.borderColor),
+    backgroundColor = CopyValue(style.bgColor),
   }
 end
 
@@ -72,10 +60,10 @@ local function PRD_ApplySmartSnapDesign(appearance, design)
     style.borderSize = Round(design.borderSize)
   end
   if type(design.borderColor) == "table" then
-    style.borderColor = PRD_CopySmartSnapValue(design.borderColor)
+    style.borderColor = CopyValue(design.borderColor)
   end
   if type(design.backgroundColor) == "table" then
-    style.bgColor = PRD_CopySmartSnapValue(design.backgroundColor)
+    style.bgColor = CopyValue(design.backgroundColor)
   end
 end
 

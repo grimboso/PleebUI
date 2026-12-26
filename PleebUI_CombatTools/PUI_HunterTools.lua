@@ -49,12 +49,7 @@ local SalveDirty = false
 local EmergencySalveSpellDirty = true
 local EmergencySalveKnown = false
 
-local function Clamp(value, minimum, maximum)
-  value = tonumber(value) or minimum
-  if value < minimum then return minimum end
-  if value > maximum then return maximum end
-  return value
-end
+local Clamp = ns.Util.Clamp
 
 local function NormalizeColor(color, r, g, b, a)
   if type(color) ~= "table" then

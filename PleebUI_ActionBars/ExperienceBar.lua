@@ -283,7 +283,7 @@ local function StyleSlot(slot)
     rested:SetTexture(slot.fillTexture)
     rested:SetVertexColor(unpack(settings.restedColor))
   end
-  label:SetFont(Core:ResolveFont(), skin.fontSize, skin.fontOutline)
+  label:SetFont(ns.OptionsUtil.FetchFontPath(nil, true), skin.fontSize, skin.fontOutline)
   ApplyGeometry(slot)
   ApplyFill(slot)
   if slot.updateOverlayText and settings.text == "always" then

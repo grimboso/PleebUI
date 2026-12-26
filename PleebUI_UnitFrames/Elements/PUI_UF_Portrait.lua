@@ -10,9 +10,6 @@ local P = select(1, ns.Pleebug:DropIn(Portrait, { name = "UnitFrames.Portrait" }
 local _G = _G
 local CreateFrame = _G.CreateFrame
 local SetPortraitTexture = _G.SetPortraitTexture
-local math_max = _G.math.max
-local math_min = _G.math.min
-local tonumber = _G.tonumber
 local type = _G.type
 
 local function IsBossUnit(unit)
@@ -38,19 +35,14 @@ function Portrait.IsApplicableUnit(unit, groupKind)
     or IsBossUnit(unit)
 end
 
-local function ClampZoom(value)
-  value = tonumber(value) or 0
-  return math_max(0, math_min(1, value))
-end
-
 local function ApplyTextureZoom(texture, zoom)
-  local crop = ClampZoom(zoom) * 0.45
+  local crop = ns.Util.Clamp(zoom, 0, 1) * 0.45
   texture:SetTexCoord(crop, 1 - crop, crop, 1 - crop)
 end
 
 local function ApplyModelVisualZoom(model, container, zoom)
   local size = container:GetWidth()
-  local scale = 1 + (ClampZoom(zoom) * 1.5)
+  local scale = 1 + (ns.Util.Clamp(zoom, 0, 1) * 1.5)
 
   model:ClearAllPoints()
   model:SetPoint("CENTER", container, "CENTER", 0, 0)
@@ -318,7 +310,6 @@ end
 IsBossUnit = P:Def("IsBossUnit", IsBossUnit)
 IsPartyUnit = P:Def("IsPartyUnit", IsPartyUnit)
 Portrait.IsApplicableUnit = P:Def("Portrait.IsApplicableUnit", Portrait.IsApplicableUnit)
-ClampZoom = P:Def("ClampZoom", ClampZoom)
 ApplyTextureZoom = P:Def("ApplyTextureZoom", ApplyTextureZoom)
 ApplyModelVisualZoom = P:Def("ApplyModelVisualZoom", ApplyModelVisualZoom)
 ApplyGeometry = P:Def("ApplyGeometry", ApplyGeometry)

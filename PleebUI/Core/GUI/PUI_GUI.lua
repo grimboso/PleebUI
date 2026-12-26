@@ -37,7 +37,7 @@ local function _PUI_RefreshConfirmDialogSkin(f)
   ns.Theme.WidgetSkins.UIButton(f._btnNo)
 
   local colors = ns.Theme.GetColors()
-  local tr, tg, tb, ta = ns.Theme.UnpackColor(colors.text, { 1, 1, 1, 1 })
+  local tr, tg, tb, ta = ns.Util.UnpackColor(colors.text)
 
   ns.Theme.ApplyFont(f._title, "title", 18)
   f._title:SetTextColor(tr, tg, tb, ta)
@@ -4561,15 +4561,6 @@ do
   local inheritedFields = { get = true, disabled = true, hidden = true }
   local literalStrings = { name = true, desc = true, width = true, image = true, fontSize = true }
 
-  local function CopyData(value)
-    if type(value) ~= "table" then return value end
-    local result = {}
-    for key, item in pairs(value) do result[key] = CopyData(item) end
-    return result
-  end
-  CopyData = PUI_OptionsProfiler:Def("CopyData", CopyData)
-
-
   local function SameData(first, second)
     if type(first) ~= "table" or type(second) ~= "table" then return first == second end
     for key, value in pairs(first) do if not SameData(value, second[key]) then return false end end
@@ -4654,7 +4645,7 @@ do
           style = option.style, multiline = option.multiline, tristate = option.tristate,
           inline = inline, childGroups = option.childGroups, order = ReadMember(control, "order"),
           width = ReadMember(control, "width"), relWidth = option.relWidth,
-          image = image, imageCoords = CopyData(ReadMember(control, "imageCoords")),
+          image = image, imageCoords = ns.Util.CopyValue(ReadMember(control, "imageCoords")),
           imageWidth = imageWidth or ReadMember(control, "imageWidth"), imageHeight = imageHeight or ReadMember(control, "imageHeight"),
           itemControl = option.itemControl, descStyle = option.descStyle, hasArg = not not option.arg,
         }
@@ -4664,8 +4655,8 @@ do
           item.args = DescribeChildren(options, option, path, controls and inline, inline)
         elseif option.style == "radio" or option.type == "multiselect" and not item.control then
           item.name = ReadMember(control, "name")
-          item.values = CopyData(ReadMember(control, "values"))
-          item.sorting = CopyData(ReadMember(control, "sorting"))
+          item.values = ns.Util.CopyValue(ReadMember(control, "values"))
+          item.sorting = ns.Util.CopyValue(ReadMember(control, "sorting"))
         end
         shape[key] = item
       end
@@ -4679,7 +4670,7 @@ do
   local function DescribePage(options, page)
     local group = GUI.PrepareOptionsGroup(options, page.path)
     if not group then return nil end
-    local path = CopyData(page.path)
+    local path = ns.Util.CopyValue(page.path)
     local forcedInline = false
     local ancestor = options
     for _, key in ipairs(path) do
@@ -4699,7 +4690,7 @@ do
     local previous = control.state or {}
     local function Snapshot(field)
       local value = ReadMember(control, field)
-      return SameData(previous[field], value) and previous[field] or CopyData(value)
+      return SameData(previous[field], value) and previous[field] or ns.Util.CopyValue(value)
     end
     Snapshot = PUI_OptionsProfiler:DefCallback("ReadState > Snapshot", Snapshot)
 
@@ -4829,7 +4820,7 @@ do
 
 
   function Lifecycle.RecordGroup(rootframe, container, path, isRoot)
-    container.__puiOptionsFeed = { rootframe = rootframe, path = CopyData(path), isRoot = isRoot }
+    container.__puiOptionsFeed = { rootframe = rootframe, path = ns.Util.CopyValue(path), isRoot = isRoot }
   end
   Lifecycle.RecordGroup = PUI_OptionsProfiler:Def("Lifecycle.RecordGroup", Lifecycle.RecordGroup)
 
@@ -4840,7 +4831,7 @@ do
     local options = _PUI_GetOptionsRoot()
     local path = user.basepath
     local session = { container = rootframe, frame = Addon._OptionsWindow, rootKey = path[1],
-      basepath = CopyData(path), generation = State.optionsPathGeneration, options = options, controls = {}, pages = {} }
+      basepath = ns.Util.CopyValue(path), generation = State.optionsPathGeneration, options = options, controls = {}, pages = {} }
     sessions[rootframe] = session
     BindWidgets(rootframe, session)
   end
@@ -4897,7 +4888,7 @@ do
   local function Reconcile(session, dialog)
     local options = _PUI_GetOptionsRoot()
     if not _PUI_DoesOptionsPathExist(State.currentOptionsPath) then
-      local path = CopyData(State.currentOptionsPath)
+      local path = ns.Util.CopyValue(State.currentOptionsPath)
       repeat path[#path] = nil until #path == 1 or _PUI_DoesOptionsPathExist(path)
       Addon:OpenOptions(path, false, true)
       return
@@ -4977,7 +4968,7 @@ do
     for _, session in pairs(sessions) do
       if IsCurrentSession(session) then
         if targetPath and not _PUI_OptionsPathStartsWith(current, targetPath) then
-          session.targetPath = CopyData(targetPath)
+          session.targetPath = ns.Util.CopyValue(targetPath)
         end
         session.afterSelect = afterSelect or session.afterSelect
         QueueRefresh(session, LibStub("AceConfigDialog-3.0"))

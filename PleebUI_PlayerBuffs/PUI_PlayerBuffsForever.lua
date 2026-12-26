@@ -42,20 +42,6 @@ local function TintDebuffBorder(appearance, atlas)
   for _, edge in pairs(edges) do edge:SetVertexColor(r, g, b) end
 end
 
-local function CopyTable(src)
-  local out = {}
-
-  for k, v in pairs(src) do
-    if type(v) == "table" then
-      out[k] = CopyTable(v)
-    else
-      out[k] = v
-    end
-  end
-
-  return out
-end
-
 local function MergeDefaults(dst, src)
   for k, v in pairs(src) do
     if type(v) == "table" then
@@ -69,19 +55,7 @@ local function MergeDefaults(dst, src)
   end
 end
 
-local function Clamp(value, minValue, maxValue)
-  value = tonumber(value) or minValue
-
-  if value < minValue then
-    return minValue
-  end
-
-  if value > maxValue then
-    return maxValue
-  end
-
-  return value
-end
+local Clamp = ns.Util.Clamp
 
 local function GetProfileDB()
   local profile = Addon.db.profile
@@ -374,9 +348,7 @@ function PlayerBuffs:OnDisable()
   self:ApplySettings()
 end
 
-CopyTable = P:Def("CopyTable", CopyTable)
 MergeDefaults = P:Def("MergeDefaults", MergeDefaults)
-Clamp = P:Def("Clamp", Clamp)
 GetProfileDB = P:Def("GetProfileDB", GetProfileDB)
 GetAuraFrameDB = P:Def("GetAuraFrameDB", GetAuraFrameDB)
 TintDebuffBorder = P:Def("TintDebuffBorder", TintDebuffBorder)

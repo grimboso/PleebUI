@@ -118,20 +118,6 @@ local HARMFUL_FILTER_PRESETS = {
   DISPELLABLE = true,
 }
 
-local function CopyTable(source)
-  local output = {}
-
-  for key, value in pairs(source or {}) do
-    if type(value) == "table" then
-      output[key] = CopyTable(value)
-    else
-      output[key] = value
-    end
-  end
-
-  return output
-end
-
 local function CopyMap(source)
   local output = {}
 
@@ -1173,7 +1159,6 @@ AuraFilters.BuildFilterString = P:Def("AuraFilters.BuildFilterString", AuraFilte
 AuraFilters.BuildCandidateFilterSignature = P:Def("AuraFilters.BuildCandidateFilterSignature", AuraFilters.BuildCandidateFilterSignature)
 AuraFilters.BuildCandidateFilters = P:Def("AuraFilters.BuildCandidateFilters", AuraFilters.BuildCandidateFilters)
 AuraFilters.BuildEncounterCandidateFilters = P:Def("AuraFilters.BuildEncounterCandidateFilters", AuraFilters.BuildEncounterCandidateFilters)
-CopyTable = P:Def("AuraFilters.CopyTable", CopyTable)
 CopyMap = P:Def("AuraFilters.CopyMap", CopyMap)
 MergeMap = P:Def("AuraFilters.MergeMap", MergeMap)
 AppendMapSignature = P:Def("AuraFilters.AppendMapSignature", AppendMapSignature)

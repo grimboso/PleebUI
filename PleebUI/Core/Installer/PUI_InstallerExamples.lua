@@ -97,7 +97,7 @@ function Examples.Show(host, kind)
     local typography = db.chatTypography.message
     Theme.ApplyFont(root.chat, "body", 14, typography.outline)
     if typography.useGlobalFont ~= true and typography.font then
-      ns.Theme.SetRuntimeFont(root.chat, ns.LSM:Fetch("font", typography.font), 14, typography.outline or "")
+      ns.Theme.SetRuntimeFont(root.chat, ns.OptionsUtil.FetchFontPath(typography.font), 14, typography.outline or "")
     end
     root.chat:Clear()
     root.chat:AddMessage("[Party] Player: Ready when you are.", 0.67, 0.67, 1)

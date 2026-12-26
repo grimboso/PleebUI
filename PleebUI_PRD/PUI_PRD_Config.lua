@@ -8,7 +8,6 @@ local Theme = ns.Theme
 local FrameUtil = ns.FrameUtil
 local AuraWidget = ns.AuraWidget
 local Glow = ns.Glow
-local LSM = ns.LSM
 
 local P = ns.Pleebug:DropIn({}, { name = "PRD_Config" })
 local PLAYER_CLASS_NAME, PLAYER_CLASS = UnitClass("player")
@@ -51,36 +50,15 @@ local ipairs = ipairs
 local pairs = pairs
 local unpack = unpack
 
-local PRD_PREVIEW_STATUSBAR_FALLBACK = Theme.GetBarTexture()
 local PRD_PREVIEW_DETACHED_GAP = 12
 local PRD_PREVIEW_SEGMENT_GAP = 0
 
-local function PRDPreview_Clamp(value, minimum, maximum)
-  value = tonumber(value) or minimum
-  if value < minimum then
-    return minimum
-  elseif value > maximum then
-    return maximum
-  end
-  return value
-end
-
-local function PRDPreview_CopyColor(color, r, g, b, a)
-  color = color or {}
-  return {
-    tonumber(color[1] or color.r) or r,
-    tonumber(color[2] or color.g) or g,
-    tonumber(color[3] or color.b) or b,
-    tonumber(color[4] or color.a) or a,
-  }
-end
-
-local function PRDPreview_FetchStatusbar(key)
-  return LSM:Fetch("statusbar", key or "Pleebar", true) or PRD_PREVIEW_STATUSBAR_FALLBACK
-end
+local Clamp = ns.Util.Clamp
+local CopyValue = ns.Util.CopyValue
+local UnpackColor = ns.Util.UnpackColor
 
 local function PRDPreview_SetTexture(statusBar, textureKey)
-  statusBar:SetStatusBarTexture(PRDPreview_FetchStatusbar(textureKey))
+  statusBar:SetStatusBarTexture(ns.BarWidget.ResolveStatusBarTexture(textureKey))
 
   local texture = statusBar:GetStatusBarTexture()
   if texture then
@@ -138,7 +116,7 @@ local function PRDPreview_ResolveResourceColor(config, definition)
   definition = definition or {}
 
   if config.useCustomColor == true then
-    return unpack(PRDPreview_CopyColor(config.customColor, 1, 1, 1, 1))
+    return UnpackColor(config.customColor)
   elseif config.useClassColor == true then
     return PRDPreview_ResolveClassColor()
   elseif config.useBlizzardPowerColor == true and definition.defaultColorBySpec then
@@ -151,13 +129,7 @@ local function PRDPreview_ResolveResourceColor(config, definition)
       return color.r or 1, color.g or 1, color.b or 1, color.a or 1
     end
 
-    return unpack(PRDPreview_CopyColor(
-      config.defaultColor or definition.defaultColor,
-      1,
-      1,
-      1,
-      1
-    ))
+    return UnpackColor(config.defaultColor or definition.defaultColor)
   end
 
   return 1, 1, 1, 1
@@ -176,7 +148,7 @@ local function PRDPreview_ConfigureStackColorSegments(bar, maximum, config)
   AuraWidget.ConfigureApplicationThresholds(
     parts,
     config and config.stackColorThresholds,
-    PRDPreview_FetchStatusbar(config and config.texture),
+    ns.BarWidget.ResolveStatusBarTexture(config and config.texture),
     "HORIZONTAL",
     false,
     RAID_CLASS_COLORS[PLAYER_CLASS],
@@ -562,11 +534,11 @@ local function PRDPreview_LayoutPrimaryTicks(bar, config, maximum)
       shown = shown + 1
 
       local tick = PRDPreview_EnsurePrimaryTick(bar, shown)
-      local tickWidth = PRDPreview_Clamp(entry.width or 2, 1, 50)
+      local tickWidth = Clamp(entry.width or 2, 1, 50)
       local configuredHeight = tonumber(entry.height) or 0
       local tickHeight = configuredHeight <= 0
         and autoHeight
-        or PRDPreview_Clamp(configuredHeight, 1, 50)
+        or Clamp(configuredHeight, 1, 50)
       local color = entry.color or { 1, 1, 1, 1 }
 
       tick:ClearAllPoints()
@@ -688,7 +660,7 @@ local function PRDPreview_LayoutDividers(bar, maximum, config)
     return
   end
 
-  local dividerSize = PRDPreview_Clamp(
+  local dividerSize = Clamp(
     config.dividerSize or 1,
     1,
     6
@@ -772,7 +744,7 @@ local function PRDPreview_LayoutSegments(
     width - gap * (maximum - 1)
   ) / maximum
 
-  local inactiveAlpha = PRDPreview_Clamp(
+  local inactiveAlpha = Clamp(
     config.inactiveAlpha or 0.15,
     0,
     1
@@ -794,7 +766,7 @@ local function PRDPreview_LayoutSegments(
     if config.resourceKey == "RUNES" then
       segment.background:SetColorTexture(unpack(config.style.bgColor))
     else
-      segment.background:SetTexture(PRDPreview_FetchStatusbar(textureKey))
+      segment.background:SetTexture(ns.BarWidget.ResolveStatusBarTexture(textureKey))
       segment.background:SetVertexColor(color[1], color[2], color[3], color[4])
     end
     segment.background:SetAlpha(inactiveAlpha)
@@ -808,10 +780,10 @@ local function PRDPreview_LayoutSegments(
       color[4]
     )
 
-    segment.glow:SetTexture(PRDPreview_FetchStatusbar(textureKey))
+    segment.glow:SetTexture(ns.BarWidget.ResolveStatusBarTexture(textureKey))
     segment.__puiWasFull = nil
     segment.__puiReadyTime = nil
-    ns.PRDSecondary.ApplyResourceFont(ns.Modules.PRD, segment.text, config)
+    ns.PRDSecondary.ApplyResourceFont(segment.text, config)
 
     segment.frame:Show()
   end
@@ -828,7 +800,7 @@ end
 local function PRDPreview_FormatPercent(fraction)
   return tostring(
     math_floor(
-      PRDPreview_Clamp(fraction, 0, 1) * 100 + 0.5
+      Clamp(fraction, 0, 1) * 100 + 0.5
     )
   ) .. "%"
 end
@@ -994,7 +966,7 @@ local function PRDPreview_ApplySegmentValues(
 
   for index = 1, maximum do
     local segment = bar.segments[index]
-    local value = PRDPreview_Clamp(
+    local value = Clamp(
       values[index] or 0,
       0,
       1
@@ -1010,7 +982,7 @@ local function PRDPreview_ApplySegmentValues(
     segment.fill:SetMinMaxValues(0, 1)
     segment.fill:SetValue(value)
     segment.fill:SetAlpha(1)
-    local inactiveAlpha = PRDPreview_Clamp(config.inactiveAlpha or 0.15, 0, 1)
+    local inactiveAlpha = Clamp(config.inactiveAlpha or 0.15, 0, 1)
     local fullAlpha = config.resourceKey == "RUNES"
       or config.resourceKey == "ESSENCE" and behavior.completionAnimation == "FADE"
       or value > 0
@@ -1101,7 +1073,7 @@ local function PRDPreview_BuildRuneValues(
     elseif cycle < rechargeStart then
       value = (cycle - rechargeStart) / 3.2
     else
-      value = PRDPreview_Clamp(
+      value = Clamp(
         (cycle - rechargeStart) / 3.2,
         0,
         1
@@ -1143,7 +1115,7 @@ local function PRDPreview_BuildEssenceValues(
     for offset = 0, spent - 1 do
       local index = firstSpent + offset
 
-      values[index] = PRDPreview_Clamp(
+      values[index] = Clamp(
         rechargeUnits - offset,
         0,
         1
@@ -1204,7 +1176,7 @@ local function PRDPreview_LayoutTimer(bar, config)
   timer.fill:ClearAllPoints()
   timer.fill:SetPoint("TOPLEFT", timer, "TOPLEFT", inset, -inset)
   timer.fill:SetPoint("BOTTOMLEFT", timer, "BOTTOMLEFT", inset, inset)
-  local texture = PRDPreview_FetchStatusbar(config.texture)
+  local texture = ns.BarWidget.ResolveStatusBarTexture(config.texture)
   local r, g, b, a = unpack(behavior.timerColor)
   timer.fill:SetTexture(texture)
   timer.fill:SetVertexColor(r, g, b, a)
@@ -1215,7 +1187,7 @@ local function PRDPreview_LayoutTimer(bar, config)
   timer.base:SetVertexColor(r, g, b, a * 0.25)
   timer.textHolder:SetFrameLevel(bar.frame:GetFrameLevel() + 30)
   ns.PRDSecondary.AnchorTimerText(timer.text, timer, behavior.timerTextPosition)
-  ns.PRDSecondary.ApplyResourceFont(ns.Modules.PRD, timer.text, config.timerText)
+  ns.PRDSecondary.ApplyResourceFont(timer.text, config.timerText)
   timer.text:SetShown(behavior.showTimerText)
   ns.Modules.PRD:ApplyBarBorder(timer, inset, behavior.timerBorderColor)
   timer:Show()
@@ -1340,7 +1312,7 @@ local function PRDPreview_UpdateSecondaryBar(
     local exact = fraction * maximum
 
     for index = 1, maximum do
-      values[index] = PRDPreview_Clamp(
+      values[index] = Clamp(
         exact - (index - 1),
         0,
         1
@@ -1371,7 +1343,7 @@ local function PRDPreview_UpdateSecondaryBar(
       if cycle < 1 then
         current = countdownReady and 0 or maximum
       else
-        local fraction = 1 - PRDPreview_Clamp(
+        local fraction = 1 - Clamp(
           (cycle - 1) / 7,
           0,
           1
@@ -1613,19 +1585,19 @@ local function PRDPreview_RefreshLayout(box)
   PRD:GetSecondaryDefinition()
   local resources = PRD.secondaryResources or {}
   local resourceByKey = PRD.secondaryResourceByKey or {}
-  local stackWidth = PRDPreview_Clamp(profile.size.width or 240, 120, 600)
+  local stackWidth = Clamp(profile.size.width or 240, 120, 600)
 
   local healthAppearance = profile.health
   local primaryAppearance = profile.primary
   local healthText, healthFont = PRDPreview_GetNativeText(profile, "health", healthAppearance)
   local primaryText, primaryFont = PRDPreview_GetNativeText(profile, "primary", primaryAppearance)
-  local healthHeight = PRDPreview_Clamp(healthAppearance.height or 15, 6, 40)
-  local primaryHeight = PRDPreview_Clamp(primaryAppearance.height or 15, 6, 40)
+  local healthHeight = Clamp(healthAppearance.height or 15, 6, 40)
+  local primaryHeight = Clamp(primaryAppearance.height or 15, 6, 40)
   local healthWidth = profile.detachHealth == true
-    and PRDPreview_Clamp(profile.health.width or stackWidth, 120, 600)
+    and Clamp(profile.health.width or stackWidth, 120, 600)
     or stackWidth
   local primaryWidth = profile.primary.detached == true
-    and PRDPreview_Clamp(profile.primary.width or stackWidth, 120, 600)
+    and Clamp(profile.primary.width or stackWidth, 120, 600)
     or stackWidth
   local healthColor = {
     PRDPreview_ResolveNativeColor("health", profile.health),
@@ -1686,9 +1658,9 @@ local function PRDPreview_RefreshLayout(box)
 
     if visible then
       local width = config.detached == true
-        and PRDPreview_Clamp(config.width or stackWidth, 120, 600)
+        and Clamp(config.width or stackWidth, 120, 600)
         or stackWidth
-      local height = PRDPreview_Clamp(config.height or 15, 6, 40)
+      local height = Clamp(config.height or 15, 6, 40)
       local color = {
         PRDPreview_ResolveResourceColor(config, definition),
       }
@@ -1881,7 +1853,7 @@ local function PRDPreview_RefreshLayout(box)
   layout:ClearAllPoints()
   layout:SetPoint("CENTER", box:GetCanvas(), "CENTER", 0, 12)
 
-  local previewZoom = PRDPreview_Clamp(box.__puiPRDPreviewZoom or 1, 0.25, 2)
+  local previewZoom = Clamp(box.__puiPRDPreviewZoom or 1, 0.25, 2)
   layout:SetScale(previewZoom)
 
   local resourceLabels = {}
@@ -2229,7 +2201,7 @@ function PRDPreview.Build(
 
   PRDPreview_EnsureContents(box)
 
-  local previewZoom = PRDPreview_Clamp(previewState.zoom or 1, 0.25, 2)
+  local previewZoom = Clamp(previewState.zoom or 1, 0.25, 2)
 
   box.__puiPRDPreviewAddon = addon
   box.__puiPRDPreviewState = previewState
@@ -2247,23 +2219,6 @@ function PRDPreview.Build(
   PRDPreview_UpdateAnimation(box, 0)
 
   return true
-end
-
-local function Clamp(v, min, max)
-  if v == nil then
-    return min
-  end
-  v = tonumber(v)
-  if not v then
-    return min
-  end
-  if v < min then
-    v = min
-  end
-  if v > max then
-    v = max
-  end
-  return v
 end
 
 
@@ -2471,24 +2426,12 @@ do
     "PAIN",
   }
 
-  local function PRD_CopyResourceSetting(value)
-    if type(value) ~= "table" then
-      return value
-    end
-
-    local copy = {}
-    for key, child in pairs(value) do
-      copy[key] = PRD_CopyResourceSetting(child)
-    end
-    return copy
-  end
-
   local function PRD_NormalizePrimaryResourceSettings(
     settings,
     legacyText,
     legacyAppearanceText
   )
-    settings.text = settings.text or PRD_CopyResourceSetting(legacyText) or {}
+    settings.text = settings.text or CopyValue(legacyText) or {}
 
     if type(legacyAppearanceText) == "table" then
       if settings.text.size == nil then settings.text.size = legacyAppearanceText.size end
@@ -3255,7 +3198,7 @@ do
                 if (key == "health" or key == "primary") and source.config.squareTexture ~= nil then
                   config.squareTexture = source.config.squareTexture
                 end
-                local copiedStyle = PRD_CopyResourceSetting(source.config.style)
+                local copiedStyle = CopyValue(source.config.style)
                 wipe(config.style)
                 for field, value in pairs(copiedStyle) do
                   config.style[field] = value
@@ -3728,7 +3671,7 @@ do
           local primary = owner.db.profile.primary
           if value and primary.unassignedTicks and #entries == 0 then
             for key, savedValue in pairs(primary.unassignedTicks) do
-              tickConfig[key] = PRD_CopyResourceSetting(savedValue)
+              tickConfig[key] = CopyValue(savedValue)
             end
             PRD_NormalizePrimaryResourceSettings({ ticks = tickConfig })
             entries = tickConfig.entries
@@ -5740,7 +5683,6 @@ do
   ns.Registry.Options.PRD.optionsCacheKey = PRD_GetOptionsCacheKey
 end
 
-  Clamp = P:Def("Clamp", Clamp)
   ns.Modules.PRD.EnsurePrimaryResourceSettings = P:Def(
     "EnsurePrimaryResourceSettings",
     ns.Modules.PRD.EnsurePrimaryResourceSettings

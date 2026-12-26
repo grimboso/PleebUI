@@ -1224,12 +1224,7 @@ _BuildStatusbarList = function()
   return out
 end
 
-local function _Clamp01(v)
-  v = tonumber(v) or 0
-  if v < 0 then return 0 end
-  if v > 1 then return 1 end
-  return v
-end
+local Clamp = ns.Util.Clamp
 
 local function _RefreshDragonriding()
   if ns.Flags.OptionsBuilding then
@@ -1339,10 +1334,10 @@ local function DragonridingProvider(AddonObj)
               hasAlpha = true,
               get = function()
                 local c = db.barColor or { 0.2, 0.8, 1.0, 1.0 }
-                return _Clamp01(c[1]), _Clamp01(c[2]), _Clamp01(c[3]), _Clamp01(c[4] == nil and 1 or c[4])
+                return Clamp(c[1], 0, 1), Clamp(c[2], 0, 1), Clamp(c[3], 0, 1), Clamp(c[4] == nil and 1 or c[4], 0, 1)
               end,
               set = function(_, r, g, b, a)
-                db.barColor = { _Clamp01(r), _Clamp01(g), _Clamp01(b), _Clamp01(a) }
+                db.barColor = { Clamp(r, 0, 1), Clamp(g, 0, 1), Clamp(b, 0, 1), Clamp(a, 0, 1) }
                 _RefreshDragonriding()
               end,
             },
@@ -1462,10 +1457,10 @@ local function DragonridingProvider(AddonObj)
                   hasAlpha = true,
                   get = function()
                     local c = db.swColor or { 1.0, 0.8, 0.2, 1.0 }
-                    return _Clamp01(c[1]), _Clamp01(c[2]), _Clamp01(c[3]), _Clamp01(c[4] == nil and 1 or c[4])
+                    return Clamp(c[1], 0, 1), Clamp(c[2], 0, 1), Clamp(c[3], 0, 1), Clamp(c[4] == nil and 1 or c[4], 0, 1)
                   end,
                   set = function(_, r, g, b, a)
-                    db.swColor = { _Clamp01(r), _Clamp01(g), _Clamp01(b), _Clamp01(a) }
+                    db.swColor = { Clamp(r, 0, 1), Clamp(g, 0, 1), Clamp(b, 0, 1), Clamp(a, 0, 1) }
                     _RefreshDragonriding()
                   end,
                 },
@@ -1496,10 +1491,10 @@ local function DragonridingProvider(AddonObj)
                   hasAlpha = true,
                   get = function()
                     local c = db.wsColor or { 0.65, 0.45, 1.0, 1.0 }
-                    return _Clamp01(c[1]), _Clamp01(c[2]), _Clamp01(c[3]), _Clamp01(c[4] == nil and 1 or c[4])
+                    return Clamp(c[1], 0, 1), Clamp(c[2], 0, 1), Clamp(c[3], 0, 1), Clamp(c[4] == nil and 1 or c[4], 0, 1)
                   end,
                   set = function(_, r, g, b, a)
-                    db.wsColor = { _Clamp01(r), _Clamp01(g), _Clamp01(b), _Clamp01(a) }
+                    db.wsColor = { Clamp(r, 0, 1), Clamp(g, 0, 1), Clamp(b, 0, 1), Clamp(a, 0, 1) }
                     _RefreshDragonriding()
                   end,
                 },
@@ -1590,7 +1585,6 @@ end
   Dragonriding.EnsureMovers = P:Def("Dragonriding.EnsureMovers", Dragonriding.EnsureMovers)
   Dragonriding.SetMoversVisible = P:Def("Dragonriding.SetMoversVisible", Dragonriding.SetMoversVisible)
   _BuildStatusbarList = P:Def("_BuildStatusbarList", _BuildStatusbarList)
-  _Clamp01 = P:Def("_Clamp01", _Clamp01)
   _RefreshDragonriding = P:Def("_RefreshDragonriding", _RefreshDragonriding)
   DragonridingProvider = P:Def("DragonridingProvider", DragonridingProvider)
 

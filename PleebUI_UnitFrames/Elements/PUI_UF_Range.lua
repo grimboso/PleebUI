@@ -125,18 +125,6 @@ local function RefreshActiveRangeSpells()
   BuildActiveRangeSpellList(activeRangeSpells.resurrect, RANGE_SPELLS.resurrect[playerClass])
 end
 
-local function ClampAlpha(value)
-  value = tonumber(value) or DEFAULT_OUT_OF_RANGE_ALPHA
-
-  if value < 0 then
-    return 0
-  elseif value > 1 then
-    return 1
-  end
-
-  return value
-end
-
 local function GetSpellRange(unit, spells)
   local outOfRange = false
 
@@ -355,7 +343,7 @@ local function GetNormalizedRangeConfig(db)
 
   return {
     enabled = db.enabled ~= false,
-    outOfRangeAlpha = ClampAlpha(db.outOfRangeAlpha),
+    outOfRangeAlpha = ns.Util.Clamp(tonumber(db.outOfRangeAlpha) or DEFAULT_OUT_OF_RANGE_ALPHA, 0, 1),
     updateInterval = tonumber(db.updateInterval) or DEFAULT_UPDATE_INTERVAL,
   }
 end
@@ -482,7 +470,6 @@ function Range.RefreshRangeOwnerConfig(owner, configOrProvider)
 end
 
 RefreshActiveRangeSpells = P:Def("RefreshActiveRangeSpells", RefreshActiveRangeSpells)
-ClampAlpha = P:Def("ClampAlpha", ClampAlpha)
 UpdateIndividualRangeFrames = P:Def("UpdateIndividualRangeFrames", UpdateIndividualRangeFrames)
 StopIndividualRangeTicker = P:Def("StopIndividualRangeTicker", StopIndividualRangeTicker)
 GetIndividualRangeTickerInterval = P:Def("GetIndividualRangeTickerInterval", GetIndividualRangeTickerInterval)

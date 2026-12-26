@@ -135,20 +135,6 @@ local function CB_IsEnemyCastUnit(unit)
     or (type(unit) == "string" and unit:match("^boss%d"))
 end
 
-local function CB_Clamp(v, lo, hi)
-  v = tonumber(v)
-  if v == nil then
-    return lo
-  end
-  if v < lo then
-    return lo
-  end
-  if v > hi then
-    return hi
-  end
-  return v
-end
-
 local function CB_HideIndexedWidgets(widgets)
   if not widgets then
     return
@@ -159,10 +145,7 @@ local function CB_HideIndexedWidgets(widgets)
   end
 end
 
-local function CB_UnpackColor(c, fallback)
-  c = c or fallback
-  return c[1], c[2], c[3], c[4] or 1
-end
+local UnpackColor = ns.Util.UnpackColor
 
 local function CB_GetBaseCastColor(unit, cfg)
   if cfg.useClassColor and UnitIsPlayer(unit) then
@@ -185,22 +168,22 @@ local function CB_GetBaseCastColor(unit, cfg)
   end
 
   if cfg.color then
-    return CB_UnpackColor(cfg.color)
+    return UnpackColor(cfg.color)
   end
 
   if unit == "player" then
-    return CB_UnpackColor(DEFAULT_PLAYER_COLOR)
+    return UnpackColor(DEFAULT_PLAYER_COLOR)
   elseif unit == "pet" then
-    return CB_UnpackColor(DEFAULT_PET_COLOR)
+    return UnpackColor(DEFAULT_PET_COLOR)
   elseif unit == "target" then
-    return CB_UnpackColor(DEFAULT_TARGET_COLOR)
+    return UnpackColor(DEFAULT_TARGET_COLOR)
   elseif unit == "focus" then
-    return CB_UnpackColor(DEFAULT_FOCUS_COLOR)
+    return UnpackColor(DEFAULT_FOCUS_COLOR)
   elseif type(unit) == "string" and unit:match("^boss%d") then
-    return CB_UnpackColor(DEFAULT_BOSS_COLOR)
+    return UnpackColor(DEFAULT_BOSS_COLOR)
   end
 
-  return CB_UnpackColor(DEFAULT_TARGET_COLOR)
+  return UnpackColor(DEFAULT_TARGET_COLOR)
 end
 
 local function CB_ShouldShowSpellName(cfg)
@@ -345,7 +328,7 @@ local function CB_UpdateInterruptShield(bar, unit, cfg)
   local r, g, b, a
 
   if testColor then
-    r, g, b, a = CB_UnpackColor(testColor)
+    r, g, b, a = UnpackColor(testColor)
   else
     r, g, b, a = CB_GetBaseCastColor(unit, cfg)
   end
@@ -789,9 +772,7 @@ end
   CB_OUF_CustomDelayText = P:Def("CB_OUF_CustomDelayText", CB_OUF_CustomDelayText)
   CB_BindCallbacks = P:Def("CB_BindCallbacks", CB_BindCallbacks)
 
-  CastBar.Clamp = CB_Clamp
   CastBar.HideIndexedWidgets = CB_HideIndexedWidgets
-  CastBar.UnpackColor = CB_UnpackColor
   CastBar.GetBaseCastColor = CB_GetBaseCastColor
   CastBar.ShouldShowSpellName = CB_ShouldShowSpellName
   CastBar.ShouldShowCastTime = CB_ShouldShowCastTime

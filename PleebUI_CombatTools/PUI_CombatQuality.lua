@@ -5,7 +5,7 @@ ns.Modules.CombatQuality = CombatQuality
 local Quality = CombatQuality
 local P = ns.Pleebug:DropIn(CombatQuality)
 local NormalizeDB = ns.QualityAPI.NormalizeDB
-local Clamp = ns.QualityAPI.Clamp
+local Clamp = ns.Util.Clamp
 local SeedAnchorDefaults = ns.QualityAPI.SeedAnchorDefaults
 local QUALITY_POSITION_DEFAULTS = ns.QualityAPI.PositionDefaults
 local Round = ns.Pixel.Round
@@ -1891,7 +1891,6 @@ function CombatQuality.BuildOptions(context)
               GetQ = GetQ,
               RequestApply = RequestApply,
               DescriptionOption = DescriptionOption,
-              Clamp = Clamp,
             }),
           },
         }, automationTab = { args = { combat = {

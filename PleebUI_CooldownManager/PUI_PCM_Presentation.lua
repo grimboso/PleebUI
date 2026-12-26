@@ -8,7 +8,6 @@ local AuraWidget = ns.AuraWidget
 local Glow = ns.Glow
 local ProcGlow = ns.ProcGlow
 local Theme = ns.Theme
-local LSM = ns.LSM
 local Round = ns.Pixel.Round
 
 local PCMPresentation = {}
@@ -28,7 +27,6 @@ local type = type
 local tostring = tostring
 
 local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8x8"
-local FALLBACK_BAR_TEXTURE = Theme.GetBarTexture()
 local InstanceIndex = 0
 -- Clears the aura timer and its border, which sit up to 11 levels above the icon.
 local OWNED_PROC_GLOW_FRAME_LEVEL_OFFSET = 12
@@ -51,26 +49,13 @@ local CHARGE_SLOT_DEFAULT_COLORS = {
   [5] = { 0.6, 0.2, 0.8, 1 },
 }
 
-local function CopyColor(color, fallback)
-  color = type(color) == "table" and color or fallback or {}
-  return {
-    tonumber(color[1] or color.r) or 1,
-    tonumber(color[2] or color.g) or 1,
-    tonumber(color[3] or color.b) or 1,
-    tonumber(color[4] or color.a) or 1,
-  }
-end
+local CopyColor = ns.Util.CopyColor
 
-local function ResolveFont(config, role, fallbackSize)
+local function ResolveFont(config, fallbackSize)
   config = config or {}
   local isDuration = config.kind == "duration"
   local key = isDuration and config.durationFont or config.font
-  local path = key and LSM:Fetch("font", key, true) or nil
-
-  if not path then
-    path = LSM:Fetch("font", Theme.GetFont(role), true) or STANDARD_TEXT_FONT
-  end
-
+  local path = ns.OptionsUtil.FetchFontPath(key)
   local size = tonumber(
     config.size
       or (isDuration and config.durationFontSize)
@@ -90,7 +75,7 @@ local function ApplyFont(fontString, config, role, fallbackSize, maxSize)
     return
   end
 
-  local path, size, flags = ResolveFont(config, role, fallbackSize)
+  local path, size, flags = ResolveFont(config, fallbackSize)
   ns.Theme.SetRuntimeFont(fontString, path, maxSize and math.min(size, maxSize) or size, flags)
   fontString:SetShadowColor(0, 0, 0, 1)
   fontString:SetShadowOffset(1, -1)
@@ -233,7 +218,7 @@ local function CreateDurationParts(parent, context)
   parts.status:SetFrameLevel(frame:GetFrameLevel())
   parts.status:SetMinMaxValues(0, 1)
   parts.status:SetValue(1)
-  parts.status:SetStatusBarTexture(FALLBACK_BAR_TEXTURE)
+  parts.status:SetStatusBarTexture(Theme.GetBarTexture())
   parts.status:GetStatusBarTexture():SetDrawLayer("ARTWORK", 0)
 
   parts.valueTextFrame:SetFrameStrata(frame:GetFrameStrata())
@@ -362,7 +347,7 @@ local function LayoutChargeSlots(parts, state)
   local available = math_max(1, totalSize - spacing * (count - 1))
   local span = available / count
   local slots = EnsureChargeSlots(parts, count)
-  local texture = BarWidget.ResolveStatusBarTexture(cfg.texture or "Pleebar", FALLBACK_BAR_TEXTURE)
+  local texture = BarWidget.ResolveStatusBarTexture(cfg.texture)
   local background = CopyColor(cfg.slotBackgroundColor, { 0.12, 0.12, 0.12, 0.95 })
   local opacity = tonumber(cfg.opacity) or 1
   local barColor = CopyColor(state.color or cfg.barColor, { 1, 1, 1, 1 })
@@ -620,7 +605,7 @@ function PCMBarAdapter.ApplyStyle(parts, state)
     parts.background:Show()
   end
   if parts.status then
-    ns.Pixel.SetStatusBarTexture(parts.status, BarWidget.ResolveStatusBarTexture(textureKey, FALLBACK_BAR_TEXTURE))
+    ns.Pixel.SetStatusBarTexture(parts.status, BarWidget.ResolveStatusBarTexture(textureKey))
     parts.status:SetStatusBarColor(color[1], color[2], color[3], color[4])
   end
   if state.applyBorder ~= false then
@@ -1387,7 +1372,7 @@ function PCMPresentation.ConfigureOwnedAuraBar(parts, button, style, isTotem)
       or not vertical and style.drainDirection == "LEFT_TO_RIGHT"
   )
   auraParts.durationBar:SetStatusBarTexture(
-    BarWidget.ResolveStatusBarTexture(style.texture or "Pleebar", FALLBACK_BAR_TEXTURE)
+    BarWidget.ResolveStatusBarTexture(style.texture)
   )
   local color = CopyColor(style.color, { 1, 0.6, 0, 1 })
   auraParts.durationBar:SetStatusBarColor(color[1], color[2], color[3], color[4])
@@ -2151,7 +2136,7 @@ function PCMPresentation.LayoutStackSegments(parts, state)
   local totalSize = vertical and height or width
   local usableSize = math_max(count, totalSize - gap * (count - 1))
   local span = usableSize / count
-  local texture = BarWidget.ResolveStatusBarTexture(cfg.stackTexture or "Pleebar", FALLBACK_BAR_TEXTURE)
+  local texture = BarWidget.ResolveStatusBarTexture(cfg.stackTexture)
   local color = CopyColor(state.color or cfg.barColor, { 0.74, 0.48, 0.92, 1 })
 
   for index = 1, count do

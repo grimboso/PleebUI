@@ -274,7 +274,7 @@ function M:BuildRuneBars()
   local runeContainer = Secondary.EnsureSecondaryBuildBar(self, content)
   Secondary.SetSecondaryCenterText(runeContainer._puiText, nil, false)
   local config = self.secondaryResourceConfig
-  local texturePath = Secondary.FetchStatusbarTexture(
+  local texturePath = ns.BarWidget.ResolveStatusBarTexture(
     config.texture or self.secondaryTexture
   )
   local inactiveAlpha = Secondary.GetInactiveAlpha(self)
@@ -313,7 +313,7 @@ function M:BuildRuneBars()
       text:SetTextColor(1, 1, 1, 1)
       text:SetShadowOffset(1, -1)
       text:SetShadowColor(0, 0, 0, 1)
-      Secondary.ApplyResourceFont(self, text, config)
+      Secondary.ApplyResourceFont(text, config)
       bar._timeText = text
 
       local binding = C_DurationUtil.CreateDurationTextBinding()
@@ -324,7 +324,7 @@ function M:BuildRuneBars()
       binding:SetFormatter(RUNE_TIME_FORMATTER)
       bar._puiRuneTextBinding = binding
     end
-    Secondary.ApplyResourceFont(self, bar._timeText, config)
+    Secondary.ApplyResourceFont(bar._timeText, config)
     bar._puiRuneTextBinding:Disable()
     bar._timeText:SetText("")
     bar._timeText:Hide()
@@ -418,7 +418,6 @@ local function RefreshText(owner)
 
   for i = 1, #owner.runeBars do
     Secondary.ApplyResourceFont(
-      owner,
       owner.runeBars[i]._timeText,
       owner.secondaryResourceConfig
     )

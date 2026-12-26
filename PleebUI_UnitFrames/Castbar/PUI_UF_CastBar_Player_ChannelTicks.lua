@@ -63,7 +63,7 @@ local function CB_CreateTicks(bar, element)
 end
 
 local function CB_LayoutTicks(bar, element, cfg)
-  local thickness = math_max(Round(1), Round(CastBar.Clamp(cfg.channelTickThickness, 1, 10)))
+  local thickness = math_max(Round(1), Round(ns.Util.Clamp(cfg.channelTickThickness, 1, 10)))
   local height = Round(element:GetHeight())
 
   bar.__puiChannelTickThickness = thickness

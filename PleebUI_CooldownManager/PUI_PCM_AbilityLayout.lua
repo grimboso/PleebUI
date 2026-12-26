@@ -40,15 +40,7 @@ local pendingViewers = {}
 local flushFrame = CreateFrame("Frame")
 flushFrame:Hide()
 
-local function Clamp(value, minimum, maximum)
-  if value < minimum then
-    return minimum
-  end
-  if value > maximum then
-    return maximum
-  end
-  return value
-end
+local Clamp = ns.Util.Clamp
 
 local function IsViewerKey(viewerKey)
   return VIEWER_SET[viewerKey] == true

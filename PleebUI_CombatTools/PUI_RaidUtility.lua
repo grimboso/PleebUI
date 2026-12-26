@@ -14,7 +14,7 @@ local Glow = ns.Glow
 local Round = ns.Pixel.Round
 
 local NormalizeDB = API.NormalizeDB
-local Clamp = API.Clamp
+local Clamp = ns.Util.Clamp
 local SeedAnchorDefaults = API.SeedAnchorDefaults
 local POSITION_DEFAULTS = API.RaidPositionDefaults
 
@@ -2258,10 +2258,10 @@ function Module.BuildRaidUtilityOptions(ctx)
         max = 1,
         step = 0.05,
         get = function()
-          return ctx.Clamp(tonumber(ctx.GetQ()[spec.alphaKey]) or 1, 0, 1)
+          return Clamp(tonumber(ctx.GetQ()[spec.alphaKey]) or 1, 0, 1)
         end,
         set = function(_, value)
-          SetRaidUtilityOption(spec.alphaKey, ctx.Clamp(value, 0, 1))
+          SetRaidUtilityOption(spec.alphaKey, Clamp(value, 0, 1))
         end,
       },
       fadeOutAlpha = {
@@ -2274,10 +2274,10 @@ function Module.BuildRaidUtilityOptions(ctx)
         step = 0.05,
         disabled = function() return ctx.GetQ()[spec.mouseoverKey] ~= true end,
         get = function()
-          return ctx.Clamp(tonumber(ctx.GetQ()[spec.fadeOutAlphaKey]) or 0, 0, 1)
+          return Clamp(tonumber(ctx.GetQ()[spec.fadeOutAlphaKey]) or 0, 0, 1)
         end,
         set = function(_, value)
-          SetRaidUtilityOption(spec.fadeOutAlphaKey, ctx.Clamp(value, 0, 1))
+          SetRaidUtilityOption(spec.fadeOutAlphaKey, Clamp(value, 0, 1))
         end,
       },
       fadeOutDuration = {
@@ -2290,10 +2290,10 @@ function Module.BuildRaidUtilityOptions(ctx)
         step = 0.5,
         disabled = function() return ctx.GetQ()[spec.mouseoverKey] ~= true end,
         get = function()
-          return ctx.Clamp(tonumber(ctx.GetQ()[spec.fadeOutDurationKey]) or 0, 0, 10)
+          return Clamp(tonumber(ctx.GetQ()[spec.fadeOutDurationKey]) or 0, 0, 10)
         end,
         set = function(_, value)
-          SetRaidUtilityOption(spec.fadeOutDurationKey, ctx.Clamp(value, 0, 10))
+          SetRaidUtilityOption(spec.fadeOutDurationKey, Clamp(value, 0, 10))
         end,
       },
       freeMove = {
@@ -2317,10 +2317,10 @@ function Module.BuildRaidUtilityOptions(ctx)
         step = 1,
         bigStep = 1,
         get = function()
-          return ctx.Clamp(tonumber(ctx.GetQ()[spec.buttonSizeKey]) or 22, 18, 40)
+          return Clamp(tonumber(ctx.GetQ()[spec.buttonSizeKey]) or 22, 18, 40)
         end,
         set = function(_, value)
-          SetRaidUtilityOption(spec.buttonSizeKey, ctx.Clamp(value, 18, 40))
+          SetRaidUtilityOption(spec.buttonSizeKey, Clamp(value, 18, 40))
         end,
       }
     end

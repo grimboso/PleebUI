@@ -19,15 +19,7 @@ local pending = {}
 local flushFrame = CreateFrame("Frame")
 flushFrame:Hide()
 
-local function Clamp(value, minimum, maximum)
-  if value < minimum then
-    return minimum
-  end
-  if value > maximum then
-    return maximum
-  end
-  return value
-end
+local Clamp = ns.Util.Clamp
 
 local function ResolveIconStyle(style)
   local size = Clamp(Round(tonumber(style.iconSize) or 36), 12, 86)

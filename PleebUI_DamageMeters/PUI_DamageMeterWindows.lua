@@ -45,7 +45,7 @@ local CONFIG_TEXTURE = Constants.CONFIG_TEXTURE
 local DEFAULT_WINDOW_POSITIONS = Config.DEFAULT_WINDOW_POSITIONS
 
 local Round = ns.Pixel.Round
-local Clamp = ns.DamageMeterUtil.Clamp
+local Clamp = ns.Util.Clamp
 local GetViewportRowCount = ns.DamageMeterUtil.GetViewportRowCount
 local IsSecret = ns.DamageMeterUtil.IsSecret
 local GetWindowDB = Config.GetWindowDB

@@ -127,7 +127,7 @@ end
 
 local function LayoutRows(container, config)
   local texture = ns.BarWidget.ResolveStatusBarTexture(config.texture)
-  local font = ns.OptionsUtil.FetchFontPath(config.font, false)
+  local font = ns.OptionsUtil.FetchFontPath(config.font)
   local rowHeight = ns.Pixel.Round(config.height)
   local height = 0
   for index, row in ipairs(container.rows) do
@@ -144,7 +144,7 @@ local function LayoutRows(container, config)
         row.fill:SetStatusBarColor(unpack(config[ROWS[index].colorKey]))
       end
       PRD:ApplyBarBorder(row, PRD:GetBarBorderThickness(config, row), config.borderColor)
-      row.text:SetFont(font or STANDARD_TEXT_FONT, config.fontSize, "OUTLINE")
+      row.text:SetFont(font, config.fontSize, "OUTLINE")
       row.text:SetShown(config.showCountdown)
       if row.windupZone then UpdateWindupZone(row, config) end
       height = height + rowHeight + ROW_GAP

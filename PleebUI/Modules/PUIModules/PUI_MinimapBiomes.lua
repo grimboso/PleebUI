@@ -117,7 +117,7 @@ function MinimapModule:LayoutBiomeRow(parent, bottom, width)
   row:SetPoint("BOTTOM", parent, "BOTTOM", 0, bottom and 4 or 2)
   rowWidth = width
   row:SetWidth(width)
-  rowFont = ns.LSM:Fetch("font", Theme.GetFont(), true)
+  rowFont = ns.OptionsUtil.FetchFontPath(nil, true)
   DrawRow()
   return rowSize + 3
 end
@@ -130,7 +130,7 @@ function MinimapModule:RefreshBiomeFont()
     rowSize = size
     return true
   end
-  rowFont = ns.LSM:Fetch("font", Theme.GetFont(), true)
+  rowFont = ns.OptionsUtil.FetchFontPath(nil, true)
   DrawRow()
   return false
 end

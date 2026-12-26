@@ -162,8 +162,8 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
     ns.Pixel.SetStatusBarTexture(bar.instantStatus, bar.__puiInstantTexture)
     bar.instantStatus:SetReverseFill(cfg.reverseFill == true)
     bar.instantOverlay:SetTexture(BarWidget.ResolveStatusBarTexture(cfg.instantCastOverlayTexture))
-    bar.instantOverlay:SetAlpha(CastBar.Clamp(cfg.instantCastOverlayAlpha, 0, 1))
-    bar.__puiInstantAlpha = CastBar.Clamp(cfg.instantCastAlpha, 0.10, 1)
+    bar.instantOverlay:SetAlpha(ns.Util.Clamp(cfg.instantCastOverlayAlpha, 0, 1))
+    bar.__puiInstantAlpha = ns.Util.Clamp(cfg.instantCastAlpha, 0.10, 1)
     bar.__puiInstantShowSpellName = cfg.__puiShowSpellName ~= false
     bar.__puiInstantShowIcon = cfg.showIcon ~= false
     bar.__puiInstantUseOverlay = cfg.instantCastUseOverlay ~= false
@@ -195,14 +195,14 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
     bar.spark:Show()
   end
 
-  local bgR, bgG, bgB, bgA = CastBar.UnpackColor(cfg.bgColor, { 0, 0, 0, 0.40 })
+  local bgR, bgG, bgB, bgA = ns.Util.UnpackColor(cfg.bgColor, { 0, 0, 0, 0.40 })
   bar.bg:SetColorTexture(bgR, bgG, bgB, bgA)
 
   local testColor = presentation == true and bar.__puiTestColor or nil
   local statusR, statusG, statusB, statusA
 
   if testColor then
-    statusR, statusG, statusB, statusA = CastBar.UnpackColor(testColor)
+    statusR, statusG, statusB, statusA = ns.Util.UnpackColor(testColor)
   else
     statusR, statusG, statusB, statusA = CastBar.GetBaseCastColor(unit, cfg)
   end
@@ -226,7 +226,7 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
 
     CastBar.SetFont(bar.spellName, fontKey, cfg.text.size, cfg.text.flags)
 
-    local r, g, b, a = CastBar.UnpackColor(cfg.text.color, { 1, 1, 1, 1 })
+    local r, g, b, a = ns.Util.UnpackColor(cfg.text.color, { 1, 1, 1, 1 })
     bar.spellName:SetTextColor(r, g, b, a)
 
     bar.spellName:ClearAllPoints()
@@ -279,7 +279,7 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
 
     CastBar.SetFont(bar.timeText, fontKey, cfg.timeText.size, cfg.timeText.flags)
 
-    local r, g, b, a = CastBar.UnpackColor(cfg.timeText.color, { 1, 1, 1, 1 })
+    local r, g, b, a = ns.Util.UnpackColor(cfg.timeText.color, { 1, 1, 1, 1 })
     bar.timeText:SetTextColor(r, g, b, a)
 
     if unit == "player" then

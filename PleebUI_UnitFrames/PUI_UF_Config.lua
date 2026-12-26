@@ -29,19 +29,7 @@ local function GetCBUnitCfg(unit)
   return CastBar:GetUnitConfig(unit)
 end
 
-local function UFCB_CopyTable(source)
-  local output = {}
-
-  for key, value in pairs(source or {}) do
-    if type(value) == "table" then
-      output[key] = UFCB_CopyTable(value)
-    else
-      output[key] = value
-    end
-  end
-
-  return output
-end
+local CopyValue = ns.Util.CopyValue
 
 local lastCombatWarnTime = 0
 
@@ -1430,7 +1418,7 @@ local function UFCB_BuildUnitGeneralArgs(unitKey, extraNote)
             end
 
             for key, value in pairs(unitMediaDefaults) do
-              media[key] = type(value) == "table" and UFCB_CopyTable(value) or value
+              media[key] = CopyValue(value)
             end
 
             if unitKey == "boss" then
@@ -4908,18 +4896,18 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
 
     for key in pairs(GROUPED_GENERAL_COMMON_RESET_KEYS) do
       local value = groupedDefaults[key]
-      db[key] = type(value) == "table" and UFCB_CopyTable(value) or value
+      db[key] = CopyValue(value)
     end
 
     for key in pairs(groupedResetKeys) do
       local value = groupedDefaults[key]
-      db[key] = type(value) == "table" and UFCB_CopyTable(value) or value
+      db[key] = CopyValue(value)
     end
 
     db.colors = db.colors or {}
     for key in pairs(GROUPED_GENERAL_COLOR_RESET_KEYS) do
       local value = groupedDefaults.colors[key]
-      db.colors[key] = type(value) == "table" and UFCB_CopyTable(value) or value
+      db.colors[key] = CopyValue(value)
     end
 
     local party = UFCB_GetGroupedModule("party")
@@ -5872,16 +5860,14 @@ local function UFCB_BuildPartyTextArgs(kind, groupKind)
       for _, key in ipairs(keys) do
         local value = defaultText[key]
 
-        db.text[key] = type(value) == "table"
-          and UFCB_CopyTable(value)
-          or value
+        db.text[key] = CopyValue(value)
       end
 
       for _, colorDef in ipairs(cfg.colors or {}) do
         local key = colorDef.colorKey
         if key == "nameText" or key == "healthText" or key == "powerText" then
           local value = defaultColors[key]
-          db.colors[key] = type(value) == "table" and UFCB_CopyTable(value) or value
+          db.colors[key] = CopyValue(value)
         end
       end
 
@@ -7131,9 +7117,7 @@ local function UFCB_BuildCastbarArgs(unitKey)
 
       for key, value in pairs(defaults) do
         if key ~= "text" and key ~= "timeText" and key ~= "targetText" then
-          cfg[key] = type(value) == "table"
-            and UFCB_CopyTable(value)
-            or value
+          cfg[key] = CopyValue(value)
         end
       end
 
@@ -7142,9 +7126,7 @@ local function UFCB_BuildCastbarArgs(unitKey)
       end
 
       for key, value in pairs(defaults.text) do
-        text[key] = type(value) == "table"
-          and UFCB_CopyTable(value)
-          or value
+        text[key] = CopyValue(value)
       end
 
       for key in pairs(time) do
@@ -7152,9 +7134,7 @@ local function UFCB_BuildCastbarArgs(unitKey)
       end
 
       for key, value in pairs(defaults.timeText) do
-        time[key] = type(value) == "table"
-          and UFCB_CopyTable(value)
-          or value
+        time[key] = CopyValue(value)
       end
 
       for key in pairs(targetText) do
@@ -7162,9 +7142,7 @@ local function UFCB_BuildCastbarArgs(unitKey)
       end
 
       for key, value in pairs(defaults.targetText) do
-        targetText[key] = type(value) == "table"
-          and UFCB_CopyTable(value)
-          or value
+        targetText[key] = CopyValue(value)
       end
 
       cfg.targetText = targetText
@@ -8252,7 +8230,6 @@ ns.UFPreview.RegisterAuraManagerPositionCommitter(UFCB_CommitAuraManagerPreviewP
 
 
   GetCBUnitCfg = P:Def("GetCBUnitCfg", GetCBUnitCfg)
-  UFCB_CopyTable = P:Def("UFCB_CopyTable", UFCB_CopyTable)
   WarnCombatLocked = P:Def("WarnCombatLocked", WarnCombatLocked)
   UFCB_RefreshUFTextures = P:Def("UFCB_RefreshUFTextures", UFCB_RefreshUFTextures)
   UFCB_RefreshUFMouseover = P:Def("UFCB_RefreshUFMouseover", UFCB_RefreshUFMouseover)

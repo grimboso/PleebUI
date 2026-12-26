@@ -44,15 +44,7 @@ local GLOW_STYLES = {
 
 local GLOW_ORDER = { "NONE", "PROC", "PIXEL", "AUTOCAST" }
 
-local function CopyColor(color, fallback)
-  color = type(color) == "table" and color or fallback
-  return {
-    tonumber(color[1] or color.r) or 1,
-    tonumber(color[2] or color.g) or 1,
-    tonumber(color[3] or color.b) or 1,
-    tonumber(color[4] or color.a) or 1,
-  }
-end
+local CopyColor = ns.Util.CopyColor
 
 local function NewDraft()
   return {

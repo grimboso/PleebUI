@@ -14,8 +14,6 @@ local Glow = ns.Glow
 local BarWidget = ns.BarWidget
 local IconSkin = ns.IconSkin
 local FrameUtil = ns.FrameUtil
-local Theme = ns.Theme
-local LSM = ns.LSM
 local Round = ns.Pixel.Round
 
 local records = {}
@@ -24,21 +22,7 @@ local retiredCandidates = { includeSpellIDs = { [0] = true } }
 local BLIZZARD_BORDER_TEXTURE = "Interface\\Buttons\\UI-Quickslot2"
 local EDIT_MODE_PREVIEW_ALPHA = 0.5
 
-local function CopyColor(color, fallback)
-  color = type(color) == "table" and color or fallback
-  return {
-    tonumber(color[1] or color.r) or 1,
-    tonumber(color[2] or color.g) or 1,
-    tonumber(color[3] or color.b) or 1,
-    tonumber(color[4] or color.a) or 1,
-  }
-end
-
-local function ResolveFont(fontKey)
-  return fontKey and LSM:Fetch("font", fontKey, true)
-    or LSM:Fetch("font", Theme.GetFont("cooldown"), true)
-    or STANDARD_TEXT_FONT
-end
+local CopyColor = ns.Util.CopyColor
 
 local function ApplyTextAnchor(fontString, parent, point, x, y)
   fontString:ClearAllPoints()
@@ -57,7 +41,7 @@ local function ApplyFont(fontString, parent, icon, count)
   local x = count and icon.countTextX or icon.durationTextX
   local y = count and icon.countTextY or icon.durationTextY
 
-  ns.Theme.SetRuntimeFont(fontString, ResolveFont(icon.font), baseSize * scale / 100, icon.outline)
+  ns.Theme.SetRuntimeFont(fontString, ns.OptionsUtil.FetchFontPath(icon.font), baseSize * scale / 100, icon.outline)
   fontString:SetTextColor(color[1], color[2], color[3], color[4])
   fontString:SetShadowColor(0, 0, 0, 1)
   fontString:SetShadowOffset(1, -1)
