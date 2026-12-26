@@ -16,6 +16,16 @@ local P = select(1, ns.Pleebug:DropIn(UFHealth, { name = "UnitFrames.Health" }))
 local _G = _G
 local CreateFrame = _G.CreateFrame
 local RAID_CLASS_COLORS = _G.RAID_CLASS_COLORS
+local C_ClassColor = _G.C_ClassColor
+local issecretvalue = _G.issecretvalue
+local UnitClass = _G.UnitClass
+local UnitInPartyIsAI = _G.UnitInPartyIsAI
+local UnitIsConnected = _G.UnitIsConnected
+local UnitIsPlayer = _G.UnitIsPlayer
+local UnitIsTapDenied = _G.UnitIsTapDenied
+local UnitPlayerControlled = _G.UnitPlayerControlled
+local UnitReaction = _G.UnitReaction
+local UnitSelectionType = _G.UnitSelectionType
 local setmetatable = _G.setmetatable
 local oUF = ns.oUF
 local UFHealPrediction = ns.UFHealPrediction
@@ -23,6 +33,75 @@ local UFHealPrediction = ns.UFHealPrediction
 local FrameColorsMeta = {
   __index = oUF.colors,
 }
+
+local HEALTH_VALUE_EVENTS = {
+  UNIT_HEALTH = true,
+  UNIT_MAXHEALTH = true,
+  UNIT_HEAL_PREDICTION = true,
+  UNIT_ABSORB_AMOUNT_CHANGED = true,
+  UNIT_HEAL_ABSORB_AMOUNT_CHANGED = true,
+  UNIT_MAX_HEALTH_MODIFIERS_CHANGED = true,
+}
+
+local function UpdateGroupHealthColor(frame, event, unit)
+  if HEALTH_VALUE_EVENTS[event] or not unit or frame.__unit ~= unit then
+    return
+  end
+
+  local healthBar = frame.Health
+  local colors = frame.colors
+  local color
+  if not UnitIsConnected(unit) then
+    color = colors.disconnected
+  elseif not UnitPlayerControlled(unit) and UnitIsTapDenied(unit) then
+    color = colors.tapped
+  elseif healthBar.colorClass and (UnitIsPlayer(unit) or UnitInPartyIsAI(unit)) then
+    local _, class = UnitClass(unit)
+    if issecretvalue(class) then
+      color = C_ClassColor.GetClassColor(class)
+    elseif class then
+      color = colors.class[class]
+    end
+  elseif healthBar.colorHealth then
+    color = colors.health
+  else
+    if healthBar.colorSelection then
+      color = colors.selection[UnitSelectionType(unit, true)]
+    end
+    if not color and healthBar.colorReaction then
+      local reaction = UnitReaction(unit, "player")
+      color = reaction and colors.reaction[reaction]
+    end
+  end
+
+  if color then
+    healthBar:SetStatusBarColor(color:GetRGB())
+  end
+end
+
+local function RefreshGroupHealthColor(frame, event)
+  UpdateGroupHealthColor(frame, event, frame.__unit)
+end
+
+local function EnableGroupHealthColor(frame)
+  if not frame.__puiGroupKind then return end
+
+  -- Class data can arrive after the frame is shown, and a slot can change players without a readable GUID.
+  frame:RegisterEvent("UNIT_NAME_UPDATE", RefreshGroupHealthColor)
+  frame:RegisterEvent("GROUP_ROSTER_UPDATE", RefreshGroupHealthColor, true)
+  return true
+end
+
+local function DisableGroupHealthColor(frame)
+  frame:UnregisterEvent("UNIT_NAME_UPDATE", RefreshGroupHealthColor)
+  frame:UnregisterEvent("GROUP_ROSTER_UPDATE", RefreshGroupHealthColor)
+end
+
+UpdateGroupHealthColor = P:Def("UpdateGroupHealthColor", UpdateGroupHealthColor)
+RefreshGroupHealthColor = P:Def("RefreshGroupHealthColor", RefreshGroupHealthColor)
+EnableGroupHealthColor = P:Def("EnableGroupHealthColor", EnableGroupHealthColor)
+DisableGroupHealthColor = P:Def("DisableGroupHealthColor", DisableGroupHealthColor)
+oUF:AddElement("PUIGroupHealthColor", nil, EnableGroupHealthColor, DisableGroupHealthColor)
 
 function UFHealth.PostUpdateHealth(element, unit, cur, max)
   local owner = element.__owner
@@ -150,6 +229,7 @@ function UFHealth.Construct(frame)
   healthBar.colorSelection = true
   healthBar.colorReaction = true
   healthBar.colorHealth = nil
+  healthBar.UpdateColor = frame.__puiGroupKind and UpdateGroupHealthColor or nil
   UFHealPrediction.Construct(healthBar)
 end
 

@@ -146,10 +146,16 @@ function Tags.RegisterOUFTags()
     return AbbreviateLargeNumbers(UnitPowerMax(u))
   end)
 
+  -- Group frames refresh these from their own unit's events instead of the shared tag events.
+  for _, name in ipairs({ "curhp", "maxhp", "perhp", "pui:curhp" }) do
+    RegisterTag(oUF, "pui:health:" .. name, "", oUF.Tags.Methods[name])
+  end
+
   if ns.Client.IsForever then
     local methods = oUF.Tags.Methods
     local dead = methods.dead
-    RegisterTag(oUF, "pui:partyhp", "UNIT_HEALTH UNIT_MAXHEALTH PLAYER_FLAGS_CHANGED", function(unit, _, healthTag)
+    RegisterTag(oUF, "pui:health:dead", "", dead)
+    RegisterTag(oUF, "pui:partyhp", "", function(unit, _, healthTag)
       if not dead(unit) then
         return methods[healthTag](unit)
       end

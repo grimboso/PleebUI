@@ -13,6 +13,7 @@ local PIXEL_ROUNDING_TOLERANCE = 1e-6
 
 local _G = _G
 local CreateFrame = _G.CreateFrame
+local GetTime = _G.GetTime
 local math_abs = _G.math.abs
 local math_ceil = _G.math.ceil
 local math_floor = _G.math.floor
@@ -79,10 +80,10 @@ local SHORT_HEALTH_TAGS = {
 local SHORT_DEFAULT_HEALTH_TAG = "[pui:curhp]/[maxhp]"
 
 local function BuildPartyHealthTags(currentTag)
-  local current = "[dead][pui:partyhp(" .. currentTag .. ")]"
+  local current = "[pui:health:dead][pui:partyhp(" .. currentTag .. ")]"
   return {
     HIDE = "",
-    PERCENT = "[dead][pui:partyhp<$%(perhp)]",
+    PERCENT = "[pui:health:dead][pui:partyhp<$%(perhp)]",
     CUR_PERCENT = current .. "[ - $>pui:partyhp<$%(perhp)]",
     CUR = current,
     CUR_MAX = current .. "[/$>pui:partyhp(maxhp)]",
@@ -892,6 +893,90 @@ function Text.ApplyTextColors(frame, colors)
   Apply(frame.PowerText, "__puiPowerTextColor", colors and colors.powerText)
 end
 
+local HEALTH_TEXT_INTERVAL = 0.1
+local HEALTH_TEXTS_PER_FRAME = 8
+local healthTextQueue = {}
+local healthTextHead = 1
+local healthTextTail = 0
+local healthTextBatchEnd = 0
+local nextHealthTextBatch = 0
+local healthTextFrame = CreateFrame("Frame")
+healthTextFrame:Hide()
+
+local function QueueHealthText(frame)
+  local text = frame.HealthText
+  if text.__puiHealthTextQueued then return end
+
+  text.__puiHealthTextQueued = true
+  healthTextTail = healthTextTail + 1
+  healthTextQueue[healthTextTail] = text
+  healthTextFrame:Show()
+end
+
+local function FlushHealthTexts()
+  if healthTextHead > healthTextBatchEnd then
+    local now = GetTime()
+    if now < nextHealthTextBatch then return end
+
+    nextHealthTextBatch = now + HEALTH_TEXT_INTERVAL
+    healthTextBatchEnd = healthTextTail
+  end
+
+  local last = math_min(healthTextHead + HEALTH_TEXTS_PER_FRAME - 1, healthTextBatchEnd)
+  for index = healthTextHead, last do
+    local text = healthTextQueue[index]
+    healthTextQueue[index] = nil
+    text.__puiHealthTextQueued = nil
+    if text.UpdateTag and text:IsVisible() then
+      text:UpdateTag()
+    end
+  end
+  healthTextHead = last + 1
+
+  if healthTextHead > healthTextTail then
+    healthTextHead = 1
+    healthTextTail = 0
+    healthTextBatchEnd = 0
+    healthTextFrame:Hide()
+  end
+end
+
+local function EnableGroupHealthText(frame)
+  if not frame.__puiGroupHealthText then return end
+
+  frame:RegisterEvent("UNIT_HEALTH", QueueHealthText)
+  frame:RegisterEvent("UNIT_MAXHEALTH", QueueHealthText)
+  frame:RegisterEvent("UNIT_CONNECTION", QueueHealthText)
+  frame:RegisterEvent("PLAYER_FLAGS_CHANGED", QueueHealthText)
+  frame:RegisterEvent("GROUP_ROSTER_UPDATE", QueueHealthText, true)
+  return true
+end
+
+local function DisableGroupHealthText(frame)
+  frame:UnregisterEvent("UNIT_HEALTH", QueueHealthText)
+  frame:UnregisterEvent("UNIT_MAXHEALTH", QueueHealthText)
+  frame:UnregisterEvent("UNIT_CONNECTION", QueueHealthText)
+  frame:UnregisterEvent("PLAYER_FLAGS_CHANGED", QueueHealthText)
+  frame:UnregisterEvent("GROUP_ROSTER_UPDATE", QueueHealthText)
+end
+
+FlushHealthTexts = P:Def("FlushHealthTexts", FlushHealthTexts)
+EnableGroupHealthText = P:Def("EnableGroupHealthText", EnableGroupHealthText)
+DisableGroupHealthText = P:Def("DisableGroupHealthText", DisableGroupHealthText)
+healthTextFrame:SetScript("OnUpdate", FlushHealthTexts)
+ns.oUF:AddElement("PUIGroupHealthText", nil, EnableGroupHealthText, DisableGroupHealthText)
+
+local function ConfigureGroupHealthText(frame, showText)
+  frame.__puiGroupHealthText = showText
+  if frame.__puiUF_oUFInitialized ~= true then return end
+
+  if showText then
+    frame:EnableElement("PUIGroupHealthText")
+  else
+    frame:DisableElement("PUIGroupHealthText")
+  end
+end
+
 function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
   if not frame or not unit then
     return
@@ -1010,7 +1095,14 @@ function Text.ApplyFrame(frame, unit, cfg, fontRev, opts)
       local partyHealthTags = shortenValues and SHORT_PARTY_HEALTH_TAGS or PARTY_HEALTH_TAGS
       Text.TagOrClearFrame(frame, frame.HealthText, partyHealthTags[hpMode] or partyHealthTags.CUR_MAX)
     else
-      Text.TagOrClearFrame(frame, frame.HealthText, healthTags[hpMode] or defaultHealthTag)
+      local healthTag = healthTags[hpMode] or defaultHealthTag
+      if groupKind then
+        healthTag = healthTag:gsub("%[([%w:]+)", "[pui:health:%1")
+      end
+      Text.TagOrClearFrame(frame, frame.HealthText, healthTag)
+    end
+    if groupKind and not frame.__puiPresentationFrame then
+      ConfigureGroupHealthText(frame, hpMode ~= "HIDE")
     end
 
     if showPower then
@@ -1142,6 +1234,7 @@ end
   Text.TagOrClearFrame = P:Def("Text.TagOrClearFrame", Text.TagOrClearFrame)
   Text.Construct = P:Def("Text.Construct", Text.Construct)
   Text.ApplyTextColors = P:Def("Text.ApplyTextColors", Text.ApplyTextColors)
+  ConfigureGroupHealthText = P:Def("ConfigureGroupHealthText", ConfigureGroupHealthText)
   Text.ApplyFrame = P:Def("Text.ApplyFrame", Text.ApplyFrame)
   ShouldUseGlobalFont = P:Def("Text.ShouldUseGlobalFont", ShouldUseGlobalFont)
   Text.GetConfigTextKey = P:Def("Text.GetConfigTextKey", Text.GetConfigTextKey)
