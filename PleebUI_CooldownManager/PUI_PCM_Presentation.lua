@@ -30,8 +30,7 @@ local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8x8"
 local FALLBACK_BAR_TEXTURE = Theme.GetBarTexture()
 local InstanceIndex = 0
 local OWNED_PROC_GLOW_KEY = "PUI_PCM_OwnedProcGlow"
-local DEFAULT_PROC_GLOW = {}
-local STANDARD_PROC_GLOW = { type = "proc" }
+local STANDARD_PROC_GLOW = { type = "proc", blizzardColor = true }
 -- Clears the aura timer and its border, which sit up to 11 levels above the icon.
 local OWNED_PROC_GLOW_FRAME_LEVEL_OFFSET = 12
 local ICON_COUNT_FRAME_LEVEL_OFFSET = 13
@@ -1556,14 +1555,12 @@ local function StopOwnedProcGlow(parts)
 end
 
 function PCMPresentation.SetProcState(parts, active, config)
-  config = config or DEFAULT_PROC_GLOW
-  local isStandard = config.enabled == false
-  if isStandard then
+  if not config or config.enabled == false then
     config = STANDARD_PROC_GLOW
   end
   if active ~= true then
     local glowType = parts.ownedProcGlowType
-    if not isStandard and (glowType == "pixel" or glowType == "autocast") then
+    if glowType == "pixel" or glowType == "autocast" then
       -- A hidden parent stops child OnUpdate scripts while retaining the glow geometry.
       parts.ownedProcGlowFrame:Hide()
     else
@@ -1572,7 +1569,9 @@ function PCMPresentation.SetProcState(parts, active, config)
     return
   end
 
-  local glowType = tostring(config.type or "pixel")
+  local glowType = config.type
+  local useBlizzardColor = config.blizzardColor == true
+    and (glowType == "proc" or glowType == "actionbutton")
   local color = type(config.color) == "table" and config.color or nil
   local r = color and (tonumber(color[1] or color.r) or 1) or 0.95
   local g = color and (tonumber(color[2] or color.g) or 1) or 0.95
@@ -1583,7 +1582,7 @@ function PCMPresentation.SetProcState(parts, active, config)
   local lines = math.max(2, math.min(16, tonumber(config.lines) or 8))
   local thickness = math.max(1, math.min(6, tonumber(config.thickness) or 2))
   local style = parts.ownedProcGlowStyle
-  if style and parts.ownedProcGlowType == glowType and style.isStandard == isStandard
+  if style and parts.ownedProcGlowType == glowType and style.useBlizzardColor == useBlizzardColor
     and style.r == r and style.g == g and style.b == b and style.a == a
     and style.speed == speed and style.scale == scale
     and style.lines == lines and style.thickness == thickness
@@ -1604,7 +1603,7 @@ function PCMPresentation.SetProcState(parts, active, config)
   frame:Show()
 
   -- An untinted glow keeps Blizzard's own colors.
-  color = not isStandard and { r, g, b, a } or nil
+  color = not useBlizzardColor and { r, g, b, a } or nil
   local speedMultiplier = speed / 100
   local frequency = (glowType == "autocast" and 0.6 or glowType == "pixel" and 0.25 or 1)
     * speedMultiplier
@@ -1632,7 +1631,7 @@ function PCMPresentation.SetProcState(parts, active, config)
 
   parts.ownedProcGlowType = glowType
   parts.ownedProcGlowStyle = {
-    isStandard = isStandard,
+    useBlizzardColor = useBlizzardColor,
     r = r, g = g, b = b, a = a,
     speed = speed, scale = scale, lines = lines, thickness = thickness,
   }

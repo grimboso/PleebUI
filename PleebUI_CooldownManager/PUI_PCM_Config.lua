@@ -180,7 +180,10 @@ local function _PCM_EnsureRootDefaults(cm)
     cm.glow.enabled = true
   end
   if not cm.glow.type then
-    cm.glow.type = "pixel"
+    cm.glow.type = "proc"
+    if not cm.glow.color then
+      cm.glow.blizzardColor = true
+    end
   end
   if not cm.glow.color then
     cm.glow.color = { 0.95, 0.95, 0.32, 1 }
@@ -1944,7 +1947,12 @@ local function _PCM_BuildEssentialGlowArgs(cm)
 
 
   local function CurrentGlowType()
-    return tostring(glow.type or "pixel")
+    return glow.type
+  end
+
+  local function SupportsBlizzardColor()
+    local glowType = CurrentGlowType()
+    return glowType == "proc" or glowType == "actionbutton"
   end
 
   args.enabled = {
@@ -1972,11 +1980,26 @@ local function _PCM_BuildEssentialGlowArgs(cm)
       actionbutton = "Action Button glow",
       proc = "Proc glow",
     },
-    get = function()
-      return glow.type or "pixel"
-    end,
+    get = CurrentGlowType,
     set = function(_, key)
-      glow.type = key or "pixel"
+      glow.type = key
+      Cooldowns:RefreshViewerGlows()
+    end,
+  }
+
+  args.blizzardColor = {
+    type = "toggle",
+    name = "Use Blizzard's glow color",
+    order = 3,
+
+    hidden = function()
+      return not SupportsBlizzardColor()
+    end,
+    get = function()
+      return glow.blizzardColor == true
+    end,
+    set = function(_, v)
+      glow.blizzardColor = v and true or false
       Cooldowns:RefreshViewerGlows()
     end,
   }
@@ -1984,9 +2007,12 @@ local function _PCM_BuildEssentialGlowArgs(cm)
   args.color = {
     type = "color",
     name = "Glow color",
-    order = 3,
+    order = 4,
     hasAlpha = true,
 
+    disabled = function()
+      return glow.blizzardColor == true and SupportsBlizzardColor()
+    end,
     get = function()
       local c = glow.color or { 0.95, 0.95, 0.32, 1 }
       return c[1] or 1, c[2] or 1, c[3] or 0.32, c[4] or 1
@@ -2000,7 +2026,7 @@ local function _PCM_BuildEssentialGlowArgs(cm)
   args.speed = {
     type = "range",
     name = "Glow speed",
-    order = 4,
+    order = 5,
     min = 20,
     max = 200,
     step = 1,
@@ -2020,7 +2046,7 @@ local function _PCM_BuildEssentialGlowArgs(cm)
   args.scale = {
     type = "range",
     name = "Glow scale",
-    order = 5,
+    order = 6,
     min = 0.5,
     max = 2.0,
     step = 0.05,
@@ -2043,7 +2069,7 @@ local function _PCM_BuildEssentialGlowArgs(cm)
   args.lines = {
     type = "range",
     name = "Glow lines",
-    order = 6,
+    order = 7,
     min = 2,
     max = 16,
     step = 1,
@@ -2067,7 +2093,7 @@ local function _PCM_BuildEssentialGlowArgs(cm)
   args.thickness = {
     type = "range",
     name = "Glow thickness",
-    order = 7,
+    order = 8,
     min = 1,
     max = 6,
     step = 1,
