@@ -159,7 +159,7 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
       bar.__puiInstantTexture = texture
     end
 
-    bar.instantStatus:SetStatusBarTexture(bar.__puiInstantTexture)
+    ns.Pixel.SetStatusBarTexture(bar.instantStatus, bar.__puiInstantTexture)
     bar.instantStatus:SetReverseFill(cfg.reverseFill == true)
     bar.instantOverlay:SetTexture(BarWidget.ResolveStatusBarTexture(cfg.instantCastOverlayTexture))
     bar.instantOverlay:SetAlpha(CastBar.Clamp(cfg.instantCastOverlayAlpha, 0, 1))
@@ -175,7 +175,7 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
     end
   end
 
-  bar.status:SetStatusBarTexture(texture)
+  ns.Pixel.SetStatusBarTexture(bar.status, texture)
   bar.status:SetReverseFill(cfg.reverseFill == true)
 
   local hold = tonumber(cfg.timeToHold) or 0.20

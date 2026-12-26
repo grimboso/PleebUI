@@ -128,7 +128,7 @@ local function CB_CreateCastBarFrame(frame, unit, options)
   holder.bg:SetColorTexture(0, 0, 0, 0.40)
 
   holder.spark = element:CreateTexture(nil, "OVERLAY", nil, 7)
-  holder.spark:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
+  ns.Pixel.SetTexture(holder.spark, "Interface\\CastingBar\\UI-CastingBar-Spark")
   holder.spark:SetBlendMode("ADD")
   holder.spark:SetWidth(Round(16))
   holder.spark:Hide()

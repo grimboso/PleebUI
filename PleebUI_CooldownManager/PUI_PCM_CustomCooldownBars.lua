@@ -106,7 +106,7 @@ local function _SB_EnsureBarFrame(id)
   bd.readyBar:SetAllPoints(bd.cooldownBar)
   bd.readyBar:SetFrameStrata(bd.cooldownBar:GetFrameStrata())
   bd.readyBar:SetFrameLevel(bd.cooldownBar:GetFrameLevel())
-  bd.readyBar:SetStatusBarTexture(BarWidget.ResolveStatusBarTexture("Pleebar"))
+  Pixel.SetStatusBarTexture(bd.readyBar, BarWidget.ResolveStatusBarTexture("Pleebar"))
   bd.readyBar:SetMinMaxValues(0, 1)
   bd.readyBar:SetValue(1)
   bd.cooldownBar:SetFrameLevel(bd.cooldownBar:GetFrameLevel() + 1)
@@ -314,19 +314,19 @@ local function _SB_ApplyBarModeAppearance(bd, cfg)
   local reverseFill = vertical and direction ~= "up"
     or not vertical and direction == "left"
 
-  readyBar:SetStatusBarTexture(texture)
+  Pixel.SetStatusBarTexture(readyBar, texture)
   readyBar:SetStatusBarColor(barR, barG, barB, barA)
   readyBar:SetMinMaxValues(0, 1)
   readyBar:SetValue(1)
 
   if cfg and cfg.direction == "drain" then
     readyBar:Hide()
-    bar:SetStatusBarTexture(texture)
+    Pixel.SetStatusBarTexture(bar, texture)
     bar:SetStatusBarColor(barR, barG, barB, barA)
     bar:SetReverseFill(reverseFill)
   else
     readyBar:Show()
-    bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
+    Pixel.SetStatusBarTexture(bar, "Interface\\Buttons\\WHITE8x8")
     bar:SetStatusBarColor(bgR, bgG, bgB, 1)
     bar:SetReverseFill(not reverseFill)
   end
