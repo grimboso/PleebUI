@@ -17,12 +17,10 @@ local FrameUtil = ns.FrameUtil
 local Theme = ns.Theme
 local LSM = ns.LSM
 local Round = ns.Pixel.Round
-local LCG = LibStub("LibCustomGlow-1.0")
 
 local records = {}
 local pendingAuraTracks = {}
 local retiredCandidates = { includeSpellIDs = { [0] = true } }
-local STATE_GLOW_KEY = "PUI_CustomIconState"
 local BLIZZARD_BORDER_TEXTURE = "Interface\\Buttons\\UI-Quickslot2"
 local EDIT_MODE_PREVIEW_ALPHA = 0.5
 
@@ -139,19 +137,10 @@ local function ApplyIconCrop(texture, icon)
 end
 
 local function StopStateGlow(record)
-  local frame = record.parts.frame
-  if record.stateGlowStyle == "PIXEL" then
-    LCG.PixelGlow_Stop(frame, STATE_GLOW_KEY)
-  elseif record.stateGlowStyle == "AUTOCAST" then
-    LCG.AutoCastGlow_Stop(frame, STATE_GLOW_KEY)
-  elseif record.stateGlowStyle == "PROC" then
-    LCG.ProcGlow_Stop(frame, STATE_GLOW_KEY)
+  if record.stateGlow then
+    Glow.Hide(record.stateGlow)
   end
-  record.stateGlowStyle = nil
-  record.stateGlowActive = nil
 end
-
-
 
 local function ApplyStateGlow(record, active)
   if record.kind == "aura" or record.runtimeEnabled ~= true or not record.parts.frame:IsShown() then
@@ -159,38 +148,20 @@ local function ApplyStateGlow(record, active)
     return
   end
 
-  local style = active == true and record.icon.cooldownGlowStyle or record.icon.readyGlowStyle
+  local icon = record.icon
+  local style, color, design = icon.readyGlowStyle, icon.readyGlowColor, icon.readyGlowDesign
+  if active == true then
+    style, color, design = icon.cooldownGlowStyle, icon.cooldownGlowColor, icon.cooldownGlowDesign
+  end
   if style == "NONE" then
     StopStateGlow(record)
     return
   end
-  if record.stateGlowStyle == style and record.stateGlowActive == (active == true) then
-    return
-  end
 
-  StopStateGlow(record)
-  local color = CopyColor(
-    active == true and record.icon.cooldownGlowColor or record.icon.readyGlowColor,
-    { 1, 1, 1, 1 }
-  )
-  local frame = record.parts.frame
-  if style == "PIXEL" then
-    LCG.PixelGlow_Start(frame, color, 8, 0.25, nil, 2, 0, 0, true, STATE_GLOW_KEY, 8)
-  elseif style == "AUTOCAST" then
-    LCG.AutoCastGlow_Start(frame, color, 8, 0.25, 1, 0, 0, STATE_GLOW_KEY, 8)
-  elseif style == "PROC" then
-    LCG.ProcGlow_Start(frame, {
-      key = STATE_GLOW_KEY,
-      color = color,
-      startAnim = true,
-      xOffset = 0,
-      yOffset = 0,
-      duration = 1,
-      frameLevel = 8,
-    })
+  if not record.stateGlow then
+    record.stateGlow = Glow.Attach(record.parts.frame, 8)
   end
-  record.stateGlowStyle = style
-  record.stateGlowActive = active == true
+  Glow.Show(record.stateGlow, style, color, design)
 end
 
 local function GetContextAlpha(record)
@@ -704,6 +675,18 @@ local function ResolveButtonAuraSpellIDs(record, cueOnly)
   return spellIDs
 end
 
+local function ConfigureRefreshGlow(button, parts, icon, enabled)
+  parts.refreshGlow = Glow.ConfigureRefresh(
+    parts.refreshGlow,
+    button,
+    icon.size,
+    icon.size,
+    enabled and icon.refreshGlowStyle or "NONE",
+    icon.refreshGlowColor,
+    icon.refreshGlowDesign
+  )
+end
+
 local function ConfigureActiveAuraParts(record, button, parts, initializing)
   local icon = record.icon
   AuraWidget.BindApplicationDurationButton(button, parts)
@@ -737,6 +720,8 @@ local function ConfigureActiveAuraParts(record, button, parts, initializing)
       record.cfg.buffGlowThickness
     )
   end
+
+  ConfigureRefreshGlow(button, parts, icon, icon.activeAuraEnabled == true)
 
   if icon.activeAuraEnabled == true then
     AuraWidget.ConfigureIcon(parts)
@@ -1101,6 +1086,8 @@ local function ConfigureAuraParts(record, button, parts, initializing)
       record.cfg.buffGlowThickness
     )
   end
+
+  ConfigureRefreshGlow(button, parts, icon, true)
 
   AuraWidget.ConfigureIcon(parts)
   ApplyIconCrop(parts.icon, icon)

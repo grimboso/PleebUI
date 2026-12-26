@@ -96,6 +96,7 @@ local function BuildResourceConfigStateKey(config)
   local dividerColor = config.dividerColor
   local glowColor = cues.glowColor
   local buffGlowColor = cues.buffGlowColor
+  local refreshGlowColor = cues.refreshGlowColor
 
   return table.concat({
     config.resourceKey,
@@ -121,10 +122,12 @@ local function BuildResourceConfigStateKey(config)
     dividerColor[1], dividerColor[2], dividerColor[3], dividerColor[4],
     config.showSpellIcon and 1 or 0, config.iconGap,
     cues.desaturateMode, cues.desaturateThreshold,
-    cues.glowMode, cues.glowThreshold, cues.glowType,
+    cues.glowMode, cues.glowThreshold, cues.glowType, ns.Glow.GetDesignKey(cues.glowDesign),
     glowColor[1], glowColor[2], glowColor[3], glowColor[4],
     cues.buffGlowSpellID, cues.buffGlowStyle, ns.Glow.GetDesignKey(cues.buffGlowDesign),
     buffGlowColor[1], buffGlowColor[2], buffGlowColor[3], buffGlowColor[4],
+    cues.refreshGlowStyle, ns.Glow.GetDesignKey(cues.refreshGlowDesign),
+    refreshGlowColor[1], refreshGlowColor[2], refreshGlowColor[3], refreshGlowColor[4],
     behavior.showRechargeTime and 1 or 0,
     behavior.showQueuedRuneTime and 1 or 0,
     behavior.showReadyGlow and 1 or 0,
@@ -312,11 +315,15 @@ local function ResolveResourceConfig(profile, definition, specID)
       glowMode = sourceCues.glowMode or "NONE",
       glowThreshold = tonumber(sourceCues.glowThreshold) or 0,
       glowType = sourceCues.glowType or "PIXEL",
+      glowDesign = sourceCues.glowDesign,
       glowColor = CopyColor(sourceCues.glowColor, 1, 0.82, 0, 1),
       buffGlowSpellID = sourceCues.buffGlowEnabled == true and (tonumber(sourceCues.buffGlowSpellID) or 0) or 0,
       buffGlowStyle = sourceCues.buffGlowStyle or "PIXEL",
       buffGlowDesign = sourceCues.buffGlowDesign,
       buffGlowColor = CopyColor(sourceCues.buffGlowColor, 0.25, 0.75, 1, 1),
+      refreshGlowStyle = sourceCues.refreshGlowStyle or "NONE",
+      refreshGlowDesign = sourceCues.refreshGlowDesign,
+      refreshGlowColor = CopyColor(sourceCues.refreshGlowColor, unpack(ns.Glow.REFRESH_COLOR)),
     },
     supportsNumericCues = NUMERIC_CUE_RESOURCES[definition.resourceKey] == true,
     defaultColor = CopyColor(

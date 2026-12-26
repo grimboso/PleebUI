@@ -6,10 +6,10 @@ local IconSkin = ns.IconSkin
 local AuraSlotDriver = ns.PCMAuraSlotDriver
 local AuraWidget = ns.PCMAuraWidget
 local Glow = ns.Glow
+local ProcGlow = ns.ProcGlow
 local Theme = ns.Theme
 local LSM = ns.LSM
 local Round = ns.Pixel.Round
-local LCG = LibStub("LibCustomGlow-1.0")
 
 local PCMPresentation = {}
 ns.PCMPresentation = PCMPresentation
@@ -30,8 +30,6 @@ local tostring = tostring
 local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8x8"
 local FALLBACK_BAR_TEXTURE = Theme.GetBarTexture()
 local InstanceIndex = 0
-local OWNED_PROC_GLOW_KEY = "PUI_PCM_OwnedProcGlow"
-local STANDARD_PROC_GLOW = { type = "proc", blizzardColor = true }
 -- Clears the aura timer and its border, which sit up to 11 levels above the icon.
 local OWNED_PROC_GLOW_FRAME_LEVEL_OFFSET = 12
 local ICON_COUNT_FRAME_LEVEL_OFFSET = 13
@@ -1294,6 +1292,42 @@ function PCMPresentation.ConfigureOwnedAuraLayer(parts, button, unit, style)
       appearance.auraGlowDesign
     )
   end
+
+  if not isTotem then
+    auraParts.refreshGlow = Glow.ConfigureRefresh(
+      auraParts.refreshGlow,
+      button,
+      auraSize,
+      auraSize,
+      style.refreshGlow.refreshGlowStyle,
+      style.refreshGlow.refreshGlowColor,
+      style.refreshGlow.refreshGlowDesign
+    )
+  end
+end
+
+-- Without an entry the glow is off.
+function PCMPresentation.ConfigureCueGlow(host, entry, viewerKey, width, height)
+  local spellID, source
+  if entry then
+    spellID, source = ns.PCMIconSettings:GetCueGlow(entry, viewerKey)
+  end
+  if not spellID then
+    ProcGlow.Configure(host)
+    return
+  end
+
+  local spellIDs = {}
+  ns.PCMCatalog:AddAuraCandidates(spellIDs, spellID)
+  ProcGlow.Configure(
+    host,
+    spellIDs,
+    width,
+    height,
+    source.cueGlowStyle or "PROC",
+    source.cueGlowColor or Glow.PROC_COLOR,
+    source.cueGlowDesign
+  )
 end
 
 function PCMPresentation.CreateOwnedAuraBar(parent)
@@ -1468,6 +1502,18 @@ function PCMPresentation.ConfigureOwnedAuraBar(parts, button, style, isTotem)
 
   auraParts.durationTextHolder:SetFrameLevel(auraParts.durationBar:GetFrameLevel() + 3)
   auraParts.applicationHolder:SetFrameLevel(button:GetFrameLevel() + 5)
+
+  if not isTotem then
+    auraParts.refreshGlow = Glow.ConfigureRefresh(
+      auraParts.refreshGlow,
+      button,
+      vertical and thickness or length,
+      vertical and length or thickness,
+      style.refreshGlow.refreshGlowStyle,
+      style.refreshGlow.refreshGlowColor,
+      style.refreshGlow.refreshGlowDesign
+    )
+  end
   return auraParts
 end
 
@@ -1541,108 +1587,23 @@ function PCMPresentation.SetRangeState(parts, inRange)
   parts.outOfRange:SetAlphaFromBoolean(inRange, 0, 0.35)
 end
 
-local function StopOwnedProcGlow(parts)
-  local glowType = parts.ownedProcGlowType
-  local frame = parts.ownedProcGlowFrame
-  if glowType == "pixel" then
-    LCG.PixelGlow_Stop(frame, OWNED_PROC_GLOW_KEY)
-  elseif glowType == "autocast" then
-    LCG.AutoCastGlow_Stop(frame, OWNED_PROC_GLOW_KEY)
-  elseif glowType == "actionbutton" then
-    LCG.ButtonGlow_Stop(frame)
-  elseif glowType == "proc" then
-    LCG.ProcGlow_Stop(frame, OWNED_PROC_GLOW_KEY)
-  end
-  parts.ownedProcGlowType = nil
-  parts.ownedProcGlowStyle = nil
-end
-
-function PCMPresentation.SetProcState(parts, active, config)
-  if not config or config.enabled == false then
-    config = STANDARD_PROC_GLOW
-  end
+function PCMPresentation.SetProcState(parts, active, procGlow)
+  local glow = parts.procGlow
   if active ~= true then
-    local glowType = parts.ownedProcGlowType
-    if glowType == "pixel" or glowType == "autocast" then
-      -- A hidden parent stops child OnUpdate scripts while retaining the glow geometry.
-      parts.ownedProcGlowFrame:Hide()
-    else
-      StopOwnedProcGlow(parts)
-    end
+    if glow then Glow.Hide(glow) end
     return
   end
 
-  local glowType = config.type
-  local useBlizzardColor = config.blizzardColor == true
-    and (glowType == "proc" or glowType == "actionbutton")
-  local color = type(config.color) == "table" and config.color or nil
-  local r = color and (tonumber(color[1] or color.r) or 1) or 0.95
-  local g = color and (tonumber(color[2] or color.g) or 1) or 0.95
-  local b = color and (tonumber(color[3] or color.b) or 1) or 0.32
-  local a = color and (tonumber(color[4] or color.a) or 1) or 1
-  local speed = math.max(20, math.min(200, tonumber(config.speed) or 100))
-  local scale = math.max(0.5, math.min(2, tonumber(config.scale) or 1))
-  local lines = math.max(2, math.min(16, tonumber(config.lines) or 8))
-  local thickness = math.max(1, math.min(6, tonumber(config.thickness) or 2))
-  local style = parts.ownedProcGlowStyle
-  if style and parts.ownedProcGlowType == glowType and style.useBlizzardColor == useBlizzardColor
-    and style.r == r and style.g == g and style.b == b and style.a == a
-    and style.speed == speed and style.scale == scale
-    and style.lines == lines and style.thickness == thickness
-  then
-    parts.ownedProcGlowFrame:Show()
-    return
+  if not glow then
+    glow = Glow.Attach(parts.frame, OWNED_PROC_GLOW_FRAME_LEVEL_OFFSET)
+    parts.procGlow = glow
   end
-
-  StopOwnedProcGlow(parts)
-  local frame = parts.ownedProcGlowFrame
-  if not frame then
-    frame = CreateFrame("Frame", nil, parts.frame)
-    frame:SetAllPoints(parts.frame)
-    frame:SetFrameLevel(parts.frame:GetFrameLevel())
-    frame:EnableMouse(false)
-    parts.ownedProcGlowFrame = frame
-  end
-  frame:Show()
-
-  -- An untinted glow keeps Blizzard's own colors.
-  color = not useBlizzardColor and { r, g, b, a } or nil
-  local speedMultiplier = speed / 100
-  local frequency = (glowType == "autocast" and 0.6 or glowType == "pixel" and 0.25 or 1)
-    * speedMultiplier
-  local duration = math.max(0.05, 1 / speedMultiplier)
-
-  if glowType == "pixel" then
-    LCG.PixelGlow_Start(frame, color, lines, frequency, nil, thickness, 0, 0, true, OWNED_PROC_GLOW_KEY, OWNED_PROC_GLOW_FRAME_LEVEL_OFFSET)
-  elseif glowType == "autocast" then
-    LCG.AutoCastGlow_Start(frame, color, lines, frequency, scale, 0, 0, OWNED_PROC_GLOW_KEY, OWNED_PROC_GLOW_FRAME_LEVEL_OFFSET)
-  elseif glowType == "actionbutton" then
-    LCG.ButtonGlow_Start(frame, color, frequency, OWNED_PROC_GLOW_FRAME_LEVEL_OFFSET)
-  elseif glowType == "proc" then
-    LCG.ProcGlow_Start(frame, {
-      key = OWNED_PROC_GLOW_KEY,
-      color = color,
-      startAnim = true,
-      xOffset = 0,
-      yOffset = 0,
-      duration = duration,
-      frameLevel = OWNED_PROC_GLOW_FRAME_LEVEL_OFFSET,
-    })
-  else
-    return
-  end
-
-  parts.ownedProcGlowType = glowType
-  parts.ownedProcGlowStyle = {
-    useBlizzardColor = useBlizzardColor,
-    r = r, g = g, b = b, a = a,
-    speed = speed, scale = scale, lines = lines, thickness = thickness,
-  }
+  Glow.Show(glow, procGlow.style, procGlow.color, procGlow.design)
 end
 
 function PCMPresentation.DeactivateOwnedIcon(parts)
-  StopOwnedProcGlow(parts)
-  if parts.totemGlow then parts.totemGlow.root:Hide() end
+  if parts.procGlow then Glow.Hide(parts.procGlow) end
+  if parts.totemGlow then Glow.Hide(parts.totemGlow) end
   if parts.ownedStateGlowKey then
     PCMPresentation.ApplyCustomTrackerStateGlow(parts.ownedStateGlowKey, nil)
   end
@@ -1739,90 +1700,47 @@ local CustomBarBuffGlowTrackPool = {}
 local CustomBarBuffGlowPending = {}
 local CustomBarBuffGlowEventFrame = CreateFrame("Frame")
 local CustomTrackerStateGlows = {}
-local CUSTOM_TRACKER_STATE_GLOW_KEY = "PUI_CustomTrackerState"
 
 local function ReleaseCustomTrackerStateGlow(trackKey)
-  trackKey = tostring(trackKey)
-  local state = CustomTrackerStateGlows[trackKey]
-  if not state then return end
-  if state.style == "PIXEL" then
-    LCG.PixelGlow_Stop(state.frame, CUSTOM_TRACKER_STATE_GLOW_KEY)
-  elseif state.style == "AUTOCAST" then
-    LCG.AutoCastGlow_Stop(state.frame, CUSTOM_TRACKER_STATE_GLOW_KEY)
-  elseif state.style == "PROC" then
-    LCG.ProcGlow_Stop(state.frame, CUSTOM_TRACKER_STATE_GLOW_KEY)
+  local glow = CustomTrackerStateGlows[trackKey]
+  if glow then
+    Glow.Hide(glow)
+    CustomTrackerStateGlows[trackKey] = nil
   end
-  CustomTrackerStateGlows[trackKey] = nil
 end
 
-function PCMPresentation.ApplyCustomTrackerStateGlow(trackKey, targetFrame, style, color)
-  trackKey = tostring(trackKey)
-  color = type(color) == "table" and color or nil
-  local r = color and tonumber(color[1] or color.r) or 1
-  local g = color and tonumber(color[2] or color.g) or 1
-  local b = color and tonumber(color[3] or color.b) or 1
-  local a = color and tonumber(color[4] or color.a) or 1
-  local state = CustomTrackerStateGlows[trackKey]
-  if state
-    and state.frame == targetFrame
-    and state.style == style
-    and state.r == r
-    and state.g == g
-    and state.b == b
-    and state.a == a
-  then
+function PCMPresentation.ApplyCustomTrackerStateGlow(trackKey, targetFrame, style, color, design)
+  local current = CustomTrackerStateGlows[trackKey]
+  if not targetFrame or style == nil or style == "NONE" then
+    if current then ReleaseCustomTrackerStateGlow(trackKey) end
     return
   end
 
-  ReleaseCustomTrackerStateGlow(trackKey)
-  if not targetFrame or style == nil or style == "NONE" then return end
-  local glowColor = { r, g, b, a }
-  if style == "PIXEL" then
-    LCG.PixelGlow_Start(targetFrame, glowColor, 8, 0.25, nil, 2, 0, 0, true, CUSTOM_TRACKER_STATE_GLOW_KEY, 8)
-  elseif style == "AUTOCAST" then
-    LCG.AutoCastGlow_Start(targetFrame, glowColor, 8, 0.25, 1, 0, 0, CUSTOM_TRACKER_STATE_GLOW_KEY, 8)
-  elseif style == "PROC" then
-    LCG.ProcGlow_Start(targetFrame, {
-      key = CUSTOM_TRACKER_STATE_GLOW_KEY,
-      color = glowColor,
-      startAnim = true,
-      xOffset = 0,
-      yOffset = 0,
-      duration = 1,
-      frameLevel = 8,
-    })
-  else
-    return
+  local glow = targetFrame.__puiStateGlow
+  if not glow then
+    glow = Glow.Attach(targetFrame, 8)
+    targetFrame.__puiStateGlow = glow
   end
-  CustomTrackerStateGlows[trackKey] = {
-    frame = targetFrame,
-    style = style,
-    r = r,
-    g = g,
-    b = b,
-    a = a,
-  }
+  if current and current ~= glow then
+    ReleaseCustomTrackerStateGlow(trackKey)
+  end
+  CustomTrackerStateGlows[trackKey] = glow
+  Glow.Show(glow, style, color, design)
 end
 
 local function SetTotemGlow(parts, appearance)
   local glow = parts.totemGlow
   local style = appearance and appearance.auraGlowStyle or "NONE"
   if style == "NONE" then
-    if glow then glow.root:Hide() end
+    if glow then Glow.Hide(glow) end
     return
   end
 
-  local frame = parts.frame
-  local width, height = frame:GetWidth(), frame:GetHeight()
-  local color = CopyColor(appearance.auraGlowColor, { 1, 1, 1, 1 })
-  if glow then
-    Glow.Configure(glow, width, height, style, color, appearance.auraGlowDesign)
-  else
-    glow = Glow.Create(frame, width, height, style, color, appearance.auraGlowDesign)
+  if not glow then
+    glow = Glow.Attach(parts.frame, 8)
     parts.totemGlow = glow
   end
-  glow.root:Show()
-  Glow.PlayBurst(glow)
+  Glow.Show(glow, style, appearance.auraGlowColor, appearance.auraGlowDesign)
 end
 
 function PCMPresentation.ApplyOwnedStateAppearance(parts, cooldownID, appearance, stateName, atMaxCharges)
@@ -1830,6 +1748,7 @@ function PCMPresentation.ApplyOwnedStateAppearance(parts, cooldownID, appearance
   local alpha = 1
   local glowStyle
   local glowColor
+  local glowDesign
 
   if stateName == "AURA" then
     alpha = tonumber(appearance.auraAlpha) or 1
@@ -1837,6 +1756,7 @@ function PCMPresentation.ApplyOwnedStateAppearance(parts, cooldownID, appearance
     alpha = tonumber(appearance.cooldownAlpha) or 1
     glowStyle = appearance.cooldownGlowStyle
     glowColor = appearance.cooldownGlowColor
+    glowDesign = appearance.cooldownGlowDesign
   elseif stateName == "READY" then
     alpha = tonumber(appearance.readyAlpha) or 1
     if atMaxCharges == true and appearance.maxChargeGlowStyle ~= nil then
@@ -1845,6 +1765,7 @@ function PCMPresentation.ApplyOwnedStateAppearance(parts, cooldownID, appearance
     else
       glowStyle = appearance.readyGlowStyle
       glowColor = appearance.readyGlowColor
+      glowDesign = appearance.readyGlowDesign
     end
   else
     return
@@ -1859,7 +1780,8 @@ function PCMPresentation.ApplyOwnedStateAppearance(parts, cooldownID, appearance
     parts.ownedStateGlowKey,
     parts.frame,
     glowStyle,
-    glowColor
+    glowColor,
+    glowDesign
   )
 end
 
@@ -1877,6 +1799,16 @@ local function IsCustomBarAuraGlowEnabled(cfg)
   end
 
   return cfg.activeAuraEnabled == true and cfg.activeGlowStyle ~= "NONE"
+end
+
+-- Duration and stack bars show this glow on the aura they track, see CustomBuffBars.
+local function IsCustomBarRefreshGlowEnabled(cfg)
+  return cfg ~= nil
+    and cfg.presentation == "BAR"
+    and cfg.refreshGlowStyle ~= nil
+    and cfg.kind ~= "duration"
+    and cfg.kind ~= "stack"
+    and cfg.activeAuraEnabled == true
 end
 
 local function ResolveCustomBarAuraGlow(track)
@@ -1950,6 +1882,16 @@ local function ConfigureCustomBarBuffGlowButton(track, initializing)
       track.config.buffGlowThickness
     )
   end
+
+  track.refreshGlow = Glow.ConfigureRefresh(
+    track.refreshGlow,
+    button,
+    width,
+    height,
+    IsCustomBarRefreshGlowEnabled(track.config) and track.config.refreshGlowStyle or "NONE",
+    track.config.refreshGlowColor,
+    track.config.refreshGlowDesign
+  )
 
   return true
 end
@@ -2083,7 +2025,7 @@ function PCMPresentation.ConfigureCustomBarBuffGlow(trackKey, targetFrame, cfg)
   track.anchorFrame = targetFrame
   track.config = cfg
   track.contextAlpha = 1
-  track.enabled = IsCustomBarAuraGlowEnabled(cfg)
+  track.enabled = IsCustomBarAuraGlowEnabled(cfg) or IsCustomBarRefreshGlowEnabled(cfg)
   track.spellID = track.enabled and tonumber(cfg.buffGlowSpellID or cfg.trackedSpellID) or nil
 
   ApplyCustomBarBuffGlowTrack(track)
@@ -2136,7 +2078,7 @@ function PCMPresentation.RefreshCustomBarBuffGlowStyle(trackKey, cfg)
   end
 
   track.config = cfg or track.config
-  track.enabled = IsCustomBarAuraGlowEnabled(track.config)
+  track.enabled = IsCustomBarAuraGlowEnabled(track.config) or IsCustomBarRefreshGlowEnabled(track.config)
   if not track.enabled then
     ApplyCustomBarBuffGlowTrack(track)
     CustomBarBuffGlowPending[trackKey] = nil

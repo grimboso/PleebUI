@@ -1502,6 +1502,76 @@ do
     return root.cooldownManager
   end
 
+  local PROC_GLOW_STYLES = { pixel = "PIXEL", autocast = "AUTOCAST", proc = "PROC", actionbutton = "ANTS" }
+  local PROC_GLOW_TYPES = {
+    PIXEL = "pixel", AUTOCAST = "autocast", PROC = "proc", ANTS = "actionbutton", PULSE = "pixel", SHINE = "pixel",
+  }
+  -- At the same saved speed, autocast dots circle faster here than in the shared glow.
+  local AUTOCAST_PROC_SPEED = 2.4
+  local procGlow = {}
+
+  function E.GetProcGlowStyle(glow)
+    if glow.type == "pixel" and glow.pixelStyle then
+      return glow.pixelStyle
+    end
+    return PROC_GLOW_STYLES[glow.type] or "PROC"
+  end
+
+  -- Earlier releases do not know Pulse and Shine and show them as Pixel.
+  function E.SetProcGlowStyle(glow, style)
+    glow.type = PROC_GLOW_TYPES[style]
+    glow.pixelStyle = (style == "PULSE" or style == "SHINE") and style or nil
+  end
+
+  -- The proc glow keeps the saved keys of earlier releases. Its speed is a percentage, and dots
+  -- and lines share one count.
+  function E.GetProcGlowDesign(glow)
+    local speed = (tonumber(glow.speed) or 100) / 100
+    if glow.type == "autocast" then
+      speed = speed * AUTOCAST_PROC_SPEED
+    end
+    return {
+      speed = speed,
+      size = glow.size,
+      burst = glow.burst,
+      blizzardColor = glow.blizzardColor == true or glow.type == nil and glow.color == nil,
+      lines = glow.lines,
+      length = glow.length,
+      thickness = glow.thickness,
+      border = glow.border,
+      dots = glow.lines,
+      dotSize = glow.scale,
+    }
+  end
+
+  function E.SetProcGlowDesign(glow, design)
+    local autocast = glow.type == "autocast"
+    glow.speed = design.speed * 100 / (autocast and AUTOCAST_PROC_SPEED or 1)
+    glow.size = design.size
+    glow.burst = design.burst
+    glow.blizzardColor = design.blizzardColor
+    glow.lines = autocast and design.dots or design.lines
+    glow.length = design.length
+    glow.thickness = design.thickness
+    glow.border = design.border
+    glow.scale = design.dotSize
+  end
+
+  -- Icon styles keep a reference to this table, so it is refilled instead of replaced.
+  function E.RefreshProcGlow()
+    local glow = E.GetPCMRoot().glow
+    if glow and glow.enabled ~= false then
+      procGlow.style = E.GetProcGlowStyle(glow)
+      procGlow.color = glow.color or { 0.95, 0.95, 0.32, 1 }
+      procGlow.design = E.GetProcGlowDesign(glow)
+    else
+      procGlow.style = "PROC"
+      procGlow.color = nil
+      procGlow.design = { blizzardColor = true }
+    end
+    return procGlow
+  end
+
   function E.GetCooldownGroupsDB()
     local root = E.GetPCMRoot()
     if not root then
@@ -1601,6 +1671,20 @@ do
     entry.mode = nil
 
     return entry
+  end
+
+  function E.GetViewerRefreshGlowDB(viewerKey)
+    local root = E.GetPCMRoot()
+    root.viewerRefreshGlows = root.viewerRefreshGlows or {}
+    root.viewerRefreshGlows[viewerKey] = root.viewerRefreshGlows[viewerKey] or {}
+    return root.viewerRefreshGlows[viewerKey]
+  end
+
+  function E.GetViewerCueGlowDB(viewerKey)
+    local root = E.GetPCMRoot()
+    root.viewerCueGlows = root.viewerCueGlows or {}
+    root.viewerCueGlows[viewerKey] = root.viewerCueGlows[viewerKey] or {}
+    return root.viewerCueGlows[viewerKey]
   end
 
   function E.GetProfileBuffsDB()
@@ -1991,6 +2075,7 @@ end
   E.GetCooldownGroupsDB = P:Def('E.GetCooldownGroupsDB', E.GetCooldownGroupsDB)
   E.GetBuffIconTrackingDB = P:Def('E.GetBuffIconTrackingDB', E.GetBuffIconTrackingDB)
   E.GetViewerSwipeDB = P:Def('E.GetViewerSwipeDB', E.GetViewerSwipeDB)
+  E.GetViewerRefreshGlowDB = P:Def('E.GetViewerRefreshGlowDB', E.GetViewerRefreshGlowDB)
   E.GetProfileBuffsDB = P:Def('E.GetProfileBuffsDB', E.GetProfileBuffsDB)
   E.GetProfileBuffsAnchorDB = P:Def('E.GetProfileBuffsAnchorDB', E.GetProfileBuffsAnchorDB)
   E.GetProfileBuffsViewerFontDB = P:Def('E.GetProfileBuffsViewerFontDB', E.GetProfileBuffsViewerFontDB)

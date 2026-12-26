@@ -28,12 +28,13 @@ local FONT_FIELDS = {
 
 local SETTINGS_FAMILY_COOLDOWN = "cooldown"
 local SETTINGS_FAMILY_BUFF = "buff"
+local SETTINGS_FAMILY_BAR = "bar"
 
 local VIEWER_FAMILIES = {
   EssentialCooldownViewer = SETTINGS_FAMILY_COOLDOWN,
   UtilityCooldownViewer = SETTINGS_FAMILY_COOLDOWN,
   BuffIconCooldownViewer = SETTINGS_FAMILY_BUFF,
-  BuffBarCooldownViewer = "bar",
+  BuffBarCooldownViewer = SETTINGS_FAMILY_BAR,
 }
 
 local CATALOG_VIEWERS = {
@@ -82,7 +83,10 @@ local function GetProfileRoot(create)
 end
 
 local function GetSpecializationStore(settingsFamily, create)
-  if settingsFamily ~= SETTINGS_FAMILY_COOLDOWN and settingsFamily ~= SETTINGS_FAMILY_BUFF then
+  if settingsFamily ~= SETTINGS_FAMILY_COOLDOWN
+    and settingsFamily ~= SETTINGS_FAMILY_BUFF
+    and settingsFamily ~= SETTINGS_FAMILY_BAR
+  then
     return nil
   end
 
@@ -360,6 +364,8 @@ function IconSettings:ResolveOwnedStyle(entry, viewerKey, viewerStyle)
     style.keybindFont
   )
   style.appearance = record and record.appearance or nil
+  style.refreshGlow = style.appearance and style.appearance.refreshGlowStyle and style.appearance
+    or viewerStyle.refreshGlow
   style.cooldown = record and record.cooldown or nil
   local _, resourceCountSpellID = ns.ResourceSettings:GetCooldownCountResourceKey(entry)
   style.resourceCountSpellID = resourceCountSpellID
@@ -638,6 +644,16 @@ function IconSettings:GetField(entry, section, field)
   return nil
 end
 
+-- Returns the buff this icon or bar glows for, and the settings that hold the glow's look.
+function IconSettings:GetCueGlow(entry, viewerKey)
+  local spellID = self:GetField(entry, "appearance", "cueGlowSpellID")
+  if not spellID then
+    return nil
+  end
+  local appearance = self:GetRecordForEntry(entry, false).appearance
+  return spellID, appearance.cueGlowStyle and appearance or ns.PCM_DBExports.GetViewerCueGlowDB(viewerKey)
+end
+
 function IconSettings:ResetEntry(entry)
   if not entry then
     return
@@ -653,6 +669,7 @@ end
 
 IconSettings.GetCurrentSpecializationID = P:Def("GetCurrentSpecializationID", GetCurrentSpecializationID)
 GetSettingsFamily = P:Def("GetSettingsFamily", GetSettingsFamily)
+IconSettings.GetCueGlow = P:Def("IconSettings:GetCueGlow", IconSettings.GetCueGlow)
 IconSettings.InvalidateCatalog = P:Def("IconSettings:InvalidateCatalog", IconSettings.InvalidateCatalog)
 IconSettings.InvalidateSettings = P:Def("IconSettings:InvalidateSettings", IconSettings.InvalidateSettings)
 IconSettings.GetViewerEntries = P:Def("IconSettings:GetViewerEntries", IconSettings.GetViewerEntries)

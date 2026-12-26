@@ -11,6 +11,7 @@ local AuraWidget = ns.PCMAuraWidget
 local IconSettings = ns.PCMIconSettings
 local PCMPresentation = ns.PCMPresentation
 local TotemTracker = ns.TotemTracker
+local ProcGlow = ns.ProcGlow
 
 local CreateFrame = CreateFrame
 local UIParent = UIParent
@@ -170,6 +171,55 @@ local function ConfigureBarButton(record, button, initializing)
   )
 end
 
+-- The frame below the aura buttons is transparent while inactive entries are hidden or active bars
+-- grow, so the glow sits on the buttons instead.
+local function IsCueGlowOnButtons(record)
+  local style = viewers[record.viewerKey].style
+  if style.hideWhenInactive then
+    return true
+  end
+  if record.growthLayoutActive == nil then
+    return style.layoutMode == "GROW"
+  end
+  return record.growthLayoutActive
+end
+
+local function GetCueGlowSize(record)
+  if record.viewerKey == BUFF_ICON_VIEWER then
+    local size = ns.PCMGroupManager:GetRecordIconLayout(record)
+    return size, size
+  end
+  if record.layoutWidth then
+    return record.layoutWidth, record.layoutHeight
+  end
+  local style = viewers[BUFF_BAR_VIEWER].style
+  if style.orientation == "VERTICAL" then
+    return style.height, style.width
+  end
+  return style.width, style.height
+end
+
+local function ConfigureButtonCueGlow(record, button)
+  PCMPresentation.ConfigureCueGlow(
+    button,
+    IsCueGlowOnButtons(record) and record.entry or nil,
+    record.viewerKey,
+    GetCueGlowSize(record)
+  )
+end
+
+local function ConfigureRecordCueGlow(record)
+  PCMPresentation.ConfigureCueGlow(
+    record.parts.frame,
+    not IsCueGlowOnButtons(record) and record.entry or nil,
+    record.viewerKey,
+    GetCueGlowSize(record)
+  )
+  for _, button in pairs(record.buttons) do
+    ConfigureButtonCueGlow(record, button)
+  end
+end
+
 local function InitializeAuraButton(record, button, unit)
   record.buttons[unit] = button
   button:SetCollapsesLayout(true)
@@ -183,6 +233,7 @@ local function InitializeAuraButton(record, button, unit)
   else
     ConfigureBarButton(record, button, true)
   end
+  ConfigureButtonCueGlow(record, button)
 
   if record.layoutFrame then
     local sizeAssistant = CreateFrame(
@@ -365,6 +416,7 @@ local function ApplyRecordAppearance(record)
     record.placeholderLabel:SetText(record.runtimeName or record.entry.name or "")
     record.placeholderLabel:SetShown(style.orientation ~= "VERTICAL")
   end
+  ConfigureRecordCueGlow(record)
   record.appearancePending = nil
 end
 
@@ -500,6 +552,8 @@ local function ReleaseRecord(viewer, record)
   record.layoutPrepared = nil
   record.presentationShown = nil
   record.growthLayoutActive = nil
+  record.layoutWidth = nil
+  record.layoutHeight = nil
   if record.viewerKey == BUFF_ICON_VIEWER then
     PCMPresentation.DeactivateOwnedAuraIcon(record.parts)
   end
@@ -743,10 +797,20 @@ function AuraRuntime:UsesCollapsedLayout(record)
   return record.viewerKey == BUFF_ICON_VIEWER and record.collapseWhenInactive == true
 end
 
+local function ResizeCueGlows(record, width, height)
+  ProcGlow.Resize(record.parts.frame, width, height)
+  for _, button in pairs(record.buttons) do
+    ProcGlow.Resize(button, width, height)
+  end
+end
+
 function AuraRuntime:PrepareRecordLayout(record, width, height, horizontalPadding)
   if record.viewerKey ~= BUFF_ICON_VIEWER then
     local frame = record.parts.frame
     frame:SetSize(width, height)
+    record.layoutWidth = width
+    record.layoutHeight = height
+    ResizeCueGlows(record, width, height)
     return frame
   end
 
@@ -756,6 +820,7 @@ function AuraRuntime:PrepareRecordLayout(record, width, height, horizontalPaddin
 
   local frame = record.parts.frame
   frame:SetSize(width, height)
+  ResizeCueGlows(record, width, height)
   for _, button in pairs(record.buttons) do
     if button:CanBeAccessedInContext() then
       button:SetSize(width, height)
@@ -797,7 +862,11 @@ function AuraRuntime:FinalizeRecordLayout(record)
 end
 
 function AuraRuntime:SetBarGrowthPresentation(record, active)
-  record.growthLayoutActive = active == true
+  active = active == true
+  if record.growthLayoutActive ~= active then
+    record.growthLayoutActive = active
+    ConfigureRecordCueGlow(record)
+  end
   local style = viewers[BUFF_BAR_VIEWER].style
   record.parts.frame:SetAlpha((record.growthLayoutActive or style.hideWhenInactive) and 0 or 1)
 end

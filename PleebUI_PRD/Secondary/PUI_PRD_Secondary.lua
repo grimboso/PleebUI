@@ -5,7 +5,6 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 local Theme = ns.Theme
 local Pixel = ns.Pixel
 local LSM   = ns.LSM
-local LCG   = LibStub("LibCustomGlow-1.0")
 
 local PLAYER_CLASS = select(2, UnitClass("player"))
 
@@ -1485,92 +1484,31 @@ local function _ResolveResourceCueColor(config, current, r, g, b, a)
   return gray, gray, gray, a
 end
 
-local function _StopResourceGlow(frame, key, style)
-  if style == "AUTOCAST" then
-    LCG.AutoCastGlow_Stop(frame, key)
-  elseif style == "PROC" then
-    LCG.ProcGlow_Stop(frame, key)
-  else
-    LCG.PixelGlow_Stop(frame, key)
-  end
-end
-
-local function _SetResourceGlow(frame, key, enabled, glowType, color)
-  frame._puiResourceGlowState = frame._puiResourceGlowState or {}
-  local states = frame._puiResourceGlowState
-  local state = states[key]
-
+local function _SetResourceGlow(frame, key, enabled, cues)
+  local glows = frame._puiResourceGlows
+  local glow = glows and glows[key]
   if not enabled then
-    if state and state.active then
-      _StopResourceGlow(frame, key, state.style)
-      state.active = false
+    if glow then Glow.Hide(glow) end
+    return
+  end
+
+  if not glow then
+    if not glows then
+      glows = {}
+      frame._puiResourceGlows = glows
     end
-    return
+    glow = Glow.Attach(frame, 8)
+    glows[key] = glow
   end
-
-  local style = glowType or "PIXEL"
-  local glowColor = color
-  local r = glowColor and glowColor[1] or 1
-  local g = glowColor and glowColor[2] or 1
-  local b = glowColor and glowColor[3] or 1
-  local a = glowColor and glowColor[4] or 1
-
-  if state
-    and state.active
-    and state.style == style
-    and state.r == r
-    and state.g == g
-    and state.b == b
-    and state.a == a
-  then
-    return
-  end
-
-  if not state then
-    state = {}
-    states[key] = state
-  elseif state.active then
-    _StopResourceGlow(frame, key, state.style)
-    state.active = false
-  end
-
-  if not glowColor then
-    glowColor = { r, g, b, a }
-  end
-
-  if style == "AUTOCAST" then
-    LCG.AutoCastGlow_Start(frame, glowColor, 8, 0.25, 1, 0, 0, key, 8)
-  elseif style == "PROC" then
-    LCG.ProcGlow_Start(frame, {
-      key = key,
-      color = glowColor,
-      startAnim = true,
-      xOffset = 0,
-      yOffset = 0,
-      duration = 0.7,
-      frameLevel = 8,
-    })
-  else
-    LCG.PixelGlow_Start(frame, glowColor, 8, 0.25, nil, 2, 0, 0, true, key, 8)
-  end
-
-  state.active = true
-  state.style = style
-  state.r = r
-  state.g = g
-  state.b = b
-  state.a = a
+  Glow.Show(glow, cues.glowType, cues.glowColor, cues.glowDesign)
 end
 
 local function _UpdateResourceThresholdCue(frame, config, current)
   local cues = config.cues
 
   if cues.glowMode == "NONE" then
-    local states = frame._puiResourceGlowState
-    local state = states and states[config.thresholdGlowKey]
-    if not state or state.active ~= true then
-      return
-    end
+    _SetResourceGlow(frame, config.thresholdGlowKey, false)
+    return
   end
 
   local active = false
@@ -1589,8 +1527,7 @@ local function _UpdateResourceThresholdCue(frame, config, current)
     frame,
     config.thresholdGlowKey,
     active,
-    cues.glowType,
-    cues.glowColor
+    cues
   )
 end
 

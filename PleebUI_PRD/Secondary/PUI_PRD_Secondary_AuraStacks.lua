@@ -3,6 +3,7 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 local Secondary = ns.PRDSecondary
 local AuraWidget = ns.PRDAuraWidget
 local AuraSlotDriver = ns.PRDAuraSlotDriver
+local Glow = ns.Glow
 local P = ns.Pleebug:DropIn({}, { name = "PRD_Secondary_AuraStacks" })
 local _, PLAYER_CLASS = UnitClass("player")
 local PLAYER_CLASS_COLOR = RAID_CLASS_COLORS[PLAYER_CLASS]
@@ -761,6 +762,21 @@ local function ConfigureNativeButton(owner, track, button, initializing, textOnl
         AuraWidget.ConfigureApplicationBar(parts, track.maximum, Enum.StatusBarInterpolation.ExponentialEaseOut)
         AttachNativeDividers(owner, track)
       end
+    end
+    local cues = track.config.cues
+    local barFrame = track.parent:GetParent()
+    track.refreshGlow = Glow.ConfigureRefresh(
+      track.refreshGlow,
+      button,
+      barFrame:GetWidth(),
+      barFrame:GetHeight(),
+      cues.refreshGlowStyle,
+      cues.refreshGlowColor,
+      cues.refreshGlowDesign
+    )
+    if track.refreshGlow then
+      -- The button sits inside the border. The glow goes around it.
+      track.refreshGlow.root:SetAllPoints(barFrame)
     end
     track.nativeButtonParent = track.parent
     track.nativeButtonMaximum = track.maximum

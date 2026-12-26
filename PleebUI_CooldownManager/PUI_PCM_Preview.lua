@@ -151,6 +151,56 @@ local function PCMPreview_HideGlow(owner)
   if owner.__puiPCMPreviewGlow then
     owner.__puiPCMPreviewGlow.root:Hide()
   end
+  if owner.__puiPCMPreviewRefresh then
+    PCMPreview_HideGlow(owner.__puiPCMPreviewRefresh)
+  end
+  if owner.__puiPCMPreviewCue then
+    PCMPreview_HideGlow(owner.__puiPCMPreviewCue)
+  end
+end
+
+-- The refresh window is the end of an active aura, so this shows on top of the active glow.
+local function PCMPreview_ConfigureRefreshGlow(owner, frame, style, color, design)
+  owner.__puiPCMPreviewRefresh = owner.__puiPCMPreviewRefresh or {}
+  PCMPreview_ConfigureGlow(
+    owner.__puiPCMPreviewRefresh,
+    frame,
+    math_max(1, frame:GetWidth()),
+    math_max(1, frame:GetHeight()),
+    style,
+    color or Glow.REFRESH_COLOR,
+    design
+  )
+end
+
+-- The buff comes and goes on its own, so this shows for part of the time in every state.
+local function PCMPreview_ConfigureCueGlow(owner, frame, entry, viewerKey)
+  local spellID, source = IconSettings:GetCueGlow(entry, viewerKey)
+  owner.__puiPCMPreviewCueEnabled = spellID ~= nil
+  if not spellID then
+    if owner.__puiPCMPreviewCue then
+      PCMPreview_HideGlow(owner.__puiPCMPreviewCue)
+    end
+    return
+  end
+
+  owner.__puiPCMPreviewCue = owner.__puiPCMPreviewCue or {}
+  PCMPreview_ConfigureGlow(
+    owner.__puiPCMPreviewCue,
+    frame,
+    math_max(1, frame:GetWidth()),
+    math_max(1, frame:GetHeight()),
+    source.cueGlowStyle or "PROC",
+    source.cueGlowColor or Glow.PROC_COLOR,
+    source.cueGlowDesign
+  )
+end
+
+local function PCMPreview_UpdateCueGlow(owner, phase)
+  if owner.__puiPCMPreviewCueEnabled then
+    local elapsed = (phase + (owner.__puiPCMPreviewPhaseOffset or 0) + 4) % 8
+    owner.__puiPCMPreviewCue.__puiPCMPreviewGlow.root:SetShown(elapsed < 3)
+  end
 end
 
 local function PCMPreview_GetDisplayScale(panel)
@@ -906,7 +956,7 @@ local function PCMPreview_ConfigureViewerPanel(box, panel, definition, root)
   local background = type(root.style) == "table" and root.style.iconBgColor
     or { 0, 0, 0, 0.35 }
   local glowConfig = type(root.glow) == "table" and root.glow or {}
-  local glowColor = glowConfig.color or { 0.95, 0.95, 0.32, 1 }
+  local procGlow = DB.RefreshProcGlow()
   local groupID = box.__puiPCMPreviewGroupID
   if groupID == "overview" then groupID = definition.tab end
   local entries, group, customGroup = PCMPreview_GetGroupEntries(viewerKey, groupID)
@@ -1012,11 +1062,16 @@ local function PCMPreview_ConfigureViewerPanel(box, panel, definition, root)
     icon.__puiPCMPreviewCooldownAlpha = appearance and appearance.cooldownAlpha or 1
     icon.__puiPCMPreviewReadyGlowStyle = appearance and appearance.readyGlowStyle or "NONE"
     icon.__puiPCMPreviewReadyGlowColor = appearance and appearance.readyGlowColor or { 1, 1, 1, 1 }
+    icon.__puiPCMPreviewReadyGlowDesign = appearance and appearance.readyGlowDesign
     icon.__puiPCMPreviewCooldownGlowStyle = appearance and appearance.cooldownGlowStyle or "NONE"
     icon.__puiPCMPreviewCooldownGlowColor = appearance and appearance.cooldownGlowColor or { 1, 1, 1, 1 }
+    icon.__puiPCMPreviewCooldownGlowDesign = appearance and appearance.cooldownGlowDesign
     icon.__puiPCMPreviewAuraGlowStyle = appearance and appearance.auraGlowStyle or "NONE"
     icon.__puiPCMPreviewAuraGlowColor = appearance and appearance.auraGlowColor or { 1, 1, 1, 1 }
     icon.__puiPCMPreviewAuraGlowDesign = appearance and appearance.auraGlowDesign
+    icon.__puiPCMPreviewRefreshSource = appearance and appearance.refreshGlowStyle and appearance
+      or DB.GetViewerRefreshGlowDB(viewerKey)
+    PCMPreview_ConfigureCueGlow(icon, icon.frame, entry, viewerKey)
     icon.__puiPCMPreviewAuraGlowThickness = nil
     icon.__puiPCMPreviewGlowState = nil
     icon.__puiPCMPreviewDuration = 7 + index * 2
@@ -1112,16 +1167,17 @@ local function PCMPreview_ConfigureViewerPanel(box, panel, definition, root)
       and glowConfig.enabled ~= false
       and index == 1
 
-    if showGlow then
-      local glowR, glowG, glowB, glowA = PCMPreview_ColorComponents(
-        glowColor,
-        { 0.95, 0.95, 0.32, 1 }
-      )
-      icon.glow:SetVertexColor(glowR, glowG, glowB, glowA)
-      icon.glow:Show()
-    else
-      icon.glow:Hide()
-    end
+    icon.glow:Hide()
+    icon.__puiPCMPreviewProc = icon.__puiPCMPreviewProc or {}
+    PCMPreview_ConfigureGlow(
+      icon.__puiPCMPreviewProc,
+      icon.frame,
+      math_max(1, icon.frame:GetWidth()),
+      math_max(1, icon.frame:GetHeight()),
+      showGlow and procGlow.style or "NONE",
+      procGlow.color,
+      procGlow.design
+    )
   end
 end
 
@@ -1181,6 +1237,9 @@ local function PCMPreview_ConfigureBuffIconPanel(box, panel, root, pcmRoot)
     icon.__puiPCMPreviewAuraGlowStyle = appearance and appearance.auraGlowStyle or "NONE"
     icon.__puiPCMPreviewAuraGlowColor = appearance and appearance.auraGlowColor or { 1, 1, 1, 1 }
     icon.__puiPCMPreviewAuraGlowDesign = appearance and appearance.auraGlowDesign
+    icon.__puiPCMPreviewRefreshSource = appearance and appearance.refreshGlowStyle and appearance
+      or DB.GetViewerRefreshGlowDB(viewerKey)
+    PCMPreview_ConfigureCueGlow(icon, icon.frame, entry, viewerKey)
     icon.__puiPCMPreviewAuraGlowThickness = nil
     icon.__puiPCMPreviewGlowState = nil
     icon.__puiPCMPreviewResolvedSwipe = nil
@@ -1442,6 +1501,21 @@ local function PCMPreview_ConfigureBuffBarPanel(box, panel, style)
     bar.__puiPCMPreviewDurationText = bar.valueText
     bar.__puiPCMPreviewDurationDrain = true
 
+    local refreshGlow = DB.GetViewerRefreshGlowDB("BuffBarCooldownViewer")
+    bar.__puiPCMPreviewRefreshGlowEnabled = refreshGlow.refreshGlowStyle ~= nil
+    if bar.__puiPCMPreviewRefreshGlowEnabled then
+      PCMPreview_ConfigureRefreshGlow(
+        bar,
+        bar.frame,
+        refreshGlow.refreshGlowStyle,
+        refreshGlow.refreshGlowColor,
+        refreshGlow.refreshGlowDesign
+      )
+    elseif bar.__puiPCMPreviewRefresh then
+      PCMPreview_HideGlow(bar.__puiPCMPreviewRefresh)
+    end
+    PCMPreview_ConfigureCueGlow(bar, bar.frame, entry, "BuffBarCooldownViewer")
+
     local visualBorder = borderThickness > 0
       and { borderR, borderG, borderB, borderA }
       or { 0, 0, 0, 0 }
@@ -1647,6 +1721,8 @@ local function PCMPreview_ResetCustomBar(bar)
   bar.__puiPCMPreviewStackReverse = nil
   bar.__puiPCMPreviewDurationDrain = nil
   bar.__puiPCMPreviewCustomGlowEnabled = nil
+  bar.__puiPCMPreviewRefreshGlowEnabled = nil
+  bar.__puiPCMPreviewCueEnabled = nil
 
   for index = 1, #bar.stackSegments do
     bar.stackSegments[index]:Hide()
@@ -2373,6 +2449,18 @@ local function PCMPreview_ConfigureCustomBar(
     bar.__puiPCMPreviewCustomGlowEnabled = true
   end
 
+  if config.refreshGlowStyle and (auraTracker or config.activeAuraEnabled == true) then
+    PCMPreview_ConfigureRefreshGlow(
+      bar,
+      bar.frame,
+      config.refreshGlowStyle,
+      config.refreshGlowColor,
+      config.refreshGlowDesign
+    )
+    bar.__puiPCMPreviewRefresh.__puiPCMPreviewGlow.root:Hide()
+    bar.__puiPCMPreviewRefreshGlowEnabled = true
+  end
+
   return displayHeight
 end
 
@@ -2513,11 +2601,14 @@ local function PCMPreview_ConfigureCustomPanel(box, panel)
     end
     icon.__puiPCMPreviewReadyGlowStyle = statefulIcon and iconConfig.readyGlowStyle or "NONE"
     icon.__puiPCMPreviewReadyGlowColor = iconConfig.readyGlowColor
+    icon.__puiPCMPreviewReadyGlowDesign = iconConfig.readyGlowDesign
     icon.__puiPCMPreviewCooldownGlowStyle = statefulIcon and iconConfig.cooldownGlowStyle or "NONE"
     icon.__puiPCMPreviewCooldownGlowColor = iconConfig.cooldownGlowColor
+    icon.__puiPCMPreviewCooldownGlowDesign = iconConfig.cooldownGlowDesign
     icon.__puiPCMPreviewAuraGlowStyle = auraGlowStyle
     icon.__puiPCMPreviewAuraGlowColor = auraGlowColor
     icon.__puiPCMPreviewAuraGlowDesign = auraGlowDesign
+    icon.__puiPCMPreviewRefreshSource = iconConfig
     icon.__puiPCMPreviewAuraGlowThickness = config.buffGlowThickness
     icon.__puiPCMPreviewAutoAura = auraTracker or iconConfig.activeAuraEnabled == true
     icon.__puiPCMPreviewCooldownSwipeEnabled = iconConfig.showSwipe == true
@@ -3453,9 +3544,11 @@ local function PCMPreview_UpdateIcon(icon, phase)
     elseif glowState == "COOLDOWN" then
       style = icon.__puiPCMPreviewCooldownGlowStyle
       color = icon.__puiPCMPreviewCooldownGlowColor
+      design = icon.__puiPCMPreviewCooldownGlowDesign
     else
       style = icon.__puiPCMPreviewReadyGlowStyle
       color = icon.__puiPCMPreviewReadyGlowColor
+      design = icon.__puiPCMPreviewReadyGlowDesign
     end
 
     PCMPreview_ConfigureGlow(
@@ -3468,10 +3561,20 @@ local function PCMPreview_UpdateIcon(icon, phase)
       design,
       thickness
     )
-    if glowState == "AURA" and icon.__puiPCMPreviewGlow then
+    if icon.__puiPCMPreviewGlow then
       Glow.PlayBurst(icon.__puiPCMPreviewGlow)
     end
+
+    local refresh = glowState == "AURA" and icon.__puiPCMPreviewRefreshSource or nil
+    PCMPreview_ConfigureRefreshGlow(
+      icon,
+      icon.frame,
+      refresh and refresh.refreshGlowStyle or "NONE",
+      refresh and refresh.refreshGlowColor,
+      refresh and refresh.refreshGlowDesign
+    )
   end
+  PCMPreview_UpdateCueGlow(icon, phase)
 end
 
 local function PCMPreview_UpdateDurationVisuals(bar, phase, duration, elapsed)
@@ -3514,12 +3617,18 @@ local function PCMPreview_UpdateBar(bar, phase)
 
   local mode = bar.__puiPCMPreviewMode
 
-  if bar.__puiPCMPreviewCustomGlowEnabled and bar.__puiPCMPreviewGlow then
+  PCMPreview_UpdateCueGlow(bar, phase)
+  if bar.__puiPCMPreviewCustomGlowEnabled or bar.__puiPCMPreviewRefreshGlowEnabled then
     local glowElapsed = (
       phase + (bar.__puiPCMPreviewPhaseOffset or 0)
     ) % 8
-    bar.__puiPCMPreviewGlow.root:SetShown(glowElapsed < 3)
-  else
+    if bar.__puiPCMPreviewCustomGlowEnabled then
+      bar.__puiPCMPreviewGlow.root:SetShown(glowElapsed < 3)
+    end
+    if bar.__puiPCMPreviewRefreshGlowEnabled then
+      bar.__puiPCMPreviewRefresh.__puiPCMPreviewGlow.root:SetShown(glowElapsed < 3)
+    end
+  elseif not bar.__puiPCMPreviewCueEnabled then
     PCMPreview_HideGlow(bar)
   end
 

@@ -244,7 +244,8 @@ function Cooldowns:_ResolveOwnedViewerStyle(viewerKey)
     counts = PCMCoreState.ViewerCountCache[viewerKey],
     durationCount = self:GetDurationCountEnabled(viewerKey),
     tooltips = self:GetViewerTooltipsEnabled(viewerKey),
-    procGlow = root and root.glow or nil,
+    procGlow = PCM_DB.RefreshProcGlow(),
+    refreshGlow = PCM_DB.GetViewerRefreshGlowDB(viewerKey),
   }
 end
 
@@ -1607,6 +1608,7 @@ function Cooldowns:RefreshIndividualIconSettings(viewerKey)
 end
 
 function Cooldowns:RefreshViewerGlows()
+  PCM_DB.RefreshProcGlow()
   ns.PCMAbilityRuntime:MarkBucketDirty(
     "proc",
     ns.PCMAbilityRuntime.DIRTY_STATE

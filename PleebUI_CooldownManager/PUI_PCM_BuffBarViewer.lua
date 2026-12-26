@@ -57,6 +57,7 @@ local function GetStyle()
     durationFont = owner._ResolveFontOpts("cooldown", VIEWER_KEY),
     applicationFont = owner._ResolveFontOpts("charge", VIEWER_KEY),
     counts = ns.PCM_DBExports.GetViewerCountDB(VIEWER_KEY),
+    refreshGlow = ns.PCM_DBExports.GetViewerRefreshGlowDB(VIEWER_KEY),
     tooltips = owner:GetViewerTooltipsEnabled(VIEWER_KEY),
     hideWhenInactive = owner:GetViewerHideWhenInactive(VIEWER_KEY),
   }

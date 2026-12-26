@@ -410,6 +410,7 @@ local function _SB_ReleaseStateAppearance(bd)
   bd.__puiStateGlowG = nil
   bd.__puiStateGlowB = nil
   bd.__puiStateGlowA = nil
+  bd.__puiStateGlowDesign = nil
 end
 
 local function _SB_ApplyStateAppearance(bd, cfg)
@@ -447,6 +448,8 @@ local function _SB_ApplyStateAppearance(bd, cfg)
 
   local style = alpha > 0 and (active and cfg.cooldownGlowStyle or cfg.readyGlowStyle) or "NONE"
   local color = active and cfg.cooldownGlowColor or cfg.readyGlowColor
+  local design = cfg.readyGlowDesign
+  if active then design = cfg.cooldownGlowDesign end
   local r = color and tonumber(color[1] or color.r) or 1
   local g = color and tonumber(color[2] or color.g) or 1
   local b = color and tonumber(color[3] or color.b) or 1
@@ -457,17 +460,20 @@ local function _SB_ApplyStateAppearance(bd, cfg)
     or bd.__puiStateGlowG ~= g
     or bd.__puiStateGlowB ~= b
     or bd.__puiStateGlowA ~= a
+    or bd.__puiStateGlowDesign ~= design
   then
     bd.__puiStateGlowStyle = style
     bd.__puiStateGlowR = r
     bd.__puiStateGlowG = g
     bd.__puiStateGlowB = b
     bd.__puiStateGlowA = a
+    bd.__puiStateGlowDesign = design
     PCMPresentation.ApplyCustomTrackerStateGlow(
       "cooldown-state:" .. tostring(bd.id),
       bd.frame,
       style,
-      color
+      color,
+      design
     )
   end
 end

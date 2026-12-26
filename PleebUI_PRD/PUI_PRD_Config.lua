@@ -1221,6 +1221,44 @@ local function PRDPreview_LayoutTimer(bar, config)
   timer:Show()
 end
 
+local function PRDPreview_IsBuffGlowActive(now, sample)
+  return sample ~= nil and sample == 1 or sample == nil and now % 9 < 1
+end
+
+local function PRDPreview_ShowGlow(bar, key, shown)
+  if bar[key] then
+    bar[key].root:SetShown(shown)
+  end
+end
+
+local function PRDPreview_ConfigureGlow(bar, key, width, height, style, color, design)
+  if style == "NONE" then
+    if bar[key] then
+      Glow.Configure(bar[key], width, height, style)
+    end
+    return
+  end
+  if bar[key] then
+    Glow.Configure(bar[key], width, height, style, color, design)
+  else
+    bar[key] = Glow.Create(bar.frame, width, height, style, color, design)
+  end
+  bar[key].root:Hide()
+end
+
+local function PRDPreview_ConfigureNativeBuffGlow(bar, width, height, config)
+  local enabled = config.buffGlowEnabled == true and (tonumber(config.buffGlowSpellID) or 0) > 0
+  PRDPreview_ConfigureGlow(
+    bar,
+    "__puiBuffGlow",
+    width,
+    height,
+    enabled and (config.buffGlowStyle or "PROC") or "NONE",
+    config.buffGlowColor or Glow.PROC_COLOR,
+    config.buffGlowDesign
+  )
+end
+
 local function PRDPreview_UpdateSecondaryBar(
   bar,
   definition,
@@ -1385,10 +1423,9 @@ local function PRDPreview_UpdateSecondaryBar(
   end
 
   local buffActive = config.cues.buffGlowSpellID > 0
-    and (sample ~= nil and sample == 1 or sample == nil and now % 9 < 1)
-  if bar.__puiBuffGlow then
-    bar.__puiBuffGlow.root:SetShown(buffActive)
-  end
+    and PRDPreview_IsBuffGlowActive(now, sample)
+  PRDPreview_ShowGlow(bar, "__puiBuffGlow", buffActive)
+  PRDPreview_ShowGlow(bar, "__puiRefreshGlow", sample == nil and now % 9 > 6)
   if config.timerHeight > 0 then
     local timer = bar.__puiTimer
     local remaining = sample or 1 - (now % 9) / 9
@@ -1613,6 +1650,7 @@ local function PRDPreview_RefreshLayout(box)
       healthFont
     )
     healthBar.__puiPreviewTextConfig = healthText
+    PRDPreview_ConfigureNativeBuffGlow(healthBar, healthWidth, healthHeight, profile.health)
     PRDPreview_ConfigureBarInteractions(box, healthBar, "health", profile)
   end
 
@@ -1628,6 +1666,7 @@ local function PRDPreview_RefreshLayout(box)
       primaryFont
     )
     primaryBar.__puiPreviewTextConfig = primaryText
+    PRDPreview_ConfigureNativeBuffGlow(primaryBar, primaryWidth, primaryHeight, profile.primary)
     PRDPreview_ConfigureBarInteractions(box, primaryBar, "primary", profile)
     local primarySettings = PRD:GetPrimaryResourceSettings()
     local primaryTicks = primarySettings and primarySettings.ticks
@@ -1670,16 +1709,25 @@ local function PRDPreview_RefreshLayout(box)
       bar.__puiPreviewDefinition = definition
       bar.__puiPreviewMaximum = maximum
       bar.__puiPreviewConfig = config
-      if config.cues.buffGlowSpellID > 0 then
-        if not bar.__puiBuffGlow then
-          bar.__puiBuffGlow = Glow.Create(bar.frame, width, height, config.cues.buffGlowStyle, config.cues.buffGlowColor, config.cues.buffGlowDesign)
-        else
-          Glow.Configure(bar.__puiBuffGlow, width, height, config.cues.buffGlowStyle, config.cues.buffGlowColor, config.cues.buffGlowDesign)
-        end
-        bar.__puiBuffGlow.root:Hide()
-      elseif bar.__puiBuffGlow then
-        bar.__puiBuffGlow.root:Hide()
-      end
+      local cues = config.cues
+      PRDPreview_ConfigureGlow(
+        bar,
+        "__puiBuffGlow",
+        width,
+        height,
+        cues.buffGlowSpellID > 0 and cues.buffGlowStyle or "NONE",
+        cues.buffGlowColor,
+        cues.buffGlowDesign
+      )
+      PRDPreview_ConfigureGlow(
+        bar,
+        "__puiRefreshGlow",
+        width,
+        height,
+        definition.adapter == "AURA_STACKS" and cues.refreshGlowStyle or "NONE",
+        cues.refreshGlowColor,
+        cues.refreshGlowDesign
+      )
       PRDPreview_ConfigureBarInteractions(
         box,
         bar,
@@ -1883,6 +1931,7 @@ local function PRDPreview_UpdateAnimation(
 
     healthBar.status:SetMinMaxValues(0, 1)
     healthBar.status:SetValue(healthFraction)
+    PRDPreview_ShowGlow(healthBar, "__puiBuffGlow", PRDPreview_IsBuffGlowActive(now, sample))
 
     PRDPreview_UpdateNativeText(
       healthBar,
@@ -1901,6 +1950,7 @@ local function PRDPreview_UpdateAnimation(
 
     primaryBar.status:SetMinMaxValues(0, 1)
     primaryBar.status:SetValue(primaryFraction)
+    PRDPreview_ShowGlow(primaryBar, "__puiBuffGlow", PRDPreview_IsBuffGlowActive(now, sample))
 
     PRDPreview_UpdateNativeText(
       primaryBar,
@@ -3323,6 +3373,73 @@ do
     return args
   end
 
+  -- config holds the buffGlow settings, and flags name the refresh they need.
+  local function PRD_AddBuffPickerOptions(args, config, flags)
+    args.buffGlowEnabled = {
+      type = "toggle", name = "Glow while a buff is active", order = 9,
+      get = function() return config.buffGlowEnabled == true end,
+      set = function(_, value)
+        config.buffGlowEnabled = value and true or false
+        Addon:ApplyOptionsChange("PRD", flags)
+      end,
+    }
+    args.buffGlowSpellID = {
+      type = "input",
+      name = "Buff spell ID",
+      desc = "Enter the spell ID of a player buff. The selected spell is shown below; switching the glow off keeps your selection.",
+      order = 10,
+      arg = { puiDisabledReason = "Enable Glow while a buff is active first." },
+      disabled = function() return config.buffGlowEnabled ~= true end,
+      validate = function(_, value)
+        local spellID = tonumber(value)
+        if not spellID or spellID <= 0 or spellID ~= math_floor(spellID) then
+          return "Enter a whole spell ID greater than 0."
+        end
+        if not C_Spell.GetSpellName(spellID) then
+          return "Spell not found. Check the spell ID."
+        end
+        return true
+      end,
+      get = function()
+        return tostring(config.buffGlowSpellID or 0)
+      end,
+      set = function(_, value)
+        config.buffGlowSpellID = math.floor(Clamp(value, 0, 99999999))
+        Addon:ApplyOptionsChange("PRD", flags)
+      end,
+    }
+    args.buffGlowSpell = {
+      type = "description", order = 10.5,
+      name = function()
+        local spellID = tonumber(config.buffGlowSpellID) or 0
+        if spellID <= 0 then return "Enter a player buff spell ID." end
+        local name = C_Spell.GetSpellName(spellID)
+        if not name then return "Unknown spell ID: " .. tostring(spellID) end
+        local icon = C_Spell.GetSpellTexture(spellID)
+        return (icon and ("|T" .. icon .. ":20:20|t ") or "") .. name .. " (" .. tostring(spellID) .. ")"
+      end,
+    }
+  end
+
+  local function PRD_BuildNativeCueGroup(config)
+    local flags = { buffGlow = true }
+    local group = { type = "group", name = "Cues", order = 60, inline = true, args = {} }
+    PRD_AddBuffPickerOptions(group.args, config, flags)
+    Glow.AddOptions(group.args, "buffGlow", 11, {
+      name = "Buff glow style",
+      colorName = "Buff glow color",
+      defaultStyle = "PROC",
+      defaultColor = Glow.PROC_COLOR,
+      Get = function(key) return config[key] end,
+      Set = function(key, value) config[key] = value end,
+      Refresh = function() Addon:ApplyOptionsChange("PRD", flags) end,
+      IsHidden = function()
+        return config.buffGlowEnabled ~= true or (tonumber(config.buffGlowSpellID) or 0) <= 0
+      end,
+    })
+    return group
+  end
+
   local function PRD_BuildHealthArgs()
     local s = GetPRDState()
     if not s then
@@ -3466,6 +3583,7 @@ do
       },
     }
     PRD_ArrangeNativeBarArgs(args, s, "health")
+    args.cueGroup = PRD_BuildNativeCueGroup(cfg)
     for key, group in pairs(PRD_BuildCommonBarArgs(s, "health")) do args[key] = group end
     local function healthAppearanceDisabled()
       return s.db.hideHealth == true or s.db.usePlayerHealth == true
@@ -3482,7 +3600,7 @@ do
         if option.type == "group" then disableHealthAppearanceOverrides(option) end
       end
     end
-    for _, key in ipairs({ "bar", "border", "textGroup", "textAppearance", "appearanceCopyGroup" }) do
+    for _, key in ipairs({ "bar", "border", "textGroup", "textAppearance", "appearanceCopyGroup", "cueGroup" }) do
       args[key].disabled = healthAppearanceDisabled
       disableHealthAppearanceOverrides(args[key])
     end
@@ -3993,6 +4111,7 @@ do
       },
     }
     PRD_ArrangeNativeBarArgs(args, s, "primary")
+    args.cueGroup = PRD_BuildNativeCueGroup(cfg)
     for key, group in pairs(PRD_BuildCommonBarArgs(s, "primary")) do args[key] = group end
     return PRD_ArrangeSettingsSections(args)
   end
@@ -4013,12 +4132,6 @@ do
     NONE = "Disabled",
     BELOW = "Below threshold",
     AT_OR_ABOVE = "At or above threshold",
-  }
-
-  local RESOURCE_GLOW_VALUES = {
-    PIXEL = "Pixel glow",
-    AUTOCAST = "Autocast shine",
-    PROC = "Proc glow",
   }
 
   local RESOURCE_COMPLETION_ANIMATION_VALUES = {
@@ -5195,14 +5308,14 @@ do
             type = "select",
             name = "Threshold glow style",
             order = 6,
-            values = RESOURCE_GLOW_VALUES,
+            values = Glow.GetStyleValues(),
             arg = { puiDisabledReason = "Choose a Threshold glow mode first." },
             disabled = GlowThresholdDisabled,
             get = function()
-              return cues.glowType or "PIXEL"
+              return Glow.ResolveStyle(cues.glowType, cues.glowDesign)
             end,
             set = function(_, value)
-              cues.glowType = value or "PIXEL"
+              cues.glowType, cues.glowDesign = Glow.StoreStyle(value, cues.glowDesign)
               Addon:ApplyOptionsChange("PRD", { secondaryUpdate = true })
             end,
           },
@@ -5211,8 +5324,13 @@ do
             name = "Threshold glow color",
             order = 7,
             hasAlpha = true,
-            arg = { puiDisabledReason = "Choose a Threshold glow mode first." },
-            disabled = GlowThresholdDisabled,
+            arg = { puiDisabledReason = function()
+              if GlowThresholdDisabled() then return "Choose a Threshold glow mode first." end
+              return "Turn off Use Blizzard's glow color first."
+            end },
+            disabled = function()
+              return GlowThresholdDisabled() or Glow.UsesBlizzardColor(cues.glowType, cues.glowDesign)
+            end,
             get = function()
               local color = cues.glowColor or { 1, 0.82, 0, 1 }
               return color[1] or 1, color[2] or 0.82, color[3] or 0, color[4] or 1
@@ -5220,50 +5338,6 @@ do
             set = function(_, r, g, b, a)
               cues.glowColor = { r, g, b, a }
               Addon:ApplyOptionsChange("PRD", { secondaryUpdate = true })
-            end,
-          },
-          buffGlowEnabled = {
-            type = "toggle", name = "Glow while a buff is active", order = 9,
-            get = function() return cues.buffGlowEnabled == true end,
-            set = function(_, value)
-              cues.buffGlowEnabled = value and true or false
-              Addon:ApplyOptionsChange("PRD", { secondaryCues = true })
-            end,
-          },
-          buffGlowSpell = {
-            type = "description", order = 10.5,
-            name = function()
-              local spellID = tonumber(cues.buffGlowSpellID) or 0
-              if spellID <= 0 then return "Enter a player buff spell ID." end
-              local name = C_Spell.GetSpellName(spellID)
-              if not name then return "Unknown spell ID: " .. tostring(spellID) end
-              local icon = C_Spell.GetSpellTexture(spellID)
-              return (icon and ("|T" .. icon .. ":20:20|t ") or "") .. name .. " (" .. tostring(spellID) .. ")"
-            end,
-          },
-          buffGlowSpellID = {
-            type = "input",
-            name = "Buff spell ID",
-            desc = "Enter the spell ID of a player buff. The selected spell is shown below; switching the glow off keeps your selection.",
-            order = 10,
-            arg = { puiDisabledReason = "Enable Glow while a buff is active first." },
-            disabled = function() return cues.buffGlowEnabled ~= true end,
-            validate = function(_, value)
-              local spellID = tonumber(value)
-              if not spellID or spellID <= 0 or spellID ~= math_floor(spellID) then
-                return "Enter a whole spell ID greater than 0."
-              end
-              if not C_Spell.GetSpellName(spellID) then
-                return "Spell not found. Check the spell ID."
-              end
-              return true
-            end,
-            get = function()
-              return tostring(cues.buffGlowSpellID or 0)
-            end,
-            set = function(_, value)
-              cues.buffGlowSpellID = math.floor(Clamp(value, 0, 99999999))
-              Addon:ApplyOptionsChange("PRD", { secondaryCues = true })
             end,
           },
           buffGlowStyle = {
@@ -5310,6 +5384,35 @@ do
       },
 
     }
+    if supportsNumericCues then
+      Glow.AddDesignOptions(args.cueGroup.args, "glow", 7.1, {
+        GetStyle = function() return GlowThresholdDisabled() and "NONE" or cues.glowType end,
+        GetDesign = function() return cues.glowDesign end,
+        SetDesign = function(design)
+          cues.glowDesign = design
+          Addon:ApplyOptionsChange("PRD", { secondaryUpdate = true })
+        end,
+        GetColor = function() return cues.glowColor end,
+        SetColor = function(color)
+          cues.glowColor = color
+          Addon:ApplyOptionsChange("PRD", { secondaryUpdate = true })
+        end,
+      })
+    end
+    PRD_AddBuffPickerOptions(args.cueGroup.args, cues, { secondaryCues = true })
+    if definition.adapter == "AURA_STACKS" then
+      Glow.AddOptions(args.cueGroup.args, "refreshGlow", 12, {
+        name = "Refresh window glow",
+        desc = "Glow when the buff can be refreshed without losing time. Not every buff has a refresh window.",
+        colorName = "Refresh glow color",
+        defaultStyle = "NONE",
+        defaultColor = Glow.REFRESH_COLOR,
+        Get = function(key) return cues[key] end,
+        Set = function(key, value) cues[key] = value end,
+        Refresh = function() Addon:ApplyOptionsChange("PRD", { secondaryCues = true }) end,
+        IsHidden = function() return false end,
+      })
+    end
     Glow.AddDesignOptions(args.cueGroup.args, "buffGlow", 11.1, {
       GetStyle = function() return BuffGlowDisabled() and "NONE" or cues.buffGlowStyle end,
       GetDesign = function() return cues.buffGlowDesign end,

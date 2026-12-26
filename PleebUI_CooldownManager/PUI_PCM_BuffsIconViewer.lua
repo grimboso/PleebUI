@@ -33,6 +33,7 @@ local function GetStyle()
     chargeFont = font.charge,
     keybindFont = nil,
     swipe = ns.PCM_DBExports.GetViewerSwipeDB(VIEWER_KEY),
+    refreshGlow = ns.PCM_DBExports.GetViewerRefreshGlowDB(VIEWER_KEY),
     counts = ns.PCM_DBExports.GetViewerCountDB(VIEWER_KEY),
     durationCount = owner:GetDurationCountEnabled(VIEWER_KEY),
     tooltips = owner:GetViewerTooltipsEnabled(VIEWER_KEY),

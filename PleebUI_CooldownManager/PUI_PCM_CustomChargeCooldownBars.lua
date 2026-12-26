@@ -492,6 +492,7 @@ local function _CSB_ApplyStateAppearance(barData, cfg)
       barData.__puiCSBGlowG = nil
       barData.__puiCSBGlowB = nil
       barData.__puiCSBGlowA = nil
+      barData.__puiCSBGlowDesign = nil
     end
     return
   end
@@ -521,6 +522,8 @@ local function _CSB_ApplyStateAppearance(barData, cfg)
 
   local style = alpha > 0 and (active and cfg.cooldownGlowStyle or cfg.readyGlowStyle) or "NONE"
   local color = active and cfg.cooldownGlowColor or cfg.readyGlowColor
+  local design = cfg.readyGlowDesign
+  if active then design = cfg.cooldownGlowDesign end
   local r = color and tonumber(color[1] or color.r) or 1
   local g = color and tonumber(color[2] or color.g) or 1
   local b = color and tonumber(color[3] or color.b) or 1
@@ -531,17 +534,20 @@ local function _CSB_ApplyStateAppearance(barData, cfg)
     or barData.__puiCSBGlowG ~= g
     or barData.__puiCSBGlowB ~= b
     or barData.__puiCSBGlowA ~= a
+    or barData.__puiCSBGlowDesign ~= design
   then
     barData.__puiCSBGlowStyle = style
     barData.__puiCSBGlowR = r
     barData.__puiCSBGlowG = g
     barData.__puiCSBGlowB = b
     barData.__puiCSBGlowA = a
+    barData.__puiCSBGlowDesign = design
     PCMPresentation.ApplyCustomTrackerStateGlow(
       barData.stateGlowKey,
       barData.frame,
       style,
-      color
+      color,
+      design
     )
   end
 end

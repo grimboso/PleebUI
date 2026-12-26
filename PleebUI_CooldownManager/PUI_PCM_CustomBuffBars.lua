@@ -1504,6 +1504,15 @@ end
 function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
   local button = sub.button
   sub.applicationThresholdParent = f
+  sub.refreshGlow = Glow.ConfigureRefresh(
+    sub.refreshGlow,
+    button,
+    f:GetWidth(),
+    f:GetHeight(),
+    cfg.refreshGlowStyle,
+    cfg.refreshGlowColor,
+    cfg.refreshGlowDesign
+  )
   local applicationsEnabled = sub.applicationsEnabled
   local textEnabled = cfg.showText ~= false
   local applicationTextEnabled = textEnabled

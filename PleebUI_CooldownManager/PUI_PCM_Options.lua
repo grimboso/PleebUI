@@ -40,7 +40,14 @@ AssignFields("visibility", "visibility combatOnly hideOutOfCombat outOfCombatAlp
 AssignFields("layout", "desaturateCooldown")
 AssignFields("layout", "texture barTexture stackTexture durationTexture useClassColor buffBarColor buffBarBgColor backgroundColor durationBarColor desaturateReady activeAuraDesaturate customTextureOverride chromeStyle readySaturationOverride readySaturation cooldownSaturationOverride cooldownSaturation auraSaturationOverride auraSaturation")
 AssignFields("text", "cooldownShow showText showDuration showName countCharge countBuff countVisibility showItemQuality keybindToggle showKeybinds chargeShow keybindShow showCount showPips showStackStrip font fontSize fontColor fontOutline outline countFontSize cooldownFontSize keybindFontSize durationFont durationOutline durationCountFontSize countTextColor durationTextColor showCountdown durationTextScale durationTextAnchor durationTextX durationTextY countTextScale countTextAnchor countTextX countTextY")
-AssignFields("glow", "glowDuringDurationSwipe readyGlowStyle readyGlowColor cooldownGlowStyle cooldownGlowColor auraGlowStyle auraGlowColor activeAuraGlowStyle activeAuraGlowColor glow glowColor activeGlowStyle auraGlowOpacity auraGlowSpeed auraGlowSize auraGlowBurst auraGlowBlizzardColor auraGlowLines auraGlowLength auraGlowThickness auraGlowBorder auraGlowDots auraGlowDotSize")
+AssignFields("glow", "glowDuringDurationSwipe readyGlowStyle readyGlowColor cooldownGlowStyle cooldownGlowColor auraGlowStyle auraGlowColor activeAuraGlowStyle activeAuraGlowColor glow glowColor activeGlowStyle")
+AssignFields("glow", "refreshGlowStyle refreshGlowColor")
+AssignFields("glow", "cueGlowSpell cueGlowSpellID cueGlowStyle cueGlowColor")
+for _, prefix in ipairs({ "auraGlow", "readyGlow", "cooldownGlow", "refreshGlow", "cueGlow" }) do
+  for suffix in ("Opacity Speed Size Burst BlizzardColor Lines Length Thickness Border Dots DotSize"):gmatch("%S+") do
+    AssignFields("glow", prefix .. suffix)
+  end
+end
 AssignFields("advanced", "delete deleteBar resetIcon resetGroups customTexture rotateTexture dynamicTextOnSlot")
 
 local QUICK_SETTINGS = {
@@ -68,6 +75,8 @@ local INLINE_GROUPS = {
   readyGlow = { "Ready", 30 },
   cooldownGlow = { "On cooldown / recharging", 40 },
   auraGlow = { "While active", 50 },
+  refreshGlow = { "Refresh window", 60 },
+  cueGlow = { "While a buff is active", 70 },
 }
 
 local GENERAL_GROUPS, LAYOUT_GROUPS = {}, {}
@@ -172,7 +181,9 @@ function Options:BuildSections(source, context)
           destination = "text"
         end
         local state
-        if prefix:match("whenReady$") or prefix:match("ready$") or key:match("^ready") or key == "desaturateReady" then
+        if key:match("^refreshGlow") then
+          state = "refreshState"
+        elseif prefix:match("whenReady$") or prefix:match("ready$") or key:match("^ready") or key == "desaturateReady" then
           state = "readyState"
         elseif prefix:match("whenCooldown$") or prefix:match("cooldown$") or key:match("^onCooldown")
           or key:match("^cooldownAlpha") or key:match("^cooldownGlow") or key == "desaturateCooldown" then
@@ -227,7 +238,8 @@ function Options:BuildSections(source, context)
         if destination == "visibility" then
           if state then
             bucketPrefix = state
-            bucketLabel = state == "readyState" and "Ready" or state == "activeState" and "Active" or "On cooldown"
+            bucketLabel = state == "readyState" and "Ready" or state == "activeState" and "Active"
+              or state == "refreshState" and "Refresh window" or "On cooldown"
             if state == "readyState" and context.auraTracker then bucketLabel = "Inactive" end
           elseif key == "opacity" then
             bucketPrefix, bucketLabel = "barOpacity", "Bar content"
@@ -246,13 +258,17 @@ function Options:BuildSections(source, context)
           bucketPrefix = LAYOUT_GROUPS[key] or "arrangement"
           if context.buffBars and (key == "orientation" or key == "drainDirection") then bucketPrefix = "iconPlacement" end
         elseif destination == "glow" then
-          if key:match("^ready") or prefix:match("whenReady$") then
+          if key:match("^refreshGlow") then
+            bucketPrefix = "refreshGlow"
+          elseif key:match("^cueGlow") then
+            bucketPrefix = "cueGlow"
+          elseif key:match("^ready") or prefix:match("whenReady$") then
             bucketPrefix = "readyGlow"
           elseif key:match("^cooldown") or prefix:match("whenCooldown$") then
             bucketPrefix = "cooldownGlow"
           elseif key:match("^aura") or key:match("^active") or prefix:match("whenActive$") then
             bucketPrefix = "auraGlow"
-          elseif key == "speed" or key == "scale" or key == "lines" or key == "thickness" then
+          elseif option.arg and option.arg.puiGlowDesign and key ~= "procGlowBlizzardColor" then
             bucketPrefix = "glowShape"
           else
             bucketPrefix = "glowStyle"
@@ -352,6 +368,7 @@ function Options:BuildSections(source, context)
             if bucketPrefix == "combat" then order = 20 end
             if bucketPrefix == "readyState" then order = 30 end
             if bucketPrefix == "activeState" then order = 40 end
+            if bucketPrefix == "refreshState" then order = 45 end
             if bucketPrefix == "cooldownState" then order = 50 end
             bucket = { type = "group", name = bucketLabel, inline = true, order = order, args = {} }
             bucket.hidden = function(info)
@@ -476,7 +493,7 @@ function Options.GetSearchEntries()
     timer = "timer display duration active aura buff effect spell item racial cooldown global gcd swipe countdown recharge fill drain",
     visibility = "visibility combat mouseover opacity fade active inactive ready cooldown",
     text = "text font size outline anchor offset countdown charges stacks keybinds name",
-    glow = "glow style color speed scale lines thickness aura ready cooldown",
+    glow = "glow style color speed scale lines thickness aura ready cooldown refresh pandemic",
     advanced = "advanced reset delete custom texture",
   }
   local groups = ns.PCMGroupManager:GetGroups()

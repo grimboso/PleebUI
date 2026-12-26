@@ -12,6 +12,8 @@ local Pixel = ns.Pixel
 local Round = Pixel.Round
 
 local Theme     = ns.Theme
+local Glow      = ns.Glow
+local ProcGlow  = ns.ProcGlow
 local EditModeOverride = LibStub("LibEditModeOverride-1.0")
 local SHOW_BAR_TEXT_SETTING = Enum.EditModePersonalResourceDisplaySetting.ShowBarText
 local PLAYER_CLASS = select(2, UnitClass("player"))
@@ -794,6 +796,10 @@ function M:ApplyRequestedFlags(flags)
 
   if flags.primary then
     self:RefreshPrimaryTexture()
+  end
+
+  if flags.buffGlow then
+    self:RefreshBuffGlows()
   end
 
   if flags.primaryTicks then
@@ -1708,8 +1714,33 @@ function M:ApplyLayout()
     ns.PRDSecondary.UpdateTrackedSpellIcons(self)
   end
   self:RefreshPrimaryTicks()
+  self:RefreshBuffGlows()
 
   FrameUtil.RefreshSmartSnapState("PRD")
+end
+
+local function ConfigureBuffGlow(frame, config)
+  local spellID = config.buffGlowEnabled == true and tonumber(config.buffGlowSpellID) or 0
+  if spellID <= 0 then
+    ProcGlow.Configure(frame)
+    return
+  end
+
+  ProcGlow.Configure(
+    frame,
+    { [spellID] = true },
+    frame:GetWidth(),
+    frame:GetHeight(),
+    config.buffGlowStyle or "PROC",
+    config.buffGlowColor or Glow.PROC_COLOR,
+    config.buffGlowDesign
+  )
+end
+
+function M:RefreshBuffGlows()
+  local db = self.db.profile
+  ConfigureBuffGlow(self.health, db.health)
+  ConfigureBuffGlow(self.primary, db.primary)
 end
 
 function M:RefreshVisibility()
@@ -2532,6 +2563,7 @@ end
   M.RefreshPrimaryTexture = P:Def("RefreshPrimaryTexture", M.RefreshPrimaryTexture)
   M.RefreshActive = P:Def("RefreshActive", M.RefreshActive)
   M.RefreshIconFonts = P:Def("RefreshIconFonts", M.RefreshIconFonts)
+  M.RefreshBuffGlows = P:Def("RefreshBuffGlows", M.RefreshBuffGlows)
   M.ApplySettings = P:Def("ApplySettings", M.ApplySettings)
   M.SoftRebuild = P:Def("SoftRebuild", M.SoftRebuild)
   M.OnProfileReset = P:Def("OnProfileReset", M.OnProfileReset)

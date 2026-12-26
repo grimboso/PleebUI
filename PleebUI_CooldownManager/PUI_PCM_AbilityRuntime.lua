@@ -1320,6 +1320,8 @@ local function RefreshRecordAppearance(record, appearanceMask)
     record.lastRangeState = nil
     record.hasLastRangeState = nil
     PCMPresentation.ApplyOwnedIconStyle(record.parts, ResolveRecordStyle(record), record.cooldownIsOnGCD)
+    local size = ns.PCMGroupManager:GetRecordIconLayout(record)
+    PCMPresentation.ConfigureCueGlow(record.parts.frame, record.entry, record.viewerKey, size, size)
     ConfigureAuraSlots(record)
     for unit, button in pairs(record.auraButtons) do
       if button then

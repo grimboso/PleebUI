@@ -10,6 +10,7 @@ local PCMRuntime = ns.PCMRuntime
 local AbilityLayout = ns.PCMAbilityLayout
 local AbilityRuntime = ns.PCMAbilityRuntime
 local AuraRuntime = ns.PCMAuraRuntime
+local ProcGlow = ns.ProcGlow
 local Pixel = ns.Pixel
 
 local CreateFrame = CreateFrame
@@ -354,6 +355,7 @@ local function PrepareRecordLayout(record, width, height, horizontalPadding)
 
   local frame = record.parts.frame
   frame:SetSize(width, height)
+  ProcGlow.Resize(frame, width, height)
   if horizontalPadding ~= nil then
     local layoutFrame = record.pcmGroupLayoutFrame
     if not layoutFrame then
