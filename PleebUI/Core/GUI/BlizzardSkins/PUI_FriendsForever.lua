@@ -115,9 +115,11 @@ Skins.Register("Blizzard_FriendsFrame", "FriendsFrame", {
       menu:SetSize(28, 28)
       menu.Icon:SetSize(16, 16)
     end
-    local edit = battleNet.BroadcastFrame.EditBox
-    for _, region in ipairs({ edit:GetRegions() }) do
-      if region:IsObjectType("Texture") then Skins.Hide(region) end
+    if not ns.Client.IsRetail122 then
+      local edit = battleNet.BroadcastFrame.EditBox
+      for _, region in ipairs({ edit:GetRegions() }) do
+        if region:IsObjectType("Texture") then Skins.Hide(region) end
+      end
     end
   end,
   onTheme = PaintFriends,

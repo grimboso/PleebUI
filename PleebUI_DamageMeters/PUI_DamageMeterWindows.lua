@@ -962,14 +962,8 @@ local function SetRowSource(
   local usesAmountFill = displayKind ~= "DEATH"
     or source.__puiSummaryDeathCount == true
   local totalAmountIsSecret = usesAmountFill and IsSecret(totalAmount)
-  local hideAmountFill = ns.Client.IsRetail122 and usesAmountFill
-    and (maxAmountIsSecret or totalAmountIsSecret)
 
-  if ns.Client.IsRetail122 then
-    row.fill:SetShown(not hideAmountFill)
-  end
-
-  if usesAmountFill and not hideAmountFill then
+  if usesAmountFill then
     if row.fillMode ~= "AMOUNT" then
       row.fillMode = "AMOUNT"
       row.fillMaxAmount = nil
