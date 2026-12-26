@@ -28,7 +28,7 @@ local _CSB_ClassColorR, _CSB_ClassColorG, _CSB_ClassColorB
 
 local _CSB_InstallOnce
 local _CSB_RebuildAll
-local _CSB_UpdateAll
+local _CSB_UpdateNextBar
 local _CSB_QueueUpdateAll
 local _CSB_SetChargeEventRegistered
 local _CSB_ApplyVisibility
@@ -40,7 +40,7 @@ local __PUI_PCM_CooldownStackBars = {
   keys = {},
   inCombat = false,
   chargeEventRegistered = false,
-  chargeUpdateQueued = false,
+  nextUpdateIndex = 1,
   chargeEventFrame = _G.CreateFrame("Frame"),
   chargeUpdateFrame = _G.CreateFrame("Frame"),
 }
@@ -812,41 +812,76 @@ _CSB_RebuildAll = function()
   end
 end
 
-_CSB_UpdateAll = function()
-  local keys = __PUI_PCM_CooldownStackBars.keys
-  local bars = __PUI_PCM_CooldownStackBars.bars
+-- Charge events name no spell, so every bar is checked, one per frame.
+_CSB_UpdateNextBar = function()
+  local host = __PUI_PCM_CooldownStackBars
+  local keys = host.keys
 
-  for i = 1, #keys do
-    local key = keys[i]
-    local barData = bars[key]
-    if barData and barData.frame and barData.cfg then
+  for _ = 1, #keys do
+    local index = host.nextUpdateIndex
+    if index > #keys then index = 1 end
+    host.nextUpdateIndex = index + 1
+
+    local barData = host.bars[keys[index]]
+    if barData.updatePending then
+      barData.updatePending = nil
       _CSB_UpdateOneBar(barData, barData.cfg)
+      return
     end
   end
+
+  host.chargeUpdateFrame:Hide()
+end
+
+local function _CSB_QueueBar(barData)
+  barData.updatePending = true
+  __PUI_PCM_CooldownStackBars.chargeUpdateFrame:Show()
 end
 
 _CSB_QueueUpdateAll = function()
   local host = __PUI_PCM_CooldownStackBars
-  if host.chargeUpdateQueued == true or host.chargeEventRegistered ~= true then
+  if host.chargeEventRegistered ~= true then
     return
   end
 
-  host.chargeUpdateQueued = true
-  host.chargeUpdateFrame:Show()
+  for _, key in ipairs(host.keys) do
+    _CSB_QueueBar(host.bars[key])
+  end
 end
 
-__PUI_PCM_CooldownStackBars.chargeUpdateFrame:SetScript("OnUpdate", function(frame)
-  frame:Hide()
+local function _CSB_BarUsesSpell(barData, baseSpellID)
+  local trackedSpellID = tonumber(barData.cfg.trackedSpellID)
+  local runtimeSpellID = barData.__iconSpellID
+  if baseSpellID == trackedSpellID or baseSpellID == runtimeSpellID then
+    return true
+  end
+  for _, spellID in pairs({ trackedSpellID, runtimeSpellID }) do
+    local spellBaseID = C_Spell.GetBaseSpell(spellID)
+    if _G.issecretvalue(spellBaseID) or spellBaseID == baseSpellID then
+      return true
+    end
+  end
+  return false
+end
 
+local function _CSB_RefreshSpellIcon(baseSpellID)
   local host = __PUI_PCM_CooldownStackBars
-  if host.chargeUpdateQueued ~= true then
+  if host.chargeEventRegistered ~= true then
     return
   end
 
-  host.chargeUpdateQueued = false
-  if host.chargeEventRegistered == true and ns.PCM_IsModuleEnabledFast() then
-    _CSB_UpdateAll()
+  local updateAll = _G.issecretvalue(baseSpellID) or type(baseSpellID) ~= "number"
+  for _, key in ipairs(host.keys) do
+    local barData = host.bars[key]
+    if updateAll or _CSB_BarUsesSpell(barData, baseSpellID) then
+      barData.__iconSpellID = nil
+      _CSB_QueueBar(barData)
+    end
   end
+end
+
+__PUI_PCM_CooldownStackBars.chargeUpdateFrame:SetScript("OnUpdate", function()
+  _CSB_UpdateNextBar()
 end)
 
 _CSB_SetChargeEventRegistered = function(enabled)
@@ -862,7 +897,6 @@ _CSB_SetChargeEventRegistered = function(enabled)
     host.chargeEventFrame:RegisterEvent("SPELL_UPDATE_CHARGES")
   else
     host.chargeEventFrame:UnregisterEvent("SPELL_UPDATE_CHARGES")
-    host.chargeUpdateQueued = false
     host.chargeUpdateFrame:Hide()
   end
 end
@@ -1145,10 +1179,9 @@ PCMRuntime:RegisterSubscriber("CooldownStackBars", {
       or event == "TRAIT_CONFIG_UPDATED"
     then
       Cooldowns:_CooldownStackBars_OnSpecTalentEvent(event, ...)
-    elseif event == "SPELLS_CHANGED"
-      or event == "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED"
-      or event == "SPELL_UPDATE_ICON"
-    then
+    elseif event == "SPELL_UPDATE_ICON" then
+      _CSB_RefreshSpellIcon(...)
+    elseif event == "SPELLS_CHANGED" or event == "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED" then
       for _, key in ipairs(__PUI_PCM_CooldownStackBars.keys) do
         __PUI_PCM_CooldownStackBars.bars[key].__iconSpellID = nil
       end
@@ -1223,7 +1256,8 @@ end
   _CSB_ApplyStateAppearance = P:Def('_CSB_ApplyStateAppearance', _CSB_ApplyStateAppearance)
   _CSB_ApplyVisibility = P:Def('_CSB_ApplyVisibility', _CSB_ApplyVisibility)
   _CSB_RebuildAll = P:Def('_CSB_RebuildAll', _CSB_RebuildAll)
-  _CSB_UpdateAll = P:Def('_CSB_UpdateAll', _CSB_UpdateAll)
+  _CSB_UpdateNextBar = P:Def('_CSB_UpdateNextBar', _CSB_UpdateNextBar)
+  _CSB_RefreshSpellIcon = P:Def('_CSB_RefreshSpellIcon', _CSB_RefreshSpellIcon)
   _CSB_QueueUpdateAll = P:Def('_CSB_QueueUpdateAll', _CSB_QueueUpdateAll)
   _CSB_SetChargeEventRegistered = P:Def('_CSB_SetChargeEventRegistered', _CSB_SetChargeEventRegistered)
   _CSB_InstallOnce = P:Def('_CSB_InstallOnce', _CSB_InstallOnce)

@@ -872,13 +872,11 @@ function AuraRuntime:SetBarGrowthPresentation(record, active)
 end
 
 function AuraRuntime:RefreshLayoutBounds(records, targetOnly)
-  local refreshed = false
   for index = 1, #records do
     local record = records[index]
     if record.viewerKey == BUFF_ICON_VIEWER and record.collapseWhenInactive
       and not (targetOnly and record.entry.playerAuraOnly)
     then
-      refreshed = true
       local layoutFrame = record.layoutFrame
       if ns.Client.IsForever or layoutFrame:IsVisible() then
         layoutFrame:SetIgnoringChildrenForBounds(false)
@@ -888,7 +886,6 @@ function AuraRuntime:RefreshLayoutBounds(records, targetOnly)
       end
     end
   end
-  return refreshed
 end
 
 function AuraRuntime:ApplySpellOverride(baseSpellID, overrideSpellID)

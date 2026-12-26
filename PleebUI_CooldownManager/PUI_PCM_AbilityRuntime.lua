@@ -676,6 +676,18 @@ local function RecordMatchesSpellIdentity(record, spellID, baseSpellID)
   return false
 end
 
+local function RecordUsesIconSpell(record, baseSpellID)
+  if RecordMatchesSpellIdentity(record, baseSpellID, baseSpellID) then
+    return true
+  end
+  local runtimeSpellID = record.runtimeSpellID
+  if not runtimeSpellID then
+    return false
+  end
+  local runtimeBaseSpellID = C_Spell.GetBaseSpell(runtimeSpellID)
+  return IsSecret(runtimeBaseSpellID) or runtimeBaseSpellID == baseSpellID
+end
+
 local function MarkProcRecordsForSpell(spellID, active)
   if IsSecret(spellID) or type(spellID) ~= "number" then
     return
@@ -1495,6 +1507,11 @@ local function AcquireRecord(viewer, entry, generation)
     elseif record.displayedCooldownIsOnGCD then
       record.cooldownIsOnGCD = false
       record.displayedCooldownIsOnGCD = false
+      -- The finished swipe already draws nothing, so only redraw when a cooldown is still running.
+      local cooldownInfo = C_Spell.GetSpellCooldown(record.runtimeSpellID)
+      if cooldownInfo and not cooldownInfo.isActive then
+        return
+      end
       stateMask = STATE_GCD_ONLY
     end
 
@@ -2158,7 +2175,8 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4, arg5)
     for _, record in pairs(buckets.spellAppearance.records) do
       local refreshIdentity = record.isAvengingCrusader
         or (hasBaseSpellID and record.entry.baseSpellID == arg1)
-      if not refreshIdentity or not RefreshRuntimeSpellIdentity(record) then
+      local identityChanged = refreshIdentity and RefreshRuntimeSpellIdentity(record)
+      if not identityChanged and (not hasBaseSpellID or RecordUsesIconSpell(record, arg1)) then
         MarkRecordDirty(record, DIRTY_APPEARANCE, 0, APPEARANCE_ICON)
       end
     end

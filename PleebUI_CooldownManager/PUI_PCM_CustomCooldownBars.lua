@@ -98,6 +98,7 @@ local function _SB_EnsureBarFrame(id)
   bars[id] = bd
 
   bd.id = id
+  bd.customIconKey = "cooldown:" .. tostring(id)
   bd.frame.__puiSpellBarBD = bd
   bd.frame.barData = bd
   bd.status:Show()
@@ -524,13 +525,13 @@ local function _SB_UpdateCooldownBar(bd, cfg)
       bar:SetValue(0)
     end
     _SB_ClearTextDuration(bd)
-    CustomIcons:Release("cooldown:" .. tostring(bd.id))
+    CustomIcons:Release(bd.customIconKey)
     return
   end
 
   if bd.__puiIconSpellID ~= spellID then
     if cfg.showIcon and bd.icon then bd.icon:SetTexture(C_Spell.GetSpellTexture(spellID)) end
-    if not barEnabled then CustomIcons:UpdateSpellIdentity("cooldown:" .. tostring(bd.id), spellID) end
+    if not barEnabled then CustomIcons:UpdateSpellIdentity(bd.customIconKey, spellID) end
     bd.__puiIconSpellID = spellID
   end
 
@@ -553,7 +554,7 @@ local function _SB_UpdateCooldownBar(bd, cfg)
     end
     _SB_ApplyStateAppearance(bd, cfg)
   else
-    CustomIcons:UpdateCooldown("cooldown:" .. tostring(bd.id), duration, active)
+    CustomIcons:UpdateCooldown(bd.customIconKey, duration, active)
   end
 end
 
@@ -778,6 +779,15 @@ local _SB_DirtyCooldownSpellIDs = {}
 local _SB_DirtyCooldownFlush = {}
 local _SB_FullCooldownUpdate = false
 
+local function _SB_IndexSpell(spellIndex, spellID, bd)
+  local bucket = spellIndex[spellID]
+  if not bucket then
+    bucket = {}
+    spellIndex[spellID] = bucket
+  end
+  bucket[bd] = true
+end
+
 local function _SB_GetCooldownSpellIndex()
   local host = __PUI_PCM_SpellBars
   local bars = host and host.bars
@@ -799,33 +809,12 @@ local function _SB_GetCooldownSpellIndex()
     local trackedSpellID = cfg and tonumber(cfg.trackedSpellID) or nil
 
     if bd and bd.__puiSBRuntimeEnabled == true and trackedSpellID then
-      local bucket = spellIndex[trackedSpellID]
-      if not bucket then
-        bucket = {}
-        spellIndex[trackedSpellID] = bucket
-      end
-      bucket[bd] = true
-
-      for _, runtimeSpellID in pairs({ bd.__puiTrackedSpellID, bd.previousRuntimeSpellID }) do
-        bucket = spellIndex[runtimeSpellID]
-        if not bucket then
-          bucket = {}
-          spellIndex[runtimeSpellID] = bucket
+      for _, spellID in pairs({ trackedSpellID, bd.__puiTrackedSpellID, bd.previousRuntimeSpellID }) do
+        _SB_IndexSpell(spellIndex, spellID, bd)
+        local baseSpellID = C_Spell.GetBaseSpell(spellID)
+        if not issecretvalue(baseSpellID) and type(baseSpellID) == "number" then
+          _SB_IndexSpell(spellIndex, baseSpellID, bd)
         end
-        bucket[bd] = true
-      end
-
-      local baseSpellID = C_Spell.GetBaseSpell(trackedSpellID)
-      if not issecretvalue(baseSpellID)
-        and type(baseSpellID) == "number"
-        and baseSpellID ~= trackedSpellID
-      then
-        bucket = spellIndex[baseSpellID]
-        if not bucket then
-          bucket = {}
-          spellIndex[baseSpellID] = bucket
-        end
-        bucket[bd] = true
       end
     end
   end
@@ -1195,6 +1184,26 @@ function Cooldowns:SpellBars_ReconcileAvailability()
   _SB_RefreshSpellAvailability()
 end
 
+local function _SB_RefreshSpellIcon(baseSpellID)
+  if not _SB_HasActiveCooldownPresentations() then return end
+
+  if issecretvalue(baseSpellID) or type(baseSpellID) ~= "number" then
+    for _, key in ipairs(__PUI_PCM_SpellBars._cooldownKeys) do
+      __PUI_PCM_SpellBars.bars[key].__puiIconSpellID = nil
+    end
+    _SB_ScheduleCooldownUpdate()
+    return
+  end
+
+  local bucket = _SB_GetCooldownSpellIndex()[baseSpellID]
+  if bucket then
+    for bd in pairs(bucket) do
+      bd.__puiIconSpellID = nil
+    end
+    _SB_ScheduleCooldownUpdate(baseSpellID)
+  end
+end
+
 PCMRuntime:RegisterSubscriber("SpellBars", {
   OnLifecycleEvent = function(event, ...)
     if not _SB_RuntimeEnabled then
@@ -1221,10 +1230,9 @@ PCMRuntime:RegisterSubscriber("SpellBars", {
       or event == "TRAIT_CONFIG_UPDATED"
     then
       Cooldowns:_SpellBars_OnTalentUpdate(event, ...)
-    elseif event == "SPELLS_CHANGED"
-      or event == "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED"
-      or event == "SPELL_UPDATE_ICON"
-    then
+    elseif event == "SPELL_UPDATE_ICON" then
+      _SB_RefreshSpellIcon(...)
+    elseif event == "SPELLS_CHANGED" or event == "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED" then
       for _, key in ipairs(__PUI_PCM_SpellBars._cooldownKeys or {}) do
         local bd = __PUI_PCM_SpellBars.bars[key]
         bd.__puiIconSpellID = nil
@@ -1322,6 +1330,7 @@ end
   _SB_UpdateVisibilityAll = P:Def('_SB_UpdateVisibilityAll', _SB_UpdateVisibilityAll)
   _SB_HandleVisibilityCombatEvent = P:Def('_SB_HandleVisibilityCombatEvent', _SB_HandleVisibilityCombatEvent)
   Cooldowns._SpellBars_OnVisibilityEvent = P:Def('Cooldowns:_SpellBars_OnVisibilityEvent', Cooldowns._SpellBars_OnVisibilityEvent)
+  _SB_RefreshSpellIcon = P:Def('_SB_RefreshSpellIcon', _SB_RefreshSpellIcon)
   _SB_GetCooldownSpellIndex = P:Def('_SB_GetCooldownSpellIndex', _SB_GetCooldownSpellIndex)
   _SB_UpdateCooldownBarsAll = P:Def('_SB_UpdateCooldownBarsAll', _SB_UpdateCooldownBarsAll)
   _SB_HasActiveCooldownPresentations = P:Def('_SB_HasActiveCooldownPresentations', _SB_HasActiveCooldownPresentations)

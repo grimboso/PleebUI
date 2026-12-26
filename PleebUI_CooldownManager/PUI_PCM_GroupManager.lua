@@ -72,6 +72,7 @@ local auraBoundsTargetOnly = false
 local nextAuraBoundsRefresh = 0
 local dynamicBoundsRows = {}
 local dynamicBoundsRecords = {}
+local hasTargetBounds = false
 local centeredRowFrames = {}
 
 local STRUCTURE_RESTRICTION_TYPES = {
@@ -444,6 +445,7 @@ local function ApplyCollapsedAuraIconRows(group, records)
       row:SetPoint("CENTER", group.frame, "CENTER", 0, Pixel.Round(y))
     end
     row:Show()
+    row.tracksTarget = false
     dynamicBoundsRows[#dynamicBoundsRows + 1] = row
 
     local previous
@@ -470,6 +472,10 @@ local function ApplyCollapsedAuraIconRows(group, records)
       previous = layoutFrame
       if AuraRuntime:UsesCollapsedLayout(record) then
         dynamicBoundsRecords[#dynamicBoundsRecords + 1] = record
+        if not record.entry.playerAuraOnly then
+          row.tracksTarget = true
+          hasTargetBounds = true
+        end
       end
       recordIndex = recordIndex + 1
     end
@@ -485,12 +491,10 @@ local function ApplyCollapsedAuraIconRows(group, records)
 end
 
 local function RefreshDynamicBounds(targetOnly)
-  if not AuraRuntime:RefreshLayoutBounds(dynamicBoundsRecords, targetOnly) and targetOnly then
-    return
-  end
+  AuraRuntime:RefreshLayoutBounds(dynamicBoundsRecords, targetOnly)
   for index = 1, #dynamicBoundsRows do
     local row = dynamicBoundsRows[index]
-    if ns.Client.IsForever or row:IsVisible() then
+    if (not targetOnly or row.tracksTarget) and (ns.Client.IsForever or row:IsVisible()) then
       row:SetIgnoringChildrenForBounds(false)
       row:SetSize(0.001, 0.001)
       row:ResizeToBoundsRect()
@@ -506,6 +510,14 @@ function GroupManager:RequestDynamicBoundsRefresh()
     dynamicBoundsTargetOnly = false
     dynamicBoundsFrame:Show()
   end
+end
+
+local function RequestTargetBoundsRefresh()
+  if not hasTargetBounds then return end
+
+  dynamicBoundsTargetOnly = dynamicBoundsPasses == 0 or dynamicBoundsTargetOnly
+  dynamicBoundsPasses = 2
+  dynamicBoundsFrame:Show()
 end
 
 local function QueueAuraBoundsRefresh(targetOnly)
@@ -1319,6 +1331,7 @@ function GroupManager:Flush(useCurrentCatalog)
   RebuildActiveGroups()
   wipe(dynamicBoundsRows)
   wipe(dynamicBoundsRecords)
+  hasTargetBounds = false
   for _, rows in pairs(centeredRowFrames) do
     for index = 1, #rows do
       rows[index]:Hide()
@@ -1342,10 +1355,16 @@ function GroupManager:Flush(useCurrentCatalog)
     if not dynamicBoundsFrame:IsEventRegistered("UNIT_AURA") then
       for _, event in ipairs({ "UNIT_AURA", "UNIT_FACTION", "UNIT_FLAGS", "UNIT_TARGETABLE_CHANGED" }) do
         dynamicBoundsFrame:RegisterUnitEvent(event, "player")
-        targetBoundsFrame:RegisterUnitEvent(event, "target")
       end
       dynamicBoundsFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
       dynamicBoundsFrame:RegisterEvent("AURA_DATA_PROVIDER_SWITCH")
+    end
+    if not hasTargetBounds then
+      targetBoundsFrame:UnregisterAllEvents()
+    elseif not targetBoundsFrame:IsEventRegistered("UNIT_AURA") then
+      for _, event in ipairs({ "UNIT_AURA", "UNIT_FACTION", "UNIT_FLAGS", "UNIT_TARGETABLE_CHANGED" }) do
+        targetBoundsFrame:RegisterUnitEvent(event, "target")
+      end
     end
     self:RequestDynamicBoundsRefresh()
   else
@@ -1564,6 +1583,7 @@ function GroupManager:Disable()
   editing = false
   flushFrame:Hide()
   StopDynamicBounds()
+  hasTargetBounds = false
   wipe(dynamicBoundsRows)
   wipe(dynamicBoundsRecords)
   PCMRuntime:SetSubscriberEnabled("GroupManager", false)
@@ -1597,7 +1617,7 @@ PCMRuntime:RegisterSubscriber("GroupManager", {
     end
 
     if event == "PLAYER_TARGET_CHANGED" then
-      GroupManager:RequestDynamicBoundsRefresh()
+      RequestTargetBoundsRefresh()
     end
     if (event == "PLAYER_ENTERING_WORLD" and ns.Client.IsForever)
       or event == "PLAYER_REGEN_ENABLED"
