@@ -1492,7 +1492,7 @@ RegisterToggle("uf.focus", "Focus", 30, true)
 RegisterToggle("uf.boss", "Boss", 40, true)
 RegisterToggle("uf.party", "Party", 50, true)
 RegisterToggle("uf.raid", "Raid", 60, true)
-RegisterToggle("uf.castbars", "Castbars", 70, true)
+RegisterToggle("uf.castbars", "Cast bars", 70, true)
 
 TestMode:RegisterControl("uf.activity", {
   participant = PARTICIPANT_KEY,

@@ -3545,7 +3545,7 @@ local function EnsureAuraManagerPreviewControls(box)
         label = "Add Buff Slot",
         displayType = "slot",
         auraType = "HELPFUL",
-        tooltip = "Create one fixed icon that tracks one Helpful SpellID.",
+        tooltip = "Create one fixed icon that tracks one helpful spell ID.",
       },
       {
         label = "Add Buff Group",

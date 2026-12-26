@@ -656,7 +656,7 @@ local function _PCM_ParseCustomBuffSpellIDs(value)
   for token in tostring(value or ""):gmatch("[^,%s]+") do
     local spellID = tonumber(token)
     if not spellID or spellID <= 0 or spellID ~= math.floor(spellID) then
-      return nil, "Enter positive SpellIDs separated by commas or spaces."
+      return nil, "Enter positive spell IDs separated by commas or spaces."
     end
     if not seen[spellID] then
       seen[spellID] = true
@@ -755,8 +755,8 @@ local function _PCM_BuildBuffIconsTabArgs()
 
   args.customBuffSpellIDs = {
     type = "input",
-    name = "Custom buff SpellIDs",
-    desc = "Add player buffs that are not tracked in Blizzard's Cooldown Manager. Separate multiple SpellIDs with commas or spaces.",
+    name = "Custom buff spell IDs",
+    desc = "Add player buffs that are not tracked in Blizzard's Cooldown Manager. Separate multiple spell IDs with commas or spaces.",
     order = 3,
     width = "full",
     validate = function(_, value)
@@ -840,7 +840,7 @@ local function _PCM_BuildBuffIconsTabArgs()
   args.iconsPerRow = {
     type = "range",
     name = "Max icons per row",
-    desc = "Set 0 to keep the Buff Icon viewer on one row.",
+    desc = "Set 0 to keep the Buff Icons group on one row.",
     order = 12,
     min = 0,
     max = 40,
@@ -1152,7 +1152,7 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     args.iconsPerRow = {
       type = "range",
       name = "Max icons on first row",
-      desc = "Set 0 to keep this cooldown viewer on one row.",
+      desc = "Set 0 to keep this group on one row.",
       order = 14,
       min = 0,
       max = 40,
@@ -4834,7 +4834,7 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
       name = "Active aura source",
       order = 25.11,
       values = {
-        CDM = "Buff from CDM",
+        CDM = "Buff from Cooldown Manager",
         CUSTOM = "Custom player buff",
       },
       hidden = function()
@@ -4855,7 +4855,7 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
     },
     activeAuraCDM = {
       type = "select",
-      name = "Buff from CDM",
+      name = "Buff from Cooldown Manager",
       order = 25.12,
       values = function()
         local values = _PCM_GetCustomBarSpellList("aura")
@@ -4967,10 +4967,10 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
     },
     activeAuraHideViewerIcon = {
       type = "toggle",
-      name = auraKind and "Hide tracked buff from Buff Icon Viewer" or "Hide glow buff from Buff Icon Viewer",
+      name = auraKind and "Hide tracked buff from Buff Icons" or "Hide glow buff from Buff Icons",
       desc = auraKind
-        and "Hide this icon's tracked buff from the Buff Icon Viewer when its active glow is enabled."
-        or "Hide the buff selected for the active glow from the Buff Icon Viewer. The cooldown icon stays visible.",
+        and "Hide this icon's tracked buff from the Buff Icons group when its active glow is enabled."
+        or "Hide the buff selected for the active glow from the Buff Icons group. The cooldown icon stays visible.",
       order = 25.45,
       hidden = function()
         local _, icon = GetIcon()
@@ -7190,7 +7190,7 @@ _PCM_BuildCustomBarBuffGlowGroup = function(GetCfg, RebuildRuntime, trackKey, or
         name = "Buff source",
         order = 10,
         values = {
-          CDM = "Buff from CDM",
+          CDM = "Buff from Cooldown Manager",
           CUSTOM = "Custom buff",
         },
         hidden = function()
@@ -7209,7 +7209,7 @@ _PCM_BuildCustomBarBuffGlowGroup = function(GetCfg, RebuildRuntime, trackKey, or
       },
       cdmBuff = {
         type = "select",
-        name = "Buff from CDM",
+        name = "Buff from Cooldown Manager",
         desc = "You can select any available Cooldown Manager buff, even if it is not currently shown there. Shown buffs are listed first; buffs not currently shown are grey.",
         order = 11,
         values = function()
@@ -7269,8 +7269,8 @@ _PCM_BuildCustomBarBuffGlowGroup = function(GetCfg, RebuildRuntime, trackKey, or
       },
       hideViewerIcon = {
         type = "toggle",
-        name = "Hide from buff icon viewer",
-        desc = "Hide the aura used for this glow from the Buff Icon Viewer.",
+        name = "Hide from Buff Icons",
+        desc = "Hide the aura used for this glow from the Buff Icons group.",
         order = 12,
         hidden = function()
           return not IsGlowEnabled()
@@ -9349,7 +9349,7 @@ local function _PCM_BuildDefaultGroupSettings(group)
   args.tracking.args.arrangeWith = {
     type = "select", name = "Arrange with", order = 8,
     desc = "Choose PleebUI to rearrange entries in the preview.",
-    values = { BLIZZARD = "Blizzard CDM", PLEEBUI = "PleebUI" },
+    values = { BLIZZARD = "Blizzard Cooldown Manager", PLEEBUI = "PleebUI" },
     sorting = { "BLIZZARD", "PLEEBUI" },
     disabled = _PCM_IsGroupStructureLocked,
     get = function() return group.arrangeWithPleebUI and "PLEEBUI" or "BLIZZARD" end,
@@ -9977,12 +9977,12 @@ _PCM_BuildDeveloperTabArgs = function()
   return {
     help = {
       type = "description",
-      name = "PleebUI automatically enables Blizzard's Cooldown Viewer backend when native reminder sounds or native application-color sources require it, and disables it when they do not. Native viewers stay hidden unless you raise the comparison opacity below.",
+      name = "PleebUI automatically enables Blizzard's Cooldown Manager when its reminder sounds or stack colors need it, and disables it when they do not. Blizzard's own icons stay hidden unless you raise the comparison opacity below.",
       order = 1,
     },
     nativeState = {
       type = "group",
-      name = "Native Cooldown Manager",
+      name = "Blizzard Cooldown Manager",
       order = 10,
       inline = true,
       args = {
@@ -9991,7 +9991,7 @@ _PCM_BuildDeveloperTabArgs = function()
           name = function()
             local value = C_CVar.GetCVar("cooldownViewerEnabled")
             local enabled = value == "1"
-            return "Native CDM CVar: "
+            return "Blizzard Cooldown Manager: "
               .. tostring(value)
               .. " - "
               .. (enabled and "Enabled" or "Disabled")
@@ -10001,7 +10001,7 @@ _PCM_BuildDeveloperTabArgs = function()
         settings = {
           type = "execute",
           name = "Open Blizzard settings",
-          desc = "Open Blizzard's Cooldown Viewer settings to configure native tracking and reminder sounds.",
+          desc = "Open Blizzard's Cooldown Manager settings to choose tracked spells and reminder sounds.",
           order = 2,
           disabled = function()
             return InCombatLockdown()
@@ -10015,8 +10015,8 @@ _PCM_BuildDeveloperTabArgs = function()
         },
         alpha = {
           type = "range",
-          name = "Native viewer opacity",
-          desc = "Set above zero to compare Blizzard's native viewers with the PleebUI-owned viewers. This does not enable or disable Blizzard's Cooldown Manager.",
+          name = "Blizzard icon opacity",
+          desc = "Set above zero to compare Blizzard's icons with the PleebUI groups. This does not enable or disable Blizzard's Cooldown Manager.",
           order = 3,
           min = 0,
           max = 1,
@@ -10099,7 +10099,7 @@ local function PCMOptionsProvider(Addon)
 
     local options = {
       type = "group",
-      name = "Pleeb Cooldown Manager",
+      name = "Cooldown Manager",
       childGroups = "tree",
       args = _PCM_BuildUnifiedManagerArgs(activeKey, activePath or {}),
     }
@@ -10111,9 +10111,9 @@ local function PCMOptionsProvider(Addon)
   return provider
 end
 
-Addon:RegisterOptionsSection("CooldownManager", PCMOptionsProvider, 50, "Pleeb Cooldown Manager", nil, {
-  navDescription = "Cooldown viewers, consumables, buff displays, and custom trackers.",
-  pageTitle = "Pleeb Cooldown Manager",
+Addon:RegisterOptionsSection("CooldownManager", PCMOptionsProvider, 50, "Cooldown Manager", nil, {
+  navDescription = "Cooldown groups, consumables, buff displays, and custom trackers.",
+  pageTitle = "Cooldown Manager",
   pageDescription = "Arrange cooldowns, buffs, bars, consumables, and custom trackers in one place.",
   pageHelp = "100% preview zoom matches the in-game widget size. Click an icon to open its settings.",
   page = {

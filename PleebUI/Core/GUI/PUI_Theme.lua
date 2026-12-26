@@ -221,7 +221,7 @@ Theme.GetOptionsFontSettings = PUI_OptionsProfiler:Def("Theme.GetOptionsFontSett
 Theme.DefaultColors = Theme.DefaultColors or {
   background = { 0.12, 0.12, 0.16, 0.92 },
   control    = { 0.070, 0.070, 0.090, 0.96 },
-  controlBorder = { 1.00, 1.00, 1.00, 0.26 },
+  controlBorder = { 1.00, 1.00, 1.00, 0.40 },
   accent     = { 0.20, 0.65, 1.00, 1.00 },
   border     = { 1.00, 1.00, 1.00, 0.08 },
   text       = { 0.96, 0.96, 0.96, 1.00 },
@@ -3296,12 +3296,53 @@ local function _PUI_ThemeRegistry_GetUIScaleStatusText()
   local _, presetLabel = _PUI_ThemeRegistry_FindResolutionScalePresetKey(current)
 
   if presetLabel then
-    return string.format("UI scale: %.3f (%s)\nRecommended: %.3f", current, presetLabel, recommended)
+    return string.format("UI scale: %.1f%% (%s)\nRecommended: %.1f%%", current * 100, presetLabel, recommended * 100)
   end
 
-  return string.format("UI scale: %.3f (custom)\nRecommended: %.3f", current, recommended)
+  return string.format("UI scale: %.1f%% (custom)\nRecommended: %.1f%%", current * 100, recommended * 100)
 end
 _PUI_ThemeRegistry_GetUIScaleStatusText = PUI_OptionsProfiler:Def("_PUI_ThemeRegistry_GetUIScaleStatusText", _PUI_ThemeRegistry_GetUIScaleStatusText)
+
+
+local function _PUI_ThemeRegistry_KeepUIScale()
+  Addon.FrameScale:KeepPreviewUIScale()
+  LibStub("AceConfigRegistry-3.0"):NotifyChange("PleebUI")
+end
+_PUI_ThemeRegistry_KeepUIScale = PUI_OptionsProfiler:Def("_PUI_ThemeRegistry_KeepUIScale", _PUI_ThemeRegistry_KeepUIScale)
+
+
+local function _PUI_ThemeRegistry_RevertUIScale()
+  Addon.FrameScale:CancelPreviewUIScale()
+  LibStub("AceConfigRegistry-3.0"):NotifyChange("PleebUI")
+end
+_PUI_ThemeRegistry_RevertUIScale = PUI_OptionsProfiler:Def("_PUI_ThemeRegistry_RevertUIScale", _PUI_ThemeRegistry_RevertUIScale)
+
+
+local function _PUI_ThemeRegistry_TryUIScale(scale)
+  if InCombatLockdown() then
+    Addon:Print("UI scale can't be changed during combat.")
+    LibStub("AceConfigRegistry-3.0"):NotifyChange("PleebUI")
+    return
+  end
+
+  if math.abs(scale - _PUI_ThemeRegistry_GetUIScaleValue()) < 0.0001 then
+    return
+  end
+
+  Addon.FrameScale:PreviewUIScale(scale)
+  Addon:PUI_ConfirmAction({
+    title = "Keep this size?",
+    text = "The game interface now uses the new UI scale.",
+    timeout = 15,
+    timeoutText = "Going back to the previous size in %d seconds.",
+    yesText = "Keep",
+    noText = "Go back",
+    onYes = _PUI_ThemeRegistry_KeepUIScale,
+    onNo = _PUI_ThemeRegistry_RevertUIScale,
+  })
+  LibStub("AceConfigRegistry-3.0"):NotifyChange("PleebUI")
+end
+_PUI_ThemeRegistry_TryUIScale = PUI_OptionsProfiler:Def("_PUI_ThemeRegistry_TryUIScale", _PUI_ThemeRegistry_TryUIScale)
 
 
 local ThemeColorsProvider
@@ -3436,7 +3477,7 @@ local function AccessibilityOptionsProvider()
                 .. "Party and Raid\n"
                 .. "- Larger unit text\n"
                 .. "- Larger buff and debuff icons\n\n"
-                .. "Personal Resource Display\n"
+                .. "Resource Display\n"
                 .. "- Larger resource text\n"
                 .. "- Stronger borders and backgrounds\n"
                 .. "- Thicker text outlines\n\n"
@@ -4163,19 +4204,17 @@ UIScaleProvider = PUI_OptionsProfiler:Def("UIScaleProvider", function()
           name = "UI scale (all characters)",
           desc = "Changes the scale of the whole game interface. This setting applies across characters, not just the current profile.",
           order = 3,
-          min = 0.1,
-          max = 1.25,
-          softMin = 0.40,
-          softMax = 1.15,
+          min = 0.35,
+          max = 1.15,
           bigStep = 0.01,
           step = 0.000000000000001,
-          isPercent = false,
+          isPercent = true,
           arg = { puiRefreshOnRelease = true },
           get = PUI_OptionsProfiler:DefCallback("UIScaleProvider > provider.GetOptions > get", function()
             return _PUI_ThemeRegistry_GetUIScaleValue()
           end),
           set = PUI_OptionsProfiler:DefCallback("UIScaleProvider > provider.GetOptions > set", function(_, value)
-            Addon.FrameScale:SetUIScale(value, false)
+            _PUI_ThemeRegistry_TryUIScale(value)
           end),
         },
         Scale1080p = {
@@ -4184,7 +4223,7 @@ UIScaleProvider = PUI_OptionsProfiler:Def("UIScaleProvider", function()
           order = 4,
 
           func = PUI_OptionsProfiler:DefCallback("UIScaleProvider > provider.GetOptions > func", function()
-            Addon.FrameScale:SetUIScale(Addon.FrameScale:GetResolutionScalePreset("1080p"), false)
+            _PUI_ThemeRegistry_TryUIScale(Addon.FrameScale:GetResolutionScalePreset("1080p"))
           end),
         },
         Scale1440p = {
@@ -4193,7 +4232,7 @@ UIScaleProvider = PUI_OptionsProfiler:Def("UIScaleProvider", function()
           order = 5,
 
           func = PUI_OptionsProfiler:DefCallback("UIScaleProvider > provider.GetOptions > func #2", function()
-            Addon.FrameScale:SetUIScale(Addon.FrameScale:GetResolutionScalePreset("1440p"), false)
+            _PUI_ThemeRegistry_TryUIScale(Addon.FrameScale:GetResolutionScalePreset("1440p"))
           end),
         },
         Scale4K = {
@@ -4202,7 +4241,7 @@ UIScaleProvider = PUI_OptionsProfiler:Def("UIScaleProvider", function()
           order = 6,
 
           func = PUI_OptionsProfiler:DefCallback("UIScaleProvider > provider.GetOptions > func #3", function()
-            Addon.FrameScale:SetUIScale(Addon.FrameScale:GetResolutionScalePreset("4K"), false)
+            _PUI_ThemeRegistry_TryUIScale(Addon.FrameScale:GetResolutionScalePreset("4K"))
           end),
         },
         ScaleAuto = {
@@ -4211,7 +4250,7 @@ UIScaleProvider = PUI_OptionsProfiler:Def("UIScaleProvider", function()
           order = 7,
 
           func = PUI_OptionsProfiler:DefCallback("UIScaleProvider > provider.GetOptions > func #4", function()
-            Addon.FrameScale:SetUIScale(Addon.FrameScale:PixelBestSize(), false)
+            _PUI_ThemeRegistry_TryUIScale(Addon.FrameScale:PixelBestSize())
           end),
         },
       },

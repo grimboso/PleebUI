@@ -53,7 +53,7 @@ local function WarnCombatLocked()
   end
 
   lastCombatWarnTime = now
-  local msg = "Unit Frame and Cast Bar settings cannot be changed while in combat."
+  local msg = "Unit frame and cast bar settings cannot be changed while in combat."
   Addon:Print(msg)
 end
 
@@ -1394,8 +1394,8 @@ local function UFCB_BuildUnitGeneralArgs(unitKey, extraNote)
           type = "execute",
           name = "Reset to default",
           confirm = true,
-          confirmText = resetScope .. "\n\nText, colors, auras, castbar and portrait settings stay unchanged.",
-          desc = resetScope .. " Text, colors, auras, castbar and portrait settings stay unchanged.",
+          confirmText = resetScope .. "\n\nText, colors, auras, cast bar and portrait settings stay unchanged.",
+          desc = resetScope .. " Text, colors, auras, cast bar and portrait settings stay unchanged.",
           order = 0.5,
           width = 0.8,
           func = function()
@@ -1481,7 +1481,7 @@ local function UFCB_BuildUnitGeneralArgs(unitKey, extraNote)
     useCustomTexture = {
       order = 4,
       name = "Use custom textures for this frame",
-      desc = "If disabled, this frame uses the global textures from the General tab.",
+      desc = "If disabled, this frame uses the global textures from the Overview tab.",
       get = function()
         return media.useCustomTexture == true
       end,
@@ -2388,8 +2388,8 @@ end
 local function UFCB_BuildAuraSpellIDTooltipArg(order)
   return {
     type = "toggle",
-    name = "Show aura SpellIDs outside /pui",
-    desc = "PleebUI always shows aura SpellIDs while /pui is open. Enable this to keep showing them after the window closes. The non-persistent CVar is reapplied on PLAYER_ENTERING_WORLD.",
+    name = "Show aura spell IDs outside /pui",
+    desc = "PleebUI always shows aura spell IDs while /pui is open. Enable this to keep showing them after the window closes. The non-persistent CVar is reapplied on PLAYER_ENTERING_WORLD.",
     order = order,
     get = function()
       local profile = Addon.db and Addon.db.profile
@@ -3181,7 +3181,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
     spellIDs = {
       type = "group",
       name = function()
-        return editor:IsSlotDisplay() and "Tracked aura" or "SpellID filtering"
+        return editor:IsSlotDisplay() and "Tracked aura" or "Spell ID filtering"
       end,
       order = function()
         return editor:IsSlotDisplay() and 10 or 20
@@ -3194,7 +3194,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
       args = {
         mode = {
           type = "select",
-          name = "SpellID filter mode",
+          name = "Spell ID filter mode",
           order = 1,
           values = UFCB_CUSTOM_AURA_FILTER_MODE_VALUES,
           hidden = function()
@@ -3209,7 +3209,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
         },
         midnightWarning = {
           type = "description",
-          name = "|TInterface\\DialogFrame\\UI-Dialog-Icon-AlertNew:16:16:0:0|t |cffffc107Midnight limitation:|r Harmful exact-SpellID filters are evaluated by Blizzard's secure aura system. The editor can configure them, but cannot verify secret live aura identity in combat.",
+          name = "|TInterface\\DialogFrame\\UI-Dialog-Icon-AlertNew:16:16:0:0|t |cffffc107Midnight limitation:|r Harmful exact spell ID filters are evaluated by Blizzard's secure aura system. The editor can configure them, but cannot verify secret live aura identity in combat.",
           order = 1.5,
           width = "full",
           hidden = function()
@@ -3220,14 +3220,14 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
           arg = editor:IsSlotDisplay() and { puiAuraSlotSpellID = displayID } or nil,
           type = "input",
           name = function()
-            return editor:IsSlotDisplay() and "SpellID" or "Whitelist SpellIDs"
+            return editor:IsSlotDisplay() and "Spell ID" or "Whitelisted spell IDs"
           end,
           desc = function()
             if editor:IsSlotDisplay() then
-              return "Enter the single SpellID tracked by this Aura Slot."
+              return "Enter the single spell ID tracked by this Aura Slot."
             end
 
-            return "Enter SpellIDs separated by commas, spaces or line breaks."
+            return "Enter spell IDs separated by commas, spaces or line breaks."
           end,
           order = 2,
           width = "full",
@@ -3243,8 +3243,8 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
         },
         excludeSpellIDs = {
           type = "input",
-          name = "Blacklist SpellIDs",
-          desc = "Enter SpellIDs separated by commas, spaces or line breaks. A SpellID present in both lists is excluded.",
+          name = "Blacklisted spell IDs",
+          desc = "Enter spell IDs separated by commas, spaces or line breaks. A spell ID present in both lists is excluded.",
           order = 3,
           width = "full",
           hidden = function()
@@ -3279,7 +3279,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
             local descriptions = UFCB_CUSTOM_AURA_FILTER_DESCRIPTIONS[auraType]
 
             return descriptions and descriptions[preset]
-              or "Choose the base aura set. SpellID filters and the options below narrow it further."
+              or "Choose the base aura set. Spell ID filters and the options below narrow it further."
           end,
           order = 1,
           hidden = function()
@@ -3504,7 +3504,7 @@ local function UFCB_BuildCustomAuraDisplaysArgs(getAuras, refresh, displayID, de
           name = function()
             return "While this window is open, mouse over a debuff on the "
               .. GetBlacklistUnitLabel()
-              .. " to see its SpellID."
+              .. " to see its spell ID."
           end,
           order = 3,
           width = "full",
@@ -4932,7 +4932,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
     or "Restore party frame activation, layout, textures, health colors, visibility conditions and group indicators to defaults."
   local resetArenaDescription = ns.Client.IsForever and "" or " This also resets the shared arena layout setting."
   local resetDescription = resetScope .. resetArenaDescription
-    .. " Text, auras, castbar, portrait and range opacity settings stay unchanged."
+    .. " Text, auras, cast bar, portrait and range opacity settings stay unchanged."
 
   local function ResetGeneralDefaults()
     if UFCB_BlockCombat() then return end
@@ -5300,7 +5300,7 @@ local function UFCB_BuildPartyGeneralArgs(groupKind, opts)
             fullRefresh = false,
             flags = { indicators = true },
           }),
-          showCombatRes = BuildGroupedToggle("showCombatRes", "Show combat res", 4, {
+          showCombatRes = BuildGroupedToggle("showCombatRes", "Show battle resurrection", 4, {
             defaultTrue = true,
             fullRefresh = false,
             flags = { indicators = true },
@@ -6344,7 +6344,7 @@ local function UFCB_BuildPartyAuraArgs(groupKind)
       },
       info = {
         type = "description",
-        name = "Shows the configured party or raid layout with synthetic activity. Use the Test Mode toolbar to change frame count, activity, castbars, and Movers.",
+        name = "Shows the configured party or raid layout with synthetic activity. Use the Test Mode toolbar to change frame count, activity, cast bars, and Movers.",
         order = 1,
         fontSize = "medium",
       },
@@ -6806,7 +6806,7 @@ local function UFCB_BuildCastbarArgs(unitKey)
 
     args.instantCast = {
       type = "group",
-      name = "Instant Cast Bar",
+      name = "Instant cast bar",
       inline = true,
       order = 22,
       args = {
@@ -7100,10 +7100,10 @@ local function UFCB_BuildCastbarArgs(unitKey)
 
   args.appearance.args.reset = {
     type = "execute",
-    name = "Reset castbar to defaults",
+    name = "Reset cast bar to defaults",
     confirm = true,
-    confirmText = "Restore this castbar to its default settings?",
-    desc = "Restore this castbar's appearance, text, behavior, and position.",
+    confirmText = "Restore this cast bar to its default settings?",
+    desc = "Restore this cast bar's appearance, text, behavior, and position.",
     order = 0.1,
     width = "full",
     func = function()
@@ -7647,12 +7647,12 @@ local function UFCB_BuildUnitBaseLeafSpecs(unitKey, opts)
   end
   if opts.includeCastbar ~= false then
     local castbar, instantCast, empower = UFCB_BuildCastbarArgs(opts.castbarUnit or unitKey)
-    specs[#specs + 1] = { key = "castbar", name = "Cast Bar", order = 8, args = castbar }
+    specs[#specs + 1] = { key = "castbar", name = "Cast bar", order = 8, args = castbar }
     if instantCast then
-      specs[#specs + 1] = { key = "instantCast", name = "Instant Cast Bar", order = 8.1, args = instantCast }
+      specs[#specs + 1] = { key = "instantCast", name = "Instant cast bar", order = 8.1, args = instantCast }
     end
     if empower then
-      specs[#specs + 1] = { key = "empower", name = "Empower Cast Bar", order = 8.2, args = empower }
+      specs[#specs + 1] = { key = "empower", name = "Empower cast bar", order = 8.2, args = empower }
     end
   end
   return specs

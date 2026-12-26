@@ -1782,8 +1782,8 @@ local PUI_OPTIONS_SECTION_UX = {
     order = 30,
     meta = {
       navDescription = "Personal health, power, class resources, and text.",
-      pageTitle = "Personal Resource Display",
-      pageDescription = "Configure your personal resource display, including health, primary power, secondary power, and class-specific resources.",
+      pageTitle = "Resource Display",
+      pageDescription = "Configure the Resource Display, including health, primary power, secondary power, and class-specific resources.",
       pageHelp = "Set the layout first, then refine text, colors, and class-specific resource behavior.",
     },
   },
@@ -1794,17 +1794,17 @@ local PUI_OPTIONS_SECTION_UX = {
       navDescription = "Bar layout, buttons, text, and visibility.",
       pageTitle = "Action Bars",
       pageDescription = "Set action bar layout, appearance, text, and visibility.",
-      pageHelp = "Set shared defaults in Overview, then override individual bars as needed.",
+      pageHelp = "Set defaults in Shared settings, then override individual bars as needed.",
     },
   },
   CooldownManager = {
     label = "Cooldown Manager",
     order = 50,
     meta = {
-      navDescription = "Cooldown icons, buff icons, buff bars, and custom bars.",
+      navDescription = "Cooldown icons, buff icons, buff bars, and custom trackers.",
       pageTitle = "Cooldown Manager",
-      pageDescription = "Style Cooldown Manager viewers and create custom bars.",
-      pageHelp = "Choose a viewer or custom bar from the tabs above.",
+      pageDescription = "Style Cooldown Manager groups and create custom trackers.",
+      pageHelp = "Choose a group or custom tracker from the tabs above.",
     },
   },
   Chat = {

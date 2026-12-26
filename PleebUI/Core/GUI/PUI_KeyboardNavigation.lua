@@ -150,8 +150,9 @@ local function DrawFocus(control)
   if not outline then
     outline = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     outline:EnableMouse(false)
-    outline:SetAllPoints(frame)
-    outline:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = ns.Theme.ControlBorderSize })
+    outline:SetPoint("TOPLEFT", frame, "TOPLEFT", -1, 1)
+    outline:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 1, -1)
+    outline:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 2 })
     frame.__puiKeyboardOutline = outline
   end
   local palette = control.widget and control.widget.type == "PUI_PalettePreview" and control.widget.palette or nil
@@ -966,6 +967,7 @@ function Navigation.HandleKey(key, autoFocus)
     end
   end
   if key == "ENTER" or key == "SPACE" then
+    if current.actions and current.actions.usesClickBinding then return false end
     if current.kind == "dropdown" then Activate(current)
     elseif current.kind ~= "text" and current.kind ~= "slider" then Activate(current); Navigation.QueueRestore() end
     return true

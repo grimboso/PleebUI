@@ -231,7 +231,7 @@ local BuildDisabledPage = Addon:CreateDisabledChildAddonPage(
 
 local record = Addon:RegisterOptionsSection("PRD", function()
   return DisabledPRD
-end, 40, "Personal Resource Display", nil, {
+end, 40, "Resource Display", nil, {
   preview = false,
 })
 record.resolveOptionsPath = function()

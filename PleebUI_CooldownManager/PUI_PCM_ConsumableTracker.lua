@@ -131,7 +131,7 @@ local DEFINITIONS = {
   },
   {
     key = "combatRes",
-    label = "Combat resurrection",
+    label = "Battle resurrection",
     itemIDs = { 269586, 248486, 198251 },
   },
   {

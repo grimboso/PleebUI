@@ -1991,7 +1991,7 @@ function M:AttachMover()
 
     return {
       ownerKey = "PRD",
-      title = "Personal Resource Display",
+      title = "Resource Display",
       description = "Live Resource Display settings.",
       controls = controls,
     }
@@ -1999,9 +1999,9 @@ function M:AttachMover()
 
   -- Root PRD stack mover
   FrameUtil:RegisterMover("PRD", self.frame, {
-      label = "Personal Resource Display",
+      label = "Resource Display",
       moduleKey = "prd",
-      moduleLabel = "Personal Resource Display",
+      moduleLabel = "Resource Display",
 
       savePosition = SaveRootPosition,
 
@@ -2056,9 +2056,9 @@ function M:AttachMover()
   local swing = ns.PRDSwingTimer.container
   if swing and swing.active and profile.swingTimer.detached then
     FrameUtil:RegisterMover("PRD_SWING_TIMER", swing, {
-      label = "PRD: Swing Timer",
+      label = "Resource Display: Swing Timer",
       moduleKey = "prd",
-      moduleLabel = "Personal Resource Display",
+      moduleLabel = "Resource Display",
       optionsString = "PRD,swingTimer",
       savePosition = function(frame)
         SaveAnchor(frame, GetProfile().swingTimer.anchor, false)
@@ -2078,9 +2078,9 @@ function M:AttachMover()
   -- Health mover: only when detached
   if self.health and healthDetached then
     FrameUtil:RegisterMover("PRD_HEALTH", self.health, {
-      label = "PRD: Health bar",
+      label = "Resource Display: Health bar",
       moduleKey = "prd",
-      moduleLabel = "Personal Resource Display",
+      moduleLabel = "Resource Display",
 
       savePosition = SaveHealthPosition,
 
@@ -2122,9 +2122,9 @@ function M:AttachMover()
   -- Primary mover: only when detached
   if self.primary and primaryDetached then
     FrameUtil:RegisterMover("PRD_PRIMARY", self.primary, {
-      label = "PRD: Primary bar",
+      label = "Resource Display: Primary bar",
       moduleKey = "prd",
-      moduleLabel = "Personal Resource Display",
+      moduleLabel = "Resource Display",
 
       savePosition = SavePrimaryPosition,
 
@@ -2195,9 +2195,9 @@ function M:AttachMover()
     end
 
     FrameUtil:RegisterMover(moverKey, frame, {
-      label = "PRD: " .. config.resourceName,
+      label = "Resource Display: " .. config.resourceName,
       moduleKey = "prd",
-      moduleLabel = "Personal Resource Display",
+      moduleLabel = "Resource Display",
 
       savePosition = SavePosition,
 

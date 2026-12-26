@@ -241,11 +241,11 @@ local function CB_CreateCastBarFrame(frame, unit, options)
     end
 
     FrameUtil:RegisterMover("CastBar_" .. tostring(unit), holder, {
-      label = "CastBar: " .. unit,
+      label = "Cast bar: " .. unit,
       moduleKey = "unitFrames",
       moduleLabel = "Unit Frames",
       groupKey = "castbars",
-      groupLabel = "Castbars",
+      groupLabel = "Cast bars",
       useOverlayDrag = true,
       optionsString = "unitframes," .. (
         (unit == "target" and "target")
@@ -363,7 +363,7 @@ local function CB_CreateCastBarFrame(frame, unit, options)
 
         return {
           ownerKey = "CastBar_" .. tostring(unit),
-          title = "CastBar: " .. unit,
+          title = "Cast bar: " .. unit,
           description = "Live cast bar settings.",
           controls = controls,
         }

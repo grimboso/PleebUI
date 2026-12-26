@@ -7,6 +7,9 @@ local registered = {}
 local basePx = 1
 local px = 1
 local physicalWidth, physicalHeight = 0, 0
+local previewScale
+local originalScale
+local restoreScale
 
 local resolutionScalePresets = {
   ["1080p"] = 0.711111,
@@ -31,7 +34,16 @@ local function NotifyScaleChanged()
 end
 
 function FrameScale:GetUIScale()
-  return ClampUIScale(Addon:GetGlobalOptionsDB().UIScale)
+  if previewScale then
+    return previewScale
+  end
+
+  local options = Addon:GetGlobalOptionsDB()
+  if options.useCustomUIScale == false then
+    return UIParent:GetScale()
+  end
+
+  return ClampUIScale(options.UIScale)
 end
 
 function FrameScale:GetResolutionScalePreset(key)
@@ -43,15 +55,19 @@ function FrameScale:PixelBestSize()
 end
 
 function FrameScale:ApplyUIScaleFromProfile()
-  local options = Addon:GetGlobalOptionsDB()
+  local scale = previewScale or restoreScale
 
-  if options.useCustomUIScale == false then
-    RecomputePixelContext()
-    return
+  if not scale then
+    local options = Addon:GetGlobalOptionsDB()
+
+    if options.useCustomUIScale == false then
+      RecomputePixelContext()
+      return
+    end
+
+    scale = self:GetUIScale()
+    options.UIScale = scale
   end
-
-  local scale = self:GetUIScale()
-  options.UIScale = scale
 
   if InCombatLockdown() then
     Addon._puiPendingUIScaleApply = true
@@ -61,17 +77,37 @@ function FrameScale:ApplyUIScaleFromProfile()
   Addon.__puiApplyingUIScale = true
   UIParent:SetScale(scale)
   Addon.__puiApplyingUIScale = nil
+  restoreScale = nil
   RecomputePixelContext()
 end
 
-function FrameScale:SetUIScale(scale, deferApply)
-  local options = Addon:GetGlobalOptionsDB()
-  options.UIScale = ClampUIScale(scale)
-  options.useCustomUIScale = true
-
-  if not deferApply then
-    self:_OnScaleContextChanged("SET_UI_SCALE")
+-- A preview is never saved, so a reload or logout returns to the previous scale.
+function FrameScale:PreviewUIScale(scale)
+  if not previewScale then
+    originalScale = restoreScale or UIParent:GetScale()
   end
+
+  previewScale = ClampUIScale(scale)
+  self:_OnScaleContextChanged("PREVIEW_UI_SCALE")
+end
+
+function FrameScale:KeepPreviewUIScale()
+  local options = Addon:GetGlobalOptionsDB()
+  options.UIScale = previewScale
+  options.useCustomUIScale = true
+  previewScale = nil
+  restoreScale = nil
+  self:_OnScaleContextChanged("KEEP_UI_SCALE")
+end
+
+function FrameScale:CancelPreviewUIScale()
+  previewScale = nil
+
+  if Addon:GetGlobalOptionsDB().useCustomUIScale == false then
+    restoreScale = originalScale
+  end
+
+  self:_OnScaleContextChanged("CANCEL_UI_SCALE")
 end
 
 function FrameScale:ApplyPendingUIScale()

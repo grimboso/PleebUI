@@ -21,6 +21,10 @@ local closeCallback
 local createdTrackerKey
 local requireAvailableSpell
 local PREVIEW_SECONDS = 3
+local WINDOW_WIDTH = 1220
+local WINDOW_HEIGHT = 570
+local CONTENT_WIDTH = 540
+local guideSettings
 
 local PAGES = {
   "Choose a widget",
@@ -214,13 +218,13 @@ SchedulePreviewAdvance = function()
     previewTimer = nil
   end
 
-  if not frame or not frame:IsShown() or not draft then
+  if not frame or not frame:IsShown() or not draft or not ns.OptionsMotion.IsEnabled() then
     return
   end
 
   previewTimer = C_Timer.NewTimer(PREVIEW_SECONDS, function()
     previewTimer = nil
-    if frame:IsShown() and draft then
+    if frame:IsShown() and draft and ns.OptionsMotion.IsEnabled() then
       NextPreviewState()
     end
   end)
@@ -231,6 +235,14 @@ local function StopPreviewAdvance()
     previewTimer:Cancel()
     previewTimer = nil
   end
+end
+
+local function ButtonWidth(widget, minimum)
+  return math.max(minimum, math.ceil(widget.text:GetUnboundedStringWidth()) + 44)
+end
+
+local function ControlWidth()
+  return Theme.GetOptionsWidgetColumns(CONTENT_WIDTH) > 1 and 235 or 490
 end
 
 local function AddHeading(text)
@@ -247,10 +259,11 @@ local function AddDescription(text)
   controls:AddChild(widget)
 end
 
-local function AddButton(text, callback, width)
+local function AddButton(text, callback)
   local widget = AceGUI:Create("PUI_Button")
+  widget:SetUserData("keyboardKey", text)
   widget:SetText(text)
-  widget:SetWidth(width or 190)
+  widget:SetWidth(ButtonWidth(widget, 190))
   widget:SetCallback("OnClick", callback)
   controls:AddChild(widget)
   return widget
@@ -258,9 +271,10 @@ end
 
 local function AddCheckbox(label, value, callback, state)
   local widget = AceGUI:Create("PUI_Checkbox")
+  widget:SetUserData("keyboardKey", label)
   widget:SetLabel(ns.OptionsSchema.GetCompactLabel(label))
   widget:SetValue(value == true)
-  widget:SetWidth(235)
+  widget:SetWidth(ControlWidth())
   widget:SetCallback("OnValueChanged", function(_, _, checked)
     callback(checked == true)
     PreviewChanged(state)
@@ -271,6 +285,7 @@ end
 
 local function AddSlider(label, value, minimum, maximum, step, callback, state)
   local widget = AceGUI:Create("PUI_Slider")
+  widget:SetUserData("keyboardKey", label)
   widget:SetLabel(ns.OptionsSchema.GetCompactLabel(label))
   local opacity = label:lower():find("opacity", 1, true) ~= nil
   widget:SetIsPercent(opacity)
@@ -281,7 +296,7 @@ local function AddSlider(label, value, minimum, maximum, step, callback, state)
     widget:SetSliderValues(minimum, maximum, step)
     widget:SetValue(value)
   end
-  widget:SetWidth(235)
+  widget:SetWidth(ControlWidth())
   widget:SetCallback("OnValueChanged", function(_, _, selected)
     callback(opacity and selected * 100 or selected)
     PreviewChanged(state)
@@ -292,10 +307,11 @@ end
 
 local function AddDropdown(label, values, sorting, value, callback, state)
   local widget = AceGUI:Create("PUI_Dropdown")
+  widget:SetUserData("keyboardKey", label)
   widget:SetLabel(ns.OptionsSchema.GetCompactLabel(label))
   widget:SetList(values, sorting)
   widget:SetValue(value)
-  widget:SetWidth(235)
+  widget:SetWidth(ControlWidth())
   widget:SetCallback("OnValueChanged", function(_, _, selected)
     callback(selected)
     PreviewChanged(state)
@@ -306,9 +322,10 @@ end
 
 local function AddEditBox(label, value, callback, state)
   local widget = AceGUI:Create("PUI_EditBox")
+  widget:SetUserData("keyboardKey", label)
   widget:SetLabel(ns.OptionsSchema.GetCompactLabel(label))
   widget:SetText(value or "")
-  widget:SetWidth(235)
+  widget:SetWidth(ControlWidth())
   widget:SetCallback("OnEnterPressed", function(_, _, entered)
     callback(entered)
     PreviewChanged(state)
@@ -319,11 +336,12 @@ end
 
 local function AddColor(label, color, callback, state)
   local widget = AceGUI:Create("ColorPicker")
+  widget:SetUserData("keyboardKey", label)
   widget:SetLabel(ns.OptionsSchema.GetCompactLabel(label))
   widget:SetHasAlpha(true)
   local rgba = CopyColor(color, { 1, 0.55, 0.1, 1 })
   widget:SetColor(rgba[1], rgba[2], rgba[3], rgba[4])
-  widget:SetWidth(235)
+  widget:SetWidth(ControlWidth())
   widget:SetCallback("OnValueChanged", function(_, _, red, green, blue, alpha)
     callback({ red, green, blue, alpha or 1 })
     PreviewChanged(state)
@@ -344,11 +362,9 @@ local function BuildStatusbarList()
   return values, sorting
 end
 
-local function CreateWindowButton(parent, text, width, callback)
+local function CreateWindowButton(parent, text, callback)
   local widget = AceGUI:Create("PUI_Button")
   widget:SetText(text)
-  widget:SetWidth(width)
-  widget:SetHeight(32)
   widget:SetCallback("OnClick", callback)
   widget.frame:SetParent(parent)
   widget.frame:Show()
@@ -359,6 +375,8 @@ end
 local function SetPage(newPage)
   page = math.max(1, math.min(#PAGES, newPage))
   frame.PageTitle:SetText(string.format("Step %d of %d — %s", page, #PAGES, PAGES[page]))
+  local keepFocus = page == frame.renderedPage
+  frame.renderedPage = page
   controls:ReleaseChildren()
   controls:SetScroll(0)
   local spellValues, spellOrder, availabilityReason
@@ -410,9 +428,10 @@ local function SetPage(newPage)
     end, "ACTIVE")
 
     local spellID = AceGUI:Create("PUI_EditBox")
+    spellID:SetUserData("keyboardKey", "Spell ID")
     spellID:SetLabel("Spell ID")
     spellID:SetText(draft.spellID and tostring(draft.spellID) or "")
-    spellID:SetWidth(235)
+    spellID:SetWidth(ControlWidth())
     spellID:SetCallback("OnEnterPressed", function(_, _, value)
       value = tonumber(value)
       draft.spellID = value and value > 0 and value or nil
@@ -511,7 +530,10 @@ local function SetPage(newPage)
     end
   elseif page == 5 then
     AddHeading("Visibility and states")
-    AddDescription("The preview rotates through each supported state every three seconds. Changing a state option immediately previews that state. Opacity at 0% fully hides that state. Combat-only visibility applies to the live tracker; the setup preview stays visible while you configure it.")
+    AddDescription((ns.OptionsMotion.IsEnabled()
+        and "The preview rotates through each supported state every three seconds. Changing a state option immediately previews that state."
+        or "Options animation is off, so the preview stays on one state. Changing a state option previews that state.")
+      .. " Opacity at 0% fully hides that state. Combat-only visibility applies to the live tracker; the setup preview stays visible while you configure it.")
     AddCheckbox("Only show in combat", draft.combatOnly, function(value) draft.combatOnly = value end)
     if draft.kind == "cooldown" or draft.kind == "charge" then
       AddCheckbox(draft.kind == "charge" and "Show at full charges" or "Show while ready", draft.showReady, function(value) draft.showReady = value end, "READY")
@@ -543,7 +565,7 @@ local function SetPage(newPage)
       draft.showActive = true
       AddCheckbox("Show only while active", draft.showOnlyWhenActive, function(value) draft.showOnlyWhenActive = value end, "ACTIVE")
       if draft.kind == "stack" then
-        AddCheckbox("Hide tracked aura in Buff Icon Viewer", draft.hideViewerIcon, function(value) draft.hideViewerIcon = value end)
+        AddCheckbox("Hide tracked aura in Buff Icons", draft.hideViewerIcon, function(value) draft.hideViewerIcon = value end)
       end
       AddSlider("Inactive opacity", draft.readyAlpha, 0, 100, 1, function(value) draft.readyAlpha = value end, "INACTIVE")
       AddCheckbox("Grayscale while inactive", draft.desaturateReady, function(value) draft.desaturateReady = value end, "INACTIVE")
@@ -635,7 +657,7 @@ local function SetPage(newPage)
       draft.icon.activeAuraGlowColor = color
     end, "ACTIVE")
 
-    hideViewerIcon = AddCheckbox("Hide active buff in Buff Icon Viewer", draft.activeAuraHideViewerIcon, function(value)
+    hideViewerIcon = AddCheckbox("Hide active buff in Buff Icons", draft.activeAuraHideViewerIcon, function(value)
       draft.activeAuraHideViewerIcon = value
     end, "ACTIVE")
 
@@ -648,24 +670,74 @@ local function SetPage(newPage)
   if availabilityReason then AddDescription(availabilityReason) end
   frame.Finish:SetDisabled(not canCreate)
   ApplyPreviewState(previewState)
+  if keepFocus then
+    ns.KeyboardNavigation.QueueRestore()
+  else
+    ns.KeyboardNavigation.FocusRegion(frame, 1)
+  end
 end
 
 local function CreatePreview(parent)
   local host = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-  host:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -24, -88)
-  host:SetSize(600, 390)
-  Theme.WidgetSkins.Frame(host)
+  host:SetWidth(600)
   parent.PreviewHost = host
 
   local title = host:CreateFontString(nil, "OVERLAY")
+  title.__puiOptionsFontOwned = true
   title:SetPoint("TOP", host, "TOP", 0, -18)
   Theme.ApplyFont(title, "title")
   title:SetText("Live preview")
+  parent.PreviewTitle = title
 
   local state = host:CreateFontString(nil, "OVERLAY")
+  state.__puiOptionsFontOwned = true
   state:SetPoint("TOP", title, "BOTTOM", 0, -8)
   Theme.ApplyFont(state, "body")
   parent.PreviewState = state
+end
+
+local function LayoutWindow(window)
+  -- Button rows reserve empty label space above the visible button.
+  local discard = window.Discard
+  local footerTop = 22 + discard.frame:GetHeight() - Theme.GetWidgetRowGeometry(discard).controlTop
+  local guideHeight = ns.KeyboardNavigation.GetGuideHeight(window)
+  guideSettings.bottom = footerTop + 6
+
+  local top = math.max(86, math.ceil(50 + window.Title:GetStringHeight() + window.PageTitle:GetStringHeight()))
+  local bottom = footerTop + 12 + guideHeight
+  controls.frame:ClearAllPoints()
+  controls.frame:SetPoint("TOPLEFT", window, "TOPLEFT", 24, -top)
+  controls.frame:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -620, bottom)
+  controls:SetWidth(CONTENT_WIDTH)
+  controls:SetHeight(WINDOW_HEIGHT - top - bottom)
+
+  local host = window.PreviewHost
+  host:ClearAllPoints()
+  host:SetPoint("TOPRIGHT", window, "TOPRIGHT", -24, -top - 2)
+  host:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -24, math.max(92, bottom))
+end
+
+local function RefreshWindow(window)
+  local colors = Theme.GetColors()
+  for text, role in pairs({
+    [window.Title] = "title", [window.PageTitle] = "body",
+    [window.PreviewTitle] = "title", [window.PreviewState] = "body",
+  }) do
+    Theme.ApplyFont(text, role)
+    text:SetTextColor(colors.text[1], colors.text[2], colors.text[3], colors.text[4])
+  end
+  for _, widget in ipairs({ window.Previous, window.Discard, window.Next, window.Finish }) do
+    widget:SetWidth(ButtonWidth(widget, 160))
+  end
+  LayoutWindow(window)
+
+  local scale = math.min(Theme.GetOptionsUIScale(),
+    UIParent:GetWidth() / (WINDOW_WIDTH + 24), UIParent:GetHeight() / (WINDOW_HEIGHT + 24))
+  if math.abs(window:GetScale() - scale) > 0.001 then
+    window:SetScale(scale)
+    window:ClearAllPoints()
+    window:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+  end
 end
 
 local function ApplyWindowSkin(window)
@@ -677,12 +749,13 @@ local function ApplyWindowSkin(window)
     bg = { background[1], background[2], background[3], 1 },
     border = colors.border,
   })
+  Theme.WidgetSkins.Frame(window.PreviewHost)
 end
 
 local function BuildFrame()
   local window = CreateFrame("Frame", "PleebUI_PCM_CustomTrackerInstaller", UIParent, "BackdropTemplate")
   window:Hide()
-  window:SetSize(1220, 570)
+  window:SetSize(WINDOW_WIDTH, WINDOW_HEIGHT)
   window:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
   window:SetFrameStrata("DIALOG")
   window:SetFrameLevel(180)
@@ -692,14 +765,16 @@ local function BuildFrame()
   window:RegisterForDrag("LeftButton")
   window:SetScript("OnDragStart", window.StartMoving)
   window:SetScript("OnDragStop", window.StopMovingOrSizing)
-  ApplyWindowSkin(window)
 
   local title = window:CreateFontString(nil, "OVERLAY")
+  title.__puiOptionsFontOwned = true
   title:SetPoint("TOPLEFT", window, "TOPLEFT", 24, -20)
   Theme.ApplyFont(title, "title")
   title:SetText("Create custom tracker")
+  window.Title = title
 
   local pageTitle = window:CreateFontString(nil, "OVERLAY")
+  pageTitle.__puiOptionsFontOwned = true
   pageTitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -16)
   Theme.ApplyFont(pageTitle, "body")
   window.PageTitle = pageTitle
@@ -708,25 +783,21 @@ local function BuildFrame()
   close:SetPoint("TOPRIGHT", window, "TOPRIGHT", -6, -6)
   close:SetScript("OnClick", function() window:Hide() end)
   Theme.WidgetSkins.CloseButton(close)
+  ns.KeyboardNavigation.RegisterFrame(close, "button", "trackerCreatorClose")
 
   controls = AceGUI:Create("ScrollFrame")
   controls:SetLayout("Flow")
   controls.frame:SetParent(window)
   AceHooks.TakeOwnership(controls)
-  controls.frame:ClearAllPoints()
-  controls.frame:SetPoint("TOPLEFT", window, "TOPLEFT", 24, -86)
-  controls.frame:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -620, 66)
-  controls:SetWidth(540)
-  controls:SetHeight(410)
   controls.frame:Show()
 
-  local previous = CreateWindowButton(window, "Previous", 160, function()
+  local previous = CreateWindowButton(window, "Previous", function()
     SetPage(page - 1)
   end)
   previous.frame:ClearAllPoints()
   window.Previous = previous
 
-  local discard = CreateWindowButton(window, "Discard draft", 160, function()
+  local discard = CreateWindowButton(window, "Discard draft", function()
     draft = nil
     page = 1
     window:Hide()
@@ -737,14 +808,14 @@ local function BuildFrame()
 
   previous.frame:SetPoint("RIGHT", discard.frame, "LEFT", -12, 0)
 
-  local nextButton = CreateWindowButton(window, "Next", 160, function()
+  local nextButton = CreateWindowButton(window, "Next", function()
     SetPage(page + 1)
   end)
   nextButton.frame:ClearAllPoints()
   nextButton.frame:SetPoint("LEFT", discard.frame, "RIGHT", 12, 0)
   window.Next = nextButton
 
-  local finish = CreateWindowButton(window, "Finish tracker", 160, function()
+  local finish = CreateWindowButton(window, "Finish tracker", function()
     if InCombatLockdown() then return end
     if requireAvailableSpell then
       local _, _, available = Installer:GetDraftChoices(draft)
@@ -786,6 +857,7 @@ local function BuildFrame()
     elseif requireAvailableSpell and not InCombatLockdown() then SetPage(page) end
   end)
   window:SetScript("OnHide", function()
+    window.renderedPage = nil
     window:UnregisterAllEvents()
     StopPreviewAdvance()
     ns.PCMPreview.HideInstallerDraft(window.PreviewHost)
@@ -801,6 +873,21 @@ local function BuildFrame()
       end)
     end
   end)
+
+  guideSettings = { layout = function() LayoutWindow(window) end }
+  LayoutWindow(window)
+  ns.KeyboardNavigation.BindWindow(window, false, function() window:Hide() end)
+  ns.KeyboardNavigation.SetRegions(window, { controls.frame, window })
+  ns.KeyboardNavigation.AttachGuide(window, guideSettings)
+
+  -- UISpecialFrames would also close the options window behind this one.
+  window:EnableKeyboard(true)
+  window:SetPropagateKeyboardInput(true)
+  window:SetScript("OnKeyDown", function(self, key)
+    if InCombatLockdown() then return end
+    self:SetPropagateKeyboardInput(key ~= "ESCAPE")
+    if key == "ESCAPE" then self:Hide() end
+  end)
   return window
 end
 
@@ -814,10 +901,12 @@ function Installer:Open(onClose, initialDraft, checkAvailability)
   requireAvailableSpell = checkAvailability == true
   frame = frame or BuildFrame()
   ApplyWindowSkin(frame)
+  RefreshWindow(frame)
   frame:Show()
   frame:Raise()
   previewState = DefaultPreviewState()
   SetPage(page)
+  ns.KeyboardNavigation.HandleKey("TAB", true)
 end
 
 function Installer:HasDraft()
@@ -827,6 +916,8 @@ end
 function Installer:RefreshTheme()
   if frame then
     ApplyWindowSkin(frame)
+    RefreshWindow(frame)
+    controls:DoLayout()
   end
 end
 

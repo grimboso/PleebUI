@@ -48,20 +48,35 @@ end
 _PUI_RefreshConfirmDialogSkin = PUI_OptionsProfiler:Def("_PUI_RefreshConfirmDialogSkin", _PUI_RefreshConfirmDialogSkin)
 
 
-local function _PUI_ApplyConfirmation(dialog)
-  local accept, cancel = dialog._onYes, dialog._onNo
-  dialog._onYes, dialog._onNo = nil, nil
-
-  if dialog._reloadUI and InCombatLockdown() then
-    if cancel then cancel() end
-    return
+local function _PUI_StopConfirmCountdown(dialog)
+  if dialog._countdown then
+    dialog._countdown:Cancel()
+    dialog._countdown = nil
   end
+  dialog._timeLeft = nil
+end
+_PUI_StopConfirmCountdown = PUI_OptionsProfiler:Def("_PUI_StopConfirmCountdown", _PUI_StopConfirmCountdown)
 
+
+local function _PUI_DeclineConfirmation(dialog)
+  _PUI_StopConfirmCountdown(dialog)
+  dialog:Hide()
+  local decline = dialog._onNo
+  dialog._onYes, dialog._onNo = nil, nil
+  if decline then decline() end
+end
+_PUI_DeclineConfirmation = PUI_OptionsProfiler:Def("_PUI_DeclineConfirmation", _PUI_DeclineConfirmation)
+
+
+local function _PUI_ApplyConfirmation(dialog)
+  _PUI_StopConfirmCountdown(dialog)
+  local accept = dialog._onYes
+  dialog._onYes, dialog._onNo = nil, nil
   if accept then accept() end
 end
 
 local function _PUI_CreateConfirmReloadButton(dialog)
-  local button = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate,InsecureActionButtonTemplate")
+  local button = CreateFrame("Button", "PleebUIConfirmReloadButton", dialog, "UIPanelButtonTemplate,InsecureActionButtonTemplate")
   button:SetAllPoints(dialog._btnYes)
   button:EnableMouse(true)
   button:RegisterForClicks("AnyUp")
@@ -76,8 +91,59 @@ local function _PUI_CreateConfirmReloadButton(dialog)
   button:SetScript("PostClick", function()
     dialog:Hide()
   end)
+
+  -- Clicking this button from Lua taints the macro, so Enter and Space need real bindings while it has focus.
+  button._keyboardActions = {
+    usesClickBinding = true,
+    focus = function()
+      SetOverrideBindingClick(button, true, "ENTER", button:GetName())
+      SetOverrideBindingClick(button, true, "SPACE", button:GetName())
+    end,
+    blur = function()
+      ClearOverrideBindings(button)
+    end,
+  }
   return button
 end
+
+local function _PUI_SetConfirmMessage(f, inCombat)
+  local text = f._text
+  if f._timeLeft then
+    text = text .. "\n\n" .. f._timeoutText:format(f._timeLeft)
+  end
+  if inCombat and f._reloadUI and f._onYes then
+    text = text .. "\n\nThese changes can't be applied during combat. The button unlocks when combat ends."
+  end
+  f._msg:SetText(text)
+end
+_PUI_SetConfirmMessage = PUI_OptionsProfiler:Def("_PUI_SetConfirmMessage", _PUI_SetConfirmMessage)
+
+
+local function _PUI_RefreshConfirmDialog(f, inCombat)
+  local showReloadButton = f._reloadUI and not inCombat
+  if showReloadButton and not f._reloadButton then
+    f._reloadButton = _PUI_CreateConfirmReloadButton(f)
+  end
+  if f._reloadButton then
+    f._reloadButton:SetShown(showReloadButton)
+  end
+  f._btnYes:SetShown(not showReloadButton)
+  -- Pending changes may touch protected frames, so only a plain reload stays available in combat.
+  local reloadLocked = f._reloadUI and f._onYes ~= nil
+  f._btnYes:SetEnabled(not reloadLocked)
+
+  local acceptButton = showReloadButton and f._reloadButton or f._btnYes
+  acceptButton:SetText(f._yesText)
+
+  _PUI_SetConfirmMessage(f, inCombat)
+
+  _PUI_RefreshConfirmDialogSkin(f)
+  if showReloadButton then
+    ns.KeyboardNavigation.RegisterFrame(acceptButton, "button", "button", nil, nil, nil, acceptButton._keyboardActions)
+  end
+  f:SetHeight(math.max(190, math.ceil(f._msg:GetStringHeight()) + 110))
+end
+_PUI_RefreshConfirmDialog = PUI_OptionsProfiler:Def("_PUI_RefreshConfirmDialog", _PUI_RefreshConfirmDialog)
 
 local function _PUI_CreateConfirmDialog()
 
@@ -118,17 +184,25 @@ local function _PUI_CreateConfirmDialog()
   ns.Theme.WidgetSkins.UIButton(btnNo)
 
   -- Wire clicks once (no re-SetScript each open)
-  btnYes:SetScript("OnClick", PUI_OptionsProfiler:DefCallback("_PUI_CreateConfirmDialog > btnYes.SetScript OnClick", function()
+  btnYes:SetScript("OnClick", function()
+    if f._reloadUI then
+      -- The game can refuse a reload requested after other work in the same click.
+      ReloadUI()
+      return
+    end
     f:Hide()
     _PUI_ApplyConfirmation(f)
-  end))
+  end)
 
   btnNo:SetScript("OnClick", PUI_OptionsProfiler:DefCallback("_PUI_CreateConfirmDialog > btnNo.SetScript OnClick", function()
-    f:Hide()
-    local cb = f._onNo
-    f._onYes = nil
-    f._onNo  = nil
-    if cb then cb() end
+    _PUI_DeclineConfirmation(f)
+  end))
+
+  f:SetScript("OnEvent", PUI_OptionsProfiler:DefCallback("_PUI_CreateConfirmDialog > f.SetScript OnEvent", function(self, event)
+    _PUI_RefreshConfirmDialog(self, event == "PLAYER_REGEN_DISABLED")
+  end))
+  f:SetScript("OnHide", PUI_OptionsProfiler:DefCallback("_PUI_CreateConfirmDialog > f.SetScript OnHide", function(self)
+    self:UnregisterAllEvents()
   end))
 
   f:Hide()
@@ -152,27 +226,39 @@ function Addon:PUI_ConfirmAction(opts)
 
   local f = _PUI_GetConfirmDialog()
 
+  -- Asking the same timed question again only restarts its countdown.
+  if f._countdown and f._onNo ~= opts.onNo then
+    _PUI_DeclineConfirmation(f)
+  end
+  _PUI_StopConfirmCountdown(f)
+
   f._onYes = opts.onYes
   f._onNo  = opts.onNo
   f._reloadUI = opts.reloadUI == true
-
-  local showReloadButton = f._reloadUI and not InCombatLockdown()
-  if showReloadButton and not f._reloadButton then
-    f._reloadButton = _PUI_CreateConfirmReloadButton(f)
+  f._text = opts.text or ""
+  f._yesText = opts.yesText or YES
+  if opts.timeout then
+    f._timeLeft = opts.timeout
+    f._timeoutText = opts.timeoutText
+    f._countdown = C_Timer.NewTicker(1, PUI_OptionsProfiler:DefCallback("Addon.PUI_ConfirmAction > C_Timer.NewTicker", function()
+      f._timeLeft = f._timeLeft - 1
+      if f._timeLeft <= 0 then
+        _PUI_DeclineConfirmation(f)
+      else
+        _PUI_SetConfirmMessage(f, InCombatLockdown())
+      end
+    end))
   end
-  if f._reloadButton then
-    f._reloadButton:SetShown(showReloadButton)
-  end
-  f._btnYes:SetShown(not showReloadButton)
 
   f._title:SetText(opts.title or "Confirm")
-  f._msg:SetText(opts.text or "")
-
-  local acceptButton = showReloadButton and f._reloadButton or f._btnYes
-  acceptButton:SetText(opts.yesText or YES)
   f._btnNo:SetText(opts.noText or CANCEL)
 
-  _PUI_RefreshConfirmDialogSkin(f)
+  f:UnregisterAllEvents()
+  if f._reloadUI then
+    f:RegisterEvent("PLAYER_REGEN_DISABLED")
+    f:RegisterEvent("PLAYER_REGEN_ENABLED")
+  end
+  _PUI_RefreshConfirmDialog(f, InCombatLockdown())
 
   f:SetFrameStrata("FULLSCREEN_DIALOG")
   f:ClearAllPoints()
@@ -193,14 +279,8 @@ function Addon:PUI_ConfirmResetAndReload(opts)
     text    = text,
     yesText = opts.yesText or "Reset + Reload",
     noText  = opts.noText or CANCEL,
-    onYes   = PUI_OptionsProfiler:DefCallback("Addon.PUI_ConfirmResetAndReload > onYes", function()
-      if InCombatLockdown() then
-        Addon:Print("|cffff4444[PUI]|r Cannot reset + reload while in combat.")
-        return
-      end
-      opts.resetFn()
-      ReloadUI()
-    end),
+    reloadUI = true,
+    onYes   = opts.resetFn,
   })
 end
 Addon.PUI_ConfirmResetAndReload = PUI_OptionsProfiler:Def("Addon.PUI_ConfirmResetAndReload", Addon.PUI_ConfirmResetAndReload)
@@ -3290,24 +3370,16 @@ local function _PUI_EnsurePleebUIOptionsChrome(frame, skipNavigationRefresh)
     {
       key = "__puiBtnPCM",
       width = 108,
-      text = "Cooldowns",
+      text = "Blizzard cooldowns",
       onClick = PUI_OptionsProfiler:DefCallback("_PUI_EnsurePleebUIOptionsChrome > onClick #2", function()
         _G.CooldownViewerSettings:ShowUIPanel(false)
       end),
     },
     {
-      key = "__puiBtnTest",
-      width = 62,
-      text = "Test",
+      key = "__puiBtnEditMode",
+      width = 120,
+      text = "Move and test",
       onClick = PUI_OptionsProfiler:DefCallback("_PUI_EnsurePleebUIOptionsChrome > onClick #3", function()
-        Addon:SetEditMode(not Addon:IsEditMode())
-      end),
-    },
-    {
-      key = "__puiBtnMovers",
-      width = 80,
-      text = "Movers",
-      onClick = PUI_OptionsProfiler:DefCallback("_PUI_EnsurePleebUIOptionsChrome > onClick #4", function()
         Addon:SetEditMode(not Addon:IsEditMode())
       end),
     },
@@ -3315,7 +3387,7 @@ local function _PUI_EnsurePleebUIOptionsChrome(frame, skipNavigationRefresh)
       key = "__puiBtnSetup",
       width = 70,
       text = "Setup",
-      onClick = PUI_OptionsProfiler:DefCallback("_PUI_EnsurePleebUIOptionsChrome > onClick #5", function()
+      onClick = PUI_OptionsProfiler:DefCallback("_PUI_EnsurePleebUIOptionsChrome > onClick #4", function()
         Addon:ShowInstallWizard(true)
       end),
     },
@@ -3323,7 +3395,7 @@ local function _PUI_EnsurePleebUIOptionsChrome(frame, skipNavigationRefresh)
       key = "__puiBtnWhatsNew",
       width = 92,
       text = "What's new",
-      onClick = PUI_OptionsProfiler:DefCallback("_PUI_EnsurePleebUIOptionsChrome > onClick #6", function()
+      onClick = PUI_OptionsProfiler:DefCallback("_PUI_EnsurePleebUIOptionsChrome > onClick #5", function()
         Addon:ShowWhatsNew(true)
       end),
     },
@@ -3441,6 +3513,7 @@ function Addon:RefreshOptionsTheme()
 
   if ns.PCMPreview then
     ns.PCMPreview.Refresh()
+    ns.PCMCustomTrackerInstaller:RefreshTheme()
   end
   if ns.UFPreview then
     ns.UFPreview.RefreshAuraManagerPreview()
@@ -4026,10 +4099,10 @@ end)
 local PUI_SHELL_TOP_TAB_UX = {
   unitframes = {
     general = { name = "Overview", desc = "Shared frame style, textures, text behavior, mouseover rules, and global unit-frame settings." },
-    player = { name = "Player", desc = "Your own player frame, pet frame, castbar, auras, text, and frame layout." },
-    target = { name = "Target", desc = "Target and target-of-target frame layout, text, castbar, and aura behavior." },
-    focus = { name = "Focus", desc = "Focus and focus-target frame layout, text, castbar, and aura behavior." },
-    boss = { name = "Boss", desc = "Boss frame layout, spacing, text, castbar, and shared boss-frame settings." },
+    player = { name = "Player", desc = "Your own player frame, pet frame, cast bar, auras, text, and frame layout." },
+    target = { name = "Target", desc = "Target and target-of-target frame layout, text, cast bar, and aura behavior." },
+    focus = { name = "Focus", desc = "Focus and focus-target frame layout, text, cast bar, and aura behavior." },
+    boss = { name = "Boss", desc = "Boss frame layout, spacing, text, cast bar, and shared boss-frame settings." },
     party = { name = "Party", desc = "Party frame layout, role indicators, aura display, test mode, and group behavior." },
     raid = { name = "Raid", desc = "Raid frame layout, role indicators, aura display, test mode, and group behavior." },
   },
@@ -4050,7 +4123,7 @@ local PUI_SHELL_TOP_TAB_UX = {
     special = { name = "Special bars", desc = "Layout, appearance, visibility, and text for pet and stance bars." },
   },
   PRD = {
-    general = { name = "Overview", desc = "Visibility, stack layout, outer border, and copying appearance between PRD bars." },
+    general = { name = "Overview", desc = "Visibility, stack layout, outer border, and copying appearance between Resource Display bars." },
     health = { name = "Health", desc = "Health bar layout, color, text, texture, and frame style." },
     primary = { name = "Primary Power", desc = "Mana, energy, rage, focus, runic power, and primary resource display." },
     secondary = { name = "Resources & tracked effects", desc = "Class resources and tracked effects, with layout, appearance, text, and cues." },
@@ -4060,7 +4133,7 @@ local PUI_SHELL_TOP_TAB_UX = {
     groups = { name = "Groups", desc = "Arrange groups and edit their spells, items, timers, and appearance." },
     customTrackers = { name = "Custom trackers", desc = "Create and edit duration, cooldown, charge, and stack trackers." },
     consumables = { name = "Items & racials", desc = "Track consumables, trinkets, and racial abilities." },
-    advanced = { name = "Advanced", desc = "Native viewer diagnostics and group resets." },
+    advanced = { name = "Advanced", desc = "Blizzard Cooldown Manager status and group resets." },
   },
   Chat = {
     general = { name = "General", desc = "Chat features, timestamps, scrolling, and saved history." },

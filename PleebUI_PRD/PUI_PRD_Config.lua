@@ -1944,8 +1944,8 @@ local function PRDPreview_EnsureContents(box)
     frame = attachedRoot,
   })
   local outerBorderOptions = {
-    title = "PRD box border",
-    description = "Click to configure the border around the attached PRD stack.",
+    title = "Resource Display border",
+    description = "Click to configure the border around the attached Resource Display stack.",
     onClick = function()
       PRDPreview_Navigate(
         box,
@@ -2142,11 +2142,11 @@ function PRDPreview.Build(
   box:ClearAllPoints()
   box:SetAllPoints(previewHost)
   box:SetTitle(
-    "Personal Resource Display preview"
+    "Resource Display preview"
   )
   box:SetDescription(
     previewState.allowReorder == false
-      and "Sample values. Click a bar, text, or border to open its settings. Open PRD settings to change stack order. Pause or Sample holds a value."
+      and "Sample values. Click a bar, text, or border to open its settings. Open Resource Display settings to change stack order. Pause or Sample holds a value."
       or "Sample display. Click a bar, text, or border to edit it. Use Up and Down to reorder; Pause or Sample to inspect a fixed value."
   )
 
@@ -3084,7 +3084,7 @@ do
       args.feature.args.enabled = nil
       args.feature.args.display = {
         type = "select", name = "Health display", order = 5, width = "full",
-        values = { DISABLED = "Disabled", PRD = "PRD health bar", PLAYER = "Player health bar" },
+        values = { DISABLED = "Disabled", PRD = "Resource Display health bar", PLAYER = "Player health bar" },
         sorting = { "DISABLED", "PRD", "PLAYER" },
         arg = { puiDisabledReason = "Available outside combat." },
         disabled = InCombatLockdown,
@@ -3152,7 +3152,7 @@ do
       targets.ALTERNATE_MANA = { config = config, font = config.text }
       labels.ALTERNATE_MANA = "Alternate Mana"
     end
-    local targetLabels = { ALL = "All other PRD bars" }
+    local targetLabels = { ALL = "All other Resource Display bars" }
     for key, label in pairs(labels) do targetLabels[key] = label end
     return {
       type = "group",
@@ -3222,7 +3222,7 @@ do
           enabled = {
             type = "toggle",
             name = "Show outer border",
-            desc = "Draws one box around all visible bars attached to the main PRD stack.",
+            desc = "Draws one box around all visible bars attached to the main Resource Display stack.",
             order = 1,
             get = function()
               return outerBorder.enabled == true
@@ -3313,7 +3313,7 @@ do
       return {
         unavailable = {
           type = "description",
-          name = "Personal Resource Display module is not loaded or has no profile data yet.",
+          name = "Resource Display module is not loaded or has no profile data yet.",
           order = 1,
           fontSize = "medium",
         },
@@ -3351,7 +3351,7 @@ do
           width = {
             type = "range",
             name = "Detached width",
-            desc = "Used when the health bar is detached from the shared PRD stack.",
+            desc = "Used when the health bar is detached from the shared Resource Display stack.",
             order = 2,
             min = 120,
             max = 600,
@@ -3811,7 +3811,7 @@ do
       return {
         unavailable = {
           type = "description",
-          name = "Personal Resource Display module is not loaded or has no profile data yet.",
+          name = "Resource Display module is not loaded or has no profile data yet.",
           order = 1,
           fontSize = "medium",
         },
@@ -3876,7 +3876,7 @@ do
           width = {
             type = "range",
             name = "Detached width",
-            desc = "Used when the primary bar is detached from the shared PRD stack.",
+            desc = "Used when the primary bar is detached from the shared Resource Display stack.",
             order = 2,
             min = 120,
             max = 600,
@@ -5387,7 +5387,7 @@ do
     if not state then
       return {
         unavailable = {
-          type = "description", name = "Personal Resource Display is not available yet.", order = 1,
+          type = "description", name = "Resource Display is not available yet.", order = 1,
         },
       }
     end
@@ -5529,7 +5529,7 @@ do
       local buildAll = activeTab == nil
       local options = {
         type = "group",
-        name = "Personal Resource Display",
+        name = "Resource Display",
         childGroups = "tab",
         args = {
           health = {
@@ -5592,9 +5592,9 @@ do
   ns.PRDPreview.Build = P:Def("Preview.Build", ns.PRDPreview.Build)
   Addon:RegisterOptionsSection("PRD", function()
     return PRDRootProvider()
-  end, 40, "Personal Resource Display", nil, {
+  end, 40, "Resource Display", nil, {
     navDescription = "Health, power, class resources, and text.",
-    pageTitle = "Personal Resource Display",
+    pageTitle = "Resource Display",
     pageDescription = "Configure health, primary power, class resources, and tracked effects.",
     pageHelp = "Tune the layout first, then refine resource behavior and text.",
     page = {

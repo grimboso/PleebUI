@@ -2974,7 +2974,7 @@ local function PCMPreview_GetInstallerState(draft, state)
   return shown, (tonumber(alpha) or 0) / 100, desaturated, glowStyle or "NONE", glowColor, active
 end
 
-local function PCMPreview_RenderInstallerIcon(host, entry, draft, state)
+local function PCMPreview_RenderInstallerIcon(host, entry, draft, state, still)
   local icon = PCMPreview_EnsureInstallerIcon(host)
   local config = entry.config
   local iconConfig = config.icon
@@ -3031,10 +3031,11 @@ local function PCMPreview_RenderInstallerIcon(host, entry, draft, state)
   icon.chargeText:SetShown(iconConfig.showCount == true and (entry.kind == "charge" or count > 0))
 
   if cooldownActive and iconConfig.showSwipe == true then
-    icon.cooldown:SetCooldown(GetTime(), 3)
+    icon.cooldown:SetCooldown(still and GetTime() - 1 or GetTime(), 3)
   else
     icon.cooldown:Clear()
   end
+  icon.cooldown:SetPaused(still)
 
   PCMPreview_HideInstallerPips(icon)
   if icon.stackStrip then
@@ -3083,7 +3084,7 @@ local function PCMPreview_SetInstallerBarDesaturated(bar, desaturated)
   end
 end
 
-local function PCMPreview_SetInstallerDuration(bar, active)
+local function PCMPreview_SetInstallerDuration(bar, active, still)
   local status = bar.__puiPCMPreviewDurationStatus
   local text = bar.__puiPCMPreviewDurationText
   local value = active and 0.6 or 0
@@ -3102,17 +3103,18 @@ local function PCMPreview_SetInstallerDuration(bar, active)
   if bar.__puiPCMPreviewDurationIcon then
     bar.durationCooldown:SetShown(active)
     if active then
-      bar.durationCooldown:SetCooldown(GetTime(), 5)
+      bar.durationCooldown:SetCooldown(still and GetTime() - 2 or GetTime(), 5)
     else
       bar.durationCooldown:Clear()
     end
+    bar.durationCooldown:SetPaused(still)
     if bar.durationIconText:IsShown() then
       bar.durationIconText:SetText(active and "3" or "")
     end
   end
 end
 
-local function PCMPreview_RenderInstallerBar(host, entry, draft, state)
+local function PCMPreview_RenderInstallerBar(host, entry, draft, state, still)
   local bar = PCMPreview_EnsureInstallerBar(host)
   local config = entry.config
   local shown, alpha, desaturated, glowStyle, glowColor, active = PCMPreview_GetInstallerState(draft, state)
@@ -3161,9 +3163,9 @@ local function PCMPreview_RenderInstallerBar(host, entry, draft, state)
     if bar.valueText:IsShown() then
       bar.valueText:SetText(tostring(count))
     end
-    PCMPreview_SetInstallerDuration(bar, state == "ACTIVE")
+    PCMPreview_SetInstallerDuration(bar, state == "ACTIVE", still)
   elseif entry.kind == "duration" then
-    PCMPreview_SetInstallerDuration(bar, state == "ACTIVE")
+    PCMPreview_SetInstallerDuration(bar, state == "ACTIVE", still)
   else
     local ready = state == "READY"
     bar.status:SetMinMaxValues(0, 1)
@@ -3198,11 +3200,12 @@ function PCMPreview.RenderInstallerDraft(host, draft, state)
 
   local entry = PCMPreview_BuildInstallerEntry(draft)
   PCMPreview.HideInstallerDraft(host)
+  local still = not ns.OptionsMotion.IsEnabled()
 
   if draft.presentation == "BUTTON" then
-    PCMPreview_RenderInstallerIcon(host, entry, draft, state)
+    PCMPreview_RenderInstallerIcon(host, entry, draft, state, still)
   else
-    PCMPreview_RenderInstallerBar(host, entry, draft, state)
+    PCMPreview_RenderInstallerBar(host, entry, draft, state, still)
   end
 end
 

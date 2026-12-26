@@ -32,7 +32,7 @@ local specGuides = {
   },
   DEMONHUNTER = {
     { "Havoc", "Primary power", "A secondary resource is not required; trackers are optional." },
-    { "Vengeance", "Soul Fragments", "Choose PRD, supported cooldown icon counts, or both." },
+    { "Vengeance", "Soul Fragments", "Choose the Resource Display, supported cooldown icon counts, or both." },
     { "Devourer", "Soul Fragments (tracked effect)", "Maximum and availability can depend on your current talents." },
   },
   DRUID = {
@@ -43,7 +43,7 @@ local specGuides = {
   },
   EVOKER = {
     { "Devastation", "Essence", "Choose readable segments and recharge cues." },
-    { "Preservation", "Essence", "Also explore healing indicators and empower castbars." },
+    { "Preservation", "Essence", "Also explore healing indicators and empower cast bars." },
     { "Augmentation", "Essence", "Effect-duration trackers are available separately." },
   },
   HUNTER = {
@@ -378,7 +378,7 @@ local function Review()
     { "Unit frames", ns.Modules.UnitFrames and ns.UnitFrames:GetQuickSetupValue("enabled"), "unitframes" },
     { "Party frames", ns.Modules.PartyFrames and ns.Modules.PartyFrames.db.profile.enabled ~= false, "group", 1 },
     { "Raid frames", ns.Modules.RaidFrames and ns.Modules.RaidFrames.db.profile.enabled ~= false, "group", 2 },
-    { "Personal Resource Display", ns.Modules.PRD and ns.Modules.PRD:IsModuleEnabled(), "prd" },
+    { "Resource Display", ns.Modules.PRD and ns.Modules.PRD:IsModuleEnabled(), "prd" },
     { "Cooldown Manager", ns.Modules.CooldownManager and ns.Modules.CooldownManager:IsModuleEnabledByUser(), "cooldowns" },
     { "Items and racials", ns.Modules.CooldownManager and ns.Modules.CooldownManager:GetConsumableTrackerEnabled(), "utility" },
     { "Damage meters", ns.Modules.DamageMeters and ns.Modules.DamageMeters.db.profile.enabled ~= false, "meters" },
@@ -483,7 +483,7 @@ local function BuildPage(key)
       { "Focus", { "unitframes", "focus" } }, { "Pet", { "unitframes", "player", "pet" } },
       { "Boss", { "unitframes", "boss" } },
     }, 1, function(choice) Preview("unitframes", choice[2]); Settings(choice[2]) end)
-    Text("Tip: /pui > Unit Frames has castbars, portraits, and detailed styling.")
+    Text("Tip: /pui > Unit Frames has cast bars, portraits, and detailed styling.")
   elseif key == "group" then
     if not ns.Modules.UnitFrames then
       Preview("unitframes", { "unitframes" })
@@ -539,10 +539,10 @@ local function BuildPage(key)
       Settings({ "PRD" })
       return
     end
-    Check("Enable Personal Resource Display", ns.Modules.PRD:IsModuleEnabled(), function(value) ns.Modules.PRD:SetModuleEnabled(value) end)
+    Check("Enable Resource Display", ns.Modules.PRD:IsModuleEnabled(), function(value) ns.Modules.PRD:SetModuleEnabled(value) end)
     Preview("prd")
     Choices("Configure", { { "Health", { "PRD", "health" } }, { "Primary power and alternate Mana", { "PRD", "primary" } } }, 1, function(choice) Settings(choice[2]) end)
-    Text("Tip: /pui > Personal Resource Display has stack order and colors. Move bars on Arrange UI later.")
+    Text("Tip: /pui > Resource Display has stack order and colors. Move bars on Arrange UI later.")
   elseif key == "spec" then
     if not ns.Modules.PRD then
       Preview("prd", { "PRD" })

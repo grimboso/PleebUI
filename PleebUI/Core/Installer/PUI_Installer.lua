@@ -476,7 +476,7 @@ function Addon:ApplyCombatReadabilityPreset()
       changes = changes,
     }
 
-    SetStatus("Combat readability applied. Undo is available in UI Theme.")
+    SetStatus("Combat readability applied. Undo is available in Accessibility.")
   else
     SetStatus("Combat readability settings are already applied.")
   end
@@ -494,7 +494,7 @@ local PAGE_DEFINITIONS = {
   { "group", "Group frames", "frames", "Set up party and raid layouts and their indicators." },
   { "auras", "Auras", "frames", "Explore buffs, debuffs, tracked effects, and dispel indicators." },
   { "bars", "Action bars", "frames", "Choose button layouts, visibility, pet and stance bars, and keybinds." },
-  { "prd", "Resource display", "combat", "Set up the Personal Resource Display: health, primary power, and the resource stack." },
+  { "prd", "Resource Display", "combat", "Set up the Resource Display: health, primary power, and the resource stack." },
   { "spec", "Specialization", "combat", "Explore resources and tracked effects for your current class and specialization." },
   { "cooldowns", "Cooldowns", "combat", "Configure Cooldown Manager icons, buff icons, and buff bars." },
   { "trackerCooldown", "Custom cooldowns", "combat", "Try independent cooldown buttons and bars, then optionally create a tracker." },
@@ -959,7 +959,7 @@ local function BuildFrame()
   end)
   frame.FooterControls = { frame.Previous, frame.Save, frame.Skip, frame.Next }
   frame.KeyboardGuideSettings = { bottom = 62,
-    text = "Ctrl+Tab Areas Â· Tab Next control Â· Enter Select Â· F1 Help",
+    text = "Ctrl+Tab Areas · Tab Next control · Enter Select · F1 Help",
     layout = function() LayoutChrome(frame) end,
   }
   frame:HookScript("OnSizeChanged", function() LayoutChrome(frame); ns.KeyboardNavigation.RefreshWindows() end)
