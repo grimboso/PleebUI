@@ -183,6 +183,8 @@ local POSITION_DEFAULTS = {
 local function NormalizeRaidUtilityDB(q)
   if q.bresWidgetEnable == nil then q.bresWidgetEnable = true end
   if q.lustWidgetEnable == nil then q.lustWidgetEnable = false end
+  if q.lustGlowStyle == nil then q.lustGlowStyle = "PIXEL" end
+  if q.lustGlowColor == nil then q.lustGlowColor = { 1, 0.82, 0, 1 } end
   if q.bresLustWidgetShowOnlyInGroup == nil then q.bresLustWidgetShowOnlyInGroup = true end
   q.bresLustWidgetIconSize = Clamp(q.bresLustWidgetIconSize or 32, 16, 64)
   q.bresLustWidgetAnchor = SeedAnchorDefaults(q.bresLustWidgetAnchor, POSITION_DEFAULTS.bresLustWidget)

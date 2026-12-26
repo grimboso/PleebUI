@@ -1503,6 +1503,7 @@ local function Quality_RefreshPreview(root)
     root.Lust:SetSize(size, size)
     root.Bres:SetAlpha(q.bresWidgetEnable and 1 or 0.35)
     root.Lust:SetAlpha(q.lustWidgetEnable and 1 or 0.35)
+    ns.Glow.Show(root.LustGlow, q.lustWidgetEnable and q.lustGlowStyle or "NONE", q.lustGlowColor, q.lustGlowDesign)
     root.Ready:SetAlpha(q.raidUtilityButtonsEnable and 1 or 0.35)
     root.Pull:SetAlpha(q.raidUtilityButtonsEnable and 1 or 0.35)
     root.Pull:SetText("Pull " .. tostring(q.raidUtilityPullTimerSeconds or 10))
@@ -1704,6 +1705,7 @@ local function Quality_BuildPreview(_, _, shell, path)
       ns.Theme.ApplyFont(label, "header")
       root[sample.key] = icon
     end
+    root.LustGlow = ns.Glow.Attach(root.Lust, 8)
     for index, sample in ipairs({ { key = "Ready", text = "Ready check" }, { key = "Pull", text = "Pull 10" } }) do
       local button = CreateFrame("Button", nil, root.GroupSamples, "UIPanelButtonTemplate")
       button:SetSize(120, 24)
@@ -1876,6 +1878,8 @@ function CombatQuality.BuildOptions(context)
               },
             },
             battleResLust = raidUtilityModule.BuildBresLustOptions({
+              GetQ = GetQ,
+              RequestApply = RequestApply,
               ToggleOption = ToggleOption,
               RangeOption = RangeOption,
             }),

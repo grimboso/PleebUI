@@ -4,13 +4,13 @@ ns.RaidUtilityModule = Module
 
 
 local LibStub = _G.LibStub
-local LCG = LibStub("LibCustomGlow-1.0")
 local LibKeyBound = LibStub("LibKeyBound-1.0")
 local P, TrackThis = ns.Pleebug:DropIn(Module, { name = "Modules.RaidUtility" })
 
 
 local Addon = ns.Addon
 local API = ns.QualityAPI
+local Glow = ns.Glow
 local Round = ns.Pixel.Round
 
 local NormalizeDB = API.NormalizeDB
@@ -22,6 +22,7 @@ local BRLWidgetFrame
 local BRLWidgetGhostMover
 local BRLWidgetBres
 local BRLWidgetLust
+local BRLLustGlow
 local BRLWidgetEvents = CreateFrame("Frame", "PleebUI_QualityBresLustEvents")
 BRLWidgetEvents:Hide()
 local BRLWidgetConfig
@@ -38,11 +39,6 @@ local BRL_ICON_BRES = 136080
 local BRL_ICON_LUST = 136012
 local BRL_LUST_DURATION = 40
 local BRL_SATED_PROBE_DELAY = 590
-local BRL_LUST_GLOW_KEY = "PleebUIBloodlust"
-local BRL_LUST_GLOW_COLOR = { 1, 0.82, 0, 1 }
-local BRL_LUST_GLOW_LINES = 8
-local BRL_LUST_GLOW_FREQUENCY = 0.25
-local BRL_LUST_GLOW_THICKNESS = 2
 
 local BRLLustTimer
 
@@ -61,9 +57,18 @@ local function BRL_StopLustWindow()
 
   BRLState.lustWindowExpiration = 0
 
-  if BRLWidgetLust then
-    LCG.PixelGlow_Stop(BRLWidgetLust, BRL_LUST_GLOW_KEY)
+  if BRLLustGlow then
+    Glow.Hide(BRLLustGlow)
   end
+end
+
+local function BRL_ShowLustGlow()
+  Glow.Show(
+    BRLLustGlow,
+    BRLWidgetConfig.lustGlowStyle,
+    BRLWidgetConfig.lustGlowColor,
+    BRLWidgetConfig.lustGlowDesign
+  )
 end
 
 local function BRL_StartLustWindow()
@@ -72,24 +77,12 @@ local function BRL_StartLustWindow()
   local now = GetTime()
   BRLState.lustWindowExpiration = now + BRL_LUST_DURATION
 
-  LCG.PixelGlow_Start(
-    BRLWidgetLust,
-    BRL_LUST_GLOW_COLOR,
-    BRL_LUST_GLOW_LINES,
-    BRL_LUST_GLOW_FREQUENCY,
-    nil,
-    BRL_LUST_GLOW_THICKNESS,
-    0,
-    0,
-    true,
-    BRL_LUST_GLOW_KEY,
-    BRLWidgetLust:GetFrameLevel() + 8
-  )
+  BRL_ShowLustGlow()
 
   BRLLustTimer = C_Timer.NewTimer(BRL_LUST_DURATION, function()
     BRLLustTimer = nil
     BRLState.lustWindowExpiration = 0
-    LCG.PixelGlow_Stop(BRLWidgetLust, BRL_LUST_GLOW_KEY)
+    Glow.Hide(BRLLustGlow)
     BresLustWidget_UpdateLustDisplay()
   end)
 end
@@ -143,6 +136,7 @@ local function EnsureBresLustWidget()
 
   BRLWidgetBres = BRL_CreateIcon(f, BRL_ICON_BRES)
   BRLWidgetLust = BRL_CreateIcon(f, BRL_ICON_LUST)
+  BRLLustGlow = Glow.Attach(BRLWidgetLust, 8)
 
   local function ApplyAnchor()
     local qq = NormalizeDB()
@@ -508,6 +502,9 @@ local function ApplyBresLustWidget()
 
   BRLWidget_UpdateGhostMover()
   EnsureBresLustWidgetEvents(BRLWidgetConfig.bresWidgetEnable, BRLWidgetConfig.lustWidgetEnable)
+  if BRLState.lustWindowExpiration > GetTime() then
+    BRL_ShowLustGlow()
+  end
   BresLustWidget_Refresh()
 end
 
@@ -2139,7 +2136,16 @@ function Module.ApplyAll()
 end
 
 function Module.BuildBresLustOptions(ctx)
-  return {
+  local function GlowDisabled()
+    return ctx.GetQ().lustWidgetEnable ~= true
+  end
+
+  local function SetGlowValue(key, value)
+    ctx.GetQ()[key] = value
+    ctx.RequestApply()
+  end
+
+  local options = {
     type = "group",
     name = "Battle resurrection and Bloodlust",
     order = 40,
@@ -2154,6 +2160,32 @@ function Module.BuildBresLustOptions(ctx)
           bresWidgetEnable = ctx.ToggleOption("Battle resurrection", "bresWidgetEnable", 1),
           lustWidgetEnable = ctx.ToggleOption("Bloodlust", "lustWidgetEnable", 2),
           bresLustWidgetShowOnlyInGroup = ctx.ToggleOption("Show only in group", "bresLustWidgetShowOnlyInGroup", 3),
+          lustGlowStyle = {
+            type = "select",
+            name = "Bloodlust glow",
+            desc = "Glow on the Bloodlust icon while Bloodlust is active.",
+            order = 5,
+            values = Glow.GetStyleValues(true),
+            disabled = GlowDisabled,
+            get = function() return ctx.GetQ().lustGlowStyle end,
+            set = function(_, value) SetGlowValue("lustGlowStyle", value) end,
+          },
+          lustGlowColor = {
+            type = "color",
+            name = "Bloodlust glow color",
+            order = 6,
+            hasAlpha = true,
+            disabled = function()
+              local q = ctx.GetQ()
+              return GlowDisabled() or q.lustGlowStyle == "NONE"
+                or Glow.UsesBlizzardColor(q.lustGlowStyle, q.lustGlowDesign)
+            end,
+            get = function()
+              local color = ctx.GetQ().lustGlowColor
+              return color[1], color[2], color[3], color[4]
+            end,
+            set = function(_, r, g, b, a) SetGlowValue("lustGlowColor", { r, g, b, a or 1 }) end,
+          },
         },
       },
       layout = {
@@ -2167,6 +2199,15 @@ function Module.BuildBresLustOptions(ctx)
       },
     },
   }
+
+  Glow.AddDesignOptions(options.args.general.args, "lustGlow", 7, {
+    GetStyle = function() return GlowDisabled() and "NONE" or ctx.GetQ().lustGlowStyle end,
+    GetDesign = function() return ctx.GetQ().lustGlowDesign end,
+    SetDesign = function(design) SetGlowValue("lustGlowDesign", design) end,
+    GetColor = function() return ctx.GetQ().lustGlowColor end,
+    SetColor = function(color) SetGlowValue("lustGlowColor", color) end,
+  })
+  return options
 end
 
 function Module.BuildRaidUtilityOptions(ctx)
