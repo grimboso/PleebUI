@@ -154,6 +154,23 @@ end
 _PUI_PositionScrolledTreeButtons = PUI_OptionsProfiler:Def("_PUI_PositionScrolledTreeButtons", _PUI_PositionScrolledTreeButtons)
 
 
+-- New tree rows hang from both corners of the row above, which doubles the layout work per row and can freeze the game.
+function Theme.LinkTreeRows(widget)
+  local buttons = widget.buttons
+  for index = #buttons, 2, -1 do
+    local button = buttons[index]
+    if button.__puiTreeRowLinked then
+      return
+    end
+    button.__puiTreeRowLinked = true
+    button:ClearAllPoints()
+    button:SetPoint("TOPLEFT", buttons[index - 1], "BOTTOMLEFT", 0, 0)
+    button:SetPoint("RIGHT", buttons[1], "RIGHT", 0, 0)
+  end
+end
+Theme.LinkTreeRows = PUI_OptionsProfiler:Def("Theme.LinkTreeRows", Theme.LinkTreeRows)
+
+
 local function _PUI_RefreshPixelTree(widget, originalRefreshTree, scrollToSelection, fromOnUpdate)
   local status = widget.status or widget.localstatus
   local nativeRows = math.max(1, math.floor(((widget.treeframe:GetHeight() or 0) - 20) / 18))
@@ -746,7 +763,6 @@ local function _PUI_StyleTreeButtons(widget)
         button.__puiTreeButtonLayoutKey = buttonLayoutKey
         button:ClearAllPoints()
 
-        -- Two anchors to the previous row double the layout work per row and can freeze the game.
         if prev and smoothTree then
           button:SetPoint("TOPLEFT", prev, "TOPLEFT", indent - previousIndent, -rowStep)
           button:SetPoint("RIGHT", firstButton, "RIGHT", 0, 0)
@@ -911,6 +927,11 @@ function WidgetSkins.TreeGroup(widget)
 
   if not widget.__puiTreeRefreshHooked then
     widget.__puiTreeRefreshHooked = true
+    local originalCreateButton = widget.CreateButton
+    widget.CreateButton = PUI_OptionsProfiler:DefCallback("WidgetSkins.TreeGroup > widget.CreateButton", function(self)
+      Theme.LinkTreeRows(self)
+      return originalCreateButton(self)
+    end)
     local originalRefreshTree = widget.RefreshTree
     widget.RefreshTree = PUI_OptionsProfiler:DefCallback("WidgetSkins.TreeGroup > widget.RefreshTree", function(self, ...)
       if self.__puiTreeSelectionOnlyRefresh == true then
@@ -923,6 +944,7 @@ function WidgetSkins.TreeGroup(widget)
       else
         originalRefreshTree(self, ...)
       end
+      Theme.LinkTreeRows(self)
 
       if self.__puiAceGUIOwnedByPleebUI == true then
         WidgetSkins.TreeGroup(self)

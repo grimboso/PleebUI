@@ -271,6 +271,9 @@ local function _PUI_InstallAceGUIHooks()
       return
     end
 
+    if widget.type == "TreeGroup" then
+      ns.Theme.LinkTreeRows(widget)
+    end
     ns.Theme.BeginCreatedWidgetLease(widget)
     ns.Theme.InitializeCreatedWidget(widget)
     ns.OptionsMotion.BindGroup(widget)
