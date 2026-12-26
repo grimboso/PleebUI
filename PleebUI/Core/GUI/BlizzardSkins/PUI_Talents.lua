@@ -107,12 +107,8 @@ Skins.Register("Blizzard_PlayerSpells", "PlayerSpellsFrame.TalentsFrame", {
     Skins.Button(frame.ApplyButton, true)
     Skins.Button(frame.InspectCopyButton, true)
     Skins.Dropdown(frame.LoadSystem.Dropdown)
-    if isForever then
-      -- Keep the native menu description in the talent configuration path.
-      EventRegistry:RegisterCallback("MenuProxy.OnShow", PaintLoadoutMenu, frame.LoadSystem.Dropdown)
-    else
-      Skins.DropdownMenu(frame.LoadSystem.Dropdown)
-    end
+    -- A custom menu style on this dropdown taints talent buttons and blocks dragging spells.
+    EventRegistry:RegisterCallback("MenuProxy.OnShow", PaintLoadoutMenu, frame.LoadSystem.Dropdown)
     Skins.EditBox(frame.SearchBox)
     local searchHeight = frame.SearchBox:GetHeight()
     if not issecretvalue(searchHeight) then
