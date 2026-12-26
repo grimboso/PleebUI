@@ -1249,6 +1249,7 @@ function UF:ApplyFrameAppearance(frame, state, refreshOnly)
 end
 
 function UF:ApplyFrameLayout(frame, state)
+  UFStyle.ApplyBarSmoothing(frame)
   ns.UFPresentation.ApplyGeometry(frame, {
     unit = state.unit,
     config = state.config,

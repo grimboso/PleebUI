@@ -11,10 +11,7 @@ ns.UFPower = Power
 local P = select(1, ns.Pleebug:DropIn(Power, { name = "UnitFrames.Power" }))
 local _G = _G
 local CreateFrame = _G.CreateFrame
-local Enum = _G.Enum
 local tonumber = _G.tonumber
-
-local StatusBarInterpolation = Enum.StatusBarInterpolation
 
 function Power.PostUpdatePower(element, unit, cur, min, max)
   local owner = element.__owner
@@ -89,7 +86,6 @@ function Power.Construct(frame, unit)
   powerBar.displayAltPower = false
   powerBar.frequentUpdates = ns.Client.IsForever and unit == "player"
     and not frame.__puiGroupKind and not frame.__puiPresentationFrame
-  powerBar.smoothing = StatusBarInterpolation.Immediate
 
   if not powerBar.bg then
     local powerBG = powerBar:CreateTexture(nil, "BORDER")

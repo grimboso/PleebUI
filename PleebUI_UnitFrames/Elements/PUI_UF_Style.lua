@@ -15,6 +15,7 @@ local math_max = _G.math.max
 local pairs = _G.pairs
 local setmetatable = _G.setmetatable
 local type = _G.type
+local StatusBarInterpolation = _G.Enum.StatusBarInterpolation
 
 local LSM = ns.LSM
 local Theme = ns.Theme
@@ -248,6 +249,32 @@ function UFStyle.RefreshAllFrameTextures(owner)
 end
 
 
+-- A full update can mean a different unit, so its bars must not slide from the previous unit's values.
+local function SnapBars(frame)
+  frame.Health:SetToTargetValue()
+  frame.Power:SetToTargetValue()
+end
+
+function UFStyle.ApplyBarSmoothing(frame)
+  local smooth = ns.UnitFrames.db.profile.smoothBars == true
+  local smoothing = smooth and StatusBarInterpolation.ExponentialEaseOut or StatusBarInterpolation.Immediate
+
+  frame.Health.smoothing = smoothing
+  frame.Power.smoothing = smoothing
+  frame.PostUpdate = smooth and SnapBars or nil
+  SnapBars(frame)
+end
+
+function UFStyle.RefreshBarSmoothing()
+  local objects = ns.oUF.objects
+  for index = 1, #objects do
+    local frame = objects[index]
+    if frame.__puiUF_VisualsBuilt then
+      UFStyle.ApplyBarSmoothing(frame)
+    end
+  end
+end
+
 function UFStyle.CreateRaisedElement(frame)
   local baseLevel = frame:GetFrameLevel() or 1
   local frameStrata = frame:GetFrameStrata() or "MEDIUM"
@@ -480,6 +507,9 @@ end
   UFStyle.ApplyStyleIfNeeded = P:Def("UFStyle.ApplyStyleIfNeeded", UFStyle.ApplyStyleIfNeeded)
   UFStyle.RefreshFrameTextures = P:Def("UFStyle.RefreshFrameTextures", UFStyle.RefreshFrameTextures)
   UFStyle.RefreshAllFrameTextures = P:Def("UFStyle.RefreshAllFrameTextures", UFStyle.RefreshAllFrameTextures)
+  SnapBars = P:Def("SnapBars", SnapBars)
+  UFStyle.ApplyBarSmoothing = P:Def("UFStyle.ApplyBarSmoothing", UFStyle.ApplyBarSmoothing)
+  UFStyle.RefreshBarSmoothing = P:Def("UFStyle.RefreshBarSmoothing", UFStyle.RefreshBarSmoothing)
   UFStyle.CreateRaisedElement = P:Def("UFStyle.CreateRaisedElement", UFStyle.CreateRaisedElement)
   UFStyle.BuildUnitFrameVisuals = P:Def("UFStyle.BuildUnitFrameVisuals", UFStyle.BuildUnitFrameVisuals)
   UFStyle.ResolveFrameSize = P:Def("UFStyle.ResolveFrameSize", UFStyle.ResolveFrameSize)

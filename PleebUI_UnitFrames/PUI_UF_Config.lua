@@ -912,6 +912,20 @@ local function UFCB_BuildGeneralAurasArgs()
         UF:SetQuickSetupValue("aurasEnabled", v)
       end,
     },
+    smoothBars = {
+      type = "toggle",
+      name = "Smooth bars",
+      desc = "Health and power bars slide to their new value instead of jumping.",
+      order = 12,
+      get = function()
+        return ufDB.smoothBars == true
+      end,
+      set = function(_, v)
+        if UFCB_BlockCombat() then return end
+        ufDB.smoothBars = v == true
+        ns.UFStyle.RefreshBarSmoothing()
+      end,
+    },
     enableAllUF = {
       type = "toggle",
       name = "Enable all unit frames",

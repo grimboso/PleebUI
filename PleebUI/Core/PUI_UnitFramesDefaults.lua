@@ -16,6 +16,7 @@ UFDefaults.Profile = {
 
   borderEdgeSize = 1,
   borderPlacement = "outside",
+  smoothBars = false,
 
   media = {
     healthTexture = "Pleebar", -- LSM name
