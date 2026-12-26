@@ -13,8 +13,13 @@ local _PUI_GlobalFontSig, _PUI_GlobalFontPath, _PUI_GlobalFontFlags
 local _PUI_PRD_GetNativeBarText
 local _PUI_PRD_ApplyNativeTextConfig
 local _PUI_PRD_RefreshNativeTextMouseover
-local usesNativeMouseoverThrough = not ns.Client.IsForever
-  and Enum.EditModePersonalResourceDisplaySetting.AllowMouseoverThrough ~= nil
+local nativeMouseSetter
+if ns.Client.IsRetail122 then
+  nativeMouseSetter = "SetAllowTargeting"
+elseif not ns.Client.IsForever and Enum.EditModePersonalResourceDisplaySetting.AllowMouseoverThrough ~= nil then
+  -- 12.1.7 fallback: remove this branch when 12.1.7 support ends.
+  nativeMouseSetter = "SetAllowMouseoverThrough"
+end
 
 -- Keep PleebUI bookkeeping off Blizzard-owned PRD objects; their native power/text paths can receive secret values.
 local _PUI_PRD_NativeBarState = setmetatable({}, { __mode = "k" })
@@ -994,8 +999,8 @@ function M:HookBlizzardSetupOnce()
   hooksecurefunc(frame, "SetupHealthBar", _OnSetupHealthBar)
   hooksecurefunc(frame, "SetupPowerBar", _OnSetupPowerBar)
   hooksecurefunc(frame, "SetupClassBar", _OnSetupClassBar)
-  if usesNativeMouseoverThrough then
-    hooksecurefunc(frame, "SetAllowMouseoverThrough", function(nativeFrame)
+  if nativeMouseSetter then
+    hooksecurefunc(frame, nativeMouseSetter, function(nativeFrame)
       if _PUI_ShouldApply() then
         _PUI_PRD_RefreshNativeTextMouseover(nativeFrame.healthbar)
         _PUI_PRD_RefreshNativeTextMouseover(nativeFrame.PowerBar)
@@ -1399,7 +1404,7 @@ end
 
 local function _PUI_PRD_InstallNativeTextMouseover(bar, enabled)
   local state = _PUI_PRD_GetBarState(bar)
-  if not usesNativeMouseoverThrough and state.originalMouseMotionEnabled == nil then
+  if not nativeMouseSetter and state.originalMouseMotionEnabled == nil then
     state.originalMouseMotionEnabled = bar:IsMouseMotionEnabled()
   end
 
@@ -1422,7 +1427,7 @@ local function _PUI_PRD_InstallNativeTextMouseover(bar, enabled)
       _PUI_PRD_NativeMouseoverHooks[bar] = true
     end
 
-    if not usesNativeMouseoverThrough then
+    if not nativeMouseSetter then
       local mouseMotionEnabled = enabled == true or state.originalMouseMotionEnabled == true
       if bar:IsMouseMotionEnabled() ~= mouseMotionEnabled then
         bar:EnableMouseMotion(mouseMotionEnabled)

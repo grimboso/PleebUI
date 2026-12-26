@@ -61,9 +61,32 @@ local BLIZZARD_DISABLE_UNITS = {
   boss1 = true,
 }
 
+local blizzardBossContainerDisabled = false
+
+-- 12.2 has a second set of boss frames next to the ones oUF disables.
+local function DisableBlizzardBossContainer()
+  if not ns.Client.IsRetail122 or blizzardBossContainerDisabled then
+    return
+  end
+  blizzardBossContainerDisabled = true
+
+  local container = _G.BossFrameContainer
+  container:UnregisterAllEvents()
+  container:SetRolesets("alwaysBlocked")
+
+  for bossFrame in container.unitFramePool:EnumerateActive() do
+    bossFrame:UnregisterAllEvents()
+    bossFrame.castBar:UnregisterAllEvents()
+  end
+end
+
 local function DisableBlizzardUnit(unit)
   if BLIZZARD_DISABLE_UNITS[unit] then
     oUF:DisableBlizzard(unit)
+  end
+
+  if unit == "boss1" then
+    DisableBlizzardBossContainer()
   end
 end
 
@@ -1495,6 +1518,10 @@ function UF:SpawnUnit(unit)
 
   oUF:SetActiveStyle(previousStyle)
 
+  if unit == "boss1" then
+    DisableBlizzardBossContainer()
+  end
+
   self.frames[unit] = frame
   self.units[unit] = frame
   self[unit] = frame
@@ -2275,6 +2302,7 @@ local P = select(1, ns.Pleebug:DropIn(UF, { name = "UnitFrames.Core", trackEmbed
   ResolveSingleUnitHolderParent = P:Def("ResolveSingleUnitHolderParent", ResolveSingleUnitHolderParent)
   EnsureSingleUnitPositionHolder = P:Def("EnsureSingleUnitPositionHolder", EnsureSingleUnitPositionHolder)
   ApplySingleUnitFlags = P:Def("ApplySingleUnitFlags", ApplySingleUnitFlags)
+  DisableBlizzardBossContainer = P:Def("DisableBlizzardBossContainer", DisableBlizzardBossContainer)
   DisableBlizzardUnit = P:Def("DisableBlizzardUnit", DisableBlizzardUnit)
   GetUnitFrameOptionsTab = P:Def("GetUnitFrameOptionsTab", GetUnitFrameOptionsTab)
   RefreshAuraSnapMovers = P:Def("RefreshAuraSnapMovers", RefreshAuraSnapMovers)
