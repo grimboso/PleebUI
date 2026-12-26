@@ -172,6 +172,10 @@ local defaults = {
       displayTarget = true,
       uninterruptShieldMode = "LEFT",
       uninterruptTextureMode = "GRAY",
+      grayUninterruptible = true,
+      showImportantGlow = true,
+      importantGlowStyle = "PULSE",
+      importantGlowColor = { 1, 0.2, 0.1, 1 },
 
       text = {
         fontKey = nil,
@@ -224,6 +228,10 @@ local defaults = {
       displayTarget = true,
       uninterruptShieldMode = "LEFT",
       uninterruptTextureMode = "GRAY",
+      grayUninterruptible = true,
+      showImportantGlow = true,
+      importantGlowStyle = "PULSE",
+      importantGlowColor = { 1, 0.2, 0.1, 1 },
 
       text = {
         fontKey = nil,
@@ -273,6 +281,10 @@ local defaults = {
       showDelayText = true,
       uninterruptShieldMode = "LEFT",
       uninterruptTextureMode = "GRAY",
+      grayUninterruptible = true,
+      showImportantGlow = true,
+      importantGlowStyle = "PULSE",
+      importantGlowColor = { 1, 0.2, 0.1, 1 },
 
       text = {
         fontKey = nil,

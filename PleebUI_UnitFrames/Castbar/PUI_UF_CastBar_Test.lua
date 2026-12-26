@@ -187,7 +187,8 @@ local function CB_Test_BeginPhase(bar, state, isChannel)
   CastBar.SetTestCastVisuals(bar, cfg, spellName)
   element:SetMinMaxValues(0, duration)
   element:SetValue(isChannel and duration or 0)
-  CastBar.PostCastStart(element, state.unit)
+  CastBar.PostCastStart(element, state.unit, nil, isChannel)
+  bar.uninterrupt:SetAlpha(isChannel and 1 or 0)
   CastBar.SetTestTimeText(bar, cfg, duration, duration)
   return true
 end

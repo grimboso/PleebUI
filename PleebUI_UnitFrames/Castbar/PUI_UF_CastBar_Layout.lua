@@ -209,6 +209,11 @@ function CastBar:UpdateUnitLayout(unit, resolvedConfig, overrideBar, presentatio
 
   bar.status:SetStatusBarColor(statusR, statusG, statusB, statusA or 1)
 
+  if unit ~= "player" and bar.status.__puiActiveUnit then
+    CastBar.UpdateInterruptShield(bar, unit, cfg)
+    CastBar.UpdateImportantGlow(bar, unit, cfg)
+  end
+
   if unit == "player" then
     bar.instantStatus:SetStatusBarColor(statusR, statusG, statusB, bar.__puiInstantAlpha)
   end

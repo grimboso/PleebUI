@@ -9,6 +9,11 @@ ns.Addon    = Addon
 local _G = _G
 local UnitClass = UnitClass
 local UnitIsPlayer = UnitIsPlayer
+local issecretvalue = issecretvalue
+local C_ClassColor = C_ClassColor
+local C_Spell = C_Spell
+local CreateColor = CreateColor
+local Glow = ns.Glow
 local UnitSpellTargetName = UnitSpellTargetName
 local UnitChannelDuration = UnitChannelDuration
 local UnitEmpoweredChannelDuration = UnitEmpoweredChannelDuration
@@ -117,6 +122,12 @@ local DEFAULT_PET_COLOR = { 0.7, 0.9, 1.0, 1.0 }
 local DEFAULT_TARGET_COLOR = { 0.2, 0.8, 1.0, 1.0 }
 local DEFAULT_FOCUS_COLOR = { 0.6, 1.0, 0.4, 1.0 }
 local DEFAULT_BOSS_COLOR = { 1.0, 0.6, 0.2, 1.0 }
+local UNINTERRUPTIBLE_COLOR = CreateColor(
+  CastBar.DefaultColors.uninterruptible[1],
+  CastBar.DefaultColors.uninterruptible[2],
+  CastBar.DefaultColors.uninterruptible[3],
+  CastBar.DefaultColors.uninterruptible[4]
+)
 
 local function CB_IsEnemyCastUnit(unit)
   return unit == "target"
@@ -156,8 +167,17 @@ end
 local function CB_GetBaseCastColor(unit, cfg)
   if cfg.useClassColor and UnitIsPlayer(unit) then
     local _, class = UnitClass(unit)
-    local c = RAID_CLASS_COLORS[class]
-    return c.r, c.g, c.b, 1
+    local color
+    if issecretvalue(class) then
+      color = C_ClassColor.GetClassColor(class)
+    elseif class then
+      color = RAID_CLASS_COLORS[class]
+    end
+
+    if color then
+      local r, g, b = color:GetRGB()
+      return r, g, b, 1
+    end
   end
 
   if cfg.useCustomColor == true and cfg.customColor then
@@ -332,17 +352,57 @@ local function CB_UpdateInterruptShield(bar, unit, cfg)
 
   bar.status:SetStatusBarColor(r, g, b, a or 1)
 
+  local isEnemyUnit = CB_IsEnemyCastUnit(unit)
+  if isEnemyUnit and cfg.grayUninterruptible ~= false then
+    local castColor = bar.__puiCastColor
+    if not castColor then
+      castColor = CreateColor(1, 1, 1, 1)
+      bar.__puiCastColor = castColor
+    end
+    castColor:SetRGBA(r, g, b, a)
+    -- Whether the cast can be interrupted can be secret, so the texture picks the color itself.
+    bar.status:GetStatusBarTexture():SetVertexColorFromBoolean(
+      bar.__puiNotInterruptible,
+      UNINTERRUPTIBLE_COLOR,
+      castColor
+    )
+  end
+
   local shieldMode = cfg.uninterruptShieldMode or "LEFT"
-  local showShield = CB_IsEnemyCastUnit(unit) and shieldMode ~= "NONE"
+  local showShield = isEnemyUnit and shieldMode ~= "NONE"
 
   bar.uninterrupt:SetShown(showShield)
   bar.uninterruptLeft:SetShown(showShield and (shieldMode == "LEFT" or shieldMode == "BOTH"))
   bar.uninterruptRight:SetShown(showShield and (shieldMode == "RIGHT" or shieldMode == "BOTH"))
 end
 
+local function CB_HideImportantGlow(bar)
+  if bar.importantGlow then
+    Glow.Hide(bar.importantGlow)
+  end
+end
+
+local function CB_UpdateImportantGlow(bar, unit, cfg)
+  if not CB_IsEnemyCastUnit(unit) or cfg.showImportantGlow == false then
+    CB_HideImportantGlow(bar)
+    return
+  end
+
+  local glow = bar.importantGlow
+  if not glow then
+    glow = Glow.Attach(bar.status, 8)
+    bar.importantGlow = glow
+  end
+
+  -- Whether the spell is important can be secret, so the glow runs on every cast and only its alpha follows it.
+  glow.root:SetAlphaFromBoolean(bar.__puiImportantCast, 1, 0)
+  Glow.Show(glow, cfg.importantGlowStyle, cfg.importantGlowColor, cfg.importantGlowDesign)
+end
+
 local function CB_HideHolderAfterOUFHide(bar)
   CB_StopTimeText(bar)
   CB_ClearCastTarget(bar)
+  CB_HideImportantGlow(bar)
 
   if bar.__puiInstantCast then
     return
@@ -544,7 +604,15 @@ local function CB_OUF_PostCastStart(element, unit, spellID, notInterruptible, di
     CB_StartTimeText(bar)
   end
 
+  bar.__puiNotInterruptible = notInterruptible
+  if bar.__puiTestPresentation then
+    bar.__puiImportantCast = not bar.__puiChanneling
+  elseif CB_IsEnemyCastUnit(resolvedUnit) then
+    bar.__puiImportantCast = C_Spell.IsSpellImportant(spellID)
+  end
+
   CB_UpdateInterruptShield(bar, resolvedUnit, cfg)
+  CB_UpdateImportantGlow(bar, resolvedUnit, cfg)
 
   if resolvedUnit == "player" and bar.__puiTestPresentation ~= true then
     CastBar:PlayerPostCastStart(element, resolvedUnit, bar, cfg, spellID, bar.__puiChanneling)
@@ -575,6 +643,7 @@ local function CB_OUF_PostCastStop(element, unit, spellID, empowerComplete)
     CB_StopTimeText(bar)
   end
   CB_ClearCastTarget(bar)
+  CB_HideImportantGlow(bar)
 
   element.__puiActiveUnit = nil
   element.__puiMissingCastSince = nil
@@ -593,6 +662,7 @@ local function CB_OUF_PostInterruptible(element, unit, spellID, notInterruptible
   local bar = element.__puiOwnerBar
   local cfg = bar.__puiState.cfg
 
+  bar.__puiNotInterruptible = notInterruptible
   CB_UpdateInterruptShield(bar, unit, cfg)
 end
 
@@ -601,6 +671,7 @@ local function CB_OUF_PostCastFail(element, unit, spellID)
 
   CB_StopTimeText(bar)
   CB_ClearCastTarget(bar)
+  CB_HideImportantGlow(bar)
 
   element.__puiActiveUnit = nil
   element.__puiMissingCastSince = nil
@@ -708,6 +779,8 @@ end
   CastBar.RefreshFromProfile = P:Def("CastBar.RefreshFromProfile", CastBar.RefreshFromProfile)
   CastBar.SetMoversVisible = P:Def("CastBar.SetMoversVisible", CastBar.SetMoversVisible)
 
+  CB_UpdateInterruptShield = P:Def("CB_UpdateInterruptShield", CB_UpdateInterruptShield)
+  CB_UpdateImportantGlow = P:Def("CB_UpdateImportantGlow", CB_UpdateImportantGlow)
   CB_OUF_PostCastStart = P:Def("CB_OUF_PostCastStart", CB_OUF_PostCastStart)
   CB_OUF_PostCastUpdate = P:Def("CB_OUF_PostCastUpdate", CB_OUF_PostCastUpdate)
   CB_OUF_PostCastStop = P:Def("CB_OUF_PostCastStop", CB_OUF_PostCastStop)
@@ -727,6 +800,8 @@ end
   CastBar.UpdateCastTarget = CB_UpdateCastTarget
   CastBar.ClearCastTarget = CB_ClearCastTarget
   CastBar.ApplyUninterruptTextureMode = CB_ApplyUninterruptTextureMode
+  CastBar.UpdateInterruptShield = CB_UpdateInterruptShield
+  CastBar.UpdateImportantGlow = CB_UpdateImportantGlow
   CastBar.SetIdleVisuals = CB_SetIdleVisuals
   CastBar.CreateTimeTextBinding = CB_CreateTimeTextBinding
   CastBar.StopTimeText = CB_StopTimeText

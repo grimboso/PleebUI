@@ -7221,6 +7221,28 @@ local function UFCB_BuildCastbarArgs(unitKey)
   args.uninterruptible = UFCB_BuildInlineArgsGroup("Uninterruptible casts", 8, {
     shield = appearance.uninterruptShieldMode, texture = appearance.uninterruptTextureMode,
   })
+  args.uninterruptible.args.shield.name = "Shield"
+  args.uninterruptible.args.texture.name = "Shield style"
+  if unitKey == "target" or unitKey == "focus" or unitKey == "boss" then
+    local gray = BuildCastbarToggle(cfg, "grayUninterruptible", "Gray bar", 1, { defaultTrue = true })
+    gray.desc = "Turn the bar gray while the cast can't be interrupted."
+    args.uninterruptible.args.gray = gray
+
+    args.important = UFCB_BuildInlineArgsGroup("Important casts", 9, {
+      showGlow = BuildCastbarToggle(cfg, "showImportantGlow", "Show glow", 1, { defaultTrue = true }),
+    })
+    args.important.args.showGlow.desc = "Add a glow to casts the game marks as important, such as deadly spells you should interrupt."
+    ns.Glow.AddOptions(args.important.args, "importantGlow", 2, {
+      name = "Glow style",
+      colorName = "Glow color",
+      defaultStyle = CastBar.defaults.profile[unitKey].importantGlowStyle,
+      defaultColor = CastBar.defaults.profile[unitKey].importantGlowColor,
+      Get = function(key) return cfg[key] end,
+      Set = function(key, value) cfg[key] = value end,
+      Refresh = function() refresh() end,
+      IsHidden = function() return cfg.showImportantGlow == false end,
+    })
+  end
   args.empowerStageColors = appearance.empowerStageColors
   if PLAYER_CLASS == "EVOKER" then
     args.empowerStageColors.order = 10
