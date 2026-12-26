@@ -18,7 +18,7 @@ do
     local fonts = {
       ["Accidental Presidency"]       = base .. "Accidental Presidency.ttf",
       ["ActionMan"]                   = base .. "ActionMan.ttf",
-      ["Arheiuhk Bd"]                 = base .. "arheiuhk_bd.ttf",
+      ["Arheiuhk Bd"]                 = base .. "ActionMan.ttf",
       ["Carlito Regular"]             = base .. "Carlito-Regular.ttf",
       ["ContinuumMedium"]             = base .. "ContinuumMedium.ttf",
       ["DieDieDie"]                   = base .. "DieDieDie.ttf",
@@ -31,7 +31,7 @@ do
       ["FiraSansCond Medium"]         = base .. "FiraSansCondensed-Medium.ttf",
       ["PleebUI"]                     = base .. "FiraSans-Heavy.ttf",
       ["FORCED SQUARE"]               = base .. "FORCED SQUARE.ttf",
-      ["FRIZQT"]                      = base .. "FRIZQT__.TTF",
+      ["FRIZQT"]                      = base .. "Expressway.ttf",
       ["Gotham Narrow Ultra"]         = base .. "gotham_narrow_ultra.ttf",
       ["HARRYP"]                      = base .. "HARRYP__.TTF",
       ["Homespun"]                    = base .. "Homespun.ttf",
@@ -58,7 +58,7 @@ do
       ["PTSansNarrow Regular"]        = base .. "PTSansNarrow-Regular.ttf",
       ["TrashHand"]                   = base .. "TrashHand.TTF",
       ["Ubuntu Arabic Regular"]       = base .. "Ubuntu Arabic Regular.otf",
-      ["Woweucn"]                     = base .. "woweucn.ttf",
+      ["Woweucn"]                     = base .. "PTSansNarrow-Bold.ttf",
     }
 
     for name, path in pairs(fonts) do

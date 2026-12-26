@@ -71,12 +71,6 @@ function Module:AddMassDisintegrateStack()
   CastBar.__puiMassDisintegrateLastGained = GetTime()
 end
 
-function Module:ResetOwnerState(owner)
-  owner.__puiMassDisintegrateStacks = tonumber(owner.__puiMassDisintegrateStacks or 0) or 0
-  owner.__puiMassDisintegrateLastGained = tonumber(owner.__puiMassDisintegrateLastGained or 0) or 0
-  owner.__puiHasTipTheScalesActive = owner.__puiHasTipTheScalesActive == true
-end
-
 function Module:ResetDeadState(owner)
   owner.__puiMassDisintegrateStacks = 0
   owner.__puiMassDisintegrateLastGained = 0
@@ -294,7 +288,6 @@ local P = select(1, ns.Pleebug:DropIn(Module, { name = "UnitFrames.CastBar.Disin
   Module.PlayerHasSpell = P:Def("Disintegrate.PlayerHasSpell", Module.PlayerHasSpell)
   Module.RefreshEnabled = P:Def("Disintegrate.RefreshEnabled", Module.RefreshEnabled)
   Module.AddMassDisintegrateStack = P:Def("Disintegrate.AddMassDisintegrateStack", Module.AddMassDisintegrateStack)
-  Module.ResetOwnerState = P:Def("Disintegrate.ResetOwnerState", Module.ResetOwnerState)
   Module.ResetDeadState = P:Def("Disintegrate.ResetDeadState", Module.ResetDeadState)
   Module.ResetClipWarning = P:Def("Disintegrate.ResetClipWarning", Module.ResetClipWarning)
   Module.IsPlayerCastElement = P:Def("Disintegrate.IsPlayerCastElement", Module.IsPlayerCastElement)

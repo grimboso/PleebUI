@@ -7,7 +7,6 @@ externals:
   PackagerLibs/AceGUI-3.0: https://repos.wowace.com/wow/ace3/trunk/AceGUI-3.0
   PackagerLibs/CallbackHandler-1.0: https://repos.wowace.com/wow/callbackhandler/trunk/CallbackHandler-1.0
   PackagerLibs/LibSharedMedia-3.0: https://repos.wowace.com/wow/libsharedmedia-3-0/trunk/LibSharedMedia-3.0
-  PackagerLibs/LibCustomGlow-1.0: https://github.com/Stanzilla/LibCustomGlow.git
   PackagerLibs/AceSerializer-3.0: https://repos.wowace.com/wow/ace3/trunk/AceSerializer-3.0
   PackagerLibs/AceAddon-3.0: https://repos.wowace.com/wow/ace3/trunk/AceAddon-3.0
   PackagerLibs/LibDeflate: https://github.com/SafeteeWoW/LibDeflate.git
@@ -36,7 +35,6 @@ move-folders:
   PleebUI/PackagerLibs/AceGUI-3.0: PleebUI/PleebUI/Libs/AceGUI-3.0
   PleebUI/PackagerLibs/CallbackHandler-1.0: PleebUI/PleebUI/Libs/CallbackHandler-1.0
   PleebUI/PackagerLibs/LibSharedMedia-3.0: PleebUI/PleebUI/Libs/LibSharedMedia-3.0
-  PleebUI/PackagerLibs/LibCustomGlow-1.0: PleebUI/PleebUI/Libs/LibCustomGlow-1.0
   PleebUI/PackagerLibs/AceSerializer-3.0: PleebUI/PleebUI/Libs/AceSerializer-3.0
   PleebUI/PackagerLibs/AceAddon-3.0: PleebUI/PleebUI/Libs/AceAddon-3.0
   PleebUI/PackagerLibs/LibDeflate: PleebUI/PleebUI/Libs/LibDeflate

@@ -525,13 +525,6 @@ function IconSettings:GetSelectedEntry(viewerKey)
   return nil
 end
 
-function IconSettings:GetOptionKey(entry)
-  if not entry or not entry.settingsKey then
-    return nil
-  end
-  return "icon_" .. tostring(entry.settingsKey):gsub("[^%w_]", "_")
-end
-
 local function TableIsEmpty(value)
   return type(value) ~= "table" or next(value) == nil
 end
@@ -687,7 +680,6 @@ IconSettings.SetPreviewState = P:Def("IconSettings:SetPreviewState", IconSetting
 IconSettings.GetPreviewState = P:Def("IconSettings:GetPreviewState", IconSettings.GetPreviewState)
 IconSettings.Select = P:Def("IconSettings:Select", IconSettings.Select)
 IconSettings.GetSelectedEntry = P:Def("IconSettings:GetSelectedEntry", IconSettings.GetSelectedEntry)
-IconSettings.GetOptionKey = P:Def("IconSettings:GetOptionKey", IconSettings.GetOptionKey)
 IconSettings.SetField = P:Def("IconSettings:SetField", IconSettings.SetField)
 IconSettings.GetField = P:Def("IconSettings:GetField", IconSettings.GetField)
 IconSettings.ResetEntry = P:Def("IconSettings:ResetEntry", IconSettings.ResetEntry)

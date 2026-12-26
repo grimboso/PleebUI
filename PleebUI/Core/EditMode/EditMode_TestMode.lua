@@ -125,19 +125,6 @@ function TestMode:RegisterParticipant(key, spec)
   return spec
 end
 
-function TestMode:UnregisterParticipant(key)
-  local participant = self.participants[key]
-  if not participant then
-    return
-  end
-
-  self:StopParticipant(key, "unregister")
-  self.participants[key] = nil
-  ns.Registry.TestModeParticipants[key] = nil
-  self.participantState[key] = nil
-  RefreshToolbar()
-end
-
 function TestMode:RegisterControl(key, spec)
   if type(key) ~= "string" or key == "" or type(spec) ~= "table" then
     return nil
@@ -2109,7 +2096,6 @@ end)
 
 local P = select(1, ns.Pleebug:DropIn(TestMode, { name = "Core.TestMode" }))
 TestMode.RegisterParticipant = P:Def("TestMode:RegisterParticipant", TestMode.RegisterParticipant)
-TestMode.UnregisterParticipant = P:Def("TestMode:UnregisterParticipant", TestMode.UnregisterParticipant)
 TestMode.RegisterControl = P:Def("TestMode:RegisterControl", TestMode.RegisterControl)
 TestMode.GetValue = P:Def("TestMode:GetValue", TestMode.GetValue)
 TestMode.SetValue = P:Def("TestMode:SetValue", TestMode.SetValue)

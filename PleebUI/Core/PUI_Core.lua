@@ -108,11 +108,6 @@ function SlashCmdList.PLEEBUI_EDIT()
   Addon:SetEditMode(not Addon:IsEditMode())
 end
 
-SLASH_PLEEBUI_DEBUG1 = "/puidbg"
-function SlashCmdList.PLEEBUI_DEBUG()
-  Addon:Slash_PUIDBG()
-end
-
 SLASH_PUI_KEYBIND1 = "/kb"
 function SlashCmdList.PUI_KEYBIND()
   LibStub("LibKeyBound-1.0"):Toggle()

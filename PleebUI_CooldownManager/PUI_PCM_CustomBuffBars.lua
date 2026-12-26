@@ -1147,8 +1147,6 @@ local function _CustomBars_RebuildAll()
   end
 end
 
-local _manualHiddenByCooldownID = {}
-local _manualHiddenBySpellID = {}
 local _glowAuraHiddenBySpellID = {}
 
 _CustomBars_IsTrackedSpellAvailable = function(cfg)
@@ -2442,9 +2440,7 @@ end
 local function _BB_RefreshViewerHiddenState()
   _BB_RebuildGlowAuraHiddenState()
 
-  local needsViewerIdentity = next(_manualHiddenByCooldownID) ~= nil
-    or next(_manualHiddenBySpellID) ~= nil
-    or next(_glowAuraHiddenBySpellID) ~= nil
+  local needsViewerIdentity = next(_glowAuraHiddenBySpellID) ~= nil
 
   if not needsViewerIdentity then
     local db = _GetStackBarsDB()
@@ -2460,35 +2456,6 @@ local function _BB_RefreshViewerHiddenState()
   _BB_ApplyViewerIconHiddenState()
 end
 
-function API.SetViewerIconHiddenByCooldownID(cooldownID, hidden)
-  local cdID = cooldownID
-  if type(cdID) == "string" then cdID = tonumber(cdID) end
-  if type(cdID) ~= "number" then return end
-
-  if hidden then
-    _manualHiddenByCooldownID[cdID] = true
-  else
-    _manualHiddenByCooldownID[cdID] = nil
-  end
-
-  _BB_RefreshViewerHiddenState()
-  ns.PCM_ReconcileNativeCDM()
-end
-
-function API.SetViewerIconHiddenBySpellID(spellID, hidden)
-  local sid = spellID
-  if type(sid) == "string" then sid = tonumber(sid) end
-  if type(sid) ~= "number" then return end
-
-  if hidden then
-    _manualHiddenBySpellID[sid] = true
-  else
-    _manualHiddenBySpellID[sid] = nil
-  end
-
-  _BB_RefreshViewerHiddenState()
-end
-
 function API.RefreshViewerHiddenState()
   _BB_RefreshViewerHiddenState()
 end
@@ -2497,14 +2464,11 @@ function API.ShouldHideViewerEntry(entry)
   if type(entry) ~= "table" then
     return false
   end
-  if _manualHiddenByCooldownID[entry.cooldownID] then
-    return true
-  end
 
   local spellIDs = entry.identitySpellIDs or {}
   for index = 1, #spellIDs do
     local spellID = spellIDs[index]
-    if _manualHiddenBySpellID[spellID] or _glowAuraHiddenBySpellID[spellID] then
+    if _glowAuraHiddenBySpellID[spellID] then
       return true
     end
   end
@@ -3201,8 +3165,6 @@ API.IsTrackedSpellAvailable = _CustomBars_IsTrackedSpellAvailable
 API.RebuildCustomBars = _BB_RebuildCustomBars
 API.RefreshCustomBarStyle = P:Def("API.RefreshCustomBarStyle", API.RefreshCustomBarStyle)
 API.DeleteCustomBar = P:Def("API.DeleteCustomBar", API.DeleteCustomBar)
-API.SetViewerIconHiddenByCooldownID = P:Def("API.SetViewerIconHiddenByCooldownID", API.SetViewerIconHiddenByCooldownID)
-API.SetViewerIconHiddenBySpellID = P:Def("API.SetViewerIconHiddenBySpellID", API.SetViewerIconHiddenBySpellID)
 API.RefreshViewerHiddenState = P:Def("API.RefreshViewerHiddenState", API.RefreshViewerHiddenState)
 API.ShouldHideViewerEntry = P:Def("API.ShouldHideViewerEntry", API.ShouldHideViewerEntry)
 API.RefreshAfterTalentSwap = P:Def("API.RefreshAfterTalentSwap", API.RefreshAfterTalentSwap)

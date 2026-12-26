@@ -1311,15 +1311,6 @@ local function _PRD_AppendStackKey(order, seen, key)
   seen[key] = true
 end
 
-function M:IsSecondaryResourceEnabled(resourceKey)
-  local db = self.db and self.db.profile
-  if not db or not db.secondary then
-    return false
-  end
-
-  return ns.PRDSecondary:GetResourceSettings(db, resourceKey).enabled ~= false
-end
-
 function M:SetSecondaryResourceEnabled(resourceKey, enabled, specID)
   local db = self.db and self.db.profile
   if not db or not db.secondary or type(resourceKey) ~= "string" then
@@ -2544,7 +2535,6 @@ end
   M.LayoutAttachedBars = P:Def("LayoutAttachedBars", M.LayoutAttachedBars)
   M.CreateFrames = P:Def("CreateFrames", M.CreateFrames)
   _PRD_AppendStackKey = P:Def("_PRD_AppendStackKey", _PRD_AppendStackKey)
-  M.IsSecondaryResourceEnabled = P:Def("IsSecondaryResourceEnabled", M.IsSecondaryResourceEnabled)
   M.SetSecondaryResourceEnabled = P:Def("SetSecondaryResourceEnabled", M.SetSecondaryResourceEnabled)
   M.NormalizeStackOrder = P:Def("NormalizeStackOrder", M.NormalizeStackOrder)
   M.GetStackOrder = P:Def("GetStackOrder", M.GetStackOrder)

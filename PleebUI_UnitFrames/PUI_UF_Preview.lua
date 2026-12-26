@@ -639,20 +639,6 @@ local function IsDispelPreviewOptionsPath(path)
     and path[3] == "dispels"
 end
 
-function Preview.IsAuraManagerOptionsPath(path)
-  if type(path) ~= "table" or path[1] ~= "unitframes" then
-    return false
-  end
-
-  if path[2] == "player" and path[3] == "pet" then
-    return path[4] == "auras" and path[5] == "customDisplays"
-  end
-
-  return AURA_MANAGER_UNITS[path[2]] == true
-    and path[3] == "auras"
-    and path[4] == "customDisplays"
-end
-
 local function GetAuraManagerPathSelection(path)
   local categoryIndex = type(path) == "table"
     and path[2] == "player"
@@ -3835,7 +3821,6 @@ EnableAuraPreviewDurationUpdates = P:Def("EnableAuraPreviewDurationUpdates", Ena
 IsUnitFrameOverviewPath = P:Def("IsUnitFrameOverviewPath", IsUnitFrameOverviewPath)
 GetAuraManagerUnitKey = P:Def("GetAuraManagerUnitKey", GetAuraManagerUnitKey)
 Preview.IsUnitFramesOptionsPath = P:Def("Preview:IsUnitFramesOptionsPath", Preview.IsUnitFramesOptionsPath)
-Preview.IsAuraManagerOptionsPath = P:Def("Preview:IsAuraManagerOptionsPath", Preview.IsAuraManagerOptionsPath)
 GetAuraManagerPathSelection = P:Def("GetAuraManagerPathSelection", GetAuraManagerPathSelection)
 GetAuraManagerPreviewContext = P:Def("GetAuraManagerPreviewContext", GetAuraManagerPreviewContext)
 GetPreviewAuraSample = P:Def("GetPreviewAuraSample", GetPreviewAuraSample)

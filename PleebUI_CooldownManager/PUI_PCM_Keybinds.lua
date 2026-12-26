@@ -130,11 +130,6 @@ local function _KB_FormatKeybind(key)
   return result
 end
 
-local function _KB_IsAbilityViewerKey(viewerKey)
-  return viewerKey == "EssentialCooldownViewer"
-    or viewerKey == "UtilityCooldownViewer"
-end
-
 local _KB_SLOTS_PER_PAGE = 12
 
 local _KB_BAR_COMMANDS = {
@@ -1240,28 +1235,6 @@ function PCMKeybinds:GetForEntry(entry, runtimeRecord)
   return nil
 end
 
-function Cooldowns:ApplyKeybindTextRulesNow(viewerKey)
-  if not (ns.PCM_IsModuleEnabledFast() == true) then
-    return
-  end
-
-  _KB_UpdateConsumerState()
-  ns.PCMAbilityRuntime:RefreshKeybinds()
-  Cooldowns:ConsumableTracker_RefreshKeybinds()
-end
-
-function Cooldowns:GetKeybindsEnabled(viewerKey)
-  return _KB_IsAbilityViewerKey(viewerKey) and self:GetKeybindTextEnabled(viewerKey) == true
-end
-
-function Cooldowns:SetKeybindsEnabled(viewerKey, enabled)
-  if not _KB_IsAbilityViewerKey(viewerKey) then
-    return
-  end
-
-  self:SetKeybindTextEnabled(viewerKey, enabled == true)
-end
-
 function Cooldowns.RefreshKeybinds()
   if not (ns.PCM_IsModuleEnabledFast() == true) then
     return
@@ -1303,14 +1276,8 @@ function Cooldowns:_Keybinds_Disable()
   wipe(_kbActionSlotID)
 end
 
-function Cooldowns:_Keybinds_RefreshIconSettings(viewerKey)
-  _KB_UpdateConsumerState()
-  ns.PCMAbilityRuntime:RefreshKeybinds()
-end
-
 
 _KB_FormatKeybind = P:Def("_KB_FormatKeybind", _KB_FormatKeybind)
-_KB_IsAbilityViewerKey = P:Def("_KB_IsAbilityViewerKey", _KB_IsAbilityViewerKey)
 _KB_RefreshBarTopology = P:Def("_KB_RefreshBarTopology", _KB_RefreshBarTopology)
 _KB_IsMappedActionSlot = P:Def("_KB_IsMappedActionSlot", _KB_IsMappedActionSlot)
 _KB_InvalidateBindings = P:Def("_KB_InvalidateBindings", _KB_InvalidateBindings)
@@ -1330,9 +1297,6 @@ Cooldowns.GetItemKeybind = P:Def("Cooldowns:GetItemKeybind", Cooldowns.GetItemKe
 Cooldowns.GetEquipmentSlotKeybind = P:Def("Cooldowns:GetEquipmentSlotKeybind", Cooldowns.GetEquipmentSlotKeybind)
 Cooldowns.GetKeybindTextEnabled = P:Def("Cooldowns:GetKeybindTextEnabled", Cooldowns.GetKeybindTextEnabled)
 Cooldowns.SetKeybindTextEnabled = P:Def("Cooldowns:SetKeybindTextEnabled", Cooldowns.SetKeybindTextEnabled)
-Cooldowns.ApplyKeybindTextRulesNow = P:Def("Cooldowns:ApplyKeybindTextRulesNow", Cooldowns.ApplyKeybindTextRulesNow)
-Cooldowns.GetKeybindsEnabled = P:Def("Cooldowns:GetKeybindsEnabled", Cooldowns.GetKeybindsEnabled)
-Cooldowns.SetKeybindsEnabled = P:Def("Cooldowns:SetKeybindsEnabled", Cooldowns.SetKeybindsEnabled)
 _KB_HasActiveConsumer = P:Def("_KB_HasActiveConsumer", _KB_HasActiveConsumer)
 _KB_DoRefresh = P:Def("_KB_DoRefresh", _KB_DoRefresh)
 _KB_OnRefreshFrameUpdate = P:Def("_KB_OnRefreshFrameUpdate", _KB_OnRefreshFrameUpdate)
@@ -1346,7 +1310,6 @@ _KB_OnEvent = P:Def("_KB_OnEvent", _KB_OnEvent)
 Cooldowns.RefreshKeybinds = P:Def("Cooldowns:RefreshKeybinds", Cooldowns.RefreshKeybinds)
 Cooldowns._Keybinds_Enable = P:Def("Cooldowns:_Keybinds_Enable", Cooldowns._Keybinds_Enable)
 Cooldowns._Keybinds_Disable = P:Def("Cooldowns:_Keybinds_Disable", Cooldowns._Keybinds_Disable)
-Cooldowns._Keybinds_RefreshIconSettings = P:Def("Cooldowns:_Keybinds_RefreshIconSettings", Cooldowns._Keybinds_RefreshIconSettings)
 
 _kbEventFrame:SetScript("OnUpdate", _KB_OnRefreshFrameUpdate)
 _kbEventFrame:SetScript("OnEvent", _KB_OnEvent)
