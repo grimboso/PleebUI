@@ -38,8 +38,8 @@ local Addon = AceAddon:NewAddon(ADDON_NAME, "NumyAceEvent-3.0")
 ns.Addon = Addon
 Addon.ModuleNamespace = ns
 
-function Addon:Print()
-  -- Temporarily suppress addon messages while isolating incoming-whisper taint.
+function Addon:Print(message)
+  DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99" .. ADDON_NAME .. "|r: " .. message)
 end
 
 function Addon:PUI_ResetAndReload(resetFn)
