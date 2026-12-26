@@ -210,8 +210,16 @@ local function _ClearSecondaryStructure(self)
 end
 
 
+function Secondary.GetBorderThicknessForHeight(borderSize, height)
+  local maximum = Pixel.Round(math.max(0, (height - Pixel.GetOnePixel()) * 0.5))
+  return math.min(Pixel.Round(borderSize), maximum)
+end
+
 local function _GetSecondaryBorderThickness(self)
   local config = self.secondaryResourceConfig
+  if config.timerHeight > 0 then
+    return Secondary.GetBorderThicknessForHeight(config.style.borderSize, Pixel.Round(config.height))
+  end
   return self:GetBarBorderThickness(config.style, self.secondary)
 end
 
@@ -234,9 +242,12 @@ local function _GetTrackedResourceBarFrame(parent, config, visible)
     parent._puiTrackedResourceBarFrame = barFrame
   end
 
+  local timerHeight = config and config.timerHeight or 0
+  local topOffset = timerHeight > 0 and config.behavior.timerPosition == "ABOVE" and timerHeight or 0
+  local bottomOffset = timerHeight - topOffset
   local leftOffset = 0
   if _TrackedSpellIconIsShown(config, visible) then
-    local iconSize = Pixel.Round(parent:GetHeight())
+    local iconSize = Pixel.Round(parent:GetHeight() - timerHeight)
     if iconSize < 1 then
       iconSize = Pixel.Round(config.height or 15)
     end
@@ -244,11 +255,16 @@ local function _GetTrackedResourceBarFrame(parent, config, visible)
     leftOffset = iconSize + Pixel.Round(config.iconGap or 0)
   end
 
-  if barFrame._puiLeftOffset ~= leftOffset then
+  if barFrame._puiLeftOffset ~= leftOffset
+    or barFrame._puiTopOffset ~= topOffset
+    or barFrame._puiBottomOffset ~= bottomOffset
+  then
     barFrame._puiLeftOffset = leftOffset
+    barFrame._puiTopOffset = topOffset
+    barFrame._puiBottomOffset = bottomOffset
     barFrame:ClearAllPoints()
-    barFrame:SetPoint("TOPLEFT", parent, "TOPLEFT", leftOffset, 0)
-    barFrame:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
+    barFrame:SetPoint("TOPLEFT", parent, "TOPLEFT", leftOffset, -topOffset)
+    barFrame:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, bottomOffset)
   end
 
   local strata = parent:GetFrameStrata()
@@ -557,7 +573,7 @@ local function _UpdateTrackedSpellIcon(self, parent, config, visible)
     return
   end
 
-  _GetTrackedResourceBarFrame(parent, config, true)
+  local barFrame = _GetTrackedResourceBarFrame(parent, config, true)
 
   if not iconFrame then
     iconFrame = CreateFrame("Frame", nil, parent)
@@ -573,7 +589,7 @@ local function _UpdateTrackedSpellIcon(self, parent, config, visible)
   end
 
   local style = config.style
-  local size = Pixel.Round(parent:GetHeight())
+  local size = Pixel.Round(parent:GetHeight() - config.timerHeight)
   if size < 1 then
     size = Pixel.Round(config.height or 15)
   end
@@ -600,7 +616,7 @@ local function _UpdateTrackedSpellIcon(self, parent, config, visible)
   local borderColor = self:GetBarBorderColor(style)
 
   iconFrame:ClearAllPoints()
-  iconFrame:SetPoint("LEFT", parent, "LEFT", 0, 0)
+  iconFrame:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -barFrame._puiTopOffset)
   iconFrame:SetSize(size, size)
   local borderSize = self:GetBarBorderThickness(style, iconFrame)
   iconFrame:SetFrameStrata(parentStrata)

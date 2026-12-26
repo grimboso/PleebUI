@@ -1226,6 +1226,7 @@ ResolveStackColorThresholdColor = P:Def(
   "AuraWidget.ResolveStackColorThresholdColor",
   ResolveStackColorThresholdColor
 )
+AuraWidget.ResolveStackColorThresholdColor = ResolveStackColorThresholdColor
 FeedApplicationThresholds = P:Def(
   "AuraWidget.FeedApplicationThresholds",
   FeedApplicationThresholds

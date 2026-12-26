@@ -45,9 +45,10 @@ end
 local function ResolveMaximum(definition, deferSecretAuraMaximum, specID)
   local resolvedMax = tonumber(definition.max) or 0
 
-  if definition.configurableMaximum then
-    local settings = Secondary:GetResourceSettings(M.db.profile, definition.resourceKey, PLAYER_CLASS, specID)
-    resolvedMax = settings.behavior.stackCeiling
+  local behavior = definition.configurableMaximum
+    and Secondary:GetResourceSettings(M.db.profile, definition.resourceKey, PLAYER_CLASS, specID).behavior
+  if behavior and behavior.autoMaximum ~= true then
+    resolvedMax = behavior.stackCeiling
   elseif definition.knownMaxSpellID then
     if C_SpellBook.IsSpellKnown(definition.knownMaxSpellID) then
       resolvedMax = tonumber(definition.maxWhenKnown) or resolvedMax
@@ -143,6 +144,9 @@ local function BuildResourceConfigStateKey(config)
     behavior.chargedColor[1], behavior.chargedColor[2], behavior.chargedColor[3], behavior.chargedColor[4],
     behavior.fiveBarStyle and 1 or 0,
     behavior.overflowColor[1], behavior.overflowColor[2], behavior.overflowColor[3], behavior.overflowColor[4],
+    config.timerHeight, behavior.timerPosition, behavior.timerBorderSize,
+    behavior.timerBorderColor[1], behavior.timerBorderColor[2], behavior.timerBorderColor[3], behavior.timerBorderColor[4],
+    behavior.timerColor[1], behavior.timerColor[2], behavior.timerColor[3], behavior.timerColor[4],
   }, "|")
 end
 
@@ -224,6 +228,7 @@ local function ResolveResourceConfig(profile, definition, specID)
     thresholdGlowKey = "PUI_PRD_THRESHOLD_" .. definition.resourceKey,
     detached = settings.detached == true,
     height = tonumber(appearance.height) or 15,
+    timerHeight = definition.timerSpellIDs and sourceBehavior.showTimer and ns.Pixel.Round(sourceBehavior.timerHeight) or 0,
     width = tonumber(settings.width) or shared.width or profile.size.width or 240,
     anchor = {
       point = sourceAnchor.point,
@@ -285,6 +290,10 @@ local function ResolveResourceConfig(profile, definition, specID)
       chargedColor = CopyColor(sourceBehavior.chargedColor, 0.44, 0.77, 1, 1),
       fiveBarStyle = definition.resourceKey == "MAELSTROM_WEAPON" and sourceBehavior.fiveBarStyle == true,
       overflowColor = CopyColor(sourceBehavior.overflowColor, 1, 0.6, 0.2, 1),
+      timerPosition = sourceBehavior.timerPosition or "BELOW",
+      timerBorderSize = tonumber(sourceBehavior.timerBorderSize) or 1,
+      timerBorderColor = CopyColor(sourceBehavior.timerBorderColor, 0.20, 0.20, 0.24, 1),
+      timerColor = CopyColor(sourceBehavior.timerColor, 0.90, 0.75, 1, 1),
     },
     cues = {
       desaturateMode = sourceCues.desaturateMode or "NONE",
@@ -384,6 +393,20 @@ local function IsResourceVisibilityAllowed(resource)
   return true
 end
 
+local function IsSpellOverridden(override)
+  return C_Spell.GetOverrideSpell(override.spellID) == override.overrideSpellID
+end
+
+local function IsResourceActive(resource)
+  if resource.config.visibilityMode ~= "ACTIVE" then
+    return true
+  end
+
+  local definition = resource.definition
+  return IsSpellOverridden(definition.activeOverride)
+    or resource.config.timerHeight > 0 and IsSpellOverridden(definition.timerOverride)
+end
+
 function M:GetSecondaryDefinition()
   local profile = self.db.profile
   local revision = self._puiRuntimeConfigRevision or 0
@@ -411,6 +434,7 @@ function M:GetSecondaryDefinition()
   for index = 1, #resources do
     local resource = resources[index]
     resource.visible = IsResourceVisibilityAllowed(resource)
+    resource.active = IsResourceActive(resource)
     hasVisibleResources = hasVisibleResources or resource.visible
   end
   self._puiSecondaryHasVisibleResources = hasVisibleResources
@@ -474,6 +498,8 @@ IsDefinitionEnabled = P:Def("IsDefinitionEnabled", IsDefinitionEnabled)
 ResolveMaximum = P:Def("ResolveMaximum", ResolveMaximum)
 Secondary.ResolveMaximum = ResolveMaximum
 IsResourceVisibilityAllowed = P:Def("IsResourceVisibilityAllowed", IsResourceVisibilityAllowed)
+IsResourceActive = P:Def("IsResourceActive", IsResourceActive)
+Secondary.IsResourceActive = IsResourceActive
 BuildResourceConfigStateKey = P:Def("BuildResourceConfigStateKey", BuildResourceConfigStateKey)
 BuildResourceConfigStructureKey = P:Def(
   "BuildResourceConfigStructureKey",

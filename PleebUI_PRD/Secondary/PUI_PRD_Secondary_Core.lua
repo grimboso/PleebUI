@@ -82,7 +82,7 @@ local function ConfigureSecondaryCues(owner)
     local frame = resource.frame
     local config = resource.config
 
-    if owner.secondaryUsesCustom == true and resource.visible and frame and config then
+    if owner.secondaryUsesCustom == true and resource.visible and resource.active and frame and config then
       Secondary.ConfigureResourceBuffCue(owner, frame, config)
     elseif frame and config then
       Secondary.StopResourceCues(owner, frame, config)

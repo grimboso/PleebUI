@@ -1161,6 +1161,50 @@ local function PRDPreview_Triangle(now, period)
   return (1 - phase) * 2
 end
 
+local function PRDPreview_GetBarExtent(bar)
+  local config = bar.__puiPreviewConfig
+  local timerHeight = config and config.timerHeight or 0
+  local topOffset = timerHeight > 0 and config.behavior.timerPosition == "ABOVE" and timerHeight or 0
+  return bar.frame:GetHeight() + timerHeight, topOffset
+end
+
+local function PRDPreview_LayoutTimer(bar, config)
+  local timer = bar.__puiTimer
+  if config.timerHeight <= 0 then
+    if timer then
+      timer:Hide()
+    end
+    return
+  end
+
+  if not timer then
+    timer = CreateFrame("Frame", nil, bar.frame)
+    timer.background = timer:CreateTexture(nil, "BACKGROUND")
+    timer.background:SetAllPoints(timer)
+    timer.fill = timer:CreateTexture(nil, "ARTWORK")
+    bar.__puiTimer = timer
+  end
+
+  local behavior = config.behavior
+  local above = behavior.timerPosition == "ABOVE"
+  local point, relativePoint = above and "BOTTOM" or "TOP", above and "TOP" or "BOTTOM"
+  timer:ClearAllPoints()
+  timer:SetPoint(point .. "LEFT", bar.frame, relativePoint .. "LEFT", 0, 0)
+  timer:SetPoint(point .. "RIGHT", bar.frame, relativePoint .. "RIGHT", 0, 0)
+  timer:SetHeight(config.timerHeight)
+  timer.background:SetColorTexture(unpack(config.style.bgColor))
+
+  local inset = ns.PRDSecondary.GetBorderThicknessForHeight(behavior.timerBorderSize, config.timerHeight)
+  timer.inset = inset
+  timer.fill:ClearAllPoints()
+  timer.fill:SetPoint("TOPLEFT", timer, "TOPLEFT", inset, -inset)
+  timer.fill:SetPoint("BOTTOMLEFT", timer, "BOTTOMLEFT", inset, inset)
+  timer.fill:SetTexture(PRDPreview_FetchStatusbar(config.texture))
+  timer.fill:SetVertexColor(unpack(behavior.timerColor))
+  ns.Modules.PRD:ApplyBarBorder(timer, inset, behavior.timerBorderColor)
+  timer:Show()
+end
+
 local function PRDPreview_UpdateSecondaryBar(
   bar,
   definition,
@@ -1329,6 +1373,12 @@ local function PRDPreview_UpdateSecondaryBar(
   if bar.__puiBuffGlow then
     bar.__puiBuffGlow.root:SetShown(buffActive)
   end
+  if config.timerHeight > 0 then
+    local timer = bar.__puiTimer
+    local remaining = sample or 1 - (now % 9) / 9
+    timer.fill:SetShown(remaining > 0)
+    timer.fill:SetWidth(math_max(1, (timer:GetWidth() - timer.inset * 2) * remaining))
+  end
   if buffActive and ns.PRDSecondary.ShouldShowApplicationCountdown(config) then
     bar.__puiApplicationCountdownReady = true
   end
@@ -1353,6 +1403,8 @@ local function PRDPreview_ConfigureSecondaryMode(
       definition
     ),
   }
+
+  PRDPreview_LayoutTimer(bar, config)
 
   local segmented =
     config.behavior.fiveBarStyle
@@ -1675,7 +1727,7 @@ local function PRDPreview_RefreshLayout(box)
     if index > 1 then
       attachedHeight = attachedHeight + entry.gapBefore
     end
-    attachedHeight = attachedHeight + entry.bar.frame:GetHeight()
+    attachedHeight = attachedHeight + PRDPreview_GetBarExtent(entry.bar)
   end
   local attachedRoot = box.__puiPRDPreviewAttachedRoot
   attachedHeight = attachedHeight + ns.PRDForeverExtras.LayoutPreview(box, attachedRoot, profile, attachedHeight)
@@ -1704,11 +1756,12 @@ local function PRDPreview_RefreshLayout(box)
       end
 
       local frame = entry.bar.frame
+      local height, topOffset = PRDPreview_GetBarExtent(entry.bar)
       frame:SetParent(attachedRoot)
       frame:ClearAllPoints()
-      frame:SetPoint("TOP", attachedRoot, "TOP", 0, -cursorY)
+      frame:SetPoint("TOP", attachedRoot, "TOP", 0, -cursorY - topOffset)
       frame:SetWidth(stackWidth)
-      cursorY = cursorY + frame:GetHeight()
+      cursorY = cursorY + height
     end
   else
     attachedRoot:Hide()
@@ -1738,11 +1791,12 @@ local function PRDPreview_RefreshLayout(box)
 
   for _, entry in ipairs(detached) do
     local frame = entry.bar.frame
+    local height, topOffset = PRDPreview_GetBarExtent(entry.bar)
     cursorY = cursorY + PRD_PREVIEW_DETACHED_GAP
     frame:SetParent(layout)
     frame:ClearAllPoints()
-    frame:SetPoint("TOP", layout, "TOP", 0, -cursorY)
-    cursorY = cursorY + frame:GetHeight()
+    frame:SetPoint("TOP", layout, "TOP", 0, -cursorY - topOffset)
+    cursorY = cursorY + height
     maxWidth = math_max(maxWidth, frame:GetWidth())
   end
 
@@ -4253,6 +4307,85 @@ do
           Addon:ApplyOptionsChange("PRD", { secondaryAppearance = true })
         end,
       }
+    elseif resourceKey == "VOID_VOLLEY" then
+      args.autoMaximum = {
+        type = "toggle", name = "Set maximum from talents", order = 1,
+        desc = "Matches the number of segments to your talents.",
+        get = function() return behavior.autoMaximum end,
+        set = function(_, value)
+          behavior.autoMaximum = value
+          Addon:ApplyOptionsChange("PRD", { secondaryRebuild = true })
+        end,
+      }
+      args.stackCeiling = {
+        type = "range", name = "Maximum charges", order = 2,
+        desc = "The number of Void Volley charges that fills the bar.",
+        min = 1, max = 10, step = 1,
+        arg = { puiDisabledReason = "Turn off Set maximum from talents first." },
+        disabled = function() return behavior.autoMaximum end,
+        get = function() return behavior.stackCeiling end,
+        set = function(_, value)
+          behavior.stackCeiling = value
+          Addon:ApplyOptionsChange("PRD", { secondaryRebuild = true })
+        end,
+      }
+      args.showTimer = {
+        type = "toggle", name = "Show Voidform timer", order = 3,
+        desc = "Adds a separate bar with the remaining Voidform time.",
+        get = function() return behavior.showTimer end,
+        set = function(_, value)
+          behavior.showTimer = value
+          Addon:ApplyOptionsChange("PRD", { secondaryAppearance = true })
+        end,
+      }
+      args.timerPosition = {
+        type = "select", name = "Timer position", order = 4,
+        values = { ABOVE = "Above the charges", BELOW = "Below the charges" },
+        disabled = function() return not behavior.showTimer end,
+        get = function() return behavior.timerPosition end,
+        set = function(_, value)
+          behavior.timerPosition = value
+          Addon:ApplyOptionsChange("PRD", { secondaryAppearance = true })
+        end,
+      }
+      args.timerBorderSize = {
+        type = "range", name = "Timer border thickness", order = 7,
+        min = 0, max = 12, step = 1,
+        disabled = function() return not behavior.showTimer end,
+        get = function() return behavior.timerBorderSize end,
+        set = function(_, value)
+          behavior.timerBorderSize = value
+          Addon:ApplyOptionsChange("PRD", { secondaryAppearance = true })
+        end,
+      }
+      args.timerBorderColor = {
+        type = "color", name = "Timer border color", hasAlpha = true, order = 8,
+        disabled = function() return not behavior.showTimer end,
+        get = function() return unpack(behavior.timerBorderColor) end,
+        set = function(_, r, g, b, a)
+          behavior.timerBorderColor = { r, g, b, a }
+          Addon:ApplyOptionsChange("PRD", { secondaryAppearance = true })
+        end,
+      }
+      args.timerHeight = {
+        type = "range", name = "Timer height", order = 5,
+        min = 1, max = 20, step = 1,
+        disabled = function() return not behavior.showTimer end,
+        get = function() return behavior.timerHeight end,
+        set = function(_, value)
+          behavior.timerHeight = value
+          Addon:ApplyOptionsChange("PRD", { secondaryAppearance = true })
+        end,
+      }
+      args.timerColor = {
+        type = "color", name = "Timer color", hasAlpha = true, order = 6,
+        disabled = function() return not behavior.showTimer end,
+        get = function() return unpack(behavior.timerColor) end,
+        set = function(_, r, g, b, a)
+          behavior.timerColor = { r, g, b, a }
+          Addon:ApplyOptionsChange("PRD", { secondaryAppearance = true })
+        end,
+      }
     end
     if next(args) then
       return { type = "group", name = "Resource behaviour", order = 5, inline = true, args = args }
@@ -5153,6 +5286,11 @@ do
         Addon:ApplyOptionsChange("PRD", { secondaryVisibility = true })
       end,
     }
+    if definition.activeOverride then
+      args.feature.args.visibility.values.ACTIVE = "While " .. resource.name .. " is up"
+      args.feature.args.visibility.desc = "While " .. resource.name
+        .. " is up hides the bar without the buff. With the Voidform timer on, the bar also stays for all of Voidform."
+    end
     args.enabled = nil
     local arranged = PRD_ArrangePresentationArgs(args, "layout", state, resource.key, settings)
     if resource.key == "RUNES" then

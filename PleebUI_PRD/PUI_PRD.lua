@@ -1143,8 +1143,6 @@ function M:ApplyOuterBorder()
     self._puiOuterBorder = border
   end
 
-  border:ClearAllPoints()
-  border:SetAllPoints(self.frame)
   border:SetFrameStrata(self.frame:GetFrameStrata())
   border:SetFrameLevel((self.frame:GetFrameLevel() or 0) + 100)
   border:SetAlpha(1)
@@ -1155,9 +1153,14 @@ function M:ApplyOuterBorder()
     return
   end
 
+  border:ClearAllPoints()
+  border:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 0, 0)
+  border:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", 0, 0)
+  border:SetHeight(self._puiAttachedHeight)
+
   local thickness = self:GetBarBorderThickness(
     { borderSize = config.size },
-    self.frame
+    border
   )
   self:ApplyBarBorder(border, thickness, config.color)
   border:Show()
@@ -1464,6 +1467,37 @@ local function _AddPRDLayoutSlot(activeStack, count, key, record)
   return count
 end
 
+-- The root keeps its full size while a bar is inactive, so attached movers stay in place.
+function M:LayoutAttachedBars()
+  local resourceByKey = self.secondaryResourceByKey or {}
+  local count = 0
+  local currentTop = 0
+  local previousKey
+
+  for _, rec in ipairs(_PRD_LAYOUT_ACTIVE) do
+    local resource = resourceByKey[rec.key]
+    if not resource or resource.active then
+      if previousKey then
+        currentTop = currentTop + self:GetStackGap(previousKey, rec.key)
+      end
+
+      local barFrame = rec.frame
+      barFrame:ClearAllPoints()
+      barFrame:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 0, -currentTop)
+      barFrame:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", 0, -currentTop)
+      barFrame:SetHeight(rec.height)
+      currentTop = currentTop + rec.height
+      previousKey = rec.key
+      count = count + 1
+    end
+  end
+
+  local accessoryHeight = self._puiAccessoryHeight
+  self._puiAttachedCount = count + (accessoryHeight > 0 and 1 or 0)
+  self._puiAttachedHeight = currentTop + accessoryHeight
+  self:ApplyOuterBorder()
+end
+
 function M:ApplyLayout()
   if not self.frame then
     return
@@ -1514,7 +1548,7 @@ function M:ApplyLayout()
     end
 
     record.frame = resource.frame
-    record.height = Pixel.Round(config and config.height or 15)
+    record.height = Pixel.Round(config.height) + config.timerHeight
     record.hidden = not secondaryOn or resource.visible ~= true
     record.detached = config and config.detached == true or false
   end
@@ -1557,7 +1591,7 @@ function M:ApplyLayout()
   end
   local extraHeight = ns.PRDForeverExtras.Layout(self, db, swingHeight)
   local accessoryHeight = swingHeight + extraHeight
-  self._puiAttachedCount = n + (accessoryHeight > 0 and 1 or 0)
+  self._puiAccessoryHeight = accessoryHeight
 
   local stackWidth = savedStackWidth
   local anchor = db.anchor
@@ -1576,19 +1610,6 @@ function M:ApplyLayout()
     self.frame:SetPoint(point, UIParent, relPoint, ax, ay)
     self.frame:SetSize(stackWidth, totalHeight + accessoryHeight)
     self.frame:Show()
-
-    local currentTop = 0
-    for _, rec in ipairs(activeStack) do
-      local barFrame = rec.frame
-      local height = rec.height
-
-      currentTop = currentTop + (rec.gapBefore or 0)
-      barFrame:ClearAllPoints()
-      barFrame:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 0, -currentTop)
-      barFrame:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", 0, -currentTop)
-      barFrame:SetHeight(height)
-      currentTop = currentTop + height
-    end
   else
     self.frame:ClearAllPoints()
     local relPoint = anchor.relPoint or point
@@ -1596,6 +1617,7 @@ function M:ApplyLayout()
     self.frame:SetSize(stackWidth, math.max(1, accessoryHeight))
     self.frame:Show()
   end
+  self:LayoutAttachedBars()
 
   if healthDetached and self.health then
     if hideHealth then
@@ -1673,7 +1695,7 @@ function M:ApplyLayout()
   for index = 1, #resources do
     local resource = resources[index]
     if resource.frame then
-      resource.frame:SetShown(secondaryOn and resource.visible == true)
+      resource.frame:SetShown(secondaryOn and resource.visible == true and resource.active)
     end
   end
 
@@ -1682,7 +1704,6 @@ function M:ApplyLayout()
   else
     ns.PRDSecondary.UpdateTrackedSpellIcons(self)
   end
-  self:ApplyOuterBorder()
   self:RefreshPrimaryTicks()
 
   FrameUtil.RefreshSmartSnapState("PRD")
@@ -2486,6 +2507,7 @@ end
   M.GetBarBorderColor = P:Def("GetBarBorderColor", M.GetBarBorderColor)
   M.ApplyBarBorder = P:Def("ApplyBarBorder", M.ApplyBarBorder)
   M.ApplyOuterBorder = P:Def("ApplyOuterBorder", M.ApplyOuterBorder)
+  M.LayoutAttachedBars = P:Def("LayoutAttachedBars", M.LayoutAttachedBars)
   M.CreateFrames = P:Def("CreateFrames", M.CreateFrames)
   _PRD_AppendStackKey = P:Def("_PRD_AppendStackKey", _PRD_AppendStackKey)
   M.IsSecondaryResourceEnabled = P:Def("IsSecondaryResourceEnabled", M.IsSecondaryResourceEnabled)

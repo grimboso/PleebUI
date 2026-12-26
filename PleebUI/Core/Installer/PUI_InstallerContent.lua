@@ -69,7 +69,7 @@ local specGuides = {
   PRIEST = {
     { "Discipline", "Primary power", "Healing indicators and optional effect trackers have separate settings." },
     { "Holy", "Lightweaver", "This tracked effect can depend on your current talents." },
-    { "Shadow", "Primary power; alternate Mana", "Alternate Mana is not a new class resource." },
+    { "Shadow", "Alternate Mana; Void Volley", "Void Volley is a tracked effect and appears while the buff or Voidform is active." },
   },
   ROGUE = {
     { "Assassination", "Combo Points", "Charged points and ordinary segment fill are separate." },

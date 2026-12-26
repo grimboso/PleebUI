@@ -51,6 +51,7 @@ local RESOURCE_NAMES = {
   OVERFLOWING_MAELSTROM = "Overflowing Maelstrom",
   SHEILUNS_GIFT = "Sheilun's Gift",
   LIGHTWEAVER = "Lightweaver",
+  VOID_VOLLEY = "Void Volley",
   SWEEPING_STRIKES = "Sweeping Strikes",
   IRONFUR = "Ironfur",
   WHIRLWIND_STACKS = "Whirlwind stacks",
@@ -357,7 +358,33 @@ local DEFINITIONS = {
         countDisplayDescription = "Show Lightweaver charges on the Prayer of Healing icon, the PRD bar, both, or neither.",
         forceContinuous = true,
       },
-      [258] = ALTERNATE_MANA,
+      [258] = {
+        resources = {
+          ALTERNATE_MANA,
+          {
+            adapter = "AURA_STACKS",
+            resourceKey = "VOID_VOLLEY",
+            configurableMaximum = true,
+            token = "VOID_VOLLEY",
+            unit = "player",
+            filter = "HELPFUL|PLAYER",
+            texture = "Pleebar",
+            defaultColor = { 0.55, 0.30, 0.95, 1.00 },
+            max = 3,
+            -- Improved Voidform adds two uses before 12.2.
+            knownMaxSpellID = 341240,
+            maxWhenKnown = ns.Client.IsRetail122 and 3 or 5,
+            maxWhenUnknown = 3,
+            maximumApplications = 10,
+            auraSpellIDs = { 1242171, 1279437 },
+            timerSpellIDs = { [194249] = true },
+            -- Aura state is secret in combat; the spell overrides these auras apply are not.
+            activeOverride = { spellID = 228260, overrideSpellID = 1242173 },
+            timerOverride = { spellID = 232698, overrideSpellID = 194249 },
+            forceContinuous = true,
+          },
+        },
+      },
     },
   },
 
@@ -733,6 +760,7 @@ local RESOURCE_OPTIONS_BY_CLASS = {
   },
   PRIEST = {
     { key = "LIGHTWEAVER", name = "Lightweaver", category = "TRACKED_EFFECT", specIDs = { [257] = true } },
+    { key = "VOID_VOLLEY", name = "Void Volley", category = "TRACKED_EFFECT", specIDs = { [258] = true } },
   },
   SHAMAN = {
     { key = "MAELSTROM_WEAPON", name = "Maelstrom Weapon", category = "TRACKED_EFFECT", specIDs = { [263] = true } },
@@ -813,7 +841,9 @@ function Secondary:GetResourceSettings(profile, resourceKey, classToken, specID,
     settings.enabled = definition.defaultEnabled ~= false
       and (not definition.legacySpecID or definition.legacySpecID == specID)
   end
-  if settings.visibilityMode == nil then settings.visibilityMode = "ALWAYS" end
+  if settings.visibilityMode == nil then
+    settings.visibilityMode = resourceKey == "VOID_VOLLEY" and "ACTIVE" or "ALWAYS"
+  end
 
   settings.behavior = settings.behavior or {}
   local behavior = settings.behavior
@@ -827,6 +857,15 @@ function Secondary:GetResourceSettings(profile, resourceKey, classToken, specID,
   elseif resourceKey == "IRONFUR" then
     if behavior.fillMode == nil then behavior.fillMode = "DURATION" end
     behavior.stackCeiling = math.max(1, math.min(50, tonumber(behavior.stackCeiling) or 10))
+  elseif resourceKey == "VOID_VOLLEY" then
+    behavior.stackCeiling = math.max(1, math.min(10, tonumber(behavior.stackCeiling) or 5))
+    if behavior.autoMaximum == nil then behavior.autoMaximum = true end
+    if behavior.showTimer == nil then behavior.showTimer = true end
+    if behavior.timerPosition == nil then behavior.timerPosition = "BELOW" end
+    if behavior.timerBorderSize == nil then behavior.timerBorderSize = 1 end
+    if behavior.timerBorderColor == nil then behavior.timerBorderColor = { 0.20, 0.20, 0.24, 1 } end
+    behavior.timerHeight = math.max(1, math.min(20, tonumber(behavior.timerHeight) or 5))
+    if behavior.timerColor == nil then behavior.timerColor = { 0.90, 0.75, 1, 1 } end
   end
 
   if resourceKey == "RUNES" then
