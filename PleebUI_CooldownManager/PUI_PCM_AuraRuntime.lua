@@ -300,6 +300,9 @@ local function ConfigureRecordSlots(record)
 
   record.slotConfigurationPending = nil
   SetSlotActive(record, enabled and presentationActive and RecordOccupiesLayout(record))
+  if groupLayoutEnabled and record.collapseWhenInactive then
+    ns.PCMGroupManager:RequestDynamicBoundsRefresh()
+  end
 end
 
 local function PrepareTotemButton(record)
@@ -799,10 +802,14 @@ function AuraRuntime:SetBarGrowthPresentation(record, active)
   record.parts.frame:SetAlpha((record.growthLayoutActive or style.hideWhenInactive) and 0 or 1)
 end
 
-function AuraRuntime:RefreshLayoutBounds(records)
+function AuraRuntime:RefreshLayoutBounds(records, targetOnly)
+  local refreshed = false
   for index = 1, #records do
     local record = records[index]
-    if record.viewerKey == BUFF_ICON_VIEWER and record.collapseWhenInactive then
+    if record.viewerKey == BUFF_ICON_VIEWER and record.collapseWhenInactive
+      and not (targetOnly and record.entry.playerAuraOnly)
+    then
+      refreshed = true
       local layoutFrame = record.layoutFrame
       if ns.Client.IsForever or layoutFrame:IsVisible() then
         layoutFrame:SetIgnoringChildrenForBounds(false)
@@ -812,6 +819,7 @@ function AuraRuntime:RefreshLayoutBounds(records)
       end
     end
   end
+  return refreshed
 end
 
 function AuraRuntime:ApplySpellOverride(baseSpellID, overrideSpellID)

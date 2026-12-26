@@ -14,6 +14,7 @@ local Pixel = ns.Pixel
 
 local CreateFrame = CreateFrame
 local GetCursorPosition = GetCursorPosition
+local GetTime = GetTime
 
 local issecretvalue = issecretvalue
 local UIParent = UIParent
@@ -60,7 +61,14 @@ local activeRestrictions = {}
 local optionsTreeDirty = false
 local optionsTreeTargetGroupID
 local flushFrame = CreateFrame("Frame")
+local AURA_BOUNDS_INTERVAL = 0.1
 local dynamicBoundsFrame = CreateFrame("Frame")
+local targetBoundsFrame = CreateFrame("Frame")
+local dynamicBoundsPasses = 0
+local dynamicBoundsTargetOnly = false
+local auraBoundsQueued = false
+local auraBoundsTargetOnly = false
+local nextAuraBoundsRefresh = 0
 local dynamicBoundsRows = {}
 local dynamicBoundsRecords = {}
 local centeredRowFrames = {}
@@ -388,6 +396,10 @@ local function GetCenteredRowFrame(group, rowIndex)
     row = CreateFrame("Frame", nil, group.frame)
     row:SetSize(0.001, 0.001)
     row:SetIgnoringChildrenForBounds(true)
+    -- Hidden rows cannot be measured on Retail.
+    row:SetScript("OnShow", function()
+      GroupManager:RequestDynamicBoundsRefresh()
+    end)
     rows[rowIndex] = row
   end
   return row
@@ -470,8 +482,10 @@ local function ApplyCollapsedAuraIconRows(group, records)
   end
 end
 
-local function RefreshDynamicBounds()
-  AuraRuntime:RefreshLayoutBounds(dynamicBoundsRecords)
+local function RefreshDynamicBounds(targetOnly)
+  if not AuraRuntime:RefreshLayoutBounds(dynamicBoundsRecords, targetOnly) and targetOnly then
+    return
+  end
   for index = 1, #dynamicBoundsRows do
     local row = dynamicBoundsRows[index]
     if ns.Client.IsForever or row:IsVisible() then
@@ -485,19 +499,55 @@ end
 
 function GroupManager:RequestDynamicBoundsRefresh()
   if #dynamicBoundsRows > 0 then
+    -- Aura containers update their buttons in OnUpdate, which can run after this frame's.
+    dynamicBoundsPasses = 2
+    dynamicBoundsTargetOnly = false
     dynamicBoundsFrame:Show()
   end
 end
 
-dynamicBoundsFrame:SetScript("OnEvent", function()
-  GroupManager:RequestDynamicBoundsRefresh()
+local function QueueAuraBoundsRefresh(targetOnly)
+  auraBoundsTargetOnly = targetOnly and (auraBoundsTargetOnly or not auraBoundsQueued)
+  auraBoundsQueued = true
+  dynamicBoundsFrame:Show()
+end
+
+local function StopDynamicBounds()
+  dynamicBoundsPasses = 0
+  auraBoundsQueued = false
+  dynamicBoundsFrame:Hide()
+  dynamicBoundsFrame:UnregisterAllEvents()
+  targetBoundsFrame:UnregisterAllEvents()
+end
+
+dynamicBoundsFrame:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_ENTERING_WORLD" or event == "AURA_DATA_PROVIDER_SWITCH" then
+    GroupManager:RequestDynamicBoundsRefresh()
+  else
+    QueueAuraBoundsRefresh(false)
+  end
+end)
+
+targetBoundsFrame:SetScript("OnEvent", function()
+  QueueAuraBoundsRefresh(true)
 end)
 
 dynamicBoundsFrame:SetScript("OnUpdate", function(frame)
-  if ns.Client.IsForever then
+  if dynamicBoundsPasses == 0 then
+    local now = GetTime()
+    if now < nextAuraBoundsRefresh then return end
+
+    nextAuraBoundsRefresh = now + AURA_BOUNDS_INTERVAL
+    dynamicBoundsPasses = 2
+    dynamicBoundsTargetOnly = auraBoundsTargetOnly
+    auraBoundsQueued = false
+  end
+
+  dynamicBoundsPasses = dynamicBoundsPasses - 1
+  if dynamicBoundsPasses == 0 and not auraBoundsQueued then
     frame:Hide()
   end
-  RefreshDynamicBounds()
+  RefreshDynamicBounds(dynamicBoundsTargetOnly)
 end)
 
 local BAR_AURA_UNITS = { "player", "target", "totem" }
@@ -1287,13 +1337,17 @@ function GroupManager:Flush(useCurrentCatalog)
 
   if #dynamicBoundsRows > 0 then
     RefreshDynamicBounds()
-    if ns.Client.IsForever and not dynamicBoundsFrame:IsEventRegistered("UNIT_AURA") then
-      dynamicBoundsFrame:RegisterUnitEvent("UNIT_AURA", "player", "target")
+    if not dynamicBoundsFrame:IsEventRegistered("UNIT_AURA") then
+      for _, event in ipairs({ "UNIT_AURA", "UNIT_FACTION", "UNIT_FLAGS", "UNIT_TARGETABLE_CHANGED" }) do
+        dynamicBoundsFrame:RegisterUnitEvent(event, "player")
+        targetBoundsFrame:RegisterUnitEvent(event, "target")
+      end
+      dynamicBoundsFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+      dynamicBoundsFrame:RegisterEvent("AURA_DATA_PROVIDER_SWITCH")
     end
     self:RequestDynamicBoundsRefresh()
   else
-    dynamicBoundsFrame:Hide()
-    dynamicBoundsFrame:UnregisterEvent("UNIT_AURA")
+    StopDynamicBounds()
   end
 
   ready = ns.PCMCatalog:GetGeneration() > 0
@@ -1507,8 +1561,7 @@ function GroupManager:Disable()
   profileDB = nil
   editing = false
   flushFrame:Hide()
-  dynamicBoundsFrame:Hide()
-  dynamicBoundsFrame:UnregisterAllEvents()
+  StopDynamicBounds()
   wipe(dynamicBoundsRows)
   wipe(dynamicBoundsRecords)
   PCMRuntime:SetSubscriberEnabled("GroupManager", false)

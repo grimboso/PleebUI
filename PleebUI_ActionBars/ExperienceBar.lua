@@ -40,12 +40,48 @@ local function GetSettings()
   return Core:GetDB().experienceBar
 end
 
+local function GetSlotPosition(slot)
+  if atMaxLevel and slot.container == containers[1].container then
+    return definitions[1]
+  end
+  return slot.definition
+end
+
 function StatusBars:IsEnabled()
-  -- Keep explicit choices in SavedVariables for releases with a different default.
+  -- enabled has no default, so an explicit choice is always saved. Unset styles only the experience bar.
   local settings = GetSettings()
   return not shuttingDown
     and settings ~= nil
     and settings.enabled ~= false
+end
+
+function StatusBars:AreOtherBarsEnabled()
+  if not self:IsEnabled() then return false end
+  local settings = GetSettings()
+  if settings.otherBars ~= nil then
+    return settings.otherBars
+  end
+  return settings.enabled == true
+end
+
+local function IsDefinitionEnabled(definition)
+  if definition == definitions[1] then
+    return StatusBars:IsEnabled()
+  end
+  return StatusBars:AreOtherBarsEnabled()
+end
+
+local function ShouldShowMover(definition)
+  if not running or not ns.Flags.IsEditing or not StatusBars:IsEnabled() then return false end
+  local primary = containers[1].active
+  if primary then
+    if GetSlotPosition(primary) == definition then return true end
+    if primary.definition == definition then return false end
+  end
+  if definition == definitions[1] and GetSettings().enabled == nil then
+    return GameRulesUtil.CanShowExperienceBar()
+  end
+  return IsDefinitionEnabled(definition)
 end
 
 local function ApplyFill(slot)
@@ -112,13 +148,6 @@ local function UpdateTicks(slot, settings)
     tick:SetWidth(pixel)
     tick:Show()
   end
-end
-
-local function GetSlotPosition(slot)
-  if atMaxLevel and slot.container == containers[1].container then
-    return definitions[1]
-  end
-  return slot.definition
 end
 
 local function ApplyPosition(bar, position)
@@ -268,7 +297,7 @@ local function SyncContainer(record, refresh)
 
   local active = record.active
   local shown = record.slots[record.container:GetShownBar()]
-  local wanted = running and StatusBars:IsEnabled() and shown or nil
+  local wanted = running and shown and IsDefinitionEnabled(shown.definition) and shown or nil
   if active == wanted and (not wanted or not refresh) then return end
   if InCombatLockdown() then
     combatEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -436,9 +465,7 @@ function StatusBars:Refresh()
           return Core:GetSavedPoint(definition)
         end,
         shouldShow = function()
-          if not running or not self:IsEnabled() or not ns.Flags.IsEditing then return false end
-          local primary = containers[1].active
-          return not primary or primary.definition ~= definition or GetSlotPosition(primary) == definition
+          return ShouldShowMover(definition)
         end,
         savePosition = function(mover)
           definition.frame = mover

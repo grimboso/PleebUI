@@ -1696,12 +1696,21 @@ local function ActionBarsOptionsProvider(Addon)
         enabled = {
           type = "toggle",
           name = "Enable",
-          desc = ns.Client.IsForever
-            and "Style Experience, Honor, and Reputation and move them in PleebUI Edit Mode."
-            or "Style Experience and Reputation and move them in PleebUI Edit Mode.",
+          desc = "Style the experience bar and move it in PleebUI Edit Mode. It only shows while you can gain experience.",
           order = 10,
           get = function() return ns.ActionStatusBars:IsEnabled() end,
           set = function(_, value) SetExperienceOption("enabled", value) end,
+        },
+        otherBars = {
+          type = "toggle",
+          name = ns.Client.IsForever and "Include honor and reputation" or "Include reputation",
+          desc = ns.Client.IsForever
+            and "Style the honor and reputation bars and move them in PleebUI Edit Mode."
+            or "Style the reputation bar and move it in PleebUI Edit Mode.",
+          order = 15,
+          disabled = ExperienceDisabled,
+          get = function() return ns.ActionStatusBars:AreOtherBarsEnabled() end,
+          set = function(_, value) SetExperienceOption("otherBars", value) end,
         },
         width = ExperienceSize("width", "Width", 20, 100, 1200),
         height = ExperienceSize("height", "Height", 30, 6, 48),
