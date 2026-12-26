@@ -42,6 +42,8 @@ function M:SetBlizzardRootGhosted(ghost)
 
   if ghost then
     root:SetAlpha(0)
+    -- The root is a secure button on Retail 12.2; PLAYER_REGEN_ENABLED runs this again.
+    if InCombatLockdown() and root:IsProtected() then return end
     root:EnableMouse(false)
     root:Show() -- keep scripts running
   else

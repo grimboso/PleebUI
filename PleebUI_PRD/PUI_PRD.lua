@@ -276,11 +276,20 @@ function M:IsNativeTextVisible(mode)
 end
 
 function M:SyncBlizzardBarText()
-  if self._puiRuntimeStarted ~= true
-    or InCombatLockdown()
-    or Addon:IsBlizzardEditModeActive()
-    or not EditModeOverride:IsReady()
-  then
+  if self._puiRuntimeStarted ~= true or Addon:IsBlizzardEditModeActive() then
+    return
+  end
+
+  if InCombatLockdown() then
+    -- A layout update moves the native power bar back, also after a reload in combat.
+    if self._puiBarTextLayoutRefreshPending then
+      self._puiBarTextLayoutRefreshPending = nil
+      self:RefreshActive()
+    end
+    return
+  end
+
+  if not EditModeOverride:IsReady() then
     return
   end
 

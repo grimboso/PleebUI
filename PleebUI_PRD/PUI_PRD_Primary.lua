@@ -787,7 +787,7 @@ end
 function PRDBarPresentation.ApplyGeometry(instance, state)
   if instance.preview ~= true then
     local role = state.role or instance.role
-    if InCombatLockdown() then
+    if InCombatLockdown() and instance.status:IsProtected() then
       M._puiNativeGeometryRefresh = M._puiNativeGeometryRefresh or {}
       M._puiNativeGeometryRefresh[role] = true
     else
