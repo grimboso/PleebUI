@@ -24,6 +24,10 @@
   <Script file="Elements\PUI_UF_Style.lua"/>
   <Script file="Elements\PUI_UF_Layout.lua"/>
   <Script file="PUI_UF_Presentation.lua"/>
+  <Script file="Preview\PUI_UF_PreviewFrames.lua"/>
+  <Script file="Preview\PUI_UF_PreviewAuras.lua"/>
+  <Script file="Preview\PUI_UF_PreviewAuraControls.lua"/>
+  <Script file="Preview\PUI_UF_PreviewCastBars.lua"/>
   <Script file="Preview\PUI_UF_Preview.lua"/>
   <Script file="Units\Unitframes.lua"/>
   <Script file="PUI_UF_PositionHistory.lua"/>
