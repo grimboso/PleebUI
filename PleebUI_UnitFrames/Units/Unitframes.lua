@@ -1262,6 +1262,7 @@ function UF:SuspendFrameElements(frame)
 
   frame.__puiElementsPaused = true
   frame.__puiTextApplyUnit = nil
+  frame.Health.__puiHealthMaxDrawn = nil
   frame:PauseAllElements()
 
   for index = 1, #TAG_TEXT_FIELDS do

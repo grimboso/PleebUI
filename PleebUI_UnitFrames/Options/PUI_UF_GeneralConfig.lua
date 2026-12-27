@@ -173,8 +173,7 @@ local function UFCB_BuildGeneralLayoutArgs()
     healthMissingColor = colors:Color("healthMissing", { name = "Missing Health", order = 7, refresh = "appearance" }),
     incomingHeals = InlineGroup("Incoming heals", 7.5, {
       enabled = PredictionToggle("incomingHeals", "Show incoming heals"),
-      playerColor = PredictionColor("healthIncomingPlayer", "My incoming heals", 2, "incomingHeals"),
-      otherColor = PredictionColor("healthIncomingOther", "Other incoming heals", 3, "incomingHeals"),
+      color = PredictionColor("healthIncomingPlayer", "Incoming heals", 2, "incomingHeals"),
     }),
     damageAbsorbs = InlineGroup("Shields and absorbs", 8, {
       enabled = PredictionToggle("damageAbsorbs", "Show shields and absorbs"),

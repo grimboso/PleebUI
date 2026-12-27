@@ -312,7 +312,6 @@ local function EnsureTestVisuals(frame)
 
   local healthLevel = frame.Health:GetFrameLevel()
   local prediction = CreateTestHealthSegment(frame.Health, healthLevel + 1)
-  local healingOther = CreateTestHealthSegment(frame.Health, healthLevel + 2)
   local absorb = CreateTestHealthSegment(frame.Health, healthLevel + 3)
   local healAbsorb = CreateTestHealthSegment(frame.Health, healthLevel + 4)
 
@@ -326,7 +325,6 @@ local function EnsureTestVisuals(frame)
     threat = threat,
     target = target,
     prediction = prediction,
-    healingOther = healingOther,
     absorb = absorb,
     healAbsorb = healAbsorb,
     auraHolders = {},
@@ -352,7 +350,6 @@ local function HideTestVisuals(frame)
   visuals.threat:Hide()
   visuals.target:Hide()
   visuals.prediction:Hide()
-  visuals.healingOther:Hide()
   visuals.absorb:Hide()
   visuals.healAbsorb:Hide()
 
@@ -750,7 +747,6 @@ local function ApplyTestHealthOverlay(frame, sample, activity, visuals)
   local healthTexture = health:GetStatusBarTexture()
 
   visuals.prediction:Hide()
-  visuals.healingOther:Hide()
   visuals.absorb:Hide()
   visuals.healAbsorb:Hide()
 
@@ -771,14 +767,6 @@ local function ApplyTestHealthOverlay(frame, sample, activity, visuals)
       colors.healthIncomingPlayer,
       reverseFill,
       baseLevel + 1
-    )
-    ConfigureTestHealthSegment(
-      visuals.healingOther,
-      health,
-      predictionTexture,
-      colors.healthIncomingOther,
-      reverseFill,
-      baseLevel + 2
     )
   end
   if settings.damageAbsorbs ~= false then
@@ -805,17 +793,8 @@ local function ApplyTestHealthOverlay(frame, sample, activity, visuals)
   if (activity == "HEALING" or activity == "MIXED")
     and settings.incomingHeals ~= false
   then
-    AnchorTestHealthSegment(visuals.prediction, health, healthTexture, 0.09, true)
+    AnchorTestHealthSegment(visuals.prediction, health, healthTexture, 0.16, true)
     visuals.prediction:Show()
-
-    AnchorTestHealthSegment(
-      visuals.healingOther,
-      health,
-      visuals.prediction:GetStatusBarTexture(),
-      0.07,
-      true
-    )
-    visuals.healingOther:Show()
   end
   if (activity == "HEALING" or activity == "MIXED")
     and settings.damageAbsorbs ~= false

@@ -19,6 +19,7 @@ local RAID_CLASS_COLORS = _G.RAID_CLASS_COLORS
 local C_ClassColor = _G.C_ClassColor
 local issecretvalue = _G.issecretvalue
 local UnitClass = _G.UnitClass
+local UnitGetDetailedHealPrediction = _G.UnitGetDetailedHealPrediction
 local UnitInPartyIsAI = _G.UnitInPartyIsAI
 local UnitIsConnected = _G.UnitIsConnected
 local UnitIsPlayer = _G.UnitIsPlayer
@@ -42,6 +43,137 @@ local HEALTH_VALUE_EVENTS = {
   UNIT_HEAL_ABSORB_AMOUNT_CHANGED = true,
   UNIT_MAX_HEALTH_MODIFIERS_CHANGED = true,
 }
+
+local MAX_HEALTH_EVENTS = {
+  UNIT_MAXHEALTH = true,
+  UNIT_MAX_HEALTH_MODIFIERS_CHANGED = true,
+}
+
+local queuedFrames = {}
+local queuedCount = 0
+local healthUpdateFrame = CreateFrame("Frame")
+healthUpdateFrame:Hide()
+
+local function DrawHealth(frame, unit)
+  local healthBar = frame.Health
+  healthBar.__puiHealthQueued = nil
+
+  local values = healthBar.values
+  UnitGetDetailedHealPrediction(unit, "player", values)
+
+  local max = values:GetMaximumHealth()
+  local cur = values:GetCurrentHealth()
+  if not healthBar.__puiHealthMaxDrawn then
+    healthBar.__puiHealthMaxDrawn = true
+    healthBar:SetMinMaxValues(0, max)
+    if healthBar.HealingAll then
+      healthBar.HealingAll:SetMinMaxValues(0, max)
+    end
+    if healthBar.DamageAbsorb then
+      healthBar.DamageAbsorb:SetMinMaxValues(0, max)
+    end
+    if healthBar.HealAbsorb then
+      healthBar.HealAbsorb:SetMinMaxValues(0, max)
+    end
+  end
+
+  if UnitIsConnected(unit) then
+    healthBar:SetValue(cur, healthBar.smoothing)
+  else
+    healthBar:SetValue(max, healthBar.smoothing)
+  end
+
+  local healingAll = healthBar.HealingAll
+  if healingAll then
+    healingAll:SetValue((values:GetIncomingHeals()))
+    -- healthBar.OverHealIndicator:SetAlphaFromBoolean(select(4, values:GetIncomingHeals()), 1, 0)
+  end
+
+  local damageAbsorb = healthBar.DamageAbsorb
+  if damageAbsorb then
+    damageAbsorb:SetValue((values:GetDamageAbsorbs()))
+  end
+
+  local healAbsorb = healthBar.HealAbsorb
+  if healAbsorb then
+    healAbsorb:SetValue((values:GetHealAbsorbs()))
+    -- healthBar.OverHealAbsorbIndicator:SetAlphaFromBoolean(select(2, values:GetHealAbsorbs()), 1, 0)
+  end
+
+  if healthBar.PostUpdate then
+    healthBar:PostUpdate(unit, cur, max)
+  end
+end
+
+local function FlushHealthUpdates()
+  healthUpdateFrame:Hide()
+
+  local count = queuedCount
+  queuedCount = 0
+  for index = 1, count do
+    local frame = queuedFrames[index]
+    queuedFrames[index] = nil
+
+    local healthBar = frame.Health
+    if healthBar.__puiHealthQueued then
+      if frame.__puiElementsPaused then
+        healthBar.__puiHealthQueued = nil
+      else
+        DrawHealth(frame, frame.__unit)
+      end
+    end
+  end
+end
+
+-- Several health events for one unit can arrive in the same frame, so the bar is drawn once after them.
+-- Any other update can mean a different unit and is drawn at once.
+local function UpdateHealth(frame, event, unit)
+  if not unit or frame.__unit ~= unit then
+    return
+  end
+
+  local healthBar = frame.Health
+  if not HEALTH_VALUE_EVENTS[event] then
+    healthBar.__puiHealthMaxDrawn = nil
+    DrawHealth(frame, unit)
+    return
+  end
+
+  if MAX_HEALTH_EVENTS[event] then
+    healthBar.__puiHealthMaxDrawn = nil
+  end
+  if healthBar.__puiHealthQueued then
+    return
+  end
+
+  healthBar.__puiHealthQueued = true
+  queuedCount = queuedCount + 1
+  queuedFrames[queuedCount] = frame
+  healthUpdateFrame:Show()
+end
+
+DrawHealth = P:Def("DrawHealth", DrawHealth)
+FlushHealthUpdates = P:Def("FlushHealthUpdates", FlushHealthUpdates)
+healthUpdateFrame:SetScript("OnUpdate", FlushHealthUpdates)
+
+-- Temporary maximum health changes can arrive without UNIT_MAXHEALTH.
+local function UpdateModifiedMaxHealth(frame, event, unit)
+  if frame:IsElementEnabled("Health") then
+    UpdateHealth(frame, event, unit)
+  end
+end
+
+local function EnableModifiedMaxHealth(frame)
+  frame:RegisterEvent("UNIT_MAX_HEALTH_MODIFIERS_CHANGED", UpdateModifiedMaxHealth)
+  return true
+end
+
+local function DisableModifiedMaxHealth(frame)
+  frame:UnregisterEvent("UNIT_MAX_HEALTH_MODIFIERS_CHANGED", UpdateModifiedMaxHealth)
+end
+
+UpdateModifiedMaxHealth = P:Def("UpdateModifiedMaxHealth", UpdateModifiedMaxHealth)
+oUF:AddElement("PUIModifiedMaxHealth", nil, EnableModifiedMaxHealth, DisableModifiedMaxHealth)
 
 local function UpdateGroupHealthColor(frame, event, unit)
   if HEALTH_VALUE_EVENTS[event] or not unit or frame.__unit ~= unit then
@@ -203,6 +335,7 @@ function UFHealth.Construct(frame)
   healthBar.colorSelection = true
   healthBar.colorReaction = true
   healthBar.colorHealth = nil
+  healthBar.Override = UpdateHealth
   healthBar.UpdateColor = frame.__puiGroupKind and UpdateGroupHealthColor or nil
   UFHealPrediction.Construct(healthBar)
 end
