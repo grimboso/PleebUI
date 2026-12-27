@@ -19,7 +19,7 @@ Bootstrap.xml
 Core\Core.xml
 
 # PUI modules
-Modules\PUIModules\PUIModules.xml
+Modules\Modules.xml
 
 # Feature modules
 

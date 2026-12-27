@@ -1,0 +1,19 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+  <Script file="PUI_AuraTooltipSettings.lua"/>
+  <Script file="PUI_FlightPathTimes.lua"/>
+  <Script file="PUI_FlightPathDistances.lua"/>
+  <Script file="PUI_FlightTimer.lua"/>
+  <Script file="PUI_Quality.lua"/>
+  <Script file="PUI_RecipeListCallbacks.lua"/>
+  <Script file="Minimap\PUI_MinimapData.lua"/>
+  <Script file="Minimap\PUI_Minimap.lua"/>
+  <Script file="Minimap\PUI_BiomeData.lua"/>
+  <Script file="Minimap\PUI_MinimapBiomes.lua"/>
+  <Script file="PUI_BossTypes.lua"/>
+  <Script file="PUI_Dragonriding.lua"/>
+  <Include file="..\Core\GUI\BlizzardSkins\BlizzardSkins.xml"/>
+  <Script file="PUI_Bags.lua"/>
+  <Script file="PUI_MenuBars.lua"/>
+  <Script file="PUI_HUDMovers.lua"/>
+  <Script file="PUI_EnchantTargets.lua"/>
+</Ui>

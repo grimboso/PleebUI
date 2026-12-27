@@ -1,5 +1,5 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-  <Script file="PUI_Util.lua"/>
+  <Script file="Shared\PUI_Util.lua"/>
   <Script file="PUI_Framescale.lua"/>
   <Script file="EditMode\EditMode.lua"/>
   <Script file="GUI\PUI_Theme.lua"/>
@@ -11,7 +11,7 @@
   <Script file="GUI\PUI_EditBox.lua"/>
   <Script file="GUI\PUI_ColorPicker.lua"/>
   <Script file="GUI\PUI_Window.lua"/>
-  <Script file="PUI_JobQueue.lua"/>
+  <Script file="Shared\PUI_JobQueue.lua"/>
   <Script file="PUI_Profiles.lua"/>
   <Script file="PUI_ChildAddons.lua"/>
   <Script file="GUI\PUI_TabGroup.lua"/>
@@ -29,7 +29,6 @@
   <Script file="GUI\PUI_OptionsSchema.lua"/>
   <Script file="GUI\PUI_PageShell.lua"/>
   <Script file="GUI\PUI_PreviewBox.lua"/>
-  <Script file="PUI_AuraTooltipSettings.lua"/>
   <Script file="GUI\PUI_GUI.lua"/>
   <Script file="PUI_PublicAPI.lua"/>
   <Script file="EditMode\EditMode_QuickSettings.lua"/>
@@ -44,16 +43,16 @@
   <Script file="PUI_WhatsNew.lua"/>
   <Script file="GUI\PUI_AceHooks.lua"/>
   <Script file="PUI_IconSkin.lua"/>
-  <Script file="PUI_ActionBars.lua"/>
-  <Script file="PUI_DamageMeters.lua"/>
-  <Script file="PUI_PRD.lua"/>
-  <Script file="PUI_ResourceSettings.lua"/>
-  <Script file="PUI_TotemTracker.lua"/>
-  <Script file="PUI_ResourceCounts.lua"/>
-  <Script file="PUI_UnitFramesDefaults.lua"/>
-  <Script file="PUI_CastBarDefaults.lua"/>
-  <Script file="PUI_PlayerBuffs.lua"/>
-  <Script file="PUI_Chat.lua"/>
+  <Script file="Defaults\PUI_ActionBars.lua"/>
+  <Script file="Defaults\PUI_DamageMeters.lua"/>
+  <Script file="Defaults\PUI_PRD.lua"/>
+  <Script file="Shared\PUI_ResourceSettings.lua"/>
+  <Script file="Shared\PUI_TotemTracker.lua"/>
+  <Script file="Shared\PUI_ResourceCounts.lua"/>
+  <Script file="Defaults\PUI_UnitFramesDefaults.lua"/>
+  <Script file="Defaults\PUI_CastBarDefaults.lua"/>
+  <Script file="Defaults\PUI_PlayerBuffs.lua"/>
+  <Script file="Defaults\PUI_Chat.lua"/>
   <Include file="Widgets\PUI_AuraTemplates.xml"/>
   <Include file="Widgets\PUI_BarTemplates.xml"/>
   <Script file="Widgets\PUI_AuraSlotDriver.lua"/>
@@ -62,9 +61,4 @@
   <Script file="Widgets\PUI_ProcGlow.lua"/>
   <Script file="Widgets\PUI_BarWidget.lua"/>
   <Script file="Widgets\PUI_Presentation.lua"/>
-  <Script file="PUI_FlightPathTimes.lua"/>
-  <Script file="PUI_FlightPathDistances.lua"/>
-  <Script file="PUI_FlightTimer.lua"/>
-  <Script file="PUI_Quality.lua"/>
-  <Script file="PUI_RecipeListCallbacks.lua"/>
 </Ui>

@@ -24,7 +24,7 @@
   <Script file="Elements\PUI_UF_Style.lua"/>
   <Script file="Elements\PUI_UF_Layout.lua"/>
   <Script file="PUI_UF_Presentation.lua"/>
-  <Script file="PUI_UF_Preview.lua"/>
+  <Script file="Preview\PUI_UF_Preview.lua"/>
   <Script file="Units\Unitframes.lua"/>
   <Script file="PUI_UF_PositionHistory.lua"/>
   <Script file="Units\Party.lua"/>
@@ -35,13 +35,13 @@
   <Script file="Castbar\PUI_UF_CastBar_Construct.lua"/>
   <Script file="Castbar\PUI_UF_CastBar_Layout.lua"/>
   <Script file="Castbar\PUI_UF_CastBar_Test.lua"/>
-  <Script file="PUI_UF_TestInspector.lua"/>
-  <Script file="PUI_UF_TestMode.lua"/>
+  <Script file="Preview\PUI_UF_TestInspector.lua"/>
+  <Script file="Preview\PUI_UF_TestMode.lua"/>
   <Script file="Castbar\PUI_UF_CastBar_Player_ChannelTicks.lua"/>
   <Script file="Castbar\PUI_UF_CastBar_Player_Disintegrate.lua"/>
   <Script file="Castbar\PUI_UF_CastBar_Player_Empower.lua"/>
   <Script file="Castbar\PUI_UF_CastBar_Player_Instant.lua"/>
   <Script file="Castbar\PUI_UF_CastBar_Player.lua"/>
-  <Script file="PUI_UF_Config.lua"/>
+  <Script file="Options\PUI_UF_Config.lua"/>
   <Script file="PUI_Profiling.lua"/>
 </Ui>

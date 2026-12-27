@@ -12,6 +12,6 @@
   <Script file="Secondary\PUI_PRD_Secondary_Runes.lua"/>
   <Script file="Secondary\PUI_PRD_Secondary_Essence.lua"/>
   <Script file="Secondary\PUI_PRD_Secondary_Core.lua"/>
-  <Script file="PUI_PRD_Config.lua"/>
+  <Script file="Options\PUI_PRD_Config.lua"/>
   <Script file="PUI_Profiling.lua"/>
 </Ui>
