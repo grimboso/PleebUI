@@ -15,12 +15,7 @@ end
 
 local function StripMapButton(button)
   HideButtonArt(button)
-  for _, region in ipairs({ button:GetRegions() }) do
-    if region:IsObjectType("Texture") then
-      local atlas = region:GetAtlas()
-      if not issecretvalue(atlas) and atlas == "MapCornerShadow-Right" then Skins.Hide(region) end
-    end
-  end
+  Skins.HideAtlas(button, "MapCornerShadow-Right")
   Skins.Selection(button:GetHighlightTexture(), 0.12)
 end
 

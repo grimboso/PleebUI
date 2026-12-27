@@ -17,36 +17,13 @@ local PUI_BUTTON_TYPE = "PUI_Button"
 local PUI_BUTTON_VERSION = 1
 local PUI_BUTTON_TEXT_PADDING = 30
 
-local function ClearTexture(texture)
-  if texture then
-    Pixel.SetTexture(texture, nil)
-    texture:SetAlpha(0)
-    texture:Hide()
-  end
-end
-ClearTexture = PUI_OptionsProfiler:Def("ClearTexture", ClearTexture)
-
-
 local function StripButtonTextures(button)
   button:SetNormalTexture("")
   button:SetPushedTexture("")
   button:SetHighlightTexture("")
   button:SetDisabledTexture("")
 
-  ClearTexture(button:GetNormalTexture())
-  ClearTexture(button:GetPushedTexture())
-  ClearTexture(button:GetHighlightTexture())
-  ClearTexture(button:GetDisabledTexture())
-
-  for _, region in ipairs({ button:GetRegions() }) do
-    if region:GetObjectType() == "Texture" then
-      ClearTexture(region)
-    end
-  end
-
-  for _, key in ipairs({ "Left", "Right", "Middle", "Top", "Bottom", "Center" }) do
-    ClearTexture(button[key])
-  end
+  Theme.StripTextures(button)
 
   if button.SetBackdrop then
     button:SetBackdrop(nil)
@@ -188,11 +165,7 @@ function WidgetSkins.Keybinding(widget)
   WidgetSkins.Button(widget)
 
   local msgframe = widget.msgframe
-  for _, region in ipairs({ msgframe:GetRegions() }) do
-    if region:GetObjectType() == "Texture" then
-      ClearTexture(region)
-    end
-  end
+  Theme.StripTextures(msgframe)
 
   local colors = Theme.GetColors()
   Theme.SetSquareBackdrop(msgframe, {

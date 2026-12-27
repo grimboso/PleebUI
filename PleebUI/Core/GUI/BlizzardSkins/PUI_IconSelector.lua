@@ -4,12 +4,7 @@ local buttons = setmetatable({}, { __mode = "k" })
 
 function Skins.IconSelectorButton(button)
   if buttons[button] or button:IsForbidden() then return end
-  for _, region in ipairs({ button:GetRegions() }) do
-    if region:IsObjectType("Texture") and region ~= button.Icon
-      and region ~= button.SelectedTexture and region ~= button.Highlight then
-      Skins.Hide(region)
-    end
-  end
+  Theme.StripTextures(button, button.Icon, button.SelectedTexture, button.Highlight)
   button.Icon:ClearAllPoints()
   button.Icon:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2)
   button.Icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
@@ -40,9 +35,7 @@ local function InstallIconSelector(popup)
   local box = popup.BorderBox
   -- BorderBox contains native controls: suppress its artwork, never the container itself.
   for _, frame in ipairs({ popup, box }) do
-    for _, region in ipairs({ frame:GetRegions() }) do
-      if region:IsObjectType("Texture") then Skins.Hide(region) end
-    end
+    Theme.StripTextures(frame)
   end
   Skins.Hide(box.NineSlice)
   Skins.Surface(popup)

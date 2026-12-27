@@ -33,9 +33,7 @@ local function RepaintCollectionRow(row)
   Skins.Hide(row.background)
   if row.dragButton then Skins.Hide(row.dragButton.levelBG) end
   -- The native initializer changes font objects for collected and unavailable entries.
-  for _, region in ipairs({ row:GetRegions() }) do
-    if region:IsObjectType("FontString") then ns.Theme.ApplyFont(region, "body") end
-  end
+  Skins.BodyTexts(row)
 end
 
 local function SkinCollectionRow(row)
@@ -55,9 +53,7 @@ end
 
 local function RepaintSetRow(row)
   Skins.Hide(row.Background)
-  for _, region in ipairs({ row:GetRegions() }) do
-    if region:IsObjectType("FontString") then ns.Theme.ApplyFont(region, "body") end
-  end
+  Skins.BodyTexts(row)
 end
 
 local function SkinSetRow(row)
@@ -104,12 +100,7 @@ end
 local function SkinPetSpell(button)
   local checked = button:IsObjectType("CheckButton") and button:GetCheckedTexture()
   local highlight = button:GetHighlightTexture()
-  for _, region in ipairs({ button:GetRegions() }) do
-    if region:IsObjectType("Texture") and region ~= button.icon and region ~= button.BlackCover
-      and region ~= button.selected and region ~= checked and region ~= highlight then
-      Skins.Hide(region)
-    end
-  end
+  ns.Theme.StripTextures(button, button.icon, button.BlackCover, button.selected, checked, highlight)
   Skins.IconButton(button, button.icon)
   Skins.Selection(button.selected)
   Skins.Selection(checked)
@@ -117,22 +108,14 @@ local function SkinPetSpell(button)
 end
 
 local function SkinPetSlot(pet)
-  for _, region in ipairs({ pet:GetRegions() }) do
-    if region:IsObjectType("Texture") and region ~= pet.icon and region ~= pet.petTypeIcon
-      and region ~= pet.qualityBorder and region ~= pet.isDead and region ~= pet.favorite
-      and region ~= pet.newGlow then
-      Skins.Hide(region)
-    end
-  end
+  ns.Theme.StripTextures(pet, pet.icon, pet.petTypeIcon, pet.qualityBorder, pet.isDead, pet.favorite, pet.newGlow)
   Skins.IconButton(pet, pet.icon)
   Skins.Texts(pet)
 end
 
 local function SkinPetExperience(bar)
   local fill = bar:GetStatusBarTexture()
-  for _, region in ipairs({ bar:GetRegions() }) do
-    if region:IsObjectType("Texture") and region ~= fill then Skins.Hide(region) end
-  end
+  ns.Theme.StripTextures(bar, fill)
   Skins.Bar(bar)
 end
 

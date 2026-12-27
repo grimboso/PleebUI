@@ -76,12 +76,9 @@ Skins.Register("Blizzard_ItemSocketingUI", "ItemSocketingFrame", {
   shell = Skins.Shell,
   install = function(frame)
     -- All direct root textures in ItemSocketingFrame.xml are parchment, gold edges and nubs.
+    ns.Theme.StripTextures(frame)
     for _, region in ipairs({ frame:GetRegions() }) do
-      if region:IsObjectType("Texture") then
-        Skins.Hide(region)
-      elseif region:IsObjectType("FontString") then
-        Skins.Font(region, "title")
-      end
+      if region:IsObjectType("FontString") then Skins.Font(region, "title") end
     end
     Skins.ScrollBar(frame.ScrollFrame.ScrollBar)
     Skins.Button(frame.SocketingContainer.ApplySocketsButton)

@@ -54,20 +54,6 @@ function IconSkin.StripIconMasks(target, parent)
   end
 end
 
-function IconSkin.StripNineSliceAndBackdrop(frame)
-  if frame.NineSlice then
-    for _, region in ipairs({ frame.NineSlice:GetRegions() }) do
-      if region:IsObjectType("Texture") then
-        region:SetTexture(nil)
-        region:Hide()
-      end
-    end
-    frame.NineSlice:Hide()
-  end
-
-  Theme.EnsureBackdropFrame(frame):SetBackdrop(nil)
-end
-
 function IconSkin.MakeIconSquare(target, opts)
   local tex, parent = ResolveIconTarget(target)
 

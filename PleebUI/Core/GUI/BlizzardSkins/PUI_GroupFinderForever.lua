@@ -3,9 +3,7 @@ if not ns.Client.IsForever then return end
 local Skins = ns.BlizzardSkins
 
 local function RepaintRow(row)
-  for _, region in ipairs({ row:GetRegions() }) do
-    if region:IsObjectType("FontString") then ns.Theme.ApplyFont(region, "body") end
-  end
+  Skins.BodyTexts(row)
   if row.NameButton then ns.Theme.ApplyFont(row.NameButton.Name, "body") end
   if row.DataDisplay then RepaintRow(row.DataDisplay) end
 end

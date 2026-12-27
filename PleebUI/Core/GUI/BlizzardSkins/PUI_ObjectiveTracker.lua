@@ -56,9 +56,7 @@ local function RefreshHeader(header, isMaster, repaint)
   local divider = headers[header]
   local colors = Theme.GetColors()
   if not divider then
-    for _, region in ipairs({ header:GetRegions() }) do
-      if region:IsObjectType("Texture") then region:SetTexture("") end
-    end
+    Theme.StripTextures(header)
     ApplyFont(header.Text, "header")
     divider = tracker:CreateTexture(nil, "OVERLAY")
     divider:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 7, 0)
@@ -112,12 +110,9 @@ end
 
 local function SkinTrackerBlock(block)
   if not styledBlocks[block] then
+    Theme.StripTextures(block)
     for _, region in ipairs({ block:GetRegions() }) do
-      if region:IsObjectType("FontString") then
-        ApplyFont(region, "body")
-      elseif region:IsObjectType("Texture") then
-        region:SetTexture("")
-      end
+      if region:IsObjectType("FontString") then ApplyFont(region, "body") end
     end
     styledBlocks[block] = true
   end
@@ -257,9 +252,7 @@ Skins.Register("Blizzard_ObjectiveTracker", "ObjectiveTrackerFrame", {
     if not issecretvalue(level) then backdrop:SetFrameLevel(math.max(0, level - 1)) end
     Skins.Surface(backdrop, false, false, true)
     Skins.Hide(frame.NineSlice)
-    for _, region in ipairs({ frame:GetRegions() }) do
-      if region:IsObjectType("Texture") then region:SetTexture("") end
-    end
+    Theme.StripTextures(frame)
     for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED",
       "SCENARIO_UPDATE", "SCENARIO_CRITERIA_UPDATE", "TRACKED_ACHIEVEMENT_LIST_CHANGED",
       "TRACKED_RECIPE_UPDATE", "SUPER_TRACKING_CHANGED" }) do

@@ -4,29 +4,6 @@ local Skins = ns.BlizzardSkins
 local Theme = ns.Theme
 local WidgetSkins = Theme.WidgetSkins
 
-local function SkinPopupShell(popup)
-  local itemFrame = popup:GetItemFrame()
-  local item = itemFrame.Item
-  local moneyInputFrame = popup.MoneyInputFrame
-
-  Skins.Dialog(popup,
-    function(frame)
-      return frame == itemFrame
-        or frame == item
-        or frame == popup.MoneyFrame
-        or frame == popup:GetExtraFrame()
-        or frame == popup.insertedFrame
-    end,
-    function(region)
-      return region == item.icon
-        or region == popup.AlertIcon
-        or region == moneyInputFrame.gold.texture
-        or region == moneyInputFrame.silver.texture
-        or region == moneyInputFrame.copper.texture
-    end
-  )
-end
-
 local function _PUI_SkinStaticPopupItemFrame(itemFrame)
   local item = itemFrame.Item
   local icon = item.icon
@@ -75,7 +52,10 @@ local function SkinStaticPopup(popup)
   popup:SetFrameStrata("FULLSCREEN_DIALOG")
   popup:Raise()
 
-  SkinPopupShell(popup)
+  Skins.StripRegions(popup, alertIcon)
+  Theme.StripTextures(popup.CoverFrame)
+  Theme.StripTextures(popup.DarkOverlay)
+  Skins.Dropdown(popup.Dropdown)
 
   local colors = Theme.GetColors()
   Theme.ApplyFont(text, "body", 12)

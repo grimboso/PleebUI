@@ -84,9 +84,7 @@ local function SkinMemberRow(row)
   Skins.Surface(row, true, true)
   local highlight = row:GetHighlightTexture()
   highlight:SetColorTexture(1, 1, 1, 0.08)
-  for _, region in ipairs({ row:GetRegions() }) do
-    if region:IsObjectType("FontString") then ns.Theme.ApplyFont(region, "body") end
-  end
+  Skins.BodyTexts(row)
   ns.Theme.ApplyFont(row.NameFrame.Name, "body")
   if row.ProfessionHeader then
     Skins.Hide(row.ProfessionHeader.Left)
@@ -122,9 +120,7 @@ local function RefreshCommunities(frame)
   Skins.Hook(frame.MaximizeMinimizeFrame, "Minimize", function() LayoutCommunities(frame) end)
   for _, pane in ipairs({ frame.CommunitiesList, frame.GuildBenefitsFrame, frame.GuildBenefitsFrame.Perks,
     frame.GuildDetailsFrame, frame.MemberList.ColumnDisplay }) do
-    for _, region in ipairs({ pane:GetRegions() }) do
-      if region:IsObjectType("Texture") then Skins.Hide(region) end
-    end
+    ns.Theme.StripTextures(pane)
     Skins.Surface(pane, false, true)
   end
   for _, pane in ipairs({ frame.Chat.MessageFrame, frame.GuildBenefitsFrame.Perks, frame.GuildBenefitsFrame.Rewards }) do
@@ -152,12 +148,7 @@ local function RefreshCommunities(frame)
 
   for _, key in ipairs({ "ChatTab", "RosterTab", "GuildBenefitsTab", "GuildInfoTab" }) do
     local tab = frame[key]
-    for _, region in ipairs({ tab:GetRegions() }) do
-      if region:IsObjectType("Texture") and region ~= tab.Icon and region ~= tab.IconOverlay
-        and region ~= tab:GetCheckedTexture() and region ~= tab:GetHighlightTexture() then
-        Skins.Hide(region)
-      end
-    end
+    ns.Theme.StripTextures(tab, tab.Icon, tab.IconOverlay, tab:GetCheckedTexture(), tab:GetHighlightTexture())
     Skins.IconButton(tab, tab.Icon)
     Skins.Selection(tab:GetCheckedTexture())
   end

@@ -42,9 +42,7 @@ Skins.Register("Blizzard_UIPanels_Game", "DressUpFrame", {
     Skins.ScrollRows(selection.ScrollBox, InstallSetRow, RepaintSetRow)
     local panel = frame.CustomSetDetailsPanel
     -- Only this panel's direct artwork is decorative; pooled icons and hidden-appearance cues are children.
-    for _, region in ipairs({ panel:GetRegions() }) do
-      if region:IsObjectType("Texture") then Skins.Hide(region) end
-    end
+    ns.Theme.StripTextures(panel)
     Skins.Surface(panel, false, true)
     Skins.Hook(panel, "Refresh", RefreshDetails)
     RefreshDetails(panel)
@@ -56,11 +54,7 @@ Skins.Register("Blizzard_UIPanels_Game", "DressUpFrame", {
 Skins.Register("Blizzard_UIPanels_Game", "SideDressUpFrame", {
   install = function(frame)
     -- Keep the class/model background; the remaining root textures form the old auction-frame shell.
-    for _, region in ipairs({ frame:GetRegions() }) do
-      if region:IsObjectType("Texture") and region ~= frame.BGTopLeft and region ~= frame.BGBottomLeft then
-        Skins.Hide(region)
-      end
-    end
+    ns.Theme.StripTextures(frame, frame.BGTopLeft, frame.BGBottomLeft)
     Skins.Surface(frame)
     Skins.Button(frame.ResetButton)
     ns.Theme.WidgetSkins.CloseButton(SideDressUpFrameCloseButton)

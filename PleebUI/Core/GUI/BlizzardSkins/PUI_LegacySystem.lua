@@ -20,16 +20,10 @@ local layout = {
   ScrollBar = { "ChallengesPage.CategoryList.ScrollBar", "ChallengesPage.DetailPane.ScrollBar" },
 }
 
-local function RepaintRow(row)
-  for _, region in ipairs({ row:GetRegions() }) do
-    if region:IsObjectType("FontString") then ns.Theme.ApplyFont(region, "body") end
-  end
-end
-
 local function SkinCategory(row)
   Skins.Hide(row.Background)
   Skins.Surface(row, true)
-  RepaintRow(row)
+  Skins.BodyTexts(row)
 end
 
 local function SkinChallenge(row)
@@ -44,15 +38,15 @@ local function SkinChallenge(row)
   row.Icon.texture:RemoveMaskTexture(row.Icon.TextureMask)
   Skins.Icon(row.Icon.texture)
   Skins.Surface(row.Icon, true)
-  RepaintRow(row)
-  RepaintRow(row.Shield)
+  Skins.BodyTexts(row)
+  Skins.BodyTexts(row.Shield)
 end
 
 local function RepaintReward(card)
   Skins.Hide(card.RewardCardBG)
   Skins.Hide(card.LevelSquare)
   Skins.Hide(card.IconBorder)
-  RepaintRow(card)
+  Skins.BodyTexts(card)
 end
 
 local function SkinRewards(page)
@@ -78,8 +72,8 @@ Skins.Register("Blizzard_LegacySystem", "LegacySystemFrame", {
   install = function(frame)
     PaintLegacy(frame)
     for _, tab in ipairs(frame.Tabs) do Skins.SideTab(tab) end
-    Skins.ScrollRows(frame.ChallengesPage.CategoryList.ScrollBox, SkinCategory, RepaintRow)
-    Skins.ScrollRows(frame.ChallengesPage.DetailPane.ScrollBox, SkinChallenge, RepaintRow)
+    Skins.ScrollRows(frame.ChallengesPage.CategoryList.ScrollBox, SkinCategory, Skins.BodyTexts)
+    Skins.ScrollRows(frame.ChallengesPage.DetailPane.ScrollBox, SkinChallenge, Skins.BodyTexts)
     SkinRewards(frame.RewardTrackPage)
     Skins.Hook(frame.RewardTrackPage, "SetupRewardTrack", SkinRewards)
     local progress = frame.RewardTrackPage.LegacyRewardProgressFrame

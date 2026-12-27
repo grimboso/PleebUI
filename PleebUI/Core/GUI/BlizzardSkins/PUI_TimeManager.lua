@@ -31,9 +31,7 @@ Skins.Register("Blizzard_TimeManager", "StopwatchFrame", {
   label = "Stopwatch", category = "System",
   shell = Skins.StripRegions,
   install = function(frame)
-    for _, region in ipairs({ StopwatchTabFrame:GetRegions() }) do
-      if region:IsObjectType("Texture") then Skins.Hide(region) end
-    end
+    ns.Theme.StripTextures(StopwatchTabFrame)
     Skins.Font(StopwatchTitle, "tiny")
     Skins.Texts(StopwatchTicker)
     ns.Theme.WidgetSkins.CloseButton(StopwatchCloseButton)

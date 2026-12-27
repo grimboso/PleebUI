@@ -132,9 +132,7 @@ Skins.Register("Blizzard_UIPanels_Game", "BankFrame", {
     Skins.Button(cost.PurchaseButton)
 
     local settings = panel.TabSettingsMenu.DepositSettingsMenu
-    for _, region in ipairs({ settings:GetRegions() }) do
-      if region:IsObjectType("Texture") then Skins.Hide(region) end
-    end
+    ns.Theme.StripTextures(settings)
     Skins.Font(settings.AssignExpansionHeader)
     Skins.Font(settings.AssignSettingsHeader)
     Skins.Font(settings.CleanUpSettingsHeader)
@@ -167,7 +165,7 @@ Skins.Register("Blizzard_UIPanels_Game", "BankCleanUpConfirmationPopup", {
 Skins.Register("Blizzard_GuildBankUI", "GuildBankFrame", {
   label = "Guild bank", category = "Bags",
   install = function(frame)
-    Skins.StripRegions(frame, { [frame.Portrait] = true })
+    Skins.StripRegions(frame, frame.Portrait)
     Skins.Shell(frame)
     Skins.Icon(frame.Portrait)
     Skins.Hide(frame.Emblem)
@@ -184,9 +182,7 @@ Skins.Register("Blizzard_GuildBankUI", "GuildBankFrame", {
       for _, button in ipairs(column.Buttons) do Skins.BankItemButton(button) end
     end
     for _, tab in ipairs(frame.BankTabs) do
-      for _, region in ipairs({ tab:GetRegions() }) do
-        if region:IsObjectType("Texture") then Skins.Hide(region) end
-      end
+      ns.Theme.StripTextures(tab)
       local button = tab.Button
       Skins.IconButton(button, button.IconTexture)
       local checked = button:GetCheckedTexture()

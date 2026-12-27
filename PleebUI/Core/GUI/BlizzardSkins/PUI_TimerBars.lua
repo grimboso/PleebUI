@@ -21,11 +21,7 @@ Skins.Register("Blizzard_MirrorTimer", "MirrorTimerContainer", {
   installOnLoad = true,
   install = function(container)
     for _, timer in ipairs(container.mirrorTimers) do
-      for _, region in ipairs({ timer:GetRegions() }) do
-        if region:IsObjectType("Texture") and region:GetAtlas() == "ui-castingbar-background" then
-          Skins.Hide(region)
-        end
-      end
+      Skins.HideAtlas(timer, "ui-castingbar-background")
       Skins.Hide(timer.Border)
       Skins.Hide(timer.TextBorder)
 

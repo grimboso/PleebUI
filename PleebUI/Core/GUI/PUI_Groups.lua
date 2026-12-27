@@ -1023,14 +1023,7 @@ function WidgetSkins.TreeGroup(widget)
 
   if not treeframe.__puiTreeNativeTexturesStripped then
     treeframe.__puiTreeNativeTexturesStripped = true
-    for i = 1, treeframe:GetNumRegions() do
-      local region = select(i, treeframe:GetRegions())
-      if region:GetObjectType() == "Texture" then
-        region:SetTexture(nil)
-        region:SetAlpha(0)
-        region:Hide()
-      end
-    end
+    Theme.StripTextures(treeframe)
   end
 
   local colors = Theme.GetColors()

@@ -42,19 +42,17 @@ Theme.ApplyScrollArrow = PUI_OptionsProfiler:Def("Theme.ApplyScrollArrow", Theme
 
 
 function Theme.StripACDFrameTextures(frame)
-  ns.IconSkin.StripNineSliceAndBackdrop(frame)
+  if frame.NineSlice then
+    Theme.StripTextures(frame.NineSlice)
+    frame.NineSlice:Hide()
+  end
+  Theme.EnsureBackdropFrame(frame):SetBackdrop(nil)
 
   if frame.SetBackdrop then
     frame:SetBackdrop(nil)
   end
 
-  for _, region in ipairs({ frame:GetRegions() }) do
-    if region:GetObjectType() == "Texture" then
-      region:SetTexture(nil)
-      region:SetAlpha(0)
-      region:Hide()
-    end
-  end
+  Theme.StripTextures(frame)
 end
 Theme.StripACDFrameTextures = PUI_OptionsProfiler:Def("Theme.StripACDFrameTextures", Theme.StripACDFrameTextures)
 
@@ -117,20 +115,8 @@ function WidgetSkins.Scrollbar(widget, visibleHeight, contentHeight, minimumThum
   downButton:ClearAllPoints()
   downButton:SetPoint("TOP", scrollbar, "BOTTOM", 0, 0)
 
-  local function StripTextures(frame, keep)
-    for _, region in ipairs({ frame:GetRegions() }) do
-      if region ~= keep and region:GetObjectType() == "Texture" then
-        region:SetTexture(nil)
-        region:SetAlpha(0)
-        region:Hide()
-      end
-    end
-  end
-  StripTextures = PUI_OptionsProfiler:DefCallback("WidgetSkins.Scrollbar > StripTextures", StripTextures)
-
-
   local function SkinArrowButton(button, direction)
-    StripTextures(button)
+    Theme.StripTextures(button)
     button:SetSize(scrollbarWidth, Theme.GetOptionsPointerTargetSize(24))
     button:SetHitRectInsets(0, 0, 0, 0)
 
@@ -141,7 +127,7 @@ function WidgetSkins.Scrollbar(widget, visibleHeight, contentHeight, minimumThum
   SkinArrowButton = PUI_OptionsProfiler:DefCallback("WidgetSkins.Scrollbar > SkinArrowButton", SkinArrowButton)
 
 
-  StripTextures(scrollbar, thumb)
+  Theme.StripTextures(scrollbar, thumb)
 
   Theme.SetSquareBackdrop(scrollbar, {
     bg = fill,

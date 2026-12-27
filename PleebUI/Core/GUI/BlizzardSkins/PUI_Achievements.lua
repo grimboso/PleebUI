@@ -3,11 +3,9 @@ local Skins = ns.BlizzardSkins
 local achievementCards = setmetatable({}, { __mode = "k" })
 local achievementRows = setmetatable({}, { __mode = "k" })
 
-local function FadeArtwork(frame, keep)
+local function FadeArtwork(frame, ...)
   Skins.Chrome(frame)
-  for _, region in ipairs({ frame:GetRegions() }) do
-    if region:IsObjectType("Texture") and not (keep and keep[region]) then Skins.Hide(region) end
-  end
+  ns.Theme.StripTextures(frame, ...)
 end
 
 local function SkinHighlight(frame)
@@ -27,16 +25,13 @@ local function SkinHighlight(frame)
 end
 
 local function SkinProgressBar(bar)
-  FadeArtwork(bar, { [bar:GetStatusBarTexture()] = true })
+  FadeArtwork(bar, bar:GetStatusBarTexture())
   Skins.Bar(bar)
   Skins.Texts(bar)
 end
 
 local function RepaintAchievementCard(card)
-  local keep = {}
-  if card.Check then keep[card.Check] = true end
-  if card.PlusMinus then keep[card.PlusMinus] = true end
-  FadeArtwork(card, keep)
+  FadeArtwork(card, card.Check, card.PlusMinus)
   if card.Icon then
     Skins.Hide(card.Icon.frame)
     Skins.Hide(card.Icon.bling)

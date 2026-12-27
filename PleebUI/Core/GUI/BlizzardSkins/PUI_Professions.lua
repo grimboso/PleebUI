@@ -1,7 +1,6 @@
 local _, ns = ...
 local Skins = ns.BlizzardSkins
 local Templates = {}
-ns.ProfessionSkins = Templates
 local items = setmetatable({}, { __mode = "k" })
 local slots = setmetatable({}, { __mode = "k" })
 local tabs = setmetatable({}, { __mode = "k" })
@@ -10,27 +9,19 @@ local flyouts = setmetatable({}, { __mode = "k" })
 local activeFlyout
 local flyoutHooked = false
 
-function Templates.Fonts(frame)
-  for _, region in ipairs({ frame:GetRegions() }) do
-    if region:IsObjectType("FontString") then ns.Theme.ApplyFont(region, "body") end
-  end
-end
-
 function Templates.Item(button)
   if not button or items[button] then return end
   items[button] = true
   Skins.Surface(button, true, true)
   Skins.Hide(button.SlotBackground)
   Skins.Icon(button.Icon)
-  Templates.Fonts(button)
+  Skins.BodyTexts(button)
   -- Normal/pushed slots can hold an add-reagent symbol; quality/lock state stays native.
 end
 
 function Templates.Spinner(edit)
   Skins.EditBox(edit)
-  for _, region in ipairs({ edit:GetRegions() }) do
-    if region:IsObjectType("Texture") then Skins.Hide(region) end
-  end
+  ns.Theme.StripTextures(edit)
   Skins.Arrow(edit.DecrementButton, "<")
   Skins.Arrow(edit.IncrementButton, ">")
 end
@@ -38,7 +29,7 @@ end
 function Templates.Note(note)
   Skins.Hide(note.Border)
   Skins.Surface(note, true, true)
-  Templates.Fonts(note.TitleBox)
+  Skins.BodyTexts(note.TitleBox)
   local edit = note.ScrollingEditBox.ScrollBox.EditBox
   ns.Theme.ApplyFont(edit, "body")
   Skins.Hook(edit, "SetFontObject", function(text)
@@ -119,7 +110,7 @@ function Templates.RecipeRows(list)
 end
 
 local function RepaintTableRow(row)
-  for _, cell in ipairs({ row:GetChildren() }) do Templates.Fonts(cell) end
+  for _, cell in ipairs({ row:GetChildren() }) do Skins.BodyTexts(cell) end
 end
 
 local function InstallTableRow(row)
@@ -130,7 +121,7 @@ end
 
 function Templates.TableRows(list)
   Skins.ScrollRows(list.ScrollBox, InstallTableRow, RepaintTableRow)
-  for _, header in ipairs({ list.HeaderContainer:GetChildren() }) do Templates.Fonts(header) end
+  for _, header in ipairs({ list.HeaderContainer:GetChildren() }) do Skins.BodyTexts(header) end
 end
 
 function Templates.TableList(list)
@@ -150,7 +141,7 @@ local function SkinReagentSlot(slot)
 end
 
 local function RepaintFlyoutRow(button)
-  Templates.Fonts(button)
+  Skins.BodyTexts(button)
 end
 
 local function RefreshFlyout()
@@ -165,7 +156,7 @@ local function RefreshFlyout()
     Skins.ScrollBar(frame.ScrollBar)
     Skins.CheckBox(frame.HideUnownedCheckbox)
     Templates.Item(frame.UndoItem)
-    Templates.Fonts(frame)
+    Skins.BodyTexts(frame)
     Skins.Hook(frame, "InitializeContents", RefreshFlyout)
   end
   Skins.ScrollRows(frame.ScrollBox, Templates.Item, RepaintFlyoutRow)
@@ -197,10 +188,10 @@ function Templates.Schematic(form)
     forms[form] = true
     Skins.Chrome(form)
     Skins.Hide(form.MinimalBackground)
-    Templates.Fonts(form)
-    Templates.Fonts(form.Details)
-    for _, container in ipairs({ form.Reagents, form.OptionalReagents, form.FinishingReagents, form.Concentrate }) do Templates.Fonts(container) end
-    Templates.Fonts(form.FirstCraftBonus)
+    Skins.BodyTexts(form)
+    Skins.BodyTexts(form.Details)
+    for _, container in ipairs({ form.Reagents, form.OptionalReagents, form.FinishingReagents, form.Concentrate }) do Skins.BodyTexts(container) end
+    Skins.BodyTexts(form.FirstCraftBonus)
     ns.Theme.ApplyFont(form.RecipeSourceButton.Text, "body")
     ns.Theme.ApplyFont(form.OutputIcon.Count, "body")
     Skins.CheckBox(form.TrackRecipeCheckbox)
@@ -280,11 +271,7 @@ Skins.Register("Blizzard_Professions", "ProfessionsFrame", {
       SkinSideTab(frame.ProfessionsOverviewTab)
       for _, tab in ipairs(frame.rightProfessionTabs) do SkinSideTab(tab) end
       SkinOverview(frame.BookPage)
-      for _, region in ipairs({ page:GetRegions() }) do
-        if region:IsObjectType("Texture") and region:GetAtlas() == "Profession-Background-Template2" then
-          Skins.Hide(region)
-        end
-      end
+      Skins.HideAtlas(page, "Profession-Background-Template2")
     else
       Templates.Tabs(frame.TabSystem)
       Skins.Hook(frame, "UpdateTabs", function() Templates.Tabs(frame.TabSystem) end)
@@ -296,7 +283,7 @@ Skins.Register("Blizzard_Professions", "ProfessionsFrame", {
     Templates.RecipeList(page.RecipeList)
     Templates.Schematic(page.SchematicForm)
     Templates.Rank(page.RankBar)
-    Templates.Fonts(page.ConcentrationDisplay)
+    Skins.BodyTexts(page.ConcentrationDisplay)
     for _, button in ipairs(page.InventorySlots) do
       Skins.Surface(button, true, true)
       Skins.Icon(button.icon)
@@ -356,15 +343,13 @@ Skins.Register("Blizzard_Professions", "ProfessionsFrame.SpecPage", {
     for _, button in ipairs({ page.ApplyButton, page.UnlockTabButton, page.ViewTreeButton,
       page.ViewPreviewButton, page.BackToFullTreeButton, page.BackToPreviewButton,
       page.DetailedView.UnlockPathButton, page.DetailedView.SpendPointsButton }) do Skins.Button(button, true) end
-    for _, region in ipairs({ page.PanelFooter:GetRegions() }) do
-      if region:IsObjectType("Texture") then Skins.Hide(region) end
-    end
+    ns.Theme.StripTextures(page.PanelFooter)
     Skins.Hide(page.TopDivider)
     Skins.Hide(page.VerticalDivider)
-    Templates.Fonts(page.TreeView)
-    Templates.Fonts(page.DetailedView)
-    Templates.Fonts(page.DetailedView.UnspentPoints)
-    Templates.Fonts(page.TreePreview)
+    Skins.BodyTexts(page.TreeView)
+    Skins.BodyTexts(page.DetailedView)
+    Skins.BodyTexts(page.DetailedView.UnspentPoints)
+    Skins.BodyTexts(page.TreePreview)
     RefreshSpecTabs(page)
     Skins.Hook(page, "UpdateTabs", RefreshSpecTabs)
     -- Tree paths, dials, unlock states and knowledge animations remain native.
@@ -387,24 +372,24 @@ Skins.Register("Blizzard_Professions", "ProfessionsFrame.OrdersPage", {
     Skins.Arrow(browse.BackButton, "<")
     for _, tab in ipairs({ browse.PublicOrdersButton, browse.GuildOrdersButton, browse.NpcOrdersButton, browse.PersonalOrdersButton }) do Skins.Tab(tab) end
     Skins.Hide(browse.OrdersRemainingDisplay.Background)
-    Templates.Fonts(browse.OrdersRemainingDisplay)
+    Skins.BodyTexts(browse.OrdersRemainingDisplay)
     local view = page.OrderView
     for _, button in ipairs({ view.CreateButton, view.CompleteOrderButton, view.StartRecraftButton, view.StopRecraftButton,
       view.OrderInfo.BackButton, view.OrderInfo.StartOrderButton, view.OrderInfo.DeclineOrderButton, view.OrderInfo.ReleaseOrderButton }) do Skins.Button(button, true) end
     Templates.Rank(view.RankBar)
-    Templates.Fonts(view.ConcentrationDisplay)
+    Skins.BodyTexts(view.ConcentrationDisplay)
     Skins.Chrome(view.OrderInfo)
-    Templates.Fonts(view.OrderInfo)
+    Skins.BodyTexts(view.OrderInfo)
     Skins.Hide(view.OrderInfo.NoteBox.Background.Border)
-    Templates.Fonts(view.OrderInfo.NoteBox)
-    Templates.Fonts(view.OrderInfo.OrderReagentsWarning)
+    Skins.BodyTexts(view.OrderInfo.NoteBox)
+    Skins.BodyTexts(view.OrderInfo.OrderReagentsWarning)
     Skins.Hide(view.OrderInfo.NPCRewardsFrame.Background)
-    Templates.Fonts(view.OrderInfo.NPCRewardsFrame)
+    Skins.BodyTexts(view.OrderInfo.NPCRewardsFrame)
     Templates.Item(view.OrderInfo.NPCRewardsFrame.RewardItem1)
     Templates.Item(view.OrderInfo.NPCRewardsFrame.RewardItem2)
     Skins.Chrome(view.OrderDetails)
     Templates.Schematic(view.OrderDetails.SchematicForm)
-    Templates.Fonts(view.OrderDetails.FulfillmentForm)
+    Skins.BodyTexts(view.OrderDetails.FulfillmentForm)
     Templates.Note(view.OrderDetails.FulfillmentForm.NoteEditBox)
     -- Sorting, commissions, reagent ownership, glow alerts and completion stay native.
   end,
@@ -414,9 +399,7 @@ Skins.Register("Blizzard_Professions", "ProfessionsFrame.OrdersPage", {
 local function InstallQualityDialog(frame)
   Skins.Shell(frame)
   -- This template's extra direct texture is its decorative quality-window background.
-  for _, region in ipairs({ frame:GetRegions() }) do
-    if region:IsObjectType("Texture") then Skins.Hide(region) end
-  end
+  ns.Theme.StripTextures(frame)
   ns.Theme.WidgetSkins.CloseButton(frame.ClosePanelButton)
   Skins.Button(frame.AcceptButton)
   Skins.Button(frame.CancelButton)
@@ -550,9 +533,7 @@ Skins.Register("Blizzard_ProfessionsCustomerOrders", "ProfessionsCustomerOrdersF
     Skins.Tab(frame.OrdersTab)
     Skins.Chrome(frame.MoneyFrameInset)
     Skins.Chrome(frame.MoneyFrameBorder)
-    for _, region in ipairs({ frame.MoneyFrameBorder:GetRegions() }) do
-      if region:IsObjectType("Texture") then Skins.Hide(region) end
-    end
+    ns.Theme.StripTextures(frame.MoneyFrameBorder)
     local browse = frame.BrowseOrders
     Skins.Chrome(browse.CategoryList)
     local categoryScrollBox = browse.CategoryList.ScrollBox
@@ -577,26 +558,26 @@ Skins.Register("Blizzard_ProfessionsCustomerOrders", "ProfessionsCustomerOrdersF
     Skins.Hide(form.RecipeHeader)
     Skins.Chrome(form.LeftPanelBackground)
     Skins.Chrome(form.RightPanelBackground)
-    Templates.Fonts(form)
-    Templates.Fonts(form.ReagentContainer)
-    Templates.Fonts(form.ReagentContainer.Reagents)
-    Templates.Fonts(form.ReagentContainer.OptionalReagents)
-    Templates.Fonts(form.MinimumQuality)
-    Templates.Fonts(form.OrderRecipientDisplay)
+    Skins.BodyTexts(form)
+    Skins.BodyTexts(form.ReagentContainer)
+    Skins.BodyTexts(form.ReagentContainer.Reagents)
+    Skins.BodyTexts(form.ReagentContainer.OptionalReagents)
+    Skins.BodyTexts(form.MinimumQuality)
+    Skins.BodyTexts(form.OrderRecipientDisplay)
     Skins.Button(form.BackButton, true)
     Skins.CheckBox(form.TrackRecipeCheckbox.Checkbox)
-    Templates.Fonts(form.TrackRecipeCheckbox)
+    Skins.BodyTexts(form.TrackRecipeCheckbox)
     Skins.CheckBox(form.AllocateBestQualityCheckbox)
     Skins.EditBox(form.OrderRecipientTarget)
     Skins.Dropdown(form.MinimumQuality.Dropdown)
     Skins.Dropdown(form.OrderRecipientDropdown)
     local payment = form.PaymentContainer
-    Templates.Fonts(payment)
+    Skins.BodyTexts(payment)
     for _, edit in ipairs({ payment.TipMoneyInputFrame.GoldBox, payment.TipMoneyInputFrame.SilverBox, payment.TipMoneyInputFrame.CopperBox }) do
       Skins.EditBox(edit)
       Skins.Font(edit.Text)
     end
-    Templates.Fonts(payment.TimeRemainingDisplay)
+    Skins.BodyTexts(payment.TimeRemainingDisplay)
     Templates.Note(payment.NoteEditBox)
     Skins.Dropdown(payment.DurationDropdown)
     Skins.Button(payment.ListOrderButton, true)

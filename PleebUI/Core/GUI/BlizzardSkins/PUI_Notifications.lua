@@ -224,7 +224,7 @@ ns.NotificationSkins.Register("CosmeticNotifications", "Appearance notifications
 ns.NotificationSkins.Register("WarbandSceneNotifications", "Campsite notifications", "NewWarbandSceneAlertSystem", InstallCollectionAlert, PaintCollectionAlert)
 
 local function InstallProfessionAlert(frame)
-  Skins.StripRegions(frame, { [frame.Icon] = true, [frame.glow] = true, [frame.shine] = true })
+  Skins.StripRegions(frame, frame.Icon, frame.glow, frame.shine)
   Skins.Font(frame.Title, "tiny")
   Skins.Font(frame.Name)
 end

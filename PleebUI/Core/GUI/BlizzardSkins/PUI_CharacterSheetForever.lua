@@ -19,14 +19,6 @@ if ENCHANTED_TOOLTIP_LINE then
   end
 end
 
-local function HideAtlas(frame, atlas)
-  for _, region in ipairs({ frame:GetRegions() }) do
-    if region:IsObjectType("Texture") and region:GetAtlas() == atlas then
-      Skins.Hide(region)
-    end
-  end
-end
-
 local function GetGearEnchantText(tooltipData)
   local text = CharacterSheet.GetPermanentEnchantText(tooltipData)
   if text then
@@ -221,7 +213,7 @@ local function InstallTabs(frame)
     tab.TabGlow:SetAllPoints(tab.Icon)
   end
   for _, tab in ipairs(PaperDollSidebarTabs.Tabs) do
-    HideAtlas(tab, "UI-Character-Info-StatTab")
+    Skins.HideAtlas(tab, "UI-Character-Info-StatTab")
     AnchorTabIndicator(tab:GetCheckedTexture(), tab.Icon)
   end
 end
@@ -319,8 +311,8 @@ local function SkinTitleRow(row)
 end
 
 local function SkinEquipmentSetRow(row)
-  HideAtlas(row, "UI-Character-Info-OutfitCard")
-  HideAtlas(row, "UI-Character-Info-OutfitIcon-Frame")
+  Skins.HideAtlas(row, "UI-Character-Info-OutfitCard")
+  Skins.HideAtlas(row, "UI-Character-Info-OutfitIcon-Frame")
   Skins.Surface(row, true)
   Skins.Font(row.text)
   Skins.Icon(row.icon)
@@ -336,12 +328,10 @@ local function InstallCharacterSheet(frame)
   Theme.WidgetSkins.CloseButton(frame.CloseButton)
 
   for _, pane in ipairs({ frame.LeftPaneHost, frame.RightPaneHost }) do
-    for _, region in ipairs({ pane:GetRegions() }) do
-      if region:IsObjectType("Texture") then Skins.Hide(region) end
-    end
+    ns.Theme.StripTextures(pane)
   end
   for _, child in ipairs({ frame.RightPaneHost:GetChildren() }) do
-    HideAtlas(child, "common-framedivider")
+    Skins.HideAtlas(child, "common-framedivider")
   end
   local levelHeader = PaperDollFrame.TopBackgroundStripHost
   Skins.Hide(levelHeader.TopBackgroundStrip)
@@ -368,7 +358,7 @@ local function InstallCharacterSheet(frame)
 
   local equipment = PaperDollFrame.EquipmentManagerPane
   Skins.Hide(equipment.Border)
-  HideAtlas(equipment, "UI-Character-Info-ScrollLine")
+  Skins.HideAtlas(equipment, "UI-Character-Info-ScrollLine")
   Skins.ScrollBar(equipment.ScrollBar)
   Skins.ScrollRows(equipment.ScrollBox, SkinEquipmentSetRow, false)
   Skins.Button(equipment.EquipSet)
@@ -377,7 +367,7 @@ local function InstallCharacterSheet(frame)
   InstallTabs(frame)
   for _, slot in ipairs(PaperDollItemsFrame.EquipmentSlots) do InstallGearSlot(slot) end
   for _, slot in ipairs(PaperDollItemsFrame.WeaponSlots) do InstallGearSlot(slot) end
-  HideAtlas(CharacterAmmoSlot, "UI-Character-Info-GearSlotSmall")
+  Skins.HideAtlas(CharacterAmmoSlot, "UI-Character-Info-GearSlotSmall")
   InstallGearSlot(CharacterAmmoSlot)
   Skins.Hook(_G, "PaperDollItemSlotButton_Update", PaintGearSlot)
   PaintCharacterSheet(frame)

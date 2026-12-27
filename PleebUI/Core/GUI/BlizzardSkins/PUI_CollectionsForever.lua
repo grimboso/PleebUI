@@ -28,18 +28,12 @@ local layout = {
   CheckBox = { "MountJournal.MountDisplay.ModelScene.TogglePlayer" },
 }
 
-local function RepaintRow(row)
-  for _, region in ipairs({ row:GetRegions() }) do
-    if region:IsObjectType("FontString") then ns.Theme.ApplyFont(region, "body") end
-  end
-end
-
 local function SkinCompanionRow(row)
   Skins.Hide(row.background)
   Skins.IconButton(row, row.icon)
   Skins.Selection(row.selectedTexture)
   if row.dragButton then Skins.Selection(row.dragButton.ActiveTexture) end
-  RepaintRow(row)
+  Skins.BodyTexts(row)
 end
 
 local function SkinSetRow(row)
@@ -48,7 +42,7 @@ local function SkinSetRow(row)
   Skins.Surface(row.IconFrame, true)
   Skins.Icon(row.IconFrame.Icon)
   Skins.Selection(row.SelectedTexture)
-  RepaintRow(row)
+  Skins.BodyTexts(row)
 end
 
 local function SkinSpell(button)
@@ -91,9 +85,9 @@ Skins.Register("Blizzard_Collections", "CollectionsJournal", {
   install = function(frame)
     PaintCollections(frame)
     for _, tab in ipairs(frame.TabContainer.Tabs) do Skins.SideTab(tab) end
-    Skins.ScrollRows(MountJournal.ScrollBox, SkinCompanionRow, RepaintRow)
-    Skins.ScrollRows(PetJournal.ScrollBox, SkinCompanionRow, RepaintRow)
-    Skins.ScrollRows(WardrobeCollectionFrame.SetsCollectionFrame.ListContainer.ScrollBox, SkinSetRow, RepaintRow)
+    Skins.ScrollRows(MountJournal.ScrollBox, SkinCompanionRow, Skins.BodyTexts)
+    Skins.ScrollRows(PetJournal.ScrollBox, SkinCompanionRow, Skins.BodyTexts)
+    Skins.ScrollRows(WardrobeCollectionFrame.SetsCollectionFrame.ListContainer.ScrollBox, SkinSetRow, Skins.BodyTexts)
     Skins.Icon(PetJournal.PetCard.PetInfo.icon)
     Skins.Arrow(PetJournal.PetCard.modelScene.RotateLeftButton, "<")
     Skins.Arrow(PetJournal.PetCard.modelScene.RotateRightButton, ">")

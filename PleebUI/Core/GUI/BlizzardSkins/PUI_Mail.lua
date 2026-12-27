@@ -19,7 +19,7 @@ Skins.Register("Blizzard_MailFrame", "MailFrame", {
     Skins.Tab(MailFrameTab2)
     local inbox = frame.InboxFrame
     for _, entry in ipairs({ { inbox.PrevPageButton, "<" }, { inbox.NextPageButton, ">" } }) do
-      for _, region in ipairs({ entry[1]:GetRegions() }) do Skins.Hide(region) end
+      ns.Theme.StripTextures(entry[1])
       Skins.Arrow(entry[1], entry[2])
     end
     Skins.Button(OpenAllMail, true)
@@ -27,9 +27,7 @@ Skins.Register("Blizzard_MailFrame", "MailFrame", {
     for index = 1, INBOXITEMS_TO_DISPLAY do
       local item = _G["MailItem" .. index]
       -- MailItemTemplate's direct textures are its parchment edges and separator.
-      for _, region in ipairs({ item:GetRegions() }) do
-        if region:IsObjectType("Texture") then Skins.Hide(region) end
-      end
+      ns.Theme.StripTextures(item)
       Skins.Surface(item, true, true)
       Skins.IconButton(item.Button, item.Button.Icon, true)
       Skins.Selection(item.Button:GetCheckedTexture(), 0.08)
@@ -37,9 +35,7 @@ Skins.Register("Blizzard_MailFrame", "MailFrame", {
       Skins.Font(_G["MailItem" .. index .. "Sender"])
       Skins.Font(_G["MailItem" .. index .. "ExpireTime"]:GetFontString())
     end
-    for _, region in ipairs({ SendMailFrame:GetRegions() }) do
-      if region:IsObjectType("Texture") and region ~= SendMailErrorCoin then Skins.Hide(region) end
-    end
+    ns.Theme.StripTextures(SendMailFrame, SendMailErrorCoin)
     for _, suffix in ipairs({ "Left", "Middle", "Right" }) do Skins.Hide(_G["SendMailMoneyBg" .. suffix]) end
     Skins.Apply(_G, {
       Hide = { "SendStationeryBackgroundLeft", "SendStationeryBackgroundRight" },
@@ -73,9 +69,7 @@ Skins.Register("Blizzard_MailFrame", "OpenMailFrame", {
   shell = Skins.Shell,
   install = function(frame)
     -- This frame's direct textures are decorative horizontal rules; attachments are children.
-    for _, region in ipairs({ frame:GetRegions() }) do
-      if region:IsObjectType("Texture") then Skins.Hide(region) end
-    end
+    ns.Theme.StripTextures(frame)
     Skins.Texts(frame)
     Skins.Apply(_G, {
       Hide = { "OpenStationeryBackgroundLeft", "OpenStationeryBackgroundRight" },

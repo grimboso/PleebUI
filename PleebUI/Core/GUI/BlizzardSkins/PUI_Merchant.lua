@@ -22,7 +22,7 @@ Skins.Register("Blizzard_UIPanels_Game", "MerchantFrame", {
     Skins.Tab(MerchantFrameTab1)
     Skins.Tab(MerchantFrameTab2)
     for _, entry in ipairs({ { MerchantPrevPageButton, "<" }, { MerchantNextPageButton, ">" } }) do
-      for _, region in ipairs({ entry[1]:GetRegions() }) do Skins.Hide(region) end
+      ns.Theme.StripTextures(entry[1])
       Skins.Arrow(entry[1], entry[2])
     end
     Skins.Font(MerchantPageText)
@@ -37,12 +37,7 @@ Skins.Register("Blizzard_UIPanels_Game", "MerchantFrame", {
     Skins.IconButton(MerchantBuyBackItem.ItemButton, MerchantBuyBackItem.ItemButton.icon, true)
     for _, button in ipairs({ MerchantRepairItemButton, MerchantRepairAllButton, MerchantGuildBankRepairButton, MerchantSellAllJunkButton }) do
       -- Icon and availability are native; only the decorative empty slot is removed.
-      for _, region in ipairs({ button:GetRegions() }) do
-        if region:IsObjectType("Texture") and region ~= button.Icon
-          and region ~= button:GetHighlightTexture() and region ~= button:GetPushedTexture() then
-          Skins.Hide(region)
-        end
-      end
+      ns.Theme.StripTextures(button, button.Icon, button:GetHighlightTexture(), button:GetPushedTexture())
       Skins.IconButton(button, button.Icon, true)
     end
     RepaintMerchantItems()

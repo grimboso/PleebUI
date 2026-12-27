@@ -23,9 +23,7 @@ local layout = {
 }
 
 local function RepaintRow(row)
-  for _, region in ipairs({ row:GetRegions() }) do
-    if region:IsObjectType("FontString") then ns.Theme.ApplyFont(region, "body") end
-  end
+  Skins.BodyTexts(row)
   if row.CharacterData then RepaintRow(row.CharacterData) end
 end
 
@@ -108,18 +106,14 @@ Skins.Register("Blizzard_FriendsFrame", "FriendsFrame", {
     Skins.ScrollRows(RecentAlliesFrame.List.ScrollBox, SkinRow, RepaintRow)
     local battleNet = frame.FriendsTabHeader.BattlenetFrame
     if ns.Client.IsForever then
-      for _, region in ipairs({ battleNet:GetRegions() }) do
-        if region:IsObjectType("Texture") then Skins.Hide(region) end
-      end
+      ns.Theme.StripTextures(battleNet)
       local menu = battleNet.ContactsMenuButton
       menu:SetSize(28, 28)
       menu.Icon:SetSize(16, 16)
     end
     if not ns.Client.IsRetail122 then
       local edit = battleNet.BroadcastFrame.EditBox
-      for _, region in ipairs({ edit:GetRegions() }) do
-        if region:IsObjectType("Texture") then Skins.Hide(region) end
-      end
+      ns.Theme.StripTextures(edit)
     end
   end,
   onTheme = PaintFriends,

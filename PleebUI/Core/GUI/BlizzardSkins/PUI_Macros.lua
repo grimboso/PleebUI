@@ -17,8 +17,8 @@ Skins.Register("Blizzard_MacroUI", "MacroFrame", {
     Skins.Hide(MacroFramePortrait)
     Skins.Hide(MacroFrameSelectedMacroBackground)
     -- The remaining direct textures are decorative dividers; the portrait is in its container.
+    ns.Theme.StripTextures(frame)
     for _, region in ipairs({ frame:GetRegions() }) do
-      if region:IsObjectType("Texture") then Skins.Hide(region) end
       if region:IsObjectType("FontString") and region ~= MacroFrameSelectedMacroName
         and region ~= MacroFrameEnterMacroText and region ~= MacroFrameCharLimitText then
         region:Hide()

@@ -82,24 +82,8 @@ SanitizeLSMFontList = PUI_OptionsProfiler:Def("SanitizeLSMFontList", SanitizeLSM
 
 
 
-local function StripRegion(region, keep)
-  if region ~= keep and region:GetObjectType() == "Texture" then
-    region:SetTexture(nil)
-    region:SetAlpha(0)
-    region:Hide()
-  end
-end
-StripRegion = PUI_OptionsProfiler:Def("StripRegion", StripRegion)
-
-
 local function StripFrame(frame, keep)
-  local rowBackground = frame.__puiWidgetRowBackground
-
-  for _, region in ipairs({ frame:GetRegions() }) do
-    if region ~= rowBackground then
-      StripRegion(region, keep)
-    end
-  end
+  Theme.StripTextures(frame, keep, frame.__puiWidgetRowBackground)
 
   if frame.SetBackdrop then
     frame:SetBackdrop(nil)

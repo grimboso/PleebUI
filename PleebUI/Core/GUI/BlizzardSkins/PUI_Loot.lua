@@ -181,9 +181,7 @@ for index = 1, 4 do
 end
 
 local function ApplyRowFonts(row)
-  for _, region in ipairs({ row:GetRegions() }) do
-    if region:IsObjectType("FontString") then ns.Theme.ApplyFont(region, "body") end
-  end
+  Skins.BodyTexts(row)
   if not row.Item then return end
   ns.Theme.ApplyFont(row.WinningRollInfo.WinningRoll, "body")
   ns.Theme.ApplyFont(row.PendingRollInfo.CurrentWinnerText, "body")
@@ -218,9 +216,7 @@ Skins.Register("Blizzard_FrameXML", "GroupLootHistoryFrame", {
     Skins.Dropdown(frame.EncounterDropdown)
     Skins.Hide(frame.Timer.Border)
     ns.Theme.ApplyFont(frame.NoInfoString, "body")
-    for _, region in ipairs({ frame.ResizeButton:GetRegions() }) do
-      if region:IsObjectType("Texture") then Skins.Hide(region) end
-    end
+    ns.Theme.StripTextures(frame.ResizeButton)
     Skins.Arrow(frame.ResizeButton, "v")
     InstallHistoryRow(frame.PerfectAnimFrame)
     RefreshHistoryRows(frame)

@@ -78,11 +78,7 @@ local function InstallForeverRow(row)
       RefreshToggle(row.ToggleCollapseButton)
     end
   else
-    for _, region in ipairs({ row:GetRegions() }) do
-      if region:IsObjectType("Texture") and region:GetAtlas() == "common-button-list-collapseExpand" then
-        Skins.Hide(region)
-      end
-    end
+    Skins.HideAtlas(row, "common-button-list-collapseExpand")
     Skins.Surface(row, true)
     Skins.Font(row.Name, "nav")
     Skins.Hook(row, "Initialize", RefreshHeader)

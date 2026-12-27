@@ -247,14 +247,6 @@ local function IsEnchantMissing(unit, slotId, itemLink)
   return UnitLevel(unit) >= GetMaxLevelForPlayerExpansion()
 end
 
-local function StripTextures(frame)
-  for _, region in ipairs({ frame:GetRegions() }) do
-    if region:IsObjectType("Texture") then
-      region:SetTexture(nil)
-    end
-  end
-end
-
 -- Item slots carry their inventory slot as ID. Other children have ID 0.
 local function CS_ForEachSlotButton(itemsFrame, callback)
   for _, button in ipairs({ itemsFrame:GetChildren() }) do
@@ -666,7 +658,7 @@ local function CS_RefreshStatCategory(category, title)
   local text = category.Title
 
   if not category._puiStatHeaderStyled then
-    StripTextures(category)
+    ns.Theme.StripTextures(category)
     category._puiHeaderLeft = category:CreateTexture(nil, "ARTWORK")
     category._puiHeaderRight = category:CreateTexture(nil, "ARTWORK")
     category._puiHeaderLeft:SetHeight(1)
@@ -1144,7 +1136,7 @@ end
 
 local function CS_SkinButton(button)
   if not button._puiCharButtonSkinned then
-    StripTextures(button)
+    ns.Theme.StripTextures(button)
     button._puiCharButtonSkinned = true
   end
 
@@ -1159,7 +1151,7 @@ end
 
 local function CS_SkinCloseButton(button)
   if not button._puiCharCloseSkinned then
-    StripTextures(button)
+    ns.Theme.StripTextures(button)
     button._puiCharCloseSkinned = true
   end
 
@@ -1514,15 +1506,11 @@ local function CS_UpdateEquipmentFlyoutItems()
   flyout:SetFrameStrata("FULLSCREEN_DIALOG")
   flyout.buttonFrame:SetFrameStrata("FULLSCREEN_DIALOG")
   flyout.NavigationFrame:SetFrameStrata("FULLSCREEN_DIALOG")
-  StripTextures(flyout.buttonFrame)
+  ns.Theme.StripTextures(flyout.buttonFrame)
   CS_ApplyBackdrop(flyout.buttonFrame, CS_BG)
 
   for _, button in ipairs(flyout.buttons) do
-    for _, region in ipairs({ button:GetRegions() }) do
-      if region:IsObjectType("Texture") and region ~= button.icon then
-        region:SetAlpha(0)
-      end
-    end
+    ns.Theme.StripTextures(button, button.icon)
 
     CS_ApplyBackdrop(button, CS_CONTROL)
     button.icon:ClearAllPoints()
@@ -1539,7 +1527,7 @@ local function CS_UpdateEquipmentFlyoutNavigation()
   nav:SetPoint("TOPLEFT", flyout.buttonFrame, "BOTTOMLEFT", 0, -2)
   nav:SetPoint("TOPRIGHT", flyout.buttonFrame, "BOTTOMRIGHT", 0, -2)
 
-  StripTextures(nav)
+  ns.Theme.StripTextures(nav)
   CS_ApplyBackdrop(nav, CS_BG)
   ns.BlizzardSkins.Arrow(nav.PrevButton, "<")
   ns.BlizzardSkins.Arrow(nav.NextButton, ">")
@@ -2486,7 +2474,7 @@ end
 -- Title manager pane
 local function SkinTitleEntry(button)
   if not button._puiCharSkinned then
-    StripTextures(button)
+    ns.Theme.StripTextures(button, button.SelectedBar)
     button._puiCharSkinned = true
   end
 
@@ -2537,8 +2525,12 @@ local function SetupCharacterFrameSkinning(frame)
   CS_SuppressCoreBlizzardArt()
   ns.BlizzardSkins.WindowTitle(CharacterFrame, nil, CharacterSheet._shellHost._puiBg)
 
+  -- Blizzard fills the race background again each time the sheet opens.
+  local scene = CharacterModelScene
+  ns.Theme.StripTextures(scene, scene.BackgroundTopLeft, scene.BackgroundTopRight,
+    scene.BackgroundBotLeft, scene.BackgroundBotRight)
+
   for _, artFrame in ipairs({
-    CharacterModelScene,
     CharacterStatsPane,
     CharacterStatsPane.ItemLevelFrame,
     PaperDollFrame,
@@ -2547,7 +2539,7 @@ local function SetupCharacterFrameSkinning(frame)
     CharacterFrame.InsetRight,
     PaperDollSidebarTabs,
   }) do
-    StripTextures(artFrame)
+    ns.Theme.StripTextures(artFrame)
   end
 
   ns.BlizzardSkins.Panel(CharacterStatsPane)
@@ -2855,7 +2847,6 @@ end
   CS_B = P:Def("CS_B", CS_B)
   CS_ACCENT = P:Def("CS_ACCENT", CS_ACCENT)
   IsEnchantMissing = P:Def("IsEnchantMissing", IsEnchantMissing)
-  StripTextures = P:Def("StripTextures", StripTextures)
   SkinItemSlotButton = P:Def("SkinItemSlotButton", SkinItemSlotButton)
   EnsureShellHost = P:Def("EnsureShellHost", EnsureShellHost)
   CharacterSheet.SetShellExtended = P:Def("CharacterSheet.SetShellExtended", CharacterSheet.SetShellExtended)
@@ -2909,7 +2900,6 @@ CharacterSheet.IsEnchantMissing = IsEnchantMissing
 
 CharacterSheet.InspectSkinHelpers = {
   GetTextColor = GetTextColor,
-  StripTextures = StripTextures,
   CS_BG = CS_BG,
   CS_CONTROL = CS_CONTROL,
   CS_ApplyBackdrop = CS_ApplyBackdrop,

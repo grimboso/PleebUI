@@ -59,7 +59,8 @@ local function PaintSectionHeader(header)
 end
 
 local function SkinEventList(events)
-  Skins.StripRegions(events, nil, true)
+  Theme.StripTextures(events)
+  Skins.Panel(events, true)
   Skins.ScrollThumb(events.ScrollBar)
 
   local pending, queued = {}, false
@@ -209,7 +210,8 @@ function Skins.InstallQuestLog(frame)
   local details = quests.DetailsFrame
   Skins.Panel(details, true)
   Skins.Hide(details.SealMaterialBG)
-  Skins.StripRegions(details.BackFrame, nil, true)
+  Theme.StripTextures(details.BackFrame)
+  Skins.Panel(details.BackFrame, true)
   local rewards = details.RewardsFrameContainer
   Skins.Chrome(rewards.RewardsFrame, true)
   Skins.Hide(rewards.RewardsFrame.Top)

@@ -2035,6 +2035,26 @@ end
 Theme.SetOptionsWidgetColumns = PUI_OptionsProfiler:Def("Theme.SetOptionsWidgetColumns", Theme.SetOptionsWidgetColumns)
 
 
+local function IsKeptRegion(region, ...)
+  for index = 1, select("#", ...) do
+    if region == select(index, ...) then return true end
+  end
+  return false
+end
+
+-- Removes a frame's own artwork. Regions passed after the frame are left alone.
+-- The texture is cleared as well, because Blizzard animations can restore alpha.
+function Theme.StripTextures(frame, ...)
+  for _, region in ipairs({ frame:GetRegions() }) do
+    if region:GetObjectType() == "Texture" and not IsKeptRegion(region, ...) then
+      region:SetTexture(nil)
+      region:SetAlpha(0)
+    end
+  end
+end
+Theme.StripTextures = PUI_OptionsProfiler:Def("Theme.StripTextures", Theme.StripTextures)
+
+
 local function StripStatusBarMasks(bar)
   if bar.Mask then
     bar.Mask:Hide()

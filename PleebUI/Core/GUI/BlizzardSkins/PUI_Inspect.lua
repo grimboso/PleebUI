@@ -2,7 +2,6 @@ local _, ns = ...
 local CharacterSheet = ns.Registry.CharacterSheet
 local Shared = CharacterSheet.InspectSkinHelpers
 local GetTextColor = Shared.GetTextColor
-local StripTextures = Shared.StripTextures
 local CS_BG = Shared.CS_BG
 local CS_CONTROL = Shared.CS_CONTROL
 local CS_ApplyBackdrop = Shared.CS_ApplyBackdrop
@@ -32,11 +31,7 @@ local function CS_SkinInspectPvPFrame()
   pvp.SmallWreath:SetPoint("TOPLEFT", pvp, "TOPLEFT", -2, -25)
 
   for _, slot in ipairs(pvp.Slots) do
-    for _, region in ipairs({ slot:GetRegions() }) do
-      if region:IsObjectType("Texture") and region ~= slot.Texture then
-        region:SetAlpha(0)
-      end
-    end
+    ns.Theme.StripTextures(slot, slot.Texture)
 
     CS_ApplyBackdrop(slot, CS_CONTROL)
     slot.Border:Hide()
@@ -76,18 +71,18 @@ local function SetupInspectFrameSkinning()
   InspectFrame.PortraitContainer.portrait:SetAlpha(0)
   ns.BlizzardSkins.WindowTitle(InspectFrame, nil, CharacterSheet._inspectHost._puiBg)
 
-  StripTextures(InspectPaperDollFrame)
-  StripTextures(InspectPaperDollItemsFrame)
-  StripTextures(InspectFrame.Inset)
+  ns.Theme.StripTextures(InspectPaperDollFrame)
+  ns.Theme.StripTextures(InspectPaperDollItemsFrame)
+  ns.Theme.StripTextures(InspectFrame.Inset)
   ns.Theme.WidgetSkins.CloseButton(InspectFrame.CloseButton)
 
   local viewButton = InspectPaperDollFrame.ViewButton
-  StripTextures(viewButton)
+  ns.Theme.StripTextures(viewButton)
   ns.Theme.WidgetSkins.Button(viewButton)
 
   if not ns.Client.IsForever then
     local talentsButton = InspectPaperDollItemsFrame.InspectTalents
-    StripTextures(talentsButton)
+    ns.Theme.StripTextures(talentsButton)
     ns.Theme.WidgetSkins.Button(talentsButton)
     talentsButton:ClearAllPoints()
     talentsButton:SetPoint("TOPRIGHT", InspectFrame, "BOTTOMRIGHT", 0, -1)
@@ -95,7 +90,10 @@ local function SetupInspectFrameSkinning()
 
   CS_SkinInspectPvPFrame()
 
-  StripTextures(InspectModelFrame)
+  -- Blizzard fills the race background and sets the overlay alpha for each inspected unit.
+  local model = InspectModelFrame
+  ns.Theme.StripTextures(model, model.BackgroundTopLeft, model.BackgroundTopRight,
+    model.BackgroundBotLeft, model.BackgroundBotRight, model.BackgroundOverlay)
   CS_ApplyBackdrop(InspectModelFrame, CS_BG)
   InspectModelFrame.BackgroundOverlay:SetColorTexture(0, 0, 0, 1)
 

@@ -6,9 +6,10 @@ local Theme = ns.Theme
 local WidgetSkins = Theme.WidgetSkins
 
 local function SkinGameMenu(menu)
-  Skins.Dialog(menu, nil, function(region)
-    return region == menu.__puiPleebUILogo
-  end)
+  Skins.StripRegions(menu)
+  for _, frame in ipairs({ menu.Header, menu.NewOptionsFrame, menu.NewExternalEventFrame, menu.EditModeNotification }) do
+    Theme.StripTextures(frame)
+  end
   Theme.ApplyFont(menu.Header.Text, "title", 18)
 
   local color = Theme.GetColors().text
@@ -65,7 +66,6 @@ local function _PUI_InstallGameMenuButtons()
   logo:SetTexture([[Interface\AddOns\PleebUI\Media\logo.tga]])
   logo:SetSize(22, 22)
   logo:SetPoint("LEFT", settingsButton, "LEFT", 12, 0)
-  menu.__puiPleebUILogo = logo
 
   local testModeButton = CreateFrame("Button", "PleebUI_TestModeGameMenuButton", menu, "MainMenuFrameButtonTemplate")
   if ns.Client.IsForever then

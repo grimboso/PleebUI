@@ -2,7 +2,6 @@ local _, ns = ...
 local Skins = ns.BlizzardSkins
 local Theme = ns.Theme
 local Templates = {}
-ns.AuctionSkins = Templates
 local texts = setmetatable({}, { __mode = "k" })
 local headers = setmetatable({}, { __mode = "k" })
 
@@ -58,12 +57,7 @@ end
 
 function Templates.ItemDisplay(display)
   Skins.Chrome(display)
-  for _, region in ipairs({ display:GetRegions() }) do
-    if region:IsObjectType("Texture") then
-      local atlas = region:GetAtlas()
-      if not issecretvalue(atlas) and atlas == "auctionhouse-itemheaderframe" then Skins.Hide(region) end
-    end
-  end
+  Skins.HideAtlas(display, "auctionhouse-itemheaderframe")
   Templates.Fonts(display)
   -- ItemButton masks, quality borders, empty-slot and favorite icons are content.
 end
@@ -120,9 +114,7 @@ Skins.Register("Blizzard_AuctionHouseUI", "AuctionHouseFrame", {
     Skins.Chrome(frame.MoneyFrameInset)
     Skins.Chrome(frame.MoneyFrameBorder)
     -- ThinGoldEdgeTemplate's direct textures are only the money surround.
-    for _, region in ipairs({ frame.MoneyFrameBorder:GetRegions() }) do
-      if region:IsObjectType("Texture") then Skins.Hide(region) end
-    end
+    Theme.StripTextures(frame.MoneyFrameBorder)
     Templates.Fonts(frame.MoneyFrameBorder.MoneyFrame)
     local previous
     for _, tab in ipairs({ frame.BuyTab, frame.SellTab, frame.AuctionsTab }) do
@@ -329,9 +321,7 @@ Skins.Register("Blizzard_AuctionHouseUI", "AuctionHouseFrame.WoWTokenResults.Gam
   install = function(frame)
     -- The illustrated instructions require their original background and contrast.
     for _, display in ipairs({ frame.LeftDisplay, frame.RightDisplay }) do
-      for _, region in ipairs({ display:GetRegions() }) do
-        if region:IsObjectType("FontString") then ns.Theme.ApplyFont(region, "body") end
-      end
+      Skins.BodyTexts(display)
     end
     Skins.Button(frame.RightDisplay.StoreButton, true)
   end,

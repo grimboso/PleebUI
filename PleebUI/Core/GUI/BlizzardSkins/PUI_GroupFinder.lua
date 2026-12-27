@@ -152,13 +152,10 @@ local function RefreshMythicPlus(frame)
   Skins.Texts(info.WeeklyChest)
   ns.Theme.ApplyFont(info.DungeonScoreInfo.Title, "header")
   ns.Theme.ApplyFont(info.DungeonScoreInfo.Score, "title")
-  for _, key in ipairs({ "RuneBG", "RunesLarge", "RunesSmall", "LargeRuneGlow", "SmallRuneGlow" }) do
-    info[key]:SetTexture(nil)
-  end
   if frame.DungeonIcons then
     for _, dungeon in ipairs(frame.DungeonIcons) do
       if not skinnedDungeonIcons[dungeon] then
-        Skins.StripRegions(dungeon, { [dungeon.Icon] = true })
+        Skins.StripRegions(dungeon, dungeon.Icon)
         Skins.Surface(dungeon, true)
         Skins.Icon(dungeon.Icon)
         Skins.Texts(dungeon)
@@ -182,10 +179,6 @@ Skins.Register("Blizzard_ChallengesUI", "ChallengesFrame", {
 
 Skins.Register("Blizzard_ChallengesUI", "ChallengesKeystoneFrame", {
   repaint = function(frame)
-    -- Reset and the insertion animations restore alpha; remove their artwork itself.
-    for _, region in ipairs({ frame:GetRegions() }) do
-      if region:IsObjectType("Texture") then region:SetTexture(nil) end
-    end
     Skins.StripRegions(frame)
     Skins.Texts(frame)
     Skins.Button(frame.StartButton)
@@ -250,6 +243,23 @@ Skins.Register("Blizzard_PVPUI", "PVPQueueFrame.NewSeasonPopup", {
   end,
 })
 
+local function SkinRoleButton(button, checkBox)
+  Skins.Surface(button, true)
+  Skins.CheckBox(checkBox)
+end
+
+local readyDialogLayout = {
+  Hide = { "background", "bottomArt", "instanceInfo.underline" },
+  Button = { "enterButton", "leaveButton" },
+  Font = { "label", "roleDescription", "roleLabel", "instanceInfo.name", "instanceInfo.statusText" },
+}
+
+local function SkinReadyDialog(dialog, closeButton)
+  Skins.Panel(dialog)
+  Skins.Apply(dialog, readyDialogLayout)
+  ns.Theme.WidgetSkins.CloseButton(closeButton)
+end
+
 local function RefreshRoleCheck(popup)
   Skins.Panel(popup)
   Skins.Font(popup.Text, "header")
@@ -259,8 +269,7 @@ local function RefreshRoleCheck(popup)
   })
   for _, role in ipairs({ "Tank", "Healer", "DPS" }) do
     local button = _G["LFDRoleCheckPopupRoleButton" .. role]
-    Skins.Surface(button, true)
-    Skins.CheckBox(button.checkButton)
+    SkinRoleButton(button, button.checkButton)
   end
 end
 
@@ -269,20 +278,12 @@ Skins.Register("Blizzard_GroupFinder", "LFDRoleCheckPopup", {
 })
 
 local function RefreshDungeonReady(dialog)
-  Skins.Panel(dialog)
-  Skins.Apply(dialog, {
-    Hide = { "background", "bottomArt", "instanceInfo.underline" },
-    Button = { "enterButton", "leaveButton" },
-    Font = { "label", "instanceInfo.name", "instanceInfo.statusText" },
-  })
+  SkinReadyDialog(dialog, LFGDungeonReadyDialogCloseButton)
   Skins.Apply(_G, {
     Font = { "LFGDungeonReadyDialogYourRoleDescription", "LFGDungeonReadyDialogRoleLabel",
       "LFGDungeonReadyDialogRandomInProgressFrameStatusText", "LFGDungeonReadyDialogRewardsFrameLabel" },
   })
-  ns.Theme.WidgetSkins.CloseButton(LFGDungeonReadyDialogCloseButton)
-  for _, region in ipairs({ dialog.randomInProgress:GetRegions() }) do
-    if region:IsObjectType("Texture") then Skins.Hide(region) end
-  end
+  ns.Theme.StripTextures(dialog.randomInProgress)
 end
 
 Skins.Register("Blizzard_GroupFinder", "LFGDungeonReadyDialog", {
@@ -304,13 +305,7 @@ Skins.Register("Blizzard_GroupFinder", "LFGDungeonReadyStatus", {
 
 Skins.Register("Blizzard_GroupFinder", "PVPReadyDialog", {
   repaint = function(dialog)
-    Skins.Panel(dialog)
-    Skins.Apply(dialog, {
-      Hide = { "background", "bottomArt", "instanceInfo.underline" },
-      Button = { "enterButton", "leaveButton" },
-      Font = { "label", "roleDescription", "roleLabel", "instanceInfo.name", "instanceInfo.statusText" },
-    })
-    ns.Theme.WidgetSkins.CloseButton(PVPReadyDialogCloseButton)
+    SkinReadyDialog(dialog, PVPReadyDialogCloseButton)
   end,
 })
 
@@ -332,9 +327,7 @@ Skins.Register("Blizzard_GroupFinder", "LFGListApplicationDialog", {
     Skins.EditBox(dialog.Description.EditBox)
     Skins.Texts(dialog)
     for _, role in ipairs({ "TankButton", "HealerButton", "DamagerButton" }) do
-      local button = dialog[role]
-      Skins.Surface(button, true)
-      Skins.CheckBox(button.CheckButton)
+      SkinRoleButton(dialog[role], dialog[role].CheckButton)
     end
   end,
 })
@@ -358,8 +351,7 @@ Skins.Register("Blizzard_GroupFinder", "LFGInvitePopup", {
     })
     for _, role in ipairs({ "Tank", "Healer", "DPS" }) do
       local button = _G["LFGInvitePopupRoleButton" .. role]
-      Skins.Surface(button, true)
-      Skins.CheckBox(button.checkButton)
+      SkinRoleButton(button, button.checkButton)
     end
   end,
 })

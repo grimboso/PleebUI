@@ -124,18 +124,30 @@ function Skins.Panel(frame, textureOnly)
   Skins.Surface(frame, false, false, textureOnly)
 end
 
-function Skins.StripRegions(frame, keep, textureOnly)
+function Skins.StripRegions(frame, ...)
+  Theme.StripTextures(frame, ...)
+  Skins.Panel(frame)
+end
+
+function Skins.HideAtlas(frame, atlas)
   for _, region in ipairs({ frame:GetRegions() }) do
-    if region:IsObjectType("Texture") and not (keep and keep[region]) then
-      Skins.Hide(region)
+    if region:IsObjectType("Texture") then
+      local current = region:GetAtlas()
+      if not issecretvalue(current) and current == atlas then Skins.Hide(region) end
     end
   end
-  Skins.Panel(frame, textureOnly)
 end
 
 function Skins.Texts(frame)
   for _, region in ipairs({ frame:GetRegions() }) do
     if region:IsObjectType("FontString") then Skins.Font(region) end
+  end
+end
+
+-- Rows keep Blizzard's text colors, which show quality, availability or faction.
+function Skins.BodyTexts(frame)
+  for _, region in ipairs({ frame:GetRegions() }) do
+    if region:IsObjectType("FontString") then Theme.ApplyFont(region, "body") end
   end
 end
 
@@ -315,7 +327,7 @@ function Skins.CheckBox(button)
   if button.CheckMark then
     -- QuestLogTrackCheckboxTemplate is a Frame; Blizzard owns checkmark visibility.
     local checked = button.CheckMark
-    Skins.StripRegions(button, { [checked] = true })
+    Skins.StripRegions(button, checked)
     checkedTextures[checked] = "accent"
     checked:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
     checked:SetTexCoord(0, 1, 0, 1)
@@ -840,9 +852,7 @@ end
 function Skins.Navigation(bar, overflowDirection)
   if not navigationBars[bar] then
     navigationBars[bar] = true
-    for _, region in ipairs({ bar:GetRegions() }) do
-      if region:IsObjectType("Texture") then Skins.Hide(region) end
-    end
+    Theme.StripTextures(bar)
     Skins.Chrome(bar)
     Skins.Hide(bar.overlay)
     Skins.Arrow(bar.overflowButton, overflowDirection or ">")
@@ -852,12 +862,7 @@ function Skins.Navigation(bar, overflowDirection)
   end
   for index, button in ipairs(bar.navList) do
     if not styledButtons[button] or not styledButtons[button].navigation then
-      for _, region in ipairs({ button:GetRegions() }) do
-        if region:IsObjectType("Texture") and region ~= button.selected
-          and region ~= button:GetHighlightTexture() then
-          Skins.Hide(region)
-        end
-      end
+      Theme.StripTextures(button, button.selected, button:GetHighlightTexture())
       button:SetHeight(24)
       Skins.Button(button)
       InstallButtonState(button).navigation = true

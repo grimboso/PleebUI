@@ -24,12 +24,6 @@ local layout = {
   Hide = { "CalendarCreateEventFrameButtonBackground", "CalendarEventPickerFrameButtonBackground", "CalendarTexturePickerFrameButtonBackground", "CalendarCreateEventDivider" },
 }
 
-local function RepaintRow(row)
-  for _, region in ipairs({ row:GetRegions() }) do
-    if region:IsObjectType("FontString") then ns.Theme.ApplyFont(region, "body") end
-  end
-end
-
 local function PaintCalendar(frame)
   Skins.StripRegions(frame)
   Skins.Texts(frame)
@@ -55,13 +49,13 @@ Skins.Register("Blizzard_Calendar", "CalendarFrame", {
       ns.Theme.ApplyFont(_G[name .. "DateFrameDate"], "body")
       local eventIndex = 1
       while _G[name .. "EventButton" .. eventIndex] do
-        RepaintRow(_G[name .. "EventButton" .. eventIndex])
+        Skins.BodyTexts(_G[name .. "EventButton" .. eventIndex])
         eventIndex = eventIndex + 1
       end
     end
     for _, box in ipairs({ CalendarCreateEventInviteList.ScrollBox, CalendarViewEventInviteList.ScrollBox,
       CalendarEventPickerFrame.ScrollBox, CalendarTexturePickerFrame.ScrollBox }) do
-      Skins.ScrollRows(box, RepaintRow)
+      Skins.ScrollRows(box, Skins.BodyTexts)
     end
   end,
   onTheme = PaintCalendar,
