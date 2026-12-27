@@ -1358,7 +1358,10 @@ function FrameUtil:UnregisterMover(key)
     end
   end
 
-  FrameUtil.RefreshMoverLayering()
+  -- Some mover frames are protected in combat, and layering only matters while editing.
+  if ns.Flags.IsEditing then
+    FrameUtil.RefreshMoverLayering()
+  end
 
   if relayoutSmartSnap and not FrameUtil._smartSnapApplying then
     EditMode.QueueSmartSnapRuntimeRelayout(key)
