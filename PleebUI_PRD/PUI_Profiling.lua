@@ -12,5 +12,10 @@ pleebug:RegisterAddon(addonName, "Resource Display", {
   PUI_PRD_Secondary_Runes = "Runes",
   PUI_PRD_Secondary_Essence = "Essence",
   PUI_PRD_Secondary_Core = "Resource Events and Updates",
-  PUI_PRD_Config = "Settings and Previews",
+  PUI_PRD_DB = "Settings Data",
+  PUI_PRD_Preview = "Previews",
+  PUI_PRD_ConfigShared = "Shared Settings",
+  PUI_PRD_PrimaryConfig = "Health and Primary Settings",
+  PUI_PRD_SecondaryConfig = "Class Resource Settings",
+  PUI_PRD_Config = "Settings",
 }, 4)
