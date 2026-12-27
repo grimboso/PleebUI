@@ -814,9 +814,23 @@ function M:OnPrimaryResourceChanged(event, unit)
     self._puiSecondaryDefinitionDirty = true
     self:SeedHidePrimaryBySpec()
     self:NormalizeStackOrder()
-  elseif event == "PLAYER_TALENT_UPDATE" or event == "UPDATE_SHAPESHIFT_FORM" then
+  elseif event == "PLAYER_TALENT_UPDATE" then
     self._puiSecondaryDefinitionDirty = true
+  else
+    -- A form change fires both the form and the power type event, so both share one refresh.
+    if event == "UPDATE_SHAPESHIFT_FORM" then
+      self._puiSecondaryDefinitionDirty = true
+    end
+    self._puiPrimaryResourceRefreshPending = true
+    self._puiRuntimeFrame:Show()
+    return
   end
+
+  self:RefreshPrimaryResource(event)
+end
+
+function M:RefreshPrimaryResource(event)
+  self._puiPrimaryResourceRefreshPending = nil
   self:RebuildSecondary()
   self:RefreshPrimaryResourcePresentation()
   ns.PRDForeverExtras.RefreshManaVisibility(self)
@@ -955,6 +969,7 @@ function M:StopRuntime()
   end
   self._puiPRDRefreshTimer = nil
   self._puiPendingRefreshFlags = nil
+  self._puiPrimaryResourceRefreshPending = nil
 
   if self._puiPRDSettleTimer then
     self._puiPRDSettleTimer:Cancel()
@@ -2238,6 +2253,7 @@ end
   M.RequestRefresh = P:Def("RequestRefresh", M.RequestRefresh)
   M.RefreshPrimaryResourcePresentation = P:Def("RefreshPrimaryResourcePresentation", M.RefreshPrimaryResourcePresentation)
   M.OnPrimaryResourceChanged = P:Def("OnPrimaryResourceChanged", M.OnPrimaryResourceChanged)
+  M.RefreshPrimaryResource = P:Def("RefreshPrimaryResource", M.RefreshPrimaryResource)
   M.OnPrimaryMaximumChanged = P:Def("OnPrimaryMaximumChanged", M.OnPrimaryMaximumChanged)
   M.OnPrimaryRestrictionsCleared = P:Def("OnPrimaryRestrictionsCleared", M.OnPrimaryRestrictionsCleared)
   M.StopRuntime = P:Def("StopRuntime", M.StopRuntime)
@@ -2281,6 +2297,9 @@ M._puiRuntimeFrame:SetScript("OnUpdate", function(frame)
   if M._puiRuntimeStartPending then
     M._puiRuntimeStartPending = nil
     M:StartRuntime()
+  end
+  if M._puiPrimaryResourceRefreshPending then
+    M:RefreshPrimaryResource()
   end
   M:RunPendingRefresh()
   if not M._puiRuntimeStartPending and not M._puiPendingRefreshFlags then
