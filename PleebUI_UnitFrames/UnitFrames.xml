@@ -46,6 +46,12 @@
   <Script file="Castbar\PUI_UF_CastBar_Player_Empower.lua"/>
   <Script file="Castbar\PUI_UF_CastBar_Player_Instant.lua"/>
   <Script file="Castbar\PUI_UF_CastBar_Player.lua"/>
+  <Script file="Options\PUI_UF_ConfigShared.lua"/>
+  <Script file="Options\PUI_UF_GeneralConfig.lua"/>
+  <Script file="Options\PUI_UF_UnitConfig.lua"/>
+  <Script file="Options\PUI_UF_AuraConfig.lua"/>
+  <Script file="Options\PUI_UF_GroupConfig.lua"/>
+  <Script file="Castbar\PUI_UF_CastBar_Options.lua"/>
   <Script file="Options\PUI_UF_Config.lua"/>
   <Script file="PUI_Profiling.lua"/>
 </Ui>

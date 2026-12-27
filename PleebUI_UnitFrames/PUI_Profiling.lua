@@ -42,5 +42,11 @@ pleebug:RegisterAddon(addonName, "Unit Frames", {
   PUI_UF_CastBar_Player_Empower = "Cast Bar",
   PUI_UF_CastBar_Player_Instant = "Cast Bar",
   PUI_UF_CastBar_Player = "Cast Bar",
+  PUI_UF_ConfigShared = "Shared Settings",
+  PUI_UF_GeneralConfig = "General Settings",
+  PUI_UF_UnitConfig = "Unit and Text Settings",
+  PUI_UF_AuraConfig = "Aura Settings",
+  PUI_UF_GroupConfig = "Party and Raid Settings",
+  PUI_UF_CastBar_Options = "Cast Bar Settings",
   PUI_UF_Config = "Settings",
 }, 3)
