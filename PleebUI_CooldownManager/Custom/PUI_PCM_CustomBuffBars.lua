@@ -1191,12 +1191,8 @@ function BB:ApplySettings(flags)
   end
 end
 
-function BB:SoftRebuild(flags)
-  if not _PCM_BB_Enabled() then
-    return
-  end
-
-  if flags.profile == true or flags.layout == true or flags.movers == true then
+function BB:RebuildLayout()
+  if _PCM_BB_Enabled() then
     _BB_ScheduleRebuildPasses()
   end
 end
@@ -1484,7 +1480,7 @@ CreateNewStackBar = P:Def("CreateNewStackBar", CreateNewStackBar)
 CreateNewDurationBar = P:Def("CreateNewDurationBar", CreateNewDurationBar)
 
 BB.ApplySettings = P:Def("BB:ApplySettings", BB.ApplySettings)
-BB.SoftRebuild = P:Def("BB:SoftRebuild", BB.SoftRebuild)
+BB.RebuildLayout = P:Def("BB:RebuildLayout", BB.RebuildLayout)
 BB._OnVisibilityEvent = P:Def("BB:_OnVisibilityEvent", BB._OnVisibilityEvent)
 BB._OnPlayerRegenEnabled = P:Def("BB:_OnPlayerRegenEnabled", BB._OnPlayerRegenEnabled)
 BB._OnSpellsChanged = P:Def("BB:_OnSpellsChanged", BB._OnSpellsChanged)

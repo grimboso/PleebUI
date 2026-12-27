@@ -108,7 +108,7 @@ local function UFCB_BuildLeafSpecs(layout, name, health, power, indicators)
 end
 
 local function UFCB_BuildUnitIndicatorArgs(unitKey)
-  local options = UFCB_NewUnitBuilder(UF:GetConfigUnit(unitKey), unitKey, "indicators")
+  local options = UFCB_NewUnitBuilder(UF:ResolveUnitConfig(unitKey), unitKey, "indicators")
   local highlight = UFCB_BuildMouseoverHighlightArgs()
   highlight.description = { type = "description", name = "These settings apply to all unit frames, including party and raid.", order = 0 }
 
@@ -144,7 +144,7 @@ local function UFCB_BuildUnitLeafSpecs(unitKey, hasCastbar)
     UFCB_BuildUnitTextArgs(unitKey, "power"), UFCB_BuildUnitIndicatorArgs(unitKey))
   specs[#specs + 1] = { key = "auras", name = "Auras", order = 6, childGroups = "tab", args = UFCB_BuildUnitAurasArgs(unitKey) }
   if tContains(PORTRAIT_UNIT_KEYS, unitKey) then
-    local portrait = UFCB_NewUnitBuilder(UF:GetConfigUnit(unitKey).portrait, unitKey, "resize")
+    local portrait = UFCB_NewUnitBuilder(UF:ResolveUnitConfig(unitKey).portrait, unitKey, "resize")
     specs[#specs + 1] = { key = "portrait", name = "Portrait", order = 7, args = UFCB_BuildPortraitArgs(portrait) }
   end
   if hasCastbar then

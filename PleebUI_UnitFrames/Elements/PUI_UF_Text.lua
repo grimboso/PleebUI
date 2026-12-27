@@ -121,7 +121,7 @@ local DEFAULT_TEXT_COLOR = { 1, 1, 1, 1 }
 
 function Text.GetUnitTextConfig(unit)
   local unitFrames = ns.UnitFrames
-  local unitConfig = unitFrames:GetConfigUnit(unit)
+  local unitConfig = unitFrames:ResolveUnitConfig(unit)
   return unitFrames.db.profile.text, unitConfig and unitConfig.text or EMPTY_TEXT_CONFIG
 end
 

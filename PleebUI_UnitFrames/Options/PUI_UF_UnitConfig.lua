@@ -22,7 +22,7 @@ local UFCB_GetTextModeChoice = Config.GetTextModeChoice
 local UFCB_BuildRangeGroup = Config.BuildRangeGroup
 
 local function UFCB_BuildUnitLayoutArgs(unitKey)
-  local cfg = UF:GetConfigUnit(unitKey)
+  local cfg = UF:ResolveUnitConfig(unitKey)
   local ufDB = UF.db.profile
 
   cfg.media = cfg.media or {}
@@ -153,7 +153,7 @@ local function UFCB_BuildUnitLayoutArgs(unitKey)
 end
 
 local function UFCB_BuildUnitTextArgs(unitKey, kind)
-  local cfg = UF:GetConfigUnit(unitKey)
+  local cfg = UF:ResolveUnitConfig(unitKey)
   local keys = TEXT_KEYS[kind]
   local text = cfg.text
   local shared = UF.db.profile.text

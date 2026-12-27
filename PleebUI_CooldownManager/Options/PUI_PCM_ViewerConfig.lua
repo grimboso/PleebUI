@@ -401,7 +401,7 @@ local function _PCM_BuildBuffIconsTabArgs()
       vb.thickness = value
       vb.useModule = false
       Cooldowns.SetViewerBorderThickness(viewerKey, value)
-      Cooldowns._RefreshViewerBordersOnly(viewerKey)
+      Cooldowns._RefreshOwnedViewers(viewerKey)
     end,
   }
 
@@ -420,7 +420,7 @@ local function _PCM_BuildBuffIconsTabArgs()
       vb.color = { r, g, b, a or 1 }
       vb.useModule = false
       Cooldowns.SetViewerBorderColor(viewerKey, r, g, b, a or 1)
-      Cooldowns._RefreshViewerBordersOnly(viewerKey)
+      Cooldowns._RefreshOwnedViewers(viewerKey)
     end,
   }
 
@@ -722,7 +722,7 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
       vb.useModule = false
 
       Cooldowns.SetViewerBorderThickness(viewerKey, v)
-      Cooldowns._RefreshViewerBordersOnly(viewerKey)
+      Cooldowns._RefreshOwnedViewers(viewerKey)
     end,
   }
 
@@ -741,7 +741,7 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
       vb.useModule = false
 
       Cooldowns.SetViewerBorderColor(viewerKey, r, g, b, a or 1)
-      Cooldowns._RefreshViewerBordersOnly(viewerKey)
+      Cooldowns._RefreshOwnedViewers(viewerKey)
     end,
   }
 

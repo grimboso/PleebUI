@@ -336,21 +336,21 @@ function Addon:OnProfileChanged(event, db, newProfile)
   local onboarding = self.db.profile.pui.onboarding
   ns.Flags.FirstRunPending = onboarding.installComplete ~= true
     or onboarding.installVersion < ns.InstallFlowVersion
-  self:StaggeredUpdateAll({ profile = true, profileChanged = true, movers = true, layout = true, options = true, theme = true, fonts = true })
+  self:StaggeredUpdateAll()
 end
 
 function Addon:OnProfileCopied(event, db, sourceProfile)
   self.__puiCombatReadabilityUndo = nil
   ns.FrameUtil.BeginProfileTransition()
   self:EnsureSchema()
-  self:StaggeredUpdateAll({ profile = true, profileCopied = true, movers = true, layout = true, options = true, theme = true, fonts = true })
+  self:StaggeredUpdateAll()
 end
 
 function Addon:OnProfileReset(event, db)
   self.__puiCombatReadabilityUndo = nil
   ns.FrameUtil.BeginProfileTransition()
   self:EnsureSchema()
-  self:StaggeredUpdateAll({ profile = true, profileReset = true, movers = true, layout = true, options = true, theme = true, fonts = true })
+  self:StaggeredUpdateAll()
 end
 
 function Addon:OnNewProfile(event, db)
@@ -363,7 +363,7 @@ function Addon:OnNewProfile(event, db)
   onboarding.installVersion = 0
   ns.Flags.FirstRunPending = true
 
-  self:StaggeredUpdateAll({ profile = true, profileNew = true, movers = true, layout = true, options = true, theme = true, fonts = true })
+  self:StaggeredUpdateAll()
 
   C_Timer.After(0, function()
     if Addon:IsInstallWizardPending() then
@@ -1230,6 +1230,8 @@ Addon._puiUpdateBus = {
   deferredSoft = {},
 }
 
+Addon._puiStaggeredUpdate = { running = false, restart = false }
+
 local PUIProfileUpdateFrame = CreateFrame("Frame")
 PUIProfileUpdateFrame:Hide()
 
@@ -1255,9 +1257,7 @@ local PUI_PROFILE_UPDATE_TARGETS = {
 }
 
 local PUI_SOFT_UPDATE_TARGETS = {
-  "UnitFrames",
   "CastBar",
-  "CooldownManager",
   "PRD",
 }
 
@@ -1281,7 +1281,7 @@ end
 local function _PUI_UB_ApplySoftTarget(target, flags)
   local module = ns.Modules[target]
   if module then
-    if target == "UnitFrames" or target == "CastBar" then
+    if target == "CastBar" then
       ns.JobQueue:Request(module, "SoftRebuild", flags)
     else
       module:SoftRebuild(flags)
@@ -1322,13 +1322,9 @@ function Addon:_RunStaggeredUpdateStep(step, flags)
   elseif step == "ApplyQuality" then
     ns.Modules.Quality:ApplyAll()
   elseif step == "ApplyFonts" then
-    if flags.fonts == true then
-      self:ApplyFontSettings()
-    end
+    self:ApplyFontSettings()
   elseif step == "RefreshFonts" then
-    if flags.fonts == true then
-      self:RefreshIconFonts(nil, flags.profile == true)
-    end
+    self:RefreshIconFonts(nil, true)
   else
     self:_FlushUpdateBus({ [step] = flags })
   end
@@ -1336,23 +1332,15 @@ end
 
 function Addon:_RunNextStaggeredUpdate()
   local st = self._puiStaggeredUpdate
-  if not st or st.running ~= true then
-    return
-  end
-
-  if st.nextFlags then
-    local nextFlags = st.nextFlags
-    _PUI_UB_MergeFlags(nextFlags, st.flags)
+  if st.restart then
     st.running = false
-    self:StaggeredUpdateAll(nextFlags)
+    self:StaggeredUpdateAll()
     return
   end
 
   local step = table.remove(st.queue, 1)
   if not step then
     st.running = false
-    st.flags = nil
-    st.queue = {}
     if ns.Modules.CooldownManager then
       ns.Modules.CooldownManager:FinishProfileTransition()
     end
@@ -1370,50 +1358,35 @@ PUIProfileUpdateFrame:SetScript("OnUpdate", function(frame)
   Addon:_RunNextStaggeredUpdate()
 end)
 
-function Addon:StaggeredUpdateAll(flags)
-  if flags and flags.profile == true then
-    self:QueueChildAddonProfileCheck()
+function Addon:StaggeredUpdateAll()
+  self:QueueChildAddonProfileCheck()
 
-    local unitFrames = ns.Modules.UnitFrames
-    if unitFrames then
-      unitFrames:EnsureConfigDefaults(unitFrames.db.profile)
-    end
+  local unitFrames = ns.Modules.UnitFrames
+  if unitFrames then
+    unitFrames:EnsureConfigDefaults(unitFrames.db.profile)
+  end
 
-    local hunterTools = ns.Modules.HunterTools
-    if hunterTools and hunterTools:IsEnabled() then
-      hunterTools:EnsureConfigDefaults()
-    end
+  local hunterTools = ns.Modules.HunterTools
+  if hunterTools and hunterTools:IsEnabled() then
+    hunterTools:EnsureConfigDefaults()
   end
 
   if runtimeFontSlugNotice then runtimeFontSlugNotice:Hide() end
   local st = self._puiStaggeredUpdate
-  if not st then
-    self._puiStaggeredUpdate = { queue = {}, running = false, flags = nil, nextFlags = nil }
-    st = self._puiStaggeredUpdate
-  end
-
-  if st.running == true then
-    st.nextFlags = st.nextFlags or {}
-    _PUI_UB_MergeFlags(st.nextFlags, flags)
+  if st.running then
+    st.restart = true
     return
   end
 
-  st.queue = {}
-  st.flags = {}
-  st.nextFlags = nil
+  st.restart = false
   st.running = true
+  st.flags = { profile = true, movers = true, layout = true, options = true, theme = true, fonts = true }
 
-  _PUI_UB_MergeFlags(st.flags, flags)
-
-  if st.flags.profile == true then
-    if ns.Modules.CooldownManager then
-      ns.Modules.CooldownManager:BeginProfileTransition()
-    end
+  if ns.Modules.CooldownManager then
+    ns.Modules.CooldownManager:BeginProfileTransition()
   end
 
-  st.queue[#st.queue + 1] = "ApplyScale"
-  st.queue[#st.queue + 1] = "ApplyFonts"
-  st.queue[#st.queue + 1] = "ApplyQuality"
+  st.queue = { "ApplyScale", "ApplyFonts", "ApplyQuality" }
   for index = 1, #PUI_PROFILE_UPDATE_TARGETS do
     st.queue[#st.queue + 1] = PUI_PROFILE_UPDATE_TARGETS[index]
   end
@@ -1481,27 +1454,21 @@ function Addon:_FlushUpdateBus(targets)
   local chatLinks = ns.Modules.ChatLinks
   flags = targets.ChatLinks
   if flags and chatLinks then
-    if flags.theme == true then
-      chatLinks:RefreshTheme()
+    if flags.profile == true then
+      chatLinks:OnProfileChanged()
     else
-      chatLinks:OnProfileChanged(flags)
+      chatLinks:RefreshTheme()
     end
   end
 
   local unitFrames = ns.Modules.UnitFrames
   flags = targets.UnitFrames
   if flags and unitFrames then
-    ns.JobQueue:Request(unitFrames, "ApplySettings", flags)
-
-    if flags.profile ~= true and (flags.layout == true or flags.movers == true) then
-      _PUI_UB_RequestSoftTarget(ub, "UnitFrames", flags)
-    end
+    ns.JobQueue:Request(unitFrames, "OnProfileChanged")
   end
 
   flags = targets.CastBar
-  if flags
-    and (flags.profile == true or flags.layout == true or flags.movers == true)
-  then
+  if flags then
     _PUI_UB_RequestSoftTarget(ub, "CastBar", flags)
   end
 
@@ -1509,10 +1476,6 @@ function Addon:_FlushUpdateBus(targets)
   flags = targets.CooldownManager
   if flags and cooldownManager then
     cooldownManager:ApplySettings(flags)
-
-    if flags.profile == true or flags.layout == true or flags.movers == true then
-      _PUI_UB_RequestSoftTarget(ub, "CooldownManager", flags)
-    end
   end
 
   local playerBuffs = ns.Modules.PlayerBuffs
@@ -1537,7 +1500,7 @@ function Addon:_FlushUpdateBus(targets)
   if flags and prd then
     prd:ApplySettings(flags)
 
-    if flags.profile == true or flags.layout == true or flags.movers == true then
+    if flags.profile == true then
       _PUI_UB_RequestSoftTarget(ub, "PRD", flags)
     end
   end

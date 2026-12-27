@@ -41,7 +41,7 @@ PCMInitialPassFrame:Hide()
 local PCMSettingsFrame = CreateFrame("Frame")
 PCMSettingsFrame:Hide()
 local PCMSettingsFlags = {}
-local PCMSoftRebuildFlags = {}
+local PCMLayoutRebuildPending = false
 
 local _EnsureViewerDurationCount
 local _PCM_GetDurationCountEnabledCached
@@ -1323,7 +1323,7 @@ local function _InitAllViewerMovers()
   end
 end
 
-local function _RefreshViewerBordersOnly(viewerKey)
+local function _RefreshOwnedViewers(viewerKey)
   if viewerKey then
     _PCM_RefreshOwnedViewer(Cooldowns, viewerKey)
     return
@@ -1333,11 +1333,10 @@ local function _RefreshViewerBordersOnly(viewerKey)
   end
 end
 
-Cooldowns._RefreshViewerBordersOnly = _RefreshViewerBordersOnly
-Cooldowns._RefreshViewerFontsOnly = _RefreshViewerBordersOnly
+Cooldowns._RefreshOwnedViewers = _RefreshOwnedViewers
 
 function Cooldowns:RefreshIconFonts()
-  _RefreshViewerBordersOnly(nil)
+  _RefreshOwnedViewers(nil)
   self:ConsumableTracker_RefreshFonts()
 end
 
@@ -1423,7 +1422,7 @@ local function _ApplyPCMProfile(self)
   FrameUtil.RelayoutSmartSnapCluster("PCM_EssentialCooldownViewer")
   FrameUtil.RelayoutSmartSnapCluster("PCM_UtilityCooldownViewer")
 
-  _RefreshViewerBordersOnly(nil)
+  _RefreshOwnedViewers(nil)
 end
 
 function Cooldowns:_FlushViewerRefreshImmediate(mode, viewerKey)
@@ -1732,7 +1731,8 @@ local function _PCM_OnFrameScaleChanged(_, scale)
   end
 
   Cooldowns.__puiFrameScale = scale
-  Cooldowns:SoftRebuild({ layout = true })
+  PCMLayoutRebuildPending = true
+  PCMSettingsFrame:Show()
 end
 
 function Cooldowns:StartRuntime()
@@ -1816,7 +1816,7 @@ end)
 function Cooldowns:OnDisable()
   PCMSettingsFrame:Hide()
   wipe(PCMSettingsFlags)
-  wipe(PCMSoftRebuildFlags)
+  PCMLayoutRebuildPending = false
   self.__puiPCMStartPending = nil
   PCMStartupFrame:Hide()
   PCMInitialPassFrame:Hide()
@@ -2068,39 +2068,22 @@ function Cooldowns:ApplyRuntimeSettings(flags)
   end
 end
 
-function Cooldowns:RebuildRuntimeLayout(flags)
+function Cooldowns:RebuildRuntimeLayout()
   if not _PCM_IsModuleEnabledFast() then
-    return
-  end
-
-  if not flags then
-    return
-  end
-
-  if flags.profile == true or (flags.layout ~= true and flags.movers ~= true) then
     return
   end
 
   _ApplyPCMProfile(self)
 
-  ns.Modules.PCM_BB:SoftRebuild(flags)
-
-  self:_SpellBars_SoftRebuild(flags)
-  self:_CooldownStackBars_SoftRebuild(flags)
+  ns.Modules.PCM_BB:RebuildLayout()
+  self:SpellBars_Rebuild()
+  self:CooldownStackBars_Rebuild()
 end
 
 function Cooldowns:ApplySettings(flags)
   if not flags then return end
   for key, value in pairs(flags) do
     if value then PCMSettingsFlags[key] = value end
-  end
-  PCMSettingsFrame:Show()
-end
-
-function Cooldowns:SoftRebuild(flags)
-  if not flags then return end
-  for key, value in pairs(flags) do
-    if value then PCMSoftRebuildFlags[key] = value end
   end
   PCMSettingsFrame:Show()
 end
@@ -2121,9 +2104,9 @@ PCMSettingsFrame:SetScript("OnUpdate", function(frame)
     PCMStartupFrame:Hide()
     Cooldowns:StartRuntime()
   end
-  if next(PCMSoftRebuildFlags) then
-    Cooldowns:RebuildRuntimeLayout(PCMSoftRebuildFlags)
-    wipe(PCMSoftRebuildFlags)
+  if PCMLayoutRebuildPending then
+    PCMLayoutRebuildPending = false
+    Cooldowns:RebuildRuntimeLayout()
   end
 end)
 
@@ -2238,11 +2221,6 @@ function Cooldowns:ResolveCustomBarAuraEntry(wantedSpellID, cachedCooldownID, in
 end
 
 
-function Cooldowns:OnProfileChanged()
-  self:ApplySettings({ profile = true })
-  self:SoftRebuild({ profile = true, movers = true, layout = true })
-end
-
   Cooldowns.ApplyCustomBarsCDMProfile = P:Def('Cooldowns:ApplyCustomBarsCDMProfile', Cooldowns.ApplyCustomBarsCDMProfile)
   Cooldowns.ExportCustomBars = P:Def('Cooldowns:ExportCustomBars', Cooldowns.ExportCustomBars)
   Cooldowns.ImportCustomBarsString = P:Def('Cooldowns:ImportCustomBarsString', Cooldowns.ImportCustomBarsString)
@@ -2288,7 +2266,7 @@ end
   _EnsureDefaultViewerAnchor = P:Def('_EnsureDefaultViewerAnchor', _EnsureDefaultViewerAnchor)
   _RegisterViewerMover = P:Def('_RegisterViewerMover', _RegisterViewerMover)
   _InitAllViewerMovers = P:Def('_InitAllViewerMovers', _InitAllViewerMovers)
-  _RefreshViewerBordersOnly = P:Def('_RefreshViewerBordersOnly', _RefreshViewerBordersOnly)
+  _RefreshOwnedViewers = P:Def('_RefreshOwnedViewers', _RefreshOwnedViewers)
   Cooldowns.RefreshIndividualIconSettings = P:Def('Cooldowns:RefreshIndividualIconSettings', Cooldowns.RefreshIndividualIconSettings)
   Cooldowns.RefreshIconFonts = P:Def('Cooldowns:RefreshIconFonts', Cooldowns.RefreshIconFonts)
   _RefreshViewerOwnershipAfterBlizzardEditMode = P:Def(
@@ -2327,8 +2305,6 @@ end
   Cooldowns._OnCooldownViewerTableHotfixed = P:Def('Cooldowns:_OnCooldownViewerTableHotfixed', Cooldowns._OnCooldownViewerTableHotfixed)
   Cooldowns._OnSpellsChanged = P:Def('Cooldowns:_OnSpellsChanged', Cooldowns._OnSpellsChanged)
   Cooldowns.ApplySettings = P:Def('Cooldowns:ApplySettings', Cooldowns.ApplySettings)
-  Cooldowns.SoftRebuild = P:Def('Cooldowns:SoftRebuild', Cooldowns.SoftRebuild)
-  Cooldowns.OnProfileChanged = P:Def('Cooldowns:OnProfileChanged', Cooldowns.OnProfileChanged)
   _PCM_IsTransitionPending = P:Def('_PCM_IsTransitionPending', _PCM_IsTransitionPending)
   _PCM_FlushTransition = P:Def('_PCM_FlushTransition', _PCM_FlushTransition)
   _PCM_QueueTransitionFlush = P:Def('_PCM_QueueTransitionFlush', _PCM_QueueTransitionFlush)
@@ -2338,5 +2314,4 @@ end
   _PCM_CustomBarInfoMatchesSpell = P:Def('_PCM_CustomBarInfoMatchesSpell', _PCM_CustomBarInfoMatchesSpell)
   Cooldowns.ResolveCustomBarAuraEntry = P:Def('Cooldowns:ResolveCustomBarAuraEntry', Cooldowns.ResolveCustomBarAuraEntry)
   _EnsureViewerDurationCount = P:Def('_EnsureViewerDurationCount', _EnsureViewerDurationCount)
-  Cooldowns._RefreshViewerBordersOnly = P:Def('Cooldowns._RefreshViewerBordersOnly', Cooldowns._RefreshViewerBordersOnly)
-  Cooldowns._RefreshViewerFontsOnly = P:Def('Cooldowns._RefreshViewerFontsOnly', Cooldowns._RefreshViewerFontsOnly)
+  Cooldowns._RefreshOwnedViewers = P:Def('Cooldowns._RefreshOwnedViewers', Cooldowns._RefreshOwnedViewers)

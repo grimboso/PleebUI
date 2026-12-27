@@ -906,10 +906,6 @@ function UF:EnsureConfigDefaults(db)
   end
 end
 
-function UF:GetConfigUnit(unit)
-  return self:ResolveUnitConfig(unit)
-end
-
 function UF:GetDefaultUnitConfig(unit)
   if UFDefaults.Player[unit] then
     return UFDefaults.Player[unit]
@@ -1750,6 +1746,23 @@ function UF:SetMoversVisible(show)
   })
 end
 
+function UF:IsPlayerFrameActive()
+  return self.__puiRuntimeAvailable == true
+    and self.db.profile.enabled ~= false
+    and self.frames.player ~= nil
+    and self:ResolveUnitConfig("player").enabled ~= false
+end
+
+function UF:NotifyPlayerFrameActive()
+  local active = self:IsPlayerFrameActive()
+  if self.__puiPlayerFrameActive == active then
+    return
+  end
+
+  self.__puiPlayerFrameActive = active
+  if ns.Modules.PRD then ns.Modules.PRD:RefreshPlayerHealthReplacement() end
+end
+
 function UF:RefreshSingleUnit(unit, mode)
   if InCombatLockdown() then
     QueueDeferredRefresh(self, {
@@ -1771,8 +1784,8 @@ function UF:RefreshSingleUnit(unit, mode)
       self:HideSingleUnitFrame(unit)
     end
 
-    if unit == "player" and self.__puiPRDReplacementRefresh ~= true then
-      if ns.Modules.PRD then ns.Modules.PRD:RefreshPlayerHealthReplacement() end
+    if unit == "player" then
+      self:NotifyPlayerFrameActive()
     end
     return
   end
@@ -1821,29 +1834,11 @@ function UF:RefreshSingleUnit(unit, mode)
   if unit == "player" then
     FrameUtil:RefreshGhostMover("UF_player")
     FrameUtil.RefreshSmartSnapState("UF_player")
-
-    if self.__puiPRDReplacementRefresh ~= true then
-      if ns.Modules.PRD then ns.Modules.PRD:RefreshPlayerHealthReplacement() end
-    end
+    self:NotifyPlayerFrameActive()
   elseif unit == "target" or unit == "focus" then
     FrameUtil:RefreshGhostMover("UF_" .. unit)
     FrameUtil.RefreshSmartSnapState("UF_" .. unit)
   end
-end
-
-function UF:RefreshPlayerPRDReplacement()
-  if InCombatLockdown() then
-    QueueDeferredRefresh(self, {
-      unit = "player",
-      mode = "resize",
-    })
-    return
-  end
-
-  self.__puiPRDReplacementRefresh = true
-  self:RefreshSingleUnit("player", "resize")
-  self.__puiPRDReplacementRefresh = nil
-  self:EnsureMovers()
 end
 
 function UF:SafeRefresh(mode)
@@ -1888,7 +1883,7 @@ function UF:SafeRefresh(mode)
     self:IterateSingleFrames(function(frame)
       self:DisableFrameRuntime(frame)
     end)
-    if ns.Modules.PRD then ns.Modules.PRD:RefreshPlayerHealthReplacement() end
+    self:NotifyPlayerFrameActive()
     if completesInitialRefresh then
       self._initialRefreshComplete = true
     end
@@ -2051,7 +2046,7 @@ function UF:StartRuntime()
   ns.FrameScale:RegisterScaleListener(self.__puiFrameScaleListener)
   UFTags.RegisterNicknameCallback()
   UFTags.RefreshNicknames()
-  if ns.Modules.PRD then ns.Modules.PRD:RefreshPlayerHealthReplacement() end
+  self:NotifyPlayerFrameActive()
 end
 
 function UF:OnEnable()
@@ -2077,7 +2072,7 @@ function UF:OnDisable()
     self:DisableFrameRuntime(frame)
   end)
 
-  if ns.Modules.PRD then ns.Modules.PRD:RefreshPlayerHealthReplacement() end
+  self:NotifyPlayerFrameActive()
 end
 
 function UF:OnProfileChanged()
@@ -2085,7 +2080,6 @@ function UF:OnProfileChanged()
   self._pendingPositionGroup = nil
   self._positionEditContexts = nil
   self._lastPositionGroup = CurrentGroupContext()
-  self:EnsureConfigDefaults(self.db.profile)
   local positionSettings = self:GetPositionSettings()
   if positionSettings.switchMode == "Auto" then
     positionSettings.active = self._lastPositionGroup
@@ -2094,23 +2088,10 @@ function UF:OnProfileChanged()
   UFTags.RefreshNicknames()
 end
 
-function UF:ApplySettings(flags)
-  if flags and flags.profile then
-    self:OnProfileChanged()
-  end
-end
-
-function UF:SoftRebuild(flags)
-  if flags and (flags.profile or flags.layout or flags.movers) then
-    self:OnProfileChanged()
-  end
-end
-
 local P = select(1, ns.Pleebug:DropIn(UF, { name = "UnitFrames.Core", trackEmbeddedEvents = true }))
 
 
   UF.EnsureConfigDefaults = P:Def("UF.EnsureConfigDefaults", UF.EnsureConfigDefaults)
-  UF.GetConfigUnit = P:Def("UF.GetConfigUnit", UF.GetConfigUnit)
   UF.GetDefaultUnitConfig = P:Def("UF.GetDefaultUnitConfig", UF.GetDefaultUnitConfig)
   UF.ResolveUnitConfig = P:Def("UF.ResolveUnitConfig", UF.ResolveUnitConfig)
   UF.GetTestFrameConfig = P:Def("UF.GetTestFrameConfig", UF.GetTestFrameConfig)
@@ -2139,7 +2120,8 @@ local P = select(1, ns.Pleebug:DropIn(UF, { name = "UnitFrames.Core", trackEmbed
   UF.EnsureMovers = P:Def("UF.EnsureMovers", UF.EnsureMovers)
   UF.SetMoversVisible = P:Def("UF.SetMoversVisible", UF.SetMoversVisible)
   UF.RefreshSingleUnit = P:Def("UF.RefreshSingleUnit", UF.RefreshSingleUnit)
-  UF.RefreshPlayerPRDReplacement = P:Def("UF.RefreshPlayerPRDReplacement", UF.RefreshPlayerPRDReplacement)
+  UF.IsPlayerFrameActive = P:Def("UF.IsPlayerFrameActive", UF.IsPlayerFrameActive)
+  UF.NotifyPlayerFrameActive = P:Def("UF.NotifyPlayerFrameActive", UF.NotifyPlayerFrameActive)
   UF.SafeRefresh = P:Def("UF.SafeRefresh", UF.SafeRefresh)
   UF.AfterStyleCallback = P:Def("UF.AfterStyleCallback", UF.AfterStyleCallback)
   UF.PLAYER_ENTERING_WORLD = P:Def("UF.PLAYER_ENTERING_WORLD", UF.PLAYER_ENTERING_WORLD)
@@ -2152,8 +2134,6 @@ local P = select(1, ns.Pleebug:DropIn(UF, { name = "UnitFrames.Core", trackEmbed
   UF.GetPositionConfig = P:Def("UF.GetPositionConfig", UF.GetPositionConfig)
   UF.ActivatePositionContext = P:Def("UF.ActivatePositionContext", UF.ActivatePositionContext)
   UF.OnProfileChanged = P:Def("UF.OnProfileChanged", UF.OnProfileChanged)
-  UF.ApplySettings = P:Def("UF.ApplySettings", UF.ApplySettings)
-  UF.SoftRebuild = P:Def("UF.SoftRebuild", UF.SoftRebuild)
   ResolveDeferredRefreshRequest = P:Def("ResolveDeferredRefreshRequest", ResolveDeferredRefreshRequest)
   AddDeferredMode = P:Def("AddDeferredMode", AddDeferredMode)
   QueueDeferredRefresh = P:Def("QueueDeferredRefresh", QueueDeferredRefresh)

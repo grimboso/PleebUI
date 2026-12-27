@@ -23,14 +23,6 @@ local Theme = ns.Theme
 local Pixel = ns.Pixel
 local interactionSerial = 0
 
-local function PUI_PreviewBox_ApplyBackdrop(frame, bgColor, borderColor, edge)
-  Theme.SetSquareBackdrop(frame, {
-    bg = bgColor,
-    border = borderColor,
-  }, edge)
-end
-PUI_PreviewBox_ApplyBackdrop = PUI_OptionsProfiler:Def("PUI_PreviewBox_ApplyBackdrop", PUI_PreviewBox_ApplyBackdrop)
-
 
 local function PUI_PreviewBox_ResolveInteractionValue(value, button)
   if type(value) == "function" then
@@ -654,8 +646,8 @@ function PreviewBox.Create(parent)
   Pixel.Point(box.canvas, "TOPRIGHT", box, "TOPRIGHT", -14, 0)
   Pixel.Point(box.canvas, "BOTTOMRIGHT", box, "BOTTOMRIGHT", -14, 14)
 
-  PUI_PreviewBox_ApplyBackdrop(box, colors.background, colors.border, edge)
-  PUI_PreviewBox_ApplyBackdrop(box.canvas, colors.background, colors.border, edge)
+  Theme.SetSquareBackdrop(box, { bg = colors.background, border = colors.border }, edge)
+  Theme.SetSquareBackdrop(box.canvas, { bg = colors.background, border = colors.border }, edge)
 
   Theme.ApplyFont(box.title, "header", 13)
   Theme.ApplyFont(box.description, "body", 12)

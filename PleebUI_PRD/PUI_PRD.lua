@@ -548,19 +548,7 @@ function M:IsPlayerHealthReplacementActive()
     return false
   end
 
-  local unitFrames = ns.UnitFrames
-  if not unitFrames
-    or unitFrames.__puiRuntimeAvailable ~= true
-    or not unitFrames.db
-    or unitFrames.db.profile.enabled == false
-    or not unitFrames.frames
-    or not unitFrames.frames.player
-  then
-    return false
-  end
-
-  local cfg = unitFrames:ResolveUnitConfig("player")
-  return cfg and cfg.enabled ~= false
+  return ns.UnitFrames ~= nil and ns.UnitFrames:IsPlayerFrameActive()
 end
 
 function M:GetResourceDisplayWidth()
@@ -595,11 +583,6 @@ function M:SetUsePlayerHealth(enabled)
   end
 
   profile.usePlayerHealth = nextValue
-
-  local unitFrames = ns.UnitFrames
-  if unitFrames and unitFrames.db then
-    unitFrames:RefreshPlayerPRDReplacement()
-  end
 
   self:RequestRefresh({
     layout = true,
@@ -768,7 +751,7 @@ function M:ApplyRequestedFlags(flags)
     end
   end
 
-  if (flags.mover or flags.movers) and not secondaryStructure then
+  if flags.mover or flags.movers or secondaryStructure then
     self:AttachMover()
   end
 
@@ -918,10 +901,6 @@ function M:StartRuntime()
   self:EnsureInitialized()
   self._puiRuntimeStarted = true
 
-  local unitFrames = ns.UnitFrames
-  if unitFrames and unitFrames.db then
-    unitFrames:RefreshPlayerPRDReplacement()
-  end
   self._puiShutdownFrame:UnregisterAllEvents()
   self._puiShutdownCleanupPending = nil
   self._puiNativeRestorePending = nil
@@ -958,10 +937,6 @@ function M:StopRuntime()
   self._puiRuntimeStarted = false
   wipe(_PRD_LAYOUT_ACTIVE)
 
-  local unitFrames = ns.UnitFrames
-  if unitFrames and unitFrames.db then
-    unitFrames:RefreshPlayerPRDReplacement()
-  end
   self:UnregisterAllEvents()
   self:UnregisterSecondaryEvents()
   self._puiBarTextLayoutRefreshPending = nil
@@ -2182,7 +2157,7 @@ end
 function M:ApplySettings(flags)
   ns.PRDPreview.MarkDirty()
 
-  if not flags or flags.profile or flags.profileChanged then
+  if not flags or flags.profile then
     self:NormalizeProfile()
   end
 

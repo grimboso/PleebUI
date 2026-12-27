@@ -1111,9 +1111,8 @@ function FrameUtil.CompleteProfileTransition()
     return
   end
 
-  local update = Addon._puiStaggeredUpdate
   if (ns.Modules.CooldownManager and ns.PCM_IsTransitionPending() and not ns.PCMRuntime:IsDataRestricted())
-    or (update and update.running == true)
+    or Addon._puiStaggeredUpdate.running
   then
     return
   end

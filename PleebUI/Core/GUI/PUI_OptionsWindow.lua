@@ -225,14 +225,6 @@ local function _PUI_CreateHeaderButton(parent, width, text, onClick)
 end
 _PUI_CreateHeaderButton = PUI_OptionsProfiler:Def("_PUI_CreateHeaderButton", _PUI_CreateHeaderButton)
 
-local function _PUI_ApplyShellBackdrop(target, bgColor, borderColor, edge)
-  ns.Theme.SetSquareBackdrop(target, {
-    bg = bgColor,
-    border = borderColor,
-  }, edge)
-end
-_PUI_ApplyShellBackdrop = PUI_OptionsProfiler:Def("_PUI_ApplyShellBackdrop", _PUI_ApplyShellBackdrop)
-
 local function _PUI_EnsurePleebUIOptionsChrome(frame, skipNavigationRefresh)
   local baseLevel = frame:GetFrameLevel()
   local colors = ns.Theme.GetColors()
@@ -371,7 +363,7 @@ local function _PUI_EnsurePleebUIOptionsChrome(frame, skipNavigationRefresh)
   frame.__puiFooterShell:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", outerPad, outerPad)
   frame.__puiFooterShell:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -outerPad, outerPad)
   frame.__puiFooterShell:SetHeight(footerHeight)
-  _PUI_ApplyShellBackdrop(frame.__puiFooterShell, headerBg, borderColor, edge)
+  ns.Theme.SetSquareBackdrop(frame.__puiFooterShell, { bg = headerBg, border = borderColor }, edge)
   frame.__puiFooterShell:Show()
 
   frame.__puiBodyShell:SetFrameStrata(frame:GetFrameStrata())
@@ -379,7 +371,7 @@ local function _PUI_EnsurePleebUIOptionsChrome(frame, skipNavigationRefresh)
   frame.__puiBodyShell:ClearAllPoints()
   frame.__puiBodyShell:SetPoint("TOPLEFT", frame, "TOPLEFT", outerPad, -outerPad)
   frame.__puiBodyShell:SetPoint("BOTTOMRIGHT", frame.__puiFooterShell, "TOPRIGHT", 0, gutter)
-  _PUI_ApplyShellBackdrop(frame.__puiBodyShell, bodyBg, { 0, 0, 0, 0 }, edge)
+  ns.Theme.SetSquareBackdrop(frame.__puiBodyShell, { bg = bodyBg, border = { 0, 0, 0, 0 } }, edge)
   frame.__puiBodyShell:Show()
 
   frame.__puiHeaderShell:SetParent(frame)
@@ -388,7 +380,7 @@ local function _PUI_EnsurePleebUIOptionsChrome(frame, skipNavigationRefresh)
   frame.__puiHeaderShell:ClearAllPoints()
   frame.__puiHeaderShell:SetPoint("TOPLEFT", frame.__puiBodyShell, "TOPLEFT", 0, 0)
   frame.__puiHeaderShell:SetSize(navWidth, topHeaderHeight)
-  _PUI_ApplyShellBackdrop(frame.__puiHeaderShell, headerBg, borderColor, edge)
+  ns.Theme.SetSquareBackdrop(frame.__puiHeaderShell, { bg = headerBg, border = borderColor }, edge)
   frame.__puiHeaderShell:Show()
 
   frame.__puiTopHeaderTitle:SetParent(frame.__puiHeaderShell)
@@ -415,7 +407,7 @@ local function _PUI_EnsurePleebUIOptionsChrome(frame, skipNavigationRefresh)
   frame.__puiNavShell:SetPoint("TOPLEFT", frame.__puiHeaderShell, "BOTTOMLEFT", 0, -gutter)
   frame.__puiNavShell:SetPoint("BOTTOMLEFT", frame.__puiBodyShell, "BOTTOMLEFT", 0, 0)
   frame.__puiNavShell:SetWidth(navWidth)
-  _PUI_ApplyShellBackdrop(frame.__puiNavShell, navBg, borderColor, edge)
+  ns.Theme.SetSquareBackdrop(frame.__puiNavShell, { bg = navBg, border = borderColor }, edge)
   frame.__puiNavShell:Show()
 
   frame.__puiContentShell:SetFrameStrata(frame:GetFrameStrata())
@@ -423,7 +415,7 @@ local function _PUI_EnsurePleebUIOptionsChrome(frame, skipNavigationRefresh)
   frame.__puiContentShell:ClearAllPoints()
   frame.__puiContentShell:SetPoint("TOPLEFT", frame.__puiHeaderShell, "TOPRIGHT", gutter, 0)
   frame.__puiContentShell:SetPoint("BOTTOMRIGHT", frame.__puiBodyShell, "BOTTOMRIGHT", 0, 0)
-  _PUI_ApplyShellBackdrop(frame.__puiContentShell, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, edge)
+  ns.Theme.SetSquareBackdrop(frame.__puiContentShell, { bg = { 0, 0, 0, 0 }, border = { 0, 0, 0, 0 } }, edge)
   frame.__puiContentShell:Show()
 
   frame.__puiHeaderGlow:SetParent(frame)
@@ -590,7 +582,7 @@ function Addon:RefreshOptionsTheme()
 
   local colors = ns.Theme.GetColors()
 
-  _PUI_ApplyShellBackdrop(frame, colors.background, colors.border, ns.Theme.GetEdgeSize())
+  ns.Theme.SetSquareBackdrop(frame, { bg = colors.background, border = colors.border }, ns.Theme.GetEdgeSize())
   _PUI_EnsurePleebUIOptionsChrome(frame)
 
   local shell = frame.__puiPageShell
@@ -631,5 +623,4 @@ Addon.RefreshOptionsTheme = PUI_OptionsProfiler:Def("Addon.RefreshOptionsTheme",
 OptionsUI.UpdateOptionsWindowSize = _PUI_UpdateOptionsWindowSize
 OptionsUI.SaveOptionsWindowState = _PUI_SaveOptionsWindowState
 OptionsUI.RestoreOptionsWindowState = _PUI_RestoreOptionsWindowState
-OptionsUI.ApplyShellBackdrop = _PUI_ApplyShellBackdrop
 OptionsUI.EnsurePleebUIOptionsChrome = _PUI_EnsurePleebUIOptionsChrome

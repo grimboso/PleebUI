@@ -2,7 +2,7 @@ local _, ns = ...
 local PUI_OptionsProfiler = ns.Pleebug:DropIn({})
 local Addon = ns.Addon
 local ThemeShared = ns.ThemeShared
-local _PUI_ThemeRegistry_NotifyChange = ThemeShared.ThemeRegistry_NotifyChange
+local RefreshThemeColors = ThemeShared.RefreshThemeColors
 local RefreshOptionsTypography = ThemeShared.RefreshOptionsTypography
 local COLOR_PRESET_PREVIEW_KEYS = ThemeShared.COLOR_PRESET_PREVIEW_KEYS
 local _PUI_ThemeRegistry_SetColorOverride = ThemeShared.ThemeRegistry_SetColorOverride
@@ -769,7 +769,7 @@ ThemeColorsProvider = PUI_OptionsProfiler:Def("ThemeColorsProvider", function()
         end
 
         Theme.InvalidateColors()
-        _PUI_ThemeRegistry_NotifyChange(true, false)
+        RefreshThemeColors()
       end),
     }
 

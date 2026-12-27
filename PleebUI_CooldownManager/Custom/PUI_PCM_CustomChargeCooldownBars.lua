@@ -986,16 +986,6 @@ function Cooldowns:_CooldownStackBars_ApplySettings(flags)
   end
 end
 
-function Cooldowns:_CooldownStackBars_SoftRebuild(flags)
-  if not ns.PCM_IsModuleEnabledFast() then
-    return
-  end
-
-  if flags.profile == true or flags.layout == true or flags.movers == true then
-    self:CooldownStackBars_Rebuild()
-  end
-end
-
 
   _CSB_GetClassColor = P:Def('_CSB_GetClassColor', _CSB_GetClassColor)
   _CSB_RefreshSpellAvailability = P:Def('_CSB_RefreshSpellAvailability', _CSB_RefreshSpellAvailability)
@@ -1017,7 +1007,6 @@ end
   Cooldowns._CooldownStackBars_OnSpecTalentEvent = P:Def('Cooldowns:_CooldownStackBars_OnSpecTalentEvent', Cooldowns._CooldownStackBars_OnSpecTalentEvent)
   Cooldowns.CooldownStackBars_RefreshAfterTalentSwap = P:Def('Cooldowns:CooldownStackBars_RefreshAfterTalentSwap', Cooldowns.CooldownStackBars_RefreshAfterTalentSwap)
   Cooldowns._CooldownStackBars_ApplySettings = P:Def('Cooldowns:_CooldownStackBars_ApplySettings', Cooldowns._CooldownStackBars_ApplySettings)
-  Cooldowns._CooldownStackBars_SoftRebuild = P:Def('Cooldowns:_CooldownStackBars_SoftRebuild', Cooldowns._CooldownStackBars_SoftRebuild)
   _CSB_ClearDurationState = P:Def('_CSB_ClearDurationState', _CSB_ClearDurationState)
   _CSB_ApplyDurationState = P:Def('_CSB_ApplyDurationState', _CSB_ApplyDurationState)
   _CSB_UpdateOneBar = P:Def('_CSB_UpdateOneBar', _CSB_UpdateOneBar)

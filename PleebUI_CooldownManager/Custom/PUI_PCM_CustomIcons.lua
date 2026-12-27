@@ -25,6 +25,7 @@ local EDIT_MODE_PREVIEW_ALPHA = 0.5
 local CopyColor = ns.Util.CopyColor
 local UnpackColor = ns.Util.UnpackColor
 local Clamp = ns.Util.Clamp
+local SpellSetsMatch = ns.PCMPresentation.SpellSetsMatch
 
 local function ApplyTextAnchor(fontString, parent, point, x, y)
   fontString:ClearAllPoints()
@@ -567,19 +568,6 @@ end
 
 local function FeedPips(record, value)
   for index = 1, record.pipCount or 0 do record.parts.pips[index]:SetValue(value) end
-end
-
-local function SpellSetsMatch(left, right)
-  if left == right then
-    return true
-  end
-  for spellID in pairs(left) do
-    if right[spellID] ~= true then return false end
-  end
-  for spellID in pairs(right) do
-    if left[spellID] ~= true then return false end
-  end
-  return true
 end
 
 local function ResolveCueGlow(record)

@@ -322,7 +322,7 @@ end
 
 local function UFCB_AreAllPortraitsEnabled()
   for index = 1, #PORTRAIT_UNIT_KEYS do
-    if UF:GetConfigUnit(PORTRAIT_UNIT_KEYS[index]).portrait.enabled ~= true then
+    if UF:ResolveUnitConfig(PORTRAIT_UNIT_KEYS[index]).portrait.enabled ~= true then
       return false
     end
   end
@@ -332,7 +332,7 @@ end
 
 local function UFCB_SetAllPortraitsEnabled(_, enabled)
   for index = 1, #PORTRAIT_UNIT_KEYS do
-    UF:GetConfigUnit(PORTRAIT_UNIT_KEYS[index]).portrait.enabled = enabled
+    UF:ResolveUnitConfig(PORTRAIT_UNIT_KEYS[index]).portrait.enabled = enabled
   end
 
   ns.Modules.PartyFrames.db.profile.portrait.enabled = enabled

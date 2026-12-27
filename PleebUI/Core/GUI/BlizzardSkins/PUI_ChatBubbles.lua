@@ -201,8 +201,8 @@ driver:SetScript("OnEvent", function(_, event)
   end
 end)
 
-hooksecurefunc(Addon, "StaggeredUpdateAll", function(_, flags)
-  if IsLoggedIn() and flags and flags.profile then
+hooksecurefunc(Addon, "StaggeredUpdateAll", function()
+  if IsLoggedIn() then
     Theme.SeedBlizzardFontsDB(Addon.db.profile)
     Refresh(true)
   end

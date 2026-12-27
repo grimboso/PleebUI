@@ -916,7 +916,7 @@ end
 local function UFCB_BuildUnitAurasArgs(unitKey)
   return UFCB_BuildAuraTabs({
     getAuras = function()
-      return UF:GetConfigUnit(unitKey).auras
+      return UF:ResolveUnitConfig(unitKey).auras
     end,
     refresh = function(flags)
       flags = flags or {}
@@ -945,7 +945,7 @@ local function UFCB_CreateAuraManagerPreviewDisplay(unitKey, displayType, auraTy
     end
   else
     getAuras = function()
-      return UF:GetConfigUnit(unitKey).auras
+      return UF:ResolveUnitConfig(unitKey).auras
     end
 
     refresh = function(flags)
@@ -963,7 +963,7 @@ local function UFCB_CommitAuraManagerPreviewVisibility(unitKey, displayID, enabl
   end
 
   local grouped = unitKey == "party" or unitKey == "raid"
-  local auraDB = (grouped and UFCB_GetGroupedDB(unitKey) or UF:GetConfigUnit(unitKey)).auras
+  local auraDB = (grouped and UFCB_GetGroupedDB(unitKey) or UF:ResolveUnitConfig(unitKey)).auras
 
   local displays = ns.UFAuraFilters.NormalizeDisplays(auraDB)
   local display = displays[displayID]
@@ -1010,7 +1010,7 @@ local function UFCB_CommitAuraManagerPreviewPosition(
   end
 
   local grouped = unitKey == "party" or unitKey == "raid"
-  local auraDB = (grouped and UFCB_GetGroupedDB(unitKey) or UF:GetConfigUnit(unitKey)).auras
+  local auraDB = (grouped and UFCB_GetGroupedDB(unitKey) or UF:ResolveUnitConfig(unitKey)).auras
 
   local displays = ns.UFAuraFilters.NormalizeDisplays(auraDB)
   local display = displays[displayID]

@@ -692,22 +692,23 @@ function Theme.BuildGlobalFontList()
 end
 Theme.BuildGlobalFontList = PUI_OptionsProfiler:Def("Theme.BuildGlobalFontList", Theme.BuildGlobalFontList)
 
-local function _PUI_ThemeRegistry_NotifyChange(refreshPlayerBuffs, refreshFonts)
-  if refreshFonts ~= false then
-    Theme.ApplyBlizzardFonts(Addon.db.profile)
-    Theme.RefreshAppliedFonts()
-  end
-
+local function RefreshThemeColors()
   Addon:RefreshOptionsTheme()
   Theme.RefreshExpandCollapseControls()
+  Addon:RequestThemeUpdates()
+end
+RefreshThemeColors = PUI_OptionsProfiler:Def("RefreshThemeColors", RefreshThemeColors)
 
-  if refreshFonts == false then
-    Addon:RequestThemeUpdates()
-  elseif refreshPlayerBuffs and ns.Modules.PlayerBuffs then
+local function RefreshGlobalFont()
+  Theme.ApplyBlizzardFonts(Addon.db.profile)
+  Addon:RefreshIconFonts()
+  Addon:RefreshOptionsTheme()
+  Theme.RefreshExpandCollapseControls()
+  if ns.Modules.PlayerBuffs then
     ns.Modules.PlayerBuffs:ApplySettings({ playerBuffsStyle = true })
   end
 end
-_PUI_ThemeRegistry_NotifyChange = PUI_OptionsProfiler:Def("_PUI_ThemeRegistry_NotifyChange", _PUI_ThemeRegistry_NotifyChange)
+RefreshGlobalFont = PUI_OptionsProfiler:Def("RefreshGlobalFont", RefreshGlobalFont)
 
 function Theme.GetFontSizeOffset()
   return Addon:GetMediaDB().fontSizeOffset
@@ -785,8 +786,7 @@ function Theme.SetGlobalUIFont(value)
   local mediaDB = Addon:GetMediaDB()
   mediaDB.iconTextGlobalFont = value
   Theme.SetIconTextGlobalFont(value)
-  Addon:RefreshIconFonts()
-  _PUI_ThemeRegistry_NotifyChange(true)
+  RefreshGlobalFont()
 end
 Theme.SetGlobalUIFont = PUI_OptionsProfiler:Def("Theme.SetGlobalUIFont", Theme.SetGlobalUIFont)
 
@@ -804,8 +804,7 @@ function Theme.SetGlobalUIOutline(value)
 
   mediaDB.iconTextGlobalFlags = value
   Theme.SetIconTextGlobalFlags(value)
-  Addon:RefreshIconFonts()
-  _PUI_ThemeRegistry_NotifyChange(true)
+  RefreshGlobalFont()
 end
 Theme.SetGlobalUIOutline = PUI_OptionsProfiler:Def("Theme.SetGlobalUIOutline", Theme.SetGlobalUIOutline)
 
@@ -820,7 +819,10 @@ function Theme.SetOptionsFontSize(value)
   if value > range.max then value = range.max end
 
   Addon:GetOptionsDB().puiOptionsFontSize = value
-  _PUI_ThemeRegistry_NotifyChange()
+  Theme.ApplyBlizzardFonts(Addon.db.profile)
+  Theme.RefreshAppliedFonts()
+  Addon:RefreshOptionsTheme()
+  Theme.RefreshExpandCollapseControls()
   ns.OptionsLifecycle.RefreshModel()
 end
 Theme.SetOptionsFontSize = PUI_OptionsProfiler:Def("Theme.SetOptionsFontSize", Theme.SetOptionsFontSize)
@@ -1024,18 +1026,18 @@ function Theme.ApplyColorPreset(key)
   end
 
   Theme.InvalidateColors()
-  _PUI_ThemeRegistry_NotifyChange(true, false)
+  RefreshThemeColors()
 end
 Theme.ApplyColorPreset = PUI_OptionsProfiler:Def("Theme.ApplyColorPreset", Theme.ApplyColorPreset)
 
 local function _PUI_ThemeRegistry_SetColorOverride(key, r, g, b, a)
   Addon:GetOptionsDB().skin[key] = { r, g, b, a }
   Theme.InvalidateColors()
-  _PUI_ThemeRegistry_NotifyChange(true, false)
+  RefreshThemeColors()
 end
 _PUI_ThemeRegistry_SetColorOverride = PUI_OptionsProfiler:Def("_PUI_ThemeRegistry_SetColorOverride", _PUI_ThemeRegistry_SetColorOverride)
 
-ThemeShared.ThemeRegistry_NotifyChange = _PUI_ThemeRegistry_NotifyChange
+ThemeShared.RefreshThemeColors = RefreshThemeColors
 ThemeShared.RefreshOptionsTypography = RefreshOptionsTypography
 ThemeShared.COLOR_PRESET_PREVIEW_KEYS = COLOR_PRESET_PREVIEW_KEYS
 ThemeShared.ThemeRegistry_SetColorOverride = _PUI_ThemeRegistry_SetColorOverride

@@ -362,13 +362,9 @@ local function SetRuntimeShown(runtime, shown)
   end
 end
 
-local function SuspendDisplayRuntime(runtime)
-  SetRuntimeEnabled(runtime, false)
-end
-
 local function DisableDisplayRuntime(runtime)
   runtime.configuredEnabled = false
-  SuspendDisplayRuntime(runtime)
+  SetRuntimeEnabled(runtime, false)
   SetRuntimeShown(runtime, false)
 end
 
@@ -1087,7 +1083,6 @@ SetGroupRuntimeTracking = P:Def("SetGroupRuntimeTracking", SetGroupRuntimeTracki
 IsDisplayEnabled = P:Def("IsDisplayEnabled", IsDisplayEnabled)
 SetRuntimeEnabled = P:Def("SetRuntimeEnabled", SetRuntimeEnabled)
 SetRuntimeShown = P:Def("SetRuntimeShown", SetRuntimeShown)
-SuspendDisplayRuntime = P:Def("SuspendDisplayRuntime", SuspendDisplayRuntime)
 DisableDisplayRuntime = P:Def("DisableDisplayRuntime", DisableDisplayRuntime)
 BuildRuntimeCreationKey = P:Def("BuildRuntimeCreationKey", BuildRuntimeCreationKey)
 CreateDisplayRuntime = P:Def("CreateDisplayRuntime", CreateDisplayRuntime)

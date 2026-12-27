@@ -47,10 +47,8 @@ local function _PCM_ConfigRefreshViewers(viewerKey, opts, refreshMode)
 
   if refreshMode == "layout" and viewerKey then
     Cooldowns:_RequestViewerRefresh("layout", viewerKey)
-  elseif opts.borderOnly then
-    Cooldowns._RefreshViewerBordersOnly(viewerKey)
-  elseif opts.fontOnly and viewerKey then
-    Cooldowns._RefreshViewerFontsOnly(viewerKey)
+  elseif opts.borderOnly or opts.fontOnly and viewerKey then
+    Cooldowns._RefreshOwnedViewers(viewerKey)
   elseif viewerKey then
     Cooldowns:_RequestViewerRefresh("all", viewerKey)
   else

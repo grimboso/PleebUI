@@ -58,14 +58,6 @@ CreateOptionsGroup = PUI_OptionsProfiler:Def("CreateOptionsGroup", CreateOptions
 -- SimpleGroup deliberately opts out of AceConfig's automatic scroll container.
 AceGUI:RegisterWidgetType("PUI_OptionsGroup", CreateOptionsGroup, 1)
 
-local function PUI_PageShell_ApplyBackdrop(frame, bgColor, borderColor, edge)
-  Theme.SetSquareBackdrop(frame, {
-    bg = bgColor,
-    border = borderColor,
-  }, edge)
-end
-PUI_PageShell_ApplyBackdrop = PUI_OptionsProfiler:Def("PUI_PageShell_ApplyBackdrop", PUI_PageShell_ApplyBackdrop)
-
 
 local function PUI_PageShell_ClearHostChildren(host, preserve)
   for _, child in ipairs({ host:GetChildren() }) do
@@ -343,10 +335,10 @@ local function PUI_PageShell_RefreshTheme(self)
   local edge = Theme.GetEdgeSize()
   local textColor = colors.text
 
-  PUI_PageShell_ApplyBackdrop(self.header, colors.background, colors.border, edge)
-  PUI_PageShell_ApplyBackdrop(self.stickyStrip, colors.background, colors.border, edge)
-  PUI_PageShell_ApplyBackdrop(self.previewDock, colors.background, colors.border, edge)
-  PUI_PageShell_ApplyBackdrop(self.contentHost, colors.background, colors.border, edge)
+  Theme.SetSquareBackdrop(self.header, { bg = colors.background, border = colors.border }, edge)
+  Theme.SetSquareBackdrop(self.stickyStrip, { bg = colors.background, border = colors.border }, edge)
+  Theme.SetSquareBackdrop(self.previewDock, { bg = colors.background, border = colors.border }, edge)
+  Theme.SetSquareBackdrop(self.contentHost, { bg = colors.background, border = colors.border }, edge)
 
 
   Theme.ApplyFont(self.title, "title", 16)

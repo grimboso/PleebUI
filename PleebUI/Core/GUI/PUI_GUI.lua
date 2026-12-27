@@ -28,7 +28,6 @@ local _PUI_RememberLastSectionFromPath = OptionsUI.RememberLastSectionFromPath
 local _PUI_UpdateOptionsWindowSize = OptionsUI.UpdateOptionsWindowSize
 local _PUI_SaveOptionsWindowState = OptionsUI.SaveOptionsWindowState
 local _PUI_RestoreOptionsWindowState = OptionsUI.RestoreOptionsWindowState
-local _PUI_ApplyShellBackdrop = OptionsUI.ApplyShellBackdrop
 local _PUI_EnsurePleebUIOptionsChrome = OptionsUI.EnsurePleebUIOptionsChrome
 
 local function _PUI_ApplyAuraSpellIDTooltipCVarForOptions(optionsOpen)
@@ -399,7 +398,7 @@ local function _PUI_EnsureCustomOptionsFrame()
   State.optionsFrame = frame
 
   local colors = ns.Theme.GetColors()
-  _PUI_ApplyShellBackdrop(frame, colors.background, colors.border, ns.Theme.GetEdgeSize())
+  ns.Theme.SetSquareBackdrop(frame, { bg = colors.background, border = colors.border }, ns.Theme.GetEdgeSize())
   _PUI_EnsurePleebUIOptionsChrome(frame, true)
 
   return frame

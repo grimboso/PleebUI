@@ -1081,16 +1081,6 @@ function Cooldowns:_SpellBars_ApplySettings(flags)
   end
 end
 
-function Cooldowns:_SpellBars_SoftRebuild(flags)
-  if not ns.PCM_IsModuleEnabledFast() then
-    return
-  end
-
-  if flags.profile == true or flags.layout == true or flags.movers == true then
-    self:SpellBars_Rebuild()
-  end
-end
-
 
   Cooldowns._SpellBars_OnTalentUpdate = P:Def('Cooldowns:_SpellBars_OnTalentUpdate', Cooldowns._SpellBars_OnTalentUpdate)
   _SB_RefreshSpellAvailability = P:Def('_SB_RefreshSpellAvailability', _SB_RefreshSpellAvailability)
@@ -1126,6 +1116,5 @@ end
   Cooldowns.SpellBars_Enable = P:Def('Cooldowns:SpellBars_Enable', Cooldowns.SpellBars_Enable)
   Cooldowns.SpellBars_Disable = P:Def('Cooldowns:SpellBars_Disable', Cooldowns.SpellBars_Disable)
   Cooldowns._SpellBars_ApplySettings = P:Def('Cooldowns:_SpellBars_ApplySettings', Cooldowns._SpellBars_ApplySettings)
-  Cooldowns._SpellBars_SoftRebuild = P:Def('Cooldowns:_SpellBars_SoftRebuild', Cooldowns._SpellBars_SoftRebuild)
   _SB_ApplyVisibility = P:Def('_SB_ApplyVisibility', _SB_ApplyVisibility)
   _SB_RebuildAll = P:Def('_SB_RebuildAll', _SB_RebuildAll)

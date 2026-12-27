@@ -1684,7 +1684,7 @@ local function ResolveCustomBarBuffGlowSpellIDs(track)
   return spellIDs
 end
 
-local function CustomBarBuffGlowSpellSetsMatch(left, right)
+function PCMPresentation.SpellSetsMatch(left, right)
   if left == right then
     return true
   end
@@ -1732,7 +1732,7 @@ local function ApplyCustomBarBuffGlowTrack(track)
     track.candidateSpellIDs = spellIDs
   else
     if track.auraSlot.active ~= true
-      or not CustomBarBuffGlowSpellSetsMatch(track.candidateSpellIDs, spellIDs)
+      or not PCMPresentation.SpellSetsMatch(track.candidateSpellIDs, spellIDs)
     then
       AuraSlotDriver:SetSlotCandidates(track.auraSlot, {
         includeSpellIDs = spellIDs,

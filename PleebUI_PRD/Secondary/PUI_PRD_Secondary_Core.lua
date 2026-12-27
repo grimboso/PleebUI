@@ -265,7 +265,7 @@ function M:RebuildSecondary(forceBuild)
     self:ApplyLayout()
   end
 
-  if stateChanged then
+  if stateChanged and not forceBuild then
     self:AttachMover()
   end
 
@@ -334,16 +334,8 @@ function M:RefreshSecondaryAppearance()
   self._puiSecInactiveAlpha = nil
   self._puiSecFontsDirty = true
   ConfigureSecondaryCues(self)
-  Secondary.ApplySecondaryAppearance(self)
   self:ApplyLayout()
-
-  if self.secondaryUsesCustom == true then
-    self:UpdateSecondary()
-  else
-    SuspendSecondaryAdapters(self)
-    HideSecondaryResourceFrames(self)
-  end
-
+  self:UpdateSecondary()
   self:RegisterSecondaryEvents()
 end
 

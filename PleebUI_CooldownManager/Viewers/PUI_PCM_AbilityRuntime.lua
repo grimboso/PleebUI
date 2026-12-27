@@ -823,10 +823,6 @@ local function RefreshTotemBindings()
   end
 end
 
-local function AcquireParts(parent)
-  return PCMPresentation.CreateOwnedIcon(parent)
-end
-
 local function GetSafeSpellTexture(spellID, fallback)
   local iconID, _, conditionalIconID = C_Spell.GetSpellTexture(spellID)
   if not IsSecret(conditionalIconID) and conditionalIconID ~= nil then
@@ -1436,7 +1432,7 @@ local function AcquireRecord(viewer, entry, generation)
     record.lastRangeState = nil
     record.hasLastRangeState = nil
   else
-    parts = AcquireParts(viewer.frame)
+    parts = PCMPresentation.CreateOwnedIcon(viewer.frame)
     record = {
       cooldownID = entry.cooldownID,
       entry = entry,

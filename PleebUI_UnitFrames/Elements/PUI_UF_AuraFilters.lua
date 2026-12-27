@@ -160,7 +160,7 @@ function AuraFilters.BuildFrameAuraDB(frame, unit)
   end
 
   local output = CopyTable(globalAuras)
-  local unitConfig = unitFrames:GetConfigUnit(unit)
+  local unitConfig = unitFrames:ResolveUnitConfig(unit)
   local unitAuras = unitConfig and unitConfig.auras
 
   for key, value in pairs(unitAuras or {}) do

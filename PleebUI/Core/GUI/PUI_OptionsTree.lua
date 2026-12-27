@@ -1125,3 +1125,4 @@ OptionsUI.OptionsPathsEqual = _PUI_OptionsPathsEqual
 OptionsUI.RecordOptionsHistory = _PUI_RecordOptionsHistory
 OptionsUI.NavigateOptionsHistory = _PUI_NavigateOptionsHistory
 OptionsUI.GetToggleMode = _PUI_GetToggleMode
+OptionsUI.IsInlineOptionsGroup = _PUI_IsInlineOptionsGroup

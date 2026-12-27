@@ -10,6 +10,7 @@ local _PUI_DoesOptionsPathExist = OptionsUI.DoesOptionsPathExist
 local _PUI_RefreshRootNavOffTags = OptionsUI.RefreshRootNavOffTags
 local _PUI_ApplySelectedOptionsPath = OptionsUI.ApplySelectedOptionsPath
 local _PUI_OptionsPathStartsWith = OptionsUI.OptionsPathStartsWith
+local _PUI_IsInlineOptionsGroup = OptionsUI.IsInlineOptionsGroup
 
 do
   local Lifecycle = {}
@@ -75,13 +76,6 @@ do
   end
   ReadMember = PUI_OptionsProfiler:Def("ReadMember", ReadMember)
 
-  local function IsInline(option)
-    if option.dialogInline ~= nil then return option.dialogInline end
-    if option.guiInline ~= nil then return option.guiInline end
-    return option.inline == true
-  end
-  IsInline = PUI_OptionsProfiler:Def("IsInline", IsInline)
-
   local function DescribeChildren(options, node, path, controls, forcedInline)
     local children = {}
     for key, option in pairs(node.args or {}) do children[key] = option end
@@ -90,7 +84,7 @@ do
     for key, option in pairs(children) do
       path[#path + 1] = key
       local control = BuildControlState(options, path)
-      local inline = forcedInline or IsInline(option)
+      local inline = forcedInline or _PUI_IsInlineOptionsGroup(option)
       if not ReadMember(control, "hidden") and (controls or option.type == "group" and not inline) then
         local image, imageWidth, imageHeight = ReadMember(control, "image")
         local item = {
@@ -127,7 +121,7 @@ do
     local ancestor = options
     for _, key in ipairs(path) do
       ancestor = FindOption(ancestor, { key })
-      forcedInline = forcedInline or IsInline(ancestor)
+      forcedInline = forcedInline or _PUI_IsInlineOptionsGroup(ancestor)
     end
     return { childGroups = group.childGroups, inline = forcedInline,
       args = DescribeChildren(options, group, path, true, forcedInline) }
