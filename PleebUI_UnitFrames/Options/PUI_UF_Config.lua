@@ -291,7 +291,7 @@ end, 20, "Unit Frames", nil, {
   pageHelp = "Set the global frame language first, then tune each family.",
   page = {
     previewWidth = 360,
-    previewHeight = 248,
+    previewHeight = 320,
     previewAlwaysShown = true,
     previewPathMatches = ns.UFPreview.IsUnitFramesOptionsPath,
     onOptionsPathChanged = ns.UFPreview.HandleUnitFrameOptionsPathChanged,

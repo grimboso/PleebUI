@@ -35,6 +35,7 @@ local StopDispelPreviewCycle = Shared.StopDispelPreviewCycle
 local StartDispelPreviewCycle = Shared.StartDispelPreviewCycle
 local RenderCastbarSettingsPreview = Shared.RenderCastbarSettingsPreview
 local EnsureAuraManagerPreviewControls = Shared.EnsureAuraManagerPreviewControls
+local SyncPreviewPan = Shared.SyncPreviewPan
 local Preview = ns.UFPreview
 
 local RenderAuraManagerPreview
@@ -67,7 +68,6 @@ RenderAuraManagerPreview = function(box, addon, path)
     return
   end
 
-  local canvas = box:GetCanvas()
   local context = GetAuraManagerPreviewContext(path)
 
   context.box = box
@@ -93,17 +93,20 @@ RenderAuraManagerPreview = function(box, addon, path)
   if context.grouped and not context.partyPetPreview then
     renderContext = RenderInlineGroupedPreview(box, addon, context)
   else
-    BuildAuraPreviewFrame(box, canvas, context)
+    BuildAuraPreviewFrame(box, box.__puiPreviewStage, context)
+    box.__puiPreviewContentWidth = context.rawWidth * context.scale
+    box.__puiPreviewContentHeight = context.rawHeight * context.scale
 
     for index, display in ipairs(ns.UFAuraFilters.GetSortedDisplays(context.displays)) do
       local previewDisplay = BuildAuraPreviewDisplay(box, context, display, index)
       if previewDisplay then
-        box.__puiAuraPreviewDisplays[display.id] = previewDisplay
+        box.__puiAuraPreviewDisplays[#box.__puiAuraPreviewDisplays + 1] = previewDisplay
       end
     end
   end
 
   box.__puiAuraPreviewContext = renderContext
+  SyncPreviewPan(box, context)
 
   ApplyAuraManagerPreviewSelection(box, renderContext.selectedID)
 
@@ -187,6 +190,9 @@ function Preview.BuildUnitFramePreview(addon, optionsFrame, shell, path)
     end
   else
     box = ns.PreviewBox.Create(previewHost)
+    box.description:SetMaxLines(2)
+    box.__puiPreviewStage = CreateFrame("Frame", nil, box:GetCanvas())
+    box.__puiPreviewStage:SetAllPoints(box:GetCanvas())
     shell.__puiAuraManagerPreviewBox = box
   end
 
@@ -203,11 +209,11 @@ function Preview.BuildUnitFramePreview(addon, optionsFrame, shell, path)
 
   box:ClearAllPoints()
   box:SetAllPoints(previewHost)
-  box:SetTitle("Unit frame preview")
-  box:SetDescription("Click frame bars, text, indicators, buffs, or debuffs to open their exact settings. Aura displays remain draggable without triggering navigation.")
+  UpdateUnitFramePreviewMode(box, path)
 
   canvas:SetFrameStrata(box:GetFrameStrata())
   canvas:SetFrameLevel(boxLevel + 1)
+  box.__puiPreviewStage:SetFrameLevel(boxLevel + 1)
 
   if canvas._puiBg then
     canvas._puiBg:SetFrameStrata(canvas:GetFrameStrata())
@@ -233,6 +239,7 @@ function Preview.BuildInstallerPreview(host, owner, path)
     box.canvas:SetAllPoints(box)
     box.canvas:SetClipsChildren(true)
     function box:GetCanvas() return self.canvas end
+    box.__puiPreviewStage = box.canvas
     owner.installerBox = box
   end
   box:SetParent(host)
@@ -262,19 +269,18 @@ function Preview.BuildInstallerPreview(host, owner, path)
   local availableHeight = math_max(1, canvas:GetHeight() - 80)
   local scale = math_min(GetPreviewScale(1), availableWidth / math_max(40, width), availableHeight / math_max(12, height))
   local positions
-  local insets = { left = 16, right = 16, top = 40, bottom = 40 }
   if context.grouped then
     local dimensions
     if context.unitKey == "raid" then
-      dimensions = { BuildRaidAuraPreviewPositions(box, context.frameDB, 2, 3, scale, insets) }
+      dimensions = { BuildRaidAuraPreviewPositions(box, context.frameDB, 2, 3, scale) }
     else
-      dimensions = { BuildPartyAuraPreviewPositions(box, context.frameDB, 3, scale, insets) }
+      dimensions = { BuildPartyAuraPreviewPositions(box, context.frameDB, 3, scale) }
     end
     scale = scale * math_min(1, availableWidth / dimensions[4], availableHeight / dimensions[5])
     if context.unitKey == "raid" then
-      positions = BuildRaidAuraPreviewPositions(box, context.frameDB, 2, 3, scale, insets)
+      positions = BuildRaidAuraPreviewPositions(box, context.frameDB, 2, 3, scale)
     else
-      positions = BuildPartyAuraPreviewPositions(box, context.frameDB, 3, scale, insets)
+      positions = BuildPartyAuraPreviewPositions(box, context.frameDB, 3, scale)
     end
   else
     positions = { {} }

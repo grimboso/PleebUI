@@ -131,6 +131,17 @@ end
 PUI_PageShell_GetPreviewHeightBounds = PUI_OptionsProfiler:Def("PUI_PageShell_GetPreviewHeightBounds", PUI_PageShell_GetPreviewHeightBounds)
 
 
+local function PUI_PageShell_UpdatePreviewHeight(self)
+  local minimumHeight, maximumHeight = PUI_PageShell_GetPreviewHeightBounds(self)
+  local height = math_floor(math_min(maximumHeight, math_max(minimumHeight, self.__puiPreviewRequestedHeight)) + 0.5)
+  local changed = self.__puiPreviewHeight ~= height
+
+  self.__puiPreviewHeight = height
+  return changed
+end
+PUI_PageShell_UpdatePreviewHeight = PUI_OptionsProfiler:Def("PUI_PageShell_UpdatePreviewHeight", PUI_PageShell_UpdatePreviewHeight)
+
+
 local function PUI_PageShell_SyncACDContainer(self)
   local parent = self.acdHost
   local container = self.acdContainer
@@ -271,7 +282,7 @@ local function PUI_PageShell_RebuildLayout(self)
     self.stickyStrip:Hide()
   end
 
-  local previewHeight = tonumber(self.__puiPreviewHeight) or 168
+  local previewHeight = self.__puiPreviewHeight
   Pixel.Height(self.previewDock, previewHeight)
 
   if showPreview then
@@ -421,6 +432,17 @@ function PageShell.Create(parent)
   shell.__puiHelpText = ""
   shell.__puiPreviewWidth = 280
   shell.__puiPreviewHeight = 168
+  shell.__puiPreviewRequestedHeight = 168
+
+  shell.body:SetScript("OnSizeChanged", PUI_OptionsProfiler:DefCallback("PageShell.Create > body.SetScript OnSizeChanged", function()
+    if shell.__puiLayoutBuilding or not shell.previewDock:IsShown() then
+      return
+    end
+
+    if PUI_PageShell_UpdatePreviewHeight(shell) then
+      PUI_PageShell_RequestLayout(shell)
+    end
+  end))
 
   PUI_PageShell_RefreshTheme(shell)
 
@@ -609,17 +631,8 @@ function PageShell.Create(parent)
     end
 
     if height ~= nil then
-      local minimumHeight, maximumHeight = PUI_PageShell_GetPreviewHeightBounds(self)
-      local nextHeight = math_floor(
-        math_min(
-          maximumHeight,
-          math_max(minimumHeight, tonumber(height) or 168)
-        )
-        + 0.5
-      )
-
-      changed = changed or self.__puiPreviewHeight ~= nextHeight
-      self.__puiPreviewHeight = nextHeight
+      self.__puiPreviewRequestedHeight = height
+      changed = PUI_PageShell_UpdatePreviewHeight(self) or changed
     end
 
     if not changed then

@@ -2,6 +2,8 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 local P = ns.Pleebug:DropIn({})
 local _G = _G
 local CreateFrame = _G.CreateFrame
+local GetCursorPosition = _G.GetCursorPosition
+local IsMouseButtonDown = _G.IsMouseButtonDown
 local ipairs = _G.ipairs
 local math_ceil = _G.math.ceil
 local math_floor = _G.math.floor
@@ -20,9 +22,91 @@ local HideAuraPreviewTooltip = Shared.HideAuraPreviewTooltip
 local DismissAuraPreviewHint = Shared.DismissAuraPreviewHint
 local Preview = ns.UFPreview
 
+local PREVIEW_PAN_VISIBLE_EDGE = 24
+-- The zoom slider and its margin.
+local HINT_BOTTOM_SPACE = 30
+
 local UpdateAuraPreviewSelectionUI
 local UpdateAuraPreviewHint
 local SyncAuraPreviewControls
+
+-- Keeps an edge of the frames inside the canvas, so they can always be grabbed again.
+local function GetPreviewPanPosition(box, x, y)
+  local canvas = box:GetCanvas()
+  local limitX = math_max(0, (canvas:GetWidth() + box.__puiPreviewContentWidth) * 0.5 - PREVIEW_PAN_VISIBLE_EDGE)
+  local limitY = math_max(0, (canvas:GetHeight() + box.__puiPreviewContentHeight) * 0.5 - PREVIEW_PAN_VISIBLE_EDGE)
+
+  return ns.Pixel.Round(math_max(-limitX, math_min(limitX, x))),
+    ns.Pixel.Round(math_max(-limitY, math_min(limitY, y)))
+end
+
+local function PositionPreviewStage(box, x, y)
+  local stage = box.__puiPreviewStage
+  local canvas = box:GetCanvas()
+
+  stage:ClearAllPoints()
+  stage:SetPoint("TOPLEFT", canvas, "TOPLEFT", x, y)
+  stage:SetPoint("BOTTOMRIGHT", canvas, "BOTTOMRIGHT", x, y)
+  box.__puiPreviewCenterButton:SetShown(x ~= 0 or y ~= 0)
+end
+
+local function DisablePreviewPan(box)
+  box.__puiPreviewPanOffset = nil
+  box.__puiPreviewPanDriver:Hide()
+  box.__puiPreviewCenterButton:Hide()
+end
+
+local function SyncPreviewPan(box, context)
+  local offsets = box.__puiPreviewPanOffsets
+  local key = context.partyPetPreview and "partypet" or context.unitKey
+  local offset = offsets[key]
+
+  if not offset then
+    offset = { x = 0, y = 0 }
+    offsets[key] = offset
+  end
+
+  if box.__puiPreviewPanOffset ~= offset then
+    box.__puiPreviewPanDriver:Hide()
+    box.__puiPreviewPanOffset = offset
+  end
+
+  PositionPreviewStage(box, GetPreviewPanPosition(box, offset.x, offset.y))
+end
+
+local function UpdatePreviewPan(box)
+  local driver = box.__puiPreviewPanDriver
+
+  -- A redraw can hide the dragged region before it reports the release.
+  if not IsMouseButtonDown("LeftButton") then
+    driver:Hide()
+    return
+  end
+
+  local cursorX, cursorY = GetCursorPosition()
+  local scale = box:GetCanvas():GetEffectiveScale()
+  local offset = box.__puiPreviewPanOffset
+
+  offset.x, offset.y = GetPreviewPanPosition(
+    box,
+    driver.startX + (cursorX - driver.startCursorX) / scale,
+    driver.startY + (cursorY - driver.startCursorY) / scale
+  )
+  PositionPreviewStage(box, offset.x, offset.y)
+end
+
+local function StartPreviewPan(box)
+  local offset = box.__puiPreviewPanOffset
+  if not offset then
+    return
+  end
+
+  local driver = box.__puiPreviewPanDriver
+
+  driver.startCursorX, driver.startCursorY = GetCursorPosition()
+  driver.startX, driver.startY = GetPreviewPanPosition(box, offset.x, offset.y)
+  driver:Show()
+end
 
 local function StyleAuraPreviewButton(button)
   Theme.WidgetSkins.UIButton(button)
@@ -48,7 +132,9 @@ local function LayoutAuraPreviewCreateButtons(box)
   local buttons = box.__puiAuraCreateButtons
   local availableWidth = math_max(80, box:GetCanvas():GetWidth() - 16)
 
+  local offsetX = 0
   local offsetY = 0
+  local rowHeight = 0
 
   for _, button in ipairs(buttons) do
     local text = button:GetFontString()
@@ -56,14 +142,19 @@ local function LayoutAuraPreviewCreateButtons(box)
     local height = math_max(22, math_ceil(text:GetStringHeight()) + 8)
 
     button:ClearAllPoints()
-    button:SetPoint("TOPLEFT", toolbar, "TOPLEFT", 0, -offsetY)
+    if offsetX > 0 and offsetX + width > availableWidth then
+      offsetX = 0
+      offsetY = offsetY + rowHeight + 4
+      rowHeight = 0
+    end
+
+    button:SetPoint("TOPLEFT", toolbar, "TOPLEFT", offsetX, -offsetY)
     button:SetSize(width, height)
-    offsetY = offsetY + height + 4
+    offsetX = offsetX + width + 4
+    rowHeight = math_max(rowHeight, height)
   end
 
-  local height = toolbar:IsShown() and math_max(0, offsetY - 4) or 0
-  toolbar:SetHeight(height)
-  box.__puiAuraCreateToolbarHeight = height
+  toolbar:SetHeight(toolbar:IsShown() and offsetY + rowHeight or 0)
 end
 
 local function CreateAuraPreviewEyeLine(button, width, height, xOffset, yOffset, rotation)
@@ -111,6 +202,13 @@ end
 
 UpdateAuraPreviewHint = function(box, context, dragDisplay)
   local hint = box.__puiAuraInteractionHint
+  local label = box.__puiAuraSelectionLabel
+  local hasGroupSliders = context.grouped and not context.partyPetPreview
+
+  hint:ClearAllPoints()
+  hint:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -3)
+  hint:SetPoint("TOPRIGHT", label, "BOTTOMRIGHT", hasGroupSliders and 22 - INLINE_DENSITY_CONTROL_WIDTH or 30, -3)
+  hint:SetHeight(0)
 
   if dragDisplay then
     hint:SetText(
@@ -121,16 +219,25 @@ UpdateAuraPreviewHint = function(box, context, dragDisplay)
     hint:SetTextColor(1, 1, 1, 0.85)
     hint:Show()
   elseif context.supportsAuraManager and not context.previewHintSeen then
-    hint:SetText("Click an aura to edit it. Click duration, stacks, or a border for exact settings. Drag to reposition.")
+    hint:SetText("Click an aura, its duration, stacks, or border to edit it. Drag to move it.")
     hint:SetTextColor(1, 1, 1, 0.90)
     hint:Show()
   else
     hint:Hide()
   end
 
-  local height = hint:IsShown() and math_max(16, math_ceil(hint:GetStringHeight()) + 2) or 0
-  hint:SetHeight(math_max(1, height))
-  box.__puiAuraInteractionHintHeight = height
+  if not hint:IsShown() then
+    return
+  end
+
+  local top = box.__puiAuraCreateToolbar:GetHeight() + label:GetStringHeight() + 17
+  local available = box:GetCanvas():GetHeight() - top - HINT_BOTTOM_SPACE
+
+  if available < hint:GetLineHeight() then
+    hint:Hide()
+  else
+    hint:SetHeight(math_min(available, math_ceil(hint:GetStringHeight()) + 2))
+  end
 end
 
 UpdateAuraPreviewSelectionUI = function(box, context)
@@ -359,25 +466,25 @@ local function EnsureAuraManagerPreviewControls(box)
 
     local definitions = {
       {
-        label = "Add Buff Slot",
+        label = "Buff Slot",
         displayType = "slot",
         auraType = "HELPFUL",
         tooltip = "Create one fixed icon that tracks one helpful spell ID.",
       },
       {
-        label = "Add Buff Group",
+        label = "Buff Group",
         displayType = "group",
         auraType = "HELPFUL",
         tooltip = "Create a flowing row or grid of matching Helpful auras.",
       },
       {
-        label = "Add Debuff Slot",
+        label = "Debuff Slot",
         displayType = "slot",
         auraType = "HARMFUL",
         tooltip = "Create one fixed Harmful icon. Midnight secret aura identity can limit exact live verification.",
       },
       {
-        label = "Add Debuff Group",
+        label = "Debuff Group",
         displayType = "group",
         auraType = "HARMFUL",
         tooltip = "Create a flowing row or grid of matching Harmful auras.",
@@ -392,7 +499,7 @@ local function EnsureAuraManagerPreviewControls(box)
       local auraType = definition.auraType
       local button = CreateFrame("Button", nil, toolbar, "UIPanelButtonTemplate")
 
-      button:SetText(definition.label)
+      button:SetText("+ " .. definition.label)
       button:SetFrameLevel(toolbar:GetFrameLevel() + 1)
       button:SetScript("OnClick", function()
         local context = box.__puiAuraPreviewContext
@@ -400,7 +507,7 @@ local function EnsureAuraManagerPreviewControls(box)
         Preview.AuraManagerDisplayCreator(context.unitKey, displayType, auraType)
       end)
       StyleAuraPreviewButton(button)
-      SetAuraPreviewButtonTooltip(button, definition.label, definition.tooltip)
+      SetAuraPreviewButtonTooltip(button, "Add " .. definition.label, definition.tooltip)
       box.__puiAuraCreateButtons[#box.__puiAuraCreateButtons + 1] = button
     end
 
@@ -441,8 +548,6 @@ local function EnsureAuraManagerPreviewControls(box)
     box.__puiAuraVisibilityButton = visibilityButton
 
     local interactionHint = canvas:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    interactionHint:SetPoint("TOPLEFT", selectionLabel, "BOTTOMLEFT", 0, -3)
-    interactionHint:SetPoint("TOPRIGHT", selectionLabel, "BOTTOMRIGHT", 30, -3)
     interactionHint:SetJustifyH("LEFT")
     interactionHint:SetWordWrap(true)
     interactionHint.__puiOptionsFontOwned = true
@@ -482,6 +587,35 @@ local function EnsureAuraManagerPreviewControls(box)
 
     zoomControl:SetPoint("BOTTOM", canvas, "BOTTOM", 0, 10)
     box.__puiAuraPreviewZoomControl = zoomControl
+
+    local centerButton = CreateFrame("Button", nil, canvas, "UIPanelButtonTemplate")
+    centerButton:SetText("Center")
+    centerButton:SetSize(66, 22)
+    centerButton:SetPoint("BOTTOMRIGHT", canvas, "BOTTOMRIGHT", -8, 8)
+    centerButton:SetFrameLevel(canvas:GetFrameLevel() + 105)
+    centerButton:SetScript("OnClick", function()
+      local offset = box.__puiPreviewPanOffset
+      offset.x, offset.y = 0, 0
+      PositionPreviewStage(box, 0, 0)
+    end)
+    StyleAuraPreviewButton(centerButton)
+    SetAuraPreviewButtonTooltip(centerButton, "Center preview", "Move the preview back to the middle.")
+    centerButton:Hide()
+    box.__puiPreviewCenterButton = centerButton
+
+    local panDriver = CreateFrame("Frame", nil, canvas)
+    panDriver:Hide()
+    panDriver:SetScript("OnUpdate", function()
+      UpdatePreviewPan(box)
+    end)
+    box.__puiPreviewPanDriver = panDriver
+    box.__puiPreviewPanOffsets = {}
+
+    canvas:EnableMouse(true)
+    canvas:RegisterForDrag("LeftButton")
+    canvas:SetScript("OnDragStart", function()
+      StartPreviewPan(box)
+    end)
   end
 end
 
@@ -506,6 +640,12 @@ SyncAuraPreviewControls = function(box, context)
   SyncInlineGroupedPreviewControls(box, context)
   UpdateAuraPreviewSelectionUI(box, context)
 end
+GetPreviewPanPosition = P:Def("GetPreviewPanPosition", GetPreviewPanPosition)
+PositionPreviewStage = P:Def("PositionPreviewStage", PositionPreviewStage)
+DisablePreviewPan = P:Def("DisablePreviewPan", DisablePreviewPan)
+SyncPreviewPan = P:Def("SyncPreviewPan", SyncPreviewPan)
+UpdatePreviewPan = P:Def("UpdatePreviewPan", UpdatePreviewPan)
+StartPreviewPan = P:Def("StartPreviewPan", StartPreviewPan)
 StyleAuraPreviewButton = P:Def("StyleAuraPreviewButton", StyleAuraPreviewButton)
 SetAuraPreviewButtonTooltip = P:Def("SetAuraPreviewButtonTooltip", SetAuraPreviewButtonTooltip)
 LayoutAuraPreviewCreateButtons = P:Def("LayoutAuraPreviewCreateButtons", LayoutAuraPreviewCreateButtons)
@@ -524,4 +664,7 @@ SyncAuraPreviewControls = P:Def("SyncAuraPreviewControls", SyncAuraPreviewContro
 Shared.UpdateAuraPreviewSelectionUI = UpdateAuraPreviewSelectionUI
 Shared.UpdateAuraPreviewHint = UpdateAuraPreviewHint
 Shared.SyncAuraPreviewControls = SyncAuraPreviewControls
+Shared.DisablePreviewPan = DisablePreviewPan
+Shared.SyncPreviewPan = SyncPreviewPan
+Shared.StartPreviewPan = StartPreviewPan
 Shared.EnsureAuraManagerPreviewControls = EnsureAuraManagerPreviewControls

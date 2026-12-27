@@ -85,51 +85,38 @@ local function GetInlineGroupedPreviewDensity(box)
   return density
 end
 
-local function GetInlineGroupedPreviewInsets(box, context)
-  local topInset = 8
-
-  if context.supportsAuraManager then
-    topInset = topInset
-      + box.__puiAuraCreateToolbarHeight
-      + 38
-      + box.__puiAuraInteractionHintHeight
-  end
-
-  local bottomInset = context.unitKey == "raid" and 86 or 64
-  return {
-    left = 8,
-    right = 8,
-    top = topInset,
-    bottom = bottomInset,
-  }
-end
-
 local function RenderInlineGroupedPreview(box, addon, context)
   local density = GetInlineGroupedPreviewDensity(box)
   local positions
   local effectiveScale = GetPreviewScale(context.previewZoom)
-  local insets = GetInlineGroupedPreviewInsets(box, context)
+  local contentWidth
+  local contentHeight
+  local _
 
   if context.unitKey == "raid" then
-    positions = BuildRaidAuraPreviewPositions(
+    positions, _, _, contentWidth, contentHeight = BuildRaidAuraPreviewPositions(
       box,
       context.frameDB,
       density.raidGroups,
       density.raidMembersPerGroup,
-      effectiveScale,
-      insets
+      effectiveScale
     )
   else
-    positions = BuildPartyAuraPreviewPositions(
+    positions, _, _, contentWidth, contentHeight = BuildPartyAuraPreviewPositions(
       box,
       context.frameDB,
       density.partyMembers,
-      effectiveScale,
-      insets
+      effectiveScale
     )
   end
 
+  box.__puiPreviewContentWidth = contentWidth
+  box.__puiPreviewContentHeight = contentHeight
+
   local primaryContext
+  local previewDisplays = box.__puiAuraPreviewDisplays
+  -- The dispel preview has no aura displays.
+  local sortedDisplays = ns.UFAuraFilters.GetSortedDisplays(context.displays)
 
   if context.dispelPreview then
     box.__puiDispelPreviewEntries = {}
@@ -142,9 +129,6 @@ local function RenderInlineGroupedPreview(box, addon, context)
     ]
 
     memberContext.addon = addon
-    memberContext.allowDrag = memberIndex == 1 and context.allowDrag == true
-    memberContext.supportsAuraManager = memberIndex == 1
-      and context.supportsAuraManager == true
     memberContext.sampleIndex = memberIndex
     memberContext.previewHealth = 38 + ((memberIndex * 13) % 59)
     memberContext.previewPower = 20 + ((memberIndex * 17) % 73)
@@ -164,7 +148,7 @@ local function RenderInlineGroupedPreview(box, addon, context)
         .. classToken
     end
 
-    BuildAuraPreviewFrame(box, box:GetCanvas(), memberContext)
+    BuildAuraPreviewFrame(box, box.__puiPreviewStage, memberContext)
 
     if context.dispelPreview then
       local entries = box.__puiDispelPreviewEntries
@@ -176,20 +160,18 @@ local function RenderInlineGroupedPreview(box, addon, context)
 
     if memberIndex == 1 then
       primaryContext = memberContext
+    end
 
-      if not context.dispelPreview then
-        for displayIndex, display in ipairs(ns.UFAuraFilters.GetSortedDisplays(memberContext.displays)) do
-          local previewDisplay = BuildAuraPreviewDisplay(
-            box,
-            memberContext,
-            display,
-            displayIndex
-          )
+    for displayIndex, display in ipairs(sortedDisplays) do
+      local previewDisplay = BuildAuraPreviewDisplay(
+        box,
+        memberContext,
+        display,
+        displayIndex
+      )
 
-          if previewDisplay then
-            box.__puiAuraPreviewDisplays[display.id] = previewDisplay
-          end
-        end
+      if previewDisplay then
+        previewDisplays[#previewDisplays + 1] = previewDisplay
       end
     end
   end
@@ -414,7 +396,7 @@ local function GetPreviewAuraState(display, displayIndex, iconIndex, sample)
 end
 
 local function CreateAuraPreviewIcon(box, context, display, appearance, spellID, size, state)
-  local icon = AcquireAuraPreviewIcon(box, box:GetCanvas())
+  local icon = AcquireAuraPreviewIcon(box, box.__puiPreviewStage)
   icon.__puiAuraDisplayID = display.id
 
   icon.Icon:SetTexture(C_Spell.GetSpellTexture(spellID) or "Interface\\Icons\\INV_Misc_QuestionMark")
@@ -548,7 +530,8 @@ local function ConfigureAuraPreviewElementNavigation(previewDisplay)
   local context = previewDisplay.context
   local icon = previewDisplay.icons[1]
 
-  if context.supportsAuraManager == false then
+  -- Only the first member gets the small border and text buttons, a full raid would need thousands.
+  if context.supportsAuraManager == false or (context.sampleIndex or 1) > 1 then
     return
   end
 
@@ -1018,7 +1001,7 @@ BuildAuraPreviewDisplay = function(box, context, display, displayIndex)
   end
 
   if not context.installer then
-    local control = AcquireAuraPreviewDisplayControl(box, box:GetCanvas())
+    local control = AcquireAuraPreviewDisplayControl(box, box.__puiPreviewStage)
     output.control = control
     control.__puiAuraPreviewDisplay = output
   end
@@ -1042,8 +1025,15 @@ end
 local function ApplyAuraManagerPreviewSelection(box, selectedID)
   box.__puiAuraPreviewSelectedID = selectedID
 
-  for displayID, previewDisplay in pairs(box.__puiAuraPreviewDisplays) do
-    SetAuraPreviewSelected(previewDisplay.control, displayID == selectedID)
+  local selectedDisplay
+
+  for _, previewDisplay in ipairs(box.__puiAuraPreviewDisplays) do
+    local selected = previewDisplay.display.id == selectedID
+    SetAuraPreviewSelected(previewDisplay.control, selected)
+
+    if selected and not selectedDisplay then
+      selectedDisplay = previewDisplay
+    end
   end
 
   local context = box.__puiAuraPreviewContext
@@ -1051,7 +1041,6 @@ local function ApplyAuraManagerPreviewSelection(box, selectedID)
   SetAuraPreviewSelected(context.health, false)
   SetAuraPreviewSelected(context.power, false)
 
-  local selectedDisplay = selectedID and box.__puiAuraPreviewDisplays[selectedID]
   if selectedDisplay then
     SetAuraPreviewSelected(selectedDisplay.target, true)
   end
@@ -1070,7 +1059,7 @@ local function UpdateUnitFramePreviewMode(box, path)
     box:SetDescription("Shows only the enabled dispel indicators and cycles Magic, Curse, Disease, Bleed, and Poison every 2 seconds.")
   else
     box:SetTitle("Unit frame preview")
-    box:SetDescription("Click frame bars, text, indicators, buffs, or debuffs to open their exact settings. Aura displays remain draggable without triggering navigation.")
+    box:SetDescription("Click a bar, text, indicator, or aura to open its settings. Drag an aura to reposition it. Drag anywhere else to move the preview.")
   end
 
   return overview
@@ -1123,8 +1112,7 @@ CenterGroupedAuraPreviewPositions = function(
   host,
   positions,
   frameWidth,
-  frameHeight,
-  insets
+  frameHeight
 )
   local minLeft
   local maxRight
@@ -1146,20 +1134,10 @@ CenterGroupedAuraPreviewPositions = function(
   local canvas = host:GetCanvas()
   local canvasWidth = math_max(1, canvas:GetWidth())
   local canvasHeight = math_max(1, canvas:GetHeight())
-  local leftInset = insets.left
-  local rightInset = insets.right
-  local topInset = insets.top
-  local bottomInset = insets.bottom
-  local availableWidth = math_max(1, canvasWidth - leftInset - rightInset)
-  local availableHeight = math_max(1, canvasHeight - topInset - bottomInset)
   local totalWidth = math_max(1, maxRight - minLeft)
   local totalHeight = math_max(1, maxTop - minBottom)
-  local desiredLeft = leftInset
-    + math_floor((availableWidth - totalWidth) * 0.5 + 0.5)
-  local desiredTop = -(
-    topInset
-      + math_floor((availableHeight - totalHeight) * 0.5 + 0.5)
-  )
+  local desiredLeft = math_floor((canvasWidth - totalWidth) * 0.5 + 0.5)
+  local desiredTop = -math_floor((canvasHeight - totalHeight) * 0.5 + 0.5)
   local xShift = desiredLeft - minLeft
   local yShift = desiredTop - maxTop
 
@@ -1175,8 +1153,7 @@ BuildPartyAuraPreviewPositions = function(
   host,
   frameDB,
   memberCount,
-  zoom,
-  insets
+  zoom
 )
   local resolvedWidth, resolvedHeight = ns.UFStyle.ResolveFrameSize(frameDB)
   local frameWidth = math_max(
@@ -1210,8 +1187,7 @@ BuildPartyAuraPreviewPositions = function(
     host,
     positions,
     frameWidth,
-    frameHeight,
-    insets
+    frameHeight
   )
 
   return centered, frameWidth, frameHeight, totalWidth, totalHeight
@@ -1222,8 +1198,7 @@ BuildRaidAuraPreviewPositions = function(
   frameDB,
   groupCount,
   membersPerGroup,
-  zoom,
-  insets
+  zoom
 )
   local frameWidth = math_max(
     1,
@@ -1354,8 +1329,7 @@ BuildRaidAuraPreviewPositions = function(
     host,
     positions,
     frameWidth,
-    frameHeight,
-    insets
+    frameHeight
   )
 
   return centered, frameWidth, frameHeight, totalWidth, totalHeight
@@ -1391,7 +1365,6 @@ ApplyAuraManagerPreviewSelection = P:Def("ApplyAuraManagerPreviewSelection", App
 UpdateUnitFramePreviewMode = P:Def("UpdateUnitFramePreviewMode", UpdateUnitFramePreviewMode)
 CopyAuraPreviewContext = P:Def("CopyAuraPreviewContext", CopyAuraPreviewContext)
 GetInlineGroupedPreviewDensity = P:Def("GetInlineGroupedPreviewDensity", GetInlineGroupedPreviewDensity)
-GetInlineGroupedPreviewInsets = P:Def("GetInlineGroupedPreviewInsets", GetInlineGroupedPreviewInsets)
 RenderInlineGroupedPreview = P:Def("RenderInlineGroupedPreview", RenderInlineGroupedPreview)
 CenterGroupedAuraPreviewPositions = P:Def("CenterGroupedAuraPreviewPositions", CenterGroupedAuraPreviewPositions)
 BuildPartyAuraPreviewPositions = P:Def("BuildPartyAuraPreviewPositions", BuildPartyAuraPreviewPositions)

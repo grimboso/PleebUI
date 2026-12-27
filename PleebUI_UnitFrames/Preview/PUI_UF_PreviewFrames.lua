@@ -98,9 +98,9 @@ local UNIT_FRAME_PREVIEW_CLASS_TOKENS = {
   "DEMONHUNTER",
   "EVOKER",
 }
-local INLINE_PARTY_PREVIEW_DEFAULT_MEMBERS = 3
-local INLINE_RAID_PREVIEW_DEFAULT_GROUPS = 2
-local INLINE_RAID_PREVIEW_DEFAULT_MEMBERS_PER_GROUP = 3
+local INLINE_PARTY_PREVIEW_DEFAULT_MEMBERS = 1
+local INLINE_RAID_PREVIEW_DEFAULT_GROUPS = 1
+local INLINE_RAID_PREVIEW_DEFAULT_MEMBERS_PER_GROUP = 1
 local INLINE_DENSITY_CONTROL_WIDTH = 188
 local INLINE_DENSITY_CONTROL_HEIGHT = 16
 local INLINE_DENSITY_CONTROL_GAP = 6
@@ -153,6 +153,7 @@ local UNIT_FRAME_OVERVIEW_FAMILIES = {
   },
 }
 local AURA_PREVIEW_SNAP_RADIUS_PX = 4
+local AURA_PREVIEW_DURATION_BATCH = 60
 
 local function CopyPreviewPath(path)
   local output = {}
@@ -511,13 +512,16 @@ end
 
 local function UpdateAuraPreviewDurations(box, elapsed)
   local driver = box.__puiAuraPreviewDurationDriver
-  driver.elapsed = driver.elapsed + elapsed
 
-  if driver.elapsed < 0.2 then
-    return
+  if driver.cursor == 0 then
+    driver.elapsed = driver.elapsed + elapsed
+
+    if driver.elapsed < 0.2 then
+      return
+    end
+
+    driver.elapsed = 0
   end
-
-  driver.elapsed = 0
 
   if not box:IsVisible() then
     driver:Hide()
@@ -525,8 +529,10 @@ local function UpdateAuraPreviewDurations(box, elapsed)
   end
 
   local now = GetTime()
+  local iconCount = box.__puiAuraPreviewIconPoolIndex
+  local lastIndex = math_min(iconCount, driver.cursor + AURA_PREVIEW_DURATION_BATCH)
 
-  for index = 1, box.__puiAuraPreviewIconPoolIndex do
+  for index = driver.cursor + 1, lastIndex do
     local icon = box.__puiAuraPreviewIconPool[index]
     local duration = icon.__puiAuraPreviewDurationValue
 
@@ -544,6 +550,8 @@ local function UpdateAuraPreviewDurations(box, elapsed)
       end
     end
   end
+
+  driver.cursor = lastIndex < iconCount and lastIndex or 0
 end
 
 local function EnableAuraPreviewDurationUpdates(box)
@@ -559,6 +567,7 @@ local function EnableAuraPreviewDurationUpdates(box)
   end
 
   driver.elapsed = 0
+  driver.cursor = 0
   driver:Show()
 end
 
@@ -925,11 +934,14 @@ local function SetUnitFramePreviewInteraction(
   shown,
   title,
   description,
+  onDragStart,
   onClick
 )
   interaction:SetPreviewInteractionOptions({
     title = title,
     description = description,
+    draggable = onDragStart ~= nil,
+    onDragStart = onDragStart,
     onClick = onClick,
   })
   interaction:SetShown(shown == true)
@@ -939,6 +951,13 @@ local function ConfigureUnitFramePreviewInteractions(context)
   local frame = context.frame
   local interactions = frame.__puiAuraPreviewInteractions
   local textNavigation = not context.partyPetPreview
+  local onDragStart
+
+  if not context.compactOverview then
+    onDragStart = function()
+      Shared.StartPreviewPan(context.box)
+    end
+  end
 
   local healthLeaf = "layout"
   local powerLeaf = "layout"
@@ -961,6 +980,7 @@ local function ConfigureUnitFramePreviewInteractions(context)
     context.health:IsShown(),
     "Health bar",
     "Click to configure this unit frame's Health settings.",
+    onDragStart,
     function()
       NavigateUnitFramePreviewElement(
         context,
@@ -976,6 +996,7 @@ local function ConfigureUnitFramePreviewInteractions(context)
     context.power:IsShown(),
     "Power bar",
     "Click to configure this unit frame's Power settings.",
+    onDragStart,
     function()
       NavigateUnitFramePreviewElement(
         context,
@@ -991,6 +1012,7 @@ local function ConfigureUnitFramePreviewInteractions(context)
     textNavigation and frame.__puiAuraPreviewName:IsShown(),
     "Name text",
     "Click to configure Name settings.",
+    onDragStart,
     function()
       NavigateUnitFramePreviewElement(
         context,
@@ -1006,6 +1028,7 @@ local function ConfigureUnitFramePreviewInteractions(context)
     textNavigation and frame.__puiAuraPreviewHealthText:IsShown(),
     "Health text",
     "Click to configure Health Text settings.",
+    onDragStart,
     function()
       NavigateUnitFramePreviewElement(
         context,
@@ -1021,6 +1044,7 @@ local function ConfigureUnitFramePreviewInteractions(context)
     textNavigation and frame.__puiAuraPreviewPowerText:IsShown(),
     "Power text",
     "Click to configure Power Text settings.",
+    onDragStart,
     function()
       NavigateUnitFramePreviewElement(
         context,
@@ -1038,6 +1062,7 @@ local function ConfigureUnitFramePreviewInteractions(context)
     frame.__puiAuraPreviewRoleIndicator:IsShown(),
     "Group role indicator",
     "Click to configure the matching role-indicator settings.",
+    onDragStart,
     function()
       NavigateUnitFramePreviewElement(
         context,
@@ -1053,6 +1078,7 @@ local function ConfigureUnitFramePreviewInteractions(context)
     frame.__puiAuraPreviewStatusIndicator:IsShown(),
     "Status indicators",
     "Click to configure ready check, summon, combat, resurrection, and phase indicators.",
+    onDragStart,
     function()
       NavigateUnitFramePreviewElement(
         context,
@@ -1405,6 +1431,7 @@ local function HideAuraManagerPreviewControls(box)
   box.__puiAuraVisibilityButton:Hide()
   box.__puiAuraInteractionHint:Hide()
   box.__puiAuraPreviewZoomControl:Hide()
+  Shared.DisablePreviewPan(box)
 
   for _, control in pairs(box.__puiInlineDensityControls) do
     control:Hide()
