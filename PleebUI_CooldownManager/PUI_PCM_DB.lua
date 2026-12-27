@@ -1190,6 +1190,7 @@ do
       procGlow.color = nil
       procGlow.design = { blizzardColor = true }
     end
+    procGlow.showOnCooldown = glow ~= nil and glow.showOnCooldown == true
     return procGlow
   end
 

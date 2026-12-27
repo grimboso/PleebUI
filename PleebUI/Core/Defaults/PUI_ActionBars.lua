@@ -9,6 +9,7 @@ ns.ActionBarsDefaults = {
     lockActionBars = true,
     castOnKeyDown = true,
     alwaysShowGrid = true,
+    procGlowOnCooldown = false,
     countdownForCooldowns = true,
     spellUIForceAlpha = false,
     tooltipMode = "enabled",

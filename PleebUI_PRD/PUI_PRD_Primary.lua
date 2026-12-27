@@ -715,6 +715,10 @@ function M:HookBlizzardSetupOnce()
         _PUI_PRD_RefreshNativeTextMouseover(nativeFrame.healthbar)
         _PUI_PRD_RefreshNativeTextMouseover(nativeFrame.PowerBar)
       end
+      -- Applying an Edit Mode layout turns the hidden secure button's mouse back on.
+      if ns.Client.IsRetail122 and M._puiBlizzardRootGhosted then
+        M:SetBlizzardRootGhosted(true)
+      end
     end)
   end
 end

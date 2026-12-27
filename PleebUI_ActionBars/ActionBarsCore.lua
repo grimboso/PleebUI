@@ -183,6 +183,7 @@ function Core:RefreshRuntimeSettings()
   self.lockActionBars = db.lockActionBars ~= false
   self.castOnKeyDown = db.castOnKeyDown ~= false
   self.alwaysShowGrid = db.alwaysShowGrid ~= false
+  self.procGlowOnCooldown = db.procGlowOnCooldown == true
   self.countdownForCooldowns = db.countdownForCooldowns ~= false
   self.spellUIForceAlpha = db.spellUIForceAlpha == true
   self.tooltipMode = db.tooltipMode
@@ -1766,7 +1767,7 @@ function Core:RefreshAll(flags)
 
   if flags.profile then
     self:PrepareProfile()
-  elseif flags.full or flags.cvars or flags.tooltips or flags.buttonLock or flags.keyDown or flags.grid or flags.countdown or flags.spellUI then
+  elseif flags.full or flags.cvars or flags.tooltips or flags.buttonLock or flags.keyDown or flags.grid or flags.countdown or flags.spellUI or flags.procGlow then
     self:RefreshRuntimeSettings()
   end
 
@@ -1818,6 +1819,9 @@ function Core:RefreshAll(flags)
     ns.ActionButtonEngine:RefreshTooltipPolicy()
   end
 
+  if flags.full or flags.procGlow then
+    ns.ActionButtonEngine:RefreshProcGlowCooldowns()
+  end
 
   if flags.pixelGeometry then
     for _, bar in pairs(self.bars) do

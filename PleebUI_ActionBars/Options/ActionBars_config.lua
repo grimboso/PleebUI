@@ -286,6 +286,14 @@ local function ActionBarsOptionsProvider(Addon)
                     get = function() return db.alwaysShowGrid == false end,
                     set = function(_, v) db.alwaysShowGrid = v ~= true; MarkDirtyFromOptions({ grid = true }) end,
                   },
+                  procGlowOnCooldown = {
+                    type = "toggle",
+                    name = "Allow proc glow while spell is on cooldown",
+                    desc = "When off, the glow stays hidden until the spell is ready. The global cooldown does not count.",
+                    order = 40,
+                    get = function() return db.procGlowOnCooldown == true end,
+                    set = function(_, v) db.procGlowOnCooldown = v == true; MarkDirtyFromOptions({ procGlow = true }) end,
+                  },
                   tooltipMode = {
                     type = "select",
                     name = "Action button tooltips",

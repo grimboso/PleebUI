@@ -252,6 +252,28 @@ local function UpdateButtonUsable(button, action, isUsable, notEnoughMana)
   button.LevelLinkLockIcon:SetShown(locked == true)
 end
 
+local function RefreshButtonProcGlowCooldown(button)
+  local duration
+  if not Core.procGlowOnCooldown and button.action and button.__puiHasAction then
+    duration = GetActionCooldownDuration(button.action, true)
+  end
+
+  if useOwnedProcGlow then
+    Glow.HideDuringCooldown(button.__puiProcGlow, duration)
+  elseif duration then
+    button.SpellActivationAlert:SetAlphaFromBoolean(duration:IsActive(), 0, 1)
+  else
+    button.SpellActivationAlert:SetAlpha(1)
+  end
+end
+
+local function IsButtonProcGlowShown(button)
+  if useOwnedProcGlow then
+    return button.__puiProcGlow ~= nil and button.__puiProcGlow.shown
+  end
+  return button.SpellActivationAlert ~= nil and button.SpellActivationAlert:IsShown()
+end
+
 local function SetButtonProcGlow(button, shown)
   if useOwnedProcGlow then
     local glow = button.__puiProcGlow
@@ -268,6 +290,10 @@ local function SetButtonProcGlow(button, shown)
     ActionButtonSpellAlertManager:ShowAlert(button)
   else
     ActionButtonSpellAlertManager:HideAlert(button)
+  end
+
+  if shown and IsButtonProcGlowShown(button) then
+    RefreshButtonProcGlowCooldown(button)
   end
 end
 
@@ -587,6 +613,13 @@ local function PlayTargettingReticleAnim(button)
   button.TargetReticleAnimFrame:Setup()
 end
 
+local function OnButtonCooldownDone(cooldown)
+  local button = cooldown:GetParent()
+  if IsButtonProcGlowShown(button) then
+    RefreshButtonProcGlowCooldown(button)
+  end
+end
+
 local function AttachBlizzardRenderMethods(button)
   button.UpdateState = UpdateButtonState
   button.UpdateUsable = UpdateButtonUsable
@@ -622,6 +655,7 @@ function Engine:CreateButton(name, header)
     ActionBarActionEventsFrame:UnregisterShownFrame(button)
   end
 
+  button.cooldown:SetScript("OnCooldownDone", OnButtonCooldownDone)
   button.SpellCastAnimFrame:SetScript("OnHide", SpellVFXCastingAnimOnHide)
   button.SpellCastAnimFrame.EndBurst.FinishCastAnim:SetScript("OnFinished", SpellVFXCastingFinishAnimOnFinished)
 
@@ -938,6 +972,10 @@ UpdateButtonCooldown = function(button, refreshCharge, refreshLossOfControl)
 
   if refreshCharge or refreshLossOfControl then
     RefreshButtonChargeCooldown(button)
+  end
+
+  if IsButtonProcGlowShown(button) then
+    RefreshButtonProcGlowCooldown(button)
   end
 end
 
@@ -1653,6 +1691,15 @@ function Engine:UpdateProcGlow(spellID, shown)
   end
 end
 
+function Engine:RefreshProcGlowCooldowns()
+  for index = 1, #self.activeButtons do
+    local button = self.activeButtons[index]
+    if IsButtonProcGlowShown(button) then
+      RefreshButtonProcGlowCooldown(button)
+    end
+  end
+end
+
 function Engine:DispatchSpellCastVisual(event, ...)
   local spellID
   if event == "UNIT_SPELLCAST_SENT" then
@@ -1961,6 +2008,7 @@ FlushCooldownAndCountRefresh = P:Def("Engine:FlushCooldownAndCountRefresh", Flus
 FlushBroadRefresh = P:Def("Engine:FlushBroadRefresh", FlushBroadRefresh)
 Engine.FlushRuntimeUpdate = P:Def("Engine:FlushRuntimeUpdate", Engine.FlushRuntimeUpdate)
 Engine.UpdateProcGlow = P:Def("Engine:UpdateProcGlow", Engine.UpdateProcGlow)
+Engine.RefreshProcGlowCooldowns = P:Def("Engine:RefreshProcGlowCooldowns", Engine.RefreshProcGlowCooldowns)
 Engine.DispatchSpellCastVisual = P:Def("Engine:DispatchSpellCastVisual", Engine.DispatchSpellCastVisual)
 Engine.Enable = P:Def("Engine:Enable", Engine.Enable)
 Engine.Disable = P:Def("Engine:Disable", Engine.Disable)

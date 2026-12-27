@@ -904,6 +904,15 @@ function Glow.Show(glow, style, color, design)
   end
 end
 
+-- The duration's state can be secret, so the alpha setter has to evaluate it.
+function Glow.HideDuringCooldown(glow, duration)
+  if duration then
+    glow.root:SetAlphaFromBoolean(duration:IsActive(), 0, 1)
+  else
+    glow.root:SetAlpha(1)
+  end
+end
+
 -- context: GetStyle, GetDesign, SetDesign, GetColor, SetColor, and GetThickness with SetThickness
 -- where the thickness has its own saved setting. GetStyle returns NONE while the glow is off.
 function Glow.AddDesignOptions(args, prefix, order, context)
@@ -1105,3 +1114,4 @@ Glow.Configure = P:Def("Glow.Configure", Glow.Configure)
 Glow.ConfigureRefresh = P:Def("Glow.ConfigureRefresh", Glow.ConfigureRefresh)
 Glow.Show = P:Def("Glow.Show", Glow.Show)
 Glow.Hide = P:Def("Glow.Hide", Glow.Hide)
+Glow.HideDuringCooldown = P:Def("Glow.HideDuringCooldown", Glow.HideDuringCooldown)

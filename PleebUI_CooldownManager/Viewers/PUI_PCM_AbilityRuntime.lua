@@ -19,6 +19,7 @@ local C_Item = C_Item
 local C_Secrets = C_Secrets
 local C_Spell = C_Spell
 local C_SpellActivationOverlay = C_SpellActivationOverlay
+local Glow = ns.Glow
 local C_StringUtil = C_StringUtil
 local GetInventoryItemCooldown = GetInventoryItemCooldown
 local GetInventoryItemID = GetInventoryItemID
@@ -687,6 +688,19 @@ local function RecordUsesIconSpell(record, baseSpellID)
   return IsSecret(runtimeBaseSpellID) or runtimeBaseSpellID == baseSpellID
 end
 
+local function RefreshProcCooldown(record)
+  local glow = record.parts.procGlow
+  if not glow or not glow.shown then
+    return
+  end
+
+  local duration
+  if record.runtimeSpellID and not GetRecordStyle(record).procGlow.showOnCooldown then
+    duration = C_Spell.GetSpellCooldownDuration(record.runtimeSpellID, true)
+  end
+  Glow.HideDuringCooldown(glow, duration)
+end
+
 local function MarkProcRecordsForSpell(spellID, active)
   if IsSecret(spellID) or type(spellID) ~= "number" then
     return
@@ -718,6 +732,7 @@ local function MarkProcRecordsForSpell(spellID, active)
           active,
           GetRecordStyle(record).procGlow
         )
+        RefreshProcCooldown(record)
       end
     end
   end
@@ -1000,6 +1015,7 @@ local function RefreshProcState(record)
     active == true,
     GetRecordStyle(record).procGlow
   )
+  RefreshProcCooldown(record)
 end
 
 local function ApplyStateAppearance(record, stateName, atMaxCharges)
@@ -1270,6 +1286,7 @@ local function RefreshRecordState(record, stateMask)
       end
     end
     PCMPresentation.SetOwnedIconSaturation(parts, duration, isTotem, cooldownActive)
+    RefreshProcCooldown(record)
   end
 end
 
@@ -1502,6 +1519,8 @@ local function AcquireRecord(viewer, entry, generation)
     elseif record.displayedCooldownIsOnGCD then
       record.cooldownIsOnGCD = false
       record.displayedCooldownIsOnGCD = false
+      -- The spell's own cooldown can end unnoticed behind the global cooldown swipe.
+      RefreshProcCooldown(record)
       -- The finished swipe already draws nothing, so only redraw when a cooldown is still running.
       local cooldownInfo = C_Spell.GetSpellCooldown(record.runtimeSpellID)
       if cooldownInfo and not cooldownInfo.isActive then

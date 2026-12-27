@@ -1411,6 +1411,19 @@ local function _PCM_BuildEssentialGlowArgs(cm)
     end,
   }
 
+  args.showOnCooldown = {
+    type = "toggle",
+    name = "Allow proc glow while spell is on cooldown",
+    desc = "When off, the glow stays hidden until the spell is ready. The global cooldown does not count.",
+    order = 1.5,
+
+    get = function() return glow.showOnCooldown == true end,
+    set = function(_, v)
+      glow.showOnCooldown = v == true
+      Cooldowns:RefreshViewerGlows()
+    end,
+  }
+
   args.type = {
     type = "select",
     name = "Glow style",
