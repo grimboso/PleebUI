@@ -1,6 +1,12 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
   <Script file="Shared\PUI_Util.lua"/>
   <Script file="PUI_Framescale.lua"/>
+  <Script file="EditMode\EditMode_Movers.lua"/>
+  <Script file="EditMode\EditMode_GridSnap.lua"/>
+  <Script file="EditMode\EditMode_SmartSnap.lua"/>
+  <Script file="EditMode\EditMode_History.lua"/>
+  <Script file="EditMode\EditMode_Selection.lua"/>
+  <Script file="EditMode\EditMode_Nudge.lua"/>
   <Script file="EditMode\EditMode.lua"/>
   <Script file="GUI\PUI_Theme.lua"/>
   <Script file="GUI\PUI_OptionsMotion.lua"/>
