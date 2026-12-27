@@ -93,11 +93,13 @@ local function _PUI_ClearOptionsProviderCache(rec)
   rec.__puiOptions = nil
   rec.__puiOptionsByPathKey = nil
   rec.__puiSearchEntries = nil
+  rec.__puiSearchBuild = nil
 
   -- Pages registered under a parent are indexed with the parent's search entries.
   local parent = rec.parentKey and optionsRegistry[rec.parentKey]
   if parent then
     parent.__puiSearchEntries = nil
+    parent.__puiSearchBuild = nil
   end
 end
 _PUI_ClearOptionsProviderCache = PUI_OptionsProfiler:Def("_PUI_ClearOptionsProviderCache", _PUI_ClearOptionsProviderCache)
