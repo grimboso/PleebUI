@@ -968,7 +968,7 @@ local function HidePresentationFrame(frame)
   end
 end
 
-local function AcquirePresentationFrame(bucket, index, unit, cfg, useClassColor)
+local function AcquirePresentationFrame(bucket, index, unit, cfg, useClassColor, groupKind)
   local frame = bucket[index]
   if frame then
     return frame
@@ -977,7 +977,7 @@ local function AcquirePresentationFrame(bucket, index, unit, cfg, useClassColor)
   frame = Presentation.Create("UnitFrame", UIParent, {
     unit = unit,
     config = cfg,
-    useConfigText = true,
+    useConfigText = groupKind ~= nil,
     useClassColor = useClassColor,
   })
 
@@ -1062,7 +1062,7 @@ local function ApplyPresentationFrame(
     options = {
       forceNoPower = forceNoPower == true,
       groupKind = groupKind,
-      useConfigText = true,
+      useConfigText = groupKind ~= nil,
     },
   }, provider)
 
@@ -1168,7 +1168,7 @@ local function RefreshPartyFrames(context)
 
   for index = 1, memberCount do
     local unit = "party" .. index
-    local frame = AcquirePresentationFrame(memberFrames, index, unit, memberConfig, db.useClassColor ~= false)
+    local frame = AcquirePresentationFrame(memberFrames, index, unit, memberConfig, db.useClassColor ~= false, "party")
 
     ApplyPresentationFrame(
       frame,
@@ -1188,7 +1188,7 @@ local function RefreshPartyFrames(context)
 
   for index = 1, petCount do
     local unit = "partypet" .. index
-    local frame = AcquirePresentationFrame(petFrames, index, unit, petConfig, db.useClassColor ~= false)
+    local frame = AcquirePresentationFrame(petFrames, index, unit, petConfig, db.useClassColor ~= false, "party")
 
     ApplyPresentationFrame(
       frame,
@@ -1241,7 +1241,7 @@ local function RefreshRaidFrames(context)
     local groupIndex = math_floor((index - 1) / membersPerGroup) + 1
     local memberIndex = ((index - 1) % membersPerGroup) + 1
     local unit = "raid" .. index
-    local frame = AcquirePresentationFrame(frames, index, unit, cfg, db.useClassColor ~= false)
+    local frame = AcquirePresentationFrame(frames, index, unit, cfg, db.useClassColor ~= false, "raid")
 
     ApplyPresentationFrame(
       frame,

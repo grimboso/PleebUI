@@ -149,9 +149,12 @@ function UnitFramePresentation.ApplyGeometry(frame, state)
 
   if frame.__puiPresentationFrame == true then
     frame.unit = unit
+    -- Preview frames are reused for single units and groups.
+    frame.__puiUseConfigText = opts.useConfigText == true
+  elseif opts.useConfigText == true then
+    frame.__puiUseConfigText = true
   end
   frame.config = cfg
-  frame.__puiUseConfigText = opts.useConfigText == true or frame.__puiUseConfigText == true
 
   if frame.__puiPresentationKey == "UnitFrame" or not InCombatLockdown() then
     frame:SetSize(layout.width, layout.totalHeight)
