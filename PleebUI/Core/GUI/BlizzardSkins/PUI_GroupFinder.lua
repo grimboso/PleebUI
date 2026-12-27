@@ -1,8 +1,9 @@
 local _, ns = ...
 local Skins = ns.BlizzardSkins
+
 local rewardFrames = setmetatable({}, { __mode = "k" })
 
-local layout = {
+local groupFinderLayout = {
   Chrome = { "LFDParentFrame", "LFDParentFrame.Inset", "RaidFinderFrame", "RaidFinderFrame.Inset",
     "RaidFinderFrameRoleInset", "RaidFinderFrameBottomInset", "LFGListFrame.CategorySelection.Inset",
     "LFGListFrame.NothingAvailable.Inset", "LFGListFrame.SearchPanel.ResultsInset", "LFGListFrame.EntryCreation.Inset" },
@@ -91,7 +92,7 @@ local function InstallGroupFinder(frame)
   RefreshShellArtwork()
   for index = 1, 3 do Skins.Tab(frame["tab" .. index]) end
   RefreshGroupButtons()
-  Skins.Apply(_G, layout)
+  Skins.Apply(_G, groupFinderLayout)
   for _, dropdown in ipairs({ LFDQueueFrame.TypeDropdown, RaidFinderQueueFrame.SelectionDropdown }) do
     RefreshQueueDropdown(dropdown)
     Skins.Hook(dropdown, "OnMenuAssigned", RefreshQueueDropdown)
@@ -138,4 +139,252 @@ Skins.Register("Blizzard_GroupFinder", "PVEFrame", {
     RefreshRewards(LFDQueueFrameRandomScrollFrameChildFrame)
     RefreshRewards(RaidFinderQueueFrameScrollFrameChildFrame)
   end,
+})
+
+local skinnedDungeonIcons = setmetatable({}, { __mode = "k" })
+
+local function RefreshMythicPlus(frame)
+  Skins.Hide(frame.Background)
+  Skins.Panel(ChallengesFrameInset)
+  local info = frame.WeeklyInfo.Child
+  Skins.StripRegions(info)
+  Skins.Texts(info)
+  Skins.Texts(info.WeeklyChest)
+  ns.Theme.ApplyFont(info.DungeonScoreInfo.Title, "header")
+  ns.Theme.ApplyFont(info.DungeonScoreInfo.Score, "title")
+  for _, key in ipairs({ "RuneBG", "RunesLarge", "RunesSmall", "LargeRuneGlow", "SmallRuneGlow" }) do
+    info[key]:SetTexture(nil)
+  end
+  if frame.DungeonIcons then
+    for _, dungeon in ipairs(frame.DungeonIcons) do
+      if not skinnedDungeonIcons[dungeon] then
+        Skins.StripRegions(dungeon, { [dungeon.Icon] = true })
+        Skins.Surface(dungeon, true)
+        Skins.Icon(dungeon.Icon)
+        Skins.Texts(dungeon)
+        skinnedDungeonIcons[dungeon] = true
+      end
+    end
+  end
+  Skins.StripRegions(frame.SeasonChangeNoticeFrame)
+  Skins.Texts(frame.SeasonChangeNoticeFrame)
+  Skins.Button(frame.SeasonChangeNoticeFrame.Leave)
+end
+
+Skins.Register("Blizzard_ChallengesUI", "ChallengesFrame", {
+  repaint = function(frame)
+    RefreshMythicPlus(frame)
+    Skins.Hook(frame, "Update", function()
+      RefreshMythicPlus(frame)
+    end)
+  end,
+})
+
+Skins.Register("Blizzard_ChallengesUI", "ChallengesKeystoneFrame", {
+  repaint = function(frame)
+    -- Reset and the insertion animations restore alpha; remove their artwork itself.
+    for _, region in ipairs({ frame:GetRegions() }) do
+      if region:IsObjectType("Texture") then region:SetTexture(nil) end
+    end
+    Skins.StripRegions(frame)
+    Skins.Texts(frame)
+    Skins.Button(frame.StartButton)
+    ns.Theme.WidgetSkins.CloseButton(frame.CloseButton)
+    frame.KeystoneSlot.Texture:RemoveMaskTexture(frame.KeystoneSlot.CircleMask)
+    Skins.IconButton(frame.KeystoneSlot, frame.KeystoneSlot.Texture)
+  end,
+})
+
+local pvpLayout = {
+  Hide = { "HonorFrame.BonusFrame.WorldBattlesTexture", "HonorFrame.BonusFrame.ShadowOverlay",
+    "ConquestFrame.RatedBGTexture", "ConquestFrame.ShadowOverlay", "TrainingGroundsFrame.BonusTrainingGroundList.WorldBattlesTexture",
+    "TrainingGroundsFrame.BonusTrainingGroundList.ShadowOverlay", "PlunderstormFrame.Background", "PVPQueueFrame.HonorInset.Background" },
+  Panel = { "PlunderstormFrame.Inset", "PVPQueueFrame.HonorInset" },
+  Dropdown = { "HonorFrame.TypeDropdown", "TrainingGroundsFrame.TypeDropdown" },
+  Button = { "HonorFrame.QueueButton", "ConquestFrame.JoinButton", "TrainingGroundsFrame.QueueButton", "PlunderstormFrame.StartQueue",
+    "PVPQueueFrame.HonorInset.PlunderstormPanel.PlunderstoreButton" },
+  ScrollBar = { "HonorFrame.SpecificScrollBar", "TrainingGroundsFrame.SpecificTrainingGroundList.ScrollBar" },
+}
+
+local function SkinActivity(button)
+  Skins.IconButton(button, button.Icon)
+  Skins.Hide(button.Anchor)
+  if button.NormalTexture then
+    button.NormalTexture:SetTexture(nil)
+  end
+  Skins.Selection(button.SelectedTexture)
+  Skins.Texts(button)
+end
+
+Skins.Register("Blizzard_PVPUI", "PVPQueueFrame", {
+  repaint = function(frame)
+    Skins.Apply(_G, pvpLayout)
+    for index = 1, 5 do
+      local button = frame["CategoryButton" .. index]
+      button.Background:SetAlpha(0.25)
+      button:GetHighlightTexture():SetAlpha(0.12)
+      ns.Theme.ApplyFont(button.Name, "header")
+    end
+    for _, key in ipairs({ "RatedSoloShuffle", "RatedBGBlitz", "Arena2v2", "Arena3v3", "RatedBG" }) do
+      SkinActivity(ConquestFrame[key])
+    end
+    for _, key in ipairs({ "RandomBGButton", "RandomEpicBGButton", "Arena1Button", "BrawlButton", "BrawlButton2" }) do
+      SkinActivity(HonorFrame.BonusFrame[key])
+    end
+    for _, key in ipairs({ "RandomTrainingGroundBGButton", "RandomTrainingGroundArenaButton" }) do
+      SkinActivity(TrainingGroundsFrame.BonusTrainingGroundList[key])
+    end
+    for _, key in ipairs({ "CasualPanel", "RatedPanel", "PlunderstormPanel", "TrainingGroundsPanel" }) do
+      Skins.Texts(frame.HonorInset[key])
+    end
+    Skins.ScrollRows(HonorFrame.SpecificScrollBox, SkinActivity)
+    Skins.ScrollRows(TrainingGroundsFrame.SpecificTrainingGroundList.ScrollBox, SkinActivity)
+  end,
+})
+
+Skins.Register("Blizzard_PVPUI", "PVPQueueFrame.NewSeasonPopup", {
+  repaint = function(popup)
+    Skins.StripRegions(popup)
+    Skins.Texts(popup)
+    Skins.Button(popup.Leave)
+  end,
+})
+
+local function RefreshRoleCheck(popup)
+  Skins.Panel(popup)
+  Skins.Font(popup.Text, "header")
+  Skins.Apply(_G, {
+    Button = { "LFDRoleCheckPopupAcceptButton", "LFDRoleCheckPopupDeclineButton" },
+    Font = { "LFDRoleCheckPopupDescriptionText", "LFDRoleCheckPopupDescriptionSubText" },
+  })
+  for _, role in ipairs({ "Tank", "Healer", "DPS" }) do
+    local button = _G["LFDRoleCheckPopupRoleButton" .. role]
+    Skins.Surface(button, true)
+    Skins.CheckBox(button.checkButton)
+  end
+end
+
+Skins.Register("Blizzard_GroupFinder", "LFDRoleCheckPopup", {
+  repaint = RefreshRoleCheck,
+})
+
+local function RefreshDungeonReady(dialog)
+  Skins.Panel(dialog)
+  Skins.Apply(dialog, {
+    Hide = { "background", "bottomArt", "instanceInfo.underline" },
+    Button = { "enterButton", "leaveButton" },
+    Font = { "label", "instanceInfo.name", "instanceInfo.statusText" },
+  })
+  Skins.Apply(_G, {
+    Font = { "LFGDungeonReadyDialogYourRoleDescription", "LFGDungeonReadyDialogRoleLabel",
+      "LFGDungeonReadyDialogRandomInProgressFrameStatusText", "LFGDungeonReadyDialogRewardsFrameLabel" },
+  })
+  ns.Theme.WidgetSkins.CloseButton(LFGDungeonReadyDialogCloseButton)
+  for _, region in ipairs({ dialog.randomInProgress:GetRegions() }) do
+    if region:IsObjectType("Texture") then Skins.Hide(region) end
+  end
+end
+
+Skins.Register("Blizzard_GroupFinder", "LFGDungeonReadyDialog", {
+  repaint = function(dialog)
+    RefreshDungeonReady(dialog)
+    Skins.Hook(_G, "LFGDungeonReadyPopup_Update", function()
+      RefreshDungeonReady(dialog)
+    end)
+  end,
+})
+
+Skins.Register("Blizzard_GroupFinder", "LFGDungeonReadyStatus", {
+  repaint = function(frame)
+    Skins.Panel(frame)
+    Skins.Font(LFGDungeonReadyStatusLabel, "header")
+    ns.Theme.WidgetSkins.CloseButton(LFGDungeonReadyStatusCloseButton)
+  end,
+})
+
+Skins.Register("Blizzard_GroupFinder", "PVPReadyDialog", {
+  repaint = function(dialog)
+    Skins.Panel(dialog)
+    Skins.Apply(dialog, {
+      Hide = { "background", "bottomArt", "instanceInfo.underline" },
+      Button = { "enterButton", "leaveButton" },
+      Font = { "label", "roleDescription", "roleLabel", "instanceInfo.name", "instanceInfo.statusText" },
+    })
+    ns.Theme.WidgetSkins.CloseButton(PVPReadyDialogCloseButton)
+  end,
+})
+
+Skins.Register("Blizzard_GroupFinder", "LFGReadyCheckPopup", {
+  shell = Skins.Panel,
+  install = function(popup)
+    Skins.Font(popup.Text, "header")
+    Skins.Button(popup.YesButton)
+    Skins.Button(popup.NoButton)
+  end,
+})
+
+Skins.Register("Blizzard_GroupFinder", "LFGListApplicationDialog", {
+  repaint = function(dialog)
+    Skins.Panel(dialog)
+    Skins.Button(dialog.SignUpButton)
+    Skins.Button(dialog.CancelButton)
+    Skins.StripRegions(dialog.Description)
+    Skins.EditBox(dialog.Description.EditBox)
+    Skins.Texts(dialog)
+    for _, role in ipairs({ "TankButton", "HealerButton", "DamagerButton" }) do
+      local button = dialog[role]
+      Skins.Surface(button, true)
+      Skins.CheckBox(button.CheckButton)
+    end
+  end,
+})
+
+Skins.Register("Blizzard_GroupFinder", "LFGListInviteDialog", {
+  repaint = function(dialog)
+    Skins.Panel(dialog)
+    Skins.Button(dialog.AcceptButton)
+    Skins.Button(dialog.DeclineButton)
+    Skins.Button(dialog.AcknowledgeButton)
+    Skins.Texts(dialog)
+  end,
+})
+
+Skins.Register("Blizzard_GroupFinder", "LFGInvitePopup", {
+  repaint = function(popup)
+    Skins.Panel(popup)
+    Skins.Apply(_G, {
+      Button = { "LFGInvitePopupAcceptButton", "LFGInvitePopupDeclineButton" },
+      Font = { "LFGInvitePopupText" },
+    })
+    for _, role in ipairs({ "Tank", "Healer", "DPS" }) do
+      local button = _G["LFGInvitePopupRoleButton" .. role]
+      Skins.Surface(button, true)
+      Skins.CheckBox(button.checkButton)
+    end
+  end,
+})
+
+Skins.Register("Blizzard_FrameXML", "ReadyCheckListenerFrame", {
+  shell = Skins.Panel,
+  install = function(frame)
+    -- ReadyCheckFrame is empty and also appears for the initiator without this child.
+    Skins.Font(frame.TitleContainer.TitleText, "title")
+    Skins.Font(ReadyCheckFrameText)
+    Skins.Button(ReadyCheckFrameYesButton)
+    Skins.Button(ReadyCheckFrameNoButton)
+    ReadyCheckPortrait:ClearAllPoints()
+    ReadyCheckPortrait:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -6)
+    ReadyCheckPortrait:SetSize(36, 36)
+  end,
+  controlsFrame = function(frame)
+    return frame:GetParent()
+  end,
+  controlsParent = function(frame)
+    return frame
+  end,
+})
+
+Skins.Register("Blizzard_QueueStatusFrame", "QueueStatusFrame", {
+  install = Skins.Panel,
+  -- Native entry formatting owns status colors, role icons, timers and measured heights.
 })

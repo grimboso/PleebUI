@@ -1,5 +1,7 @@
 local _, ns = ...
-local Skins, Theme = ns.BlizzardSkins, ns.Theme
+local Skins = ns.BlizzardSkins
+local Theme = ns.Theme
+
 local bars = setmetatable({}, { __mode = "k" })
 
 local function PaintBar(bar)
@@ -30,7 +32,7 @@ local function RefreshToggle(toggle)
   if not issecretvalue(collapsed) then Theme.ApplyExpandCollapseButton(toggle, not collapsed) end
 end
 
-local function InstallRow(row)
+local function InstallReputationRow(row)
   local surface = Skins.Surface(row, true)
   -- Native selection/at-war artwork sits one level below the row.
   surface:SetFrameLevel(math.max(0, row:GetFrameLevel() - 2))
@@ -93,7 +95,7 @@ local function RefreshRows(frame)
     Skins.ScrollRows(frame.ScrollBox, InstallForeverRow, false)
     return
   end
-  Skins.ScrollRows(frame.ScrollBox, InstallRow, RefreshRow)
+  Skins.ScrollRows(frame.ScrollBox, InstallReputationRow, RefreshRow)
   RefreshBarTheme()
 end
 
@@ -115,3 +117,77 @@ if ns.Client.IsForever then
     manageControls = false,
   })
 end
+
+if ns.Client.IsForever then return end
+local Skins = ns.BlizzardSkins
+
+Skins.Register("Blizzard_UIPanels_Game", "ReputationFrame.ReputationDetailFrame", {
+  shell = Skins.StripRegions,
+  install = function(frame)
+    ns.Theme.WidgetSkins.CloseButton(frame.CloseButton)
+    Skins.Font(frame.Title, "header")
+    for _, check in ipairs({ frame.AtWarCheckbox, frame.MakeInactiveCheckbox, frame.WatchFactionCheckbox }) do
+      Skins.CheckBox(check)
+      ns.Theme.ApplyFont(check.Label, "body")
+    end
+    Skins.Button(frame.ViewRenownButton)
+    Skins.ScrollBar(frame.ScrollingDescriptionScrollBar)
+  end,
+  manageControls = false,
+})
+
+Skins.Register("Blizzard_TokenUI", "TokenFrame", {
+  install = function(frame)
+    Skins.Dropdown(frame.filterDropdown)
+    Skins.ScrollBar(frame.ScrollBar)
+  end,
+  manageControls = false,
+})
+
+Skins.Register("Blizzard_TokenUI", "TokenFramePopup", {
+  shell = Skins.Shell,
+  install = function(frame)
+    Skins.Font(frame.Title, "header")
+    Skins.CheckBox(frame.InactiveCheckbox)
+    Skins.CheckBox(frame.BackpackCheckbox)
+  end,
+})
+
+local chrome
+
+local function PaintBorder()
+  Theme.SetTextureBackdrop(chrome, { bg = { 0, 0, 0, 0 }, border = Theme.GetColors().border }, Theme.GetEdgeSize())
+end
+
+ns.BlizzardSkins.Register("Blizzard_TokenUI", "CurrencyTransferMenu", {
+  installOnLoad = true,
+  controlsParent = function(frame)
+    -- Keep transaction widgets and their callbacks native.
+    chrome = CreateFrame("Frame", nil, UIParent)
+    chrome:Hide()
+    chrome:SetPoint("TOPLEFT", frame, "TOPLEFT", -2, 2)
+    chrome:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 2, -2)
+    local strata, level = frame:GetFrameStrata(), frame:GetFrameLevel()
+    if not issecretvalue(strata) then chrome:SetFrameStrata(strata) end
+    if not issecretvalue(level) then chrome:SetFrameLevel(level) end
+    PaintBorder()
+    return chrome
+  end,
+  onTheme = PaintBorder,
+})
+
+local function InstallTransferRow(row)
+  Skins.Icon(row.CurrencyIcon)
+  for _, text in ipairs({ row.SourceName, row.DestinationName, row.CurrencyQuantity }) do
+    ns.Theme.ApplyFont(text, "body")
+  end
+end
+
+Skins.Register("Blizzard_TokenUI", "CurrencyTransferLog", {
+  shell = Skins.Shell,
+  install = function(frame)
+    Skins.Font(frame.EmptyLogMessage)
+    Skins.ScrollBar(frame.ScrollBar)
+  end,
+  onShow = function(frame) Skins.ScrollRows(frame.ScrollBox, InstallTransferRow, false) end,
+})

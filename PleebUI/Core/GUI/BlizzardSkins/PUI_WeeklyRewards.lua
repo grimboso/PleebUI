@@ -1,5 +1,6 @@
 local _, ns = ...
 local Skins = ns.BlizzardSkins
+
 local activities = setmetatable({}, { __mode = "k" })
 
 local function RefreshActivities(frame)
@@ -42,4 +43,11 @@ Skins.Register("Blizzard_WeeklyRewards", "WeeklyRewardsFrame", {
     RefreshActivities(frame)
   end,
   onShow = RefreshActivities,
+})
+
+Skins.Register("Blizzard_WeeklyRewards", "WeeklyRewardExpirationWarningDialog", {
+  shell = Skins.Panel,
+  install = function(frame)
+    ns.Theme.ApplyFont(frame.Description, "body")
+  end,
 })
