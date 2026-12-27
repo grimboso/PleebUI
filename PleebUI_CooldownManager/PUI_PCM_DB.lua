@@ -707,7 +707,7 @@ local function _PCM_DB_Attach(Cooldowns)
 
     _PCM_EnsureSpecAssignments(entry)
 
-    entry.width = Clamp(entry.width, 80, 600)
+    entry.width = Clamp(entry.width or 250, 80, 600)
     entry.height = Clamp(entry.height or 25, 6, 80)
 
     entry.texture = (type(entry.texture) == "string" and entry.texture ~= "") and entry.texture or "Pleebar"
@@ -840,7 +840,7 @@ local function _PCM_DB_Attach(Cooldowns)
 
     _PCM_EnsureSpecAssignments(entry)
 
-    entry.width = Clamp(entry.width, 80, 600)
+    entry.width = Clamp(entry.width or 250, 80, 600)
     entry.height = Clamp(entry.height or 25, 6, 40)
 
     if entry.mode ~= "charge_cooldown" then

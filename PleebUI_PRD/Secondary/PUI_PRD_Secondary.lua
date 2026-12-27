@@ -1197,12 +1197,7 @@ function Secondary.ResolveResourceColor(config, definition)
   elseif useBlizz and definition.defaultColorBySpec then
     r, g, b, a = unpack(config.defaultColor)
   elseif useBlizz then
-    local color = PowerBarColor[token]
-    if color then
-      r, g, b, a = color.r, color.g, color.b, color.a or a
-    else
-      r, g, b, a = unpack(config.defaultColor)
-    end
+    r, g, b, a = ns.Util.UnpackColor(PowerBarColor[token], config.defaultColor)
   end
 
   return r, g, b, a, useCustom, useBlizz, useClass

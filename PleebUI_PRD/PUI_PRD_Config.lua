@@ -106,7 +106,7 @@ local function PRDPreview_ResolveResourceColor(config, definition)
   elseif config.useBlizzardPowerColor == true and definition.defaultColorBySpec then
     return unpack(config.defaultColor)
   elseif config.useBlizzardPowerColor == true then
-    return UnpackColor(PowerBarColor[definition.colorToken or definition.token] or config.defaultColor)
+    return UnpackColor(PowerBarColor[definition.colorToken or definition.token], config.defaultColor)
   end
 
   return 1, 1, 1, 1

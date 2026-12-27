@@ -100,20 +100,6 @@ local GHOST_LABELS = {
   boss1 = "Boss Frames",
 }
 
-local BASE_TEXT_SIZES = {
-  player = { 14, 14, 12 },
-  pet = { 8, 8, 8 },
-  target = { 14, 14, 12 },
-  targettarget = { 11, 12, 11 },
-  focus = { 8, 8, 8 },
-  focustarget = { 11, 12, 11 },
-  boss1 = { 12, 12, 12 },
-  boss2 = { 12, 12, 12 },
-  boss3 = { 12, 12, 12 },
-  boss4 = { 12, 12, 12 },
-  boss5 = { 12, 12, 12 },
-}
-
 local FORCE_NO_POWER = {
   pet = true,
   targettarget = true,
@@ -936,11 +922,6 @@ function UF:GetDefaultUnitConfig(unit)
   elseif UFDefaults.Boss[unit] then
     return UFDefaults.Boss[unit]
   end
-end
-
-function UF:GetBaseTextSizesForUnit(unit)
-  local sizes = BASE_TEXT_SIZES[unit] or BASE_TEXT_SIZES.player
-  return sizes[1], sizes[2], sizes[3]
 end
 
 function UF:ResolveUnitConfig(unit, db)
@@ -2131,7 +2112,6 @@ local P = select(1, ns.Pleebug:DropIn(UF, { name = "UnitFrames.Core", trackEmbed
   UF.EnsureConfigDefaults = P:Def("UF.EnsureConfigDefaults", UF.EnsureConfigDefaults)
   UF.GetConfigUnit = P:Def("UF.GetConfigUnit", UF.GetConfigUnit)
   UF.GetDefaultUnitConfig = P:Def("UF.GetDefaultUnitConfig", UF.GetDefaultUnitConfig)
-  UF.GetBaseTextSizesForUnit = P:Def("UF.GetBaseTextSizesForUnit", UF.GetBaseTextSizesForUnit)
   UF.ResolveUnitConfig = P:Def("UF.ResolveUnitConfig", UF.ResolveUnitConfig)
   UF.GetTestFrameConfig = P:Def("UF.GetTestFrameConfig", UF.GetTestFrameConfig)
   UF.LayoutTestFrame = P:Def("UF.LayoutTestFrame", UF.LayoutTestFrame)

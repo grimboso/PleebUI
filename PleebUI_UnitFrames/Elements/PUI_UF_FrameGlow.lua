@@ -427,7 +427,6 @@ end
   UFFrameGlow.ShowPreparedBorderHighlight = P:Def("UFFrameGlow.ShowPreparedBorderHighlight", UFFrameGlow.ShowPreparedBorderHighlight)
   UFFrameGlow.PositionBorderHighlight = P:Def("UFFrameGlow.PositionBorderHighlight", UFFrameGlow.PositionBorderHighlight)
   UFFrameGlow.EnsureSharedBorderHighlight = P:Def("UFFrameGlow.EnsureSharedBorderHighlight", UFFrameGlow.EnsureSharedBorderHighlight)
-  UFFrameGlow.GetBorderSize = P:Def("UFFrameGlow.GetBorderSize", UFFrameGlow.GetBorderSize)
   UFFrameGlow.GetLayerLevelOffset = P:Def("UFFrameGlow.GetLayerLevelOffset", UFFrameGlow.GetLayerLevelOffset)
   UFFrameGlow.HideBorderHighlight = P:Def("UFFrameGlow.HideBorderHighlight", UFFrameGlow.HideBorderHighlight)
   IsGroupedFrameGlowFrame = P:Def("IsGroupedFrameGlowFrame", IsGroupedFrameGlowFrame)

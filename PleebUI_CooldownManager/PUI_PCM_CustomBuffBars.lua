@@ -112,7 +112,7 @@ local function EnsureStackBarDefaults(cfg, id)
   if cfg.showSpellIconNextToBar == nil then cfg.showSpellIconNextToBar = true end
 
   cfg.maxStacks = isDuration and 1 or Clamp(cfg.maxStacks or 3, 1, 30)
-  cfg.width = Clamp(cfg.width, 50, 600)
+  cfg.width = Clamp(cfg.width or 250, 50, 600)
   cfg.height = Clamp(cfg.height or 25, 5, 80)
 
   -- Optional duration element (bar for TOP/BOTTOM, icon+swipe for LEFT/RIGHT).

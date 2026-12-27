@@ -131,6 +131,7 @@ local DEFINITIONS = {
         resourceKey = "STAGGER",
         token = "STAGGER",
         max = 1,
+        defaultColor = { 0.52, 1, 0.52, 1 },
       },
       [269] = {
         adapter = "POWER",
