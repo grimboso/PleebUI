@@ -1,5 +1,4 @@
 
--- File: PUI_UF_Defaults.lua
 -- Purpose: Central UnitFrames defaults for profile, single units, grouped frames, auras, range, text, and media.
 
 

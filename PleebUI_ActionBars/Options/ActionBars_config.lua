@@ -1,4 +1,3 @@
--- File: PUI_ActionBars_Config.lua
 
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 

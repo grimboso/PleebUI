@@ -1,5 +1,4 @@
 
--- File: PUI_UF_CastBar_Defaults.lua
 -- Purpose: Castbar defaults only.
 
 

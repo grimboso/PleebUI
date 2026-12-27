@@ -1,6 +1,3 @@
--- File: PUI_UF_Config.lua
--- Purpose: UnitFrames options, AceConfig builders, and grouped config mutation helpers.
-
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 local Config = {}
 ns.UFConfig = Config
