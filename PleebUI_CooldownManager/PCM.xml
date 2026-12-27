@@ -23,6 +23,10 @@
   <Script file="Custom\PUI_PCM_CustomChargeCooldownBars.lua"/>
   <Script file="Custom\PUI_PCM_ConsumableTracker.lua"/>
   <Script file="Custom\PUI_PCM_CustomTrackerInstaller.lua"/>
+  <Script file="Preview\PUI_PCM_PreviewWidgets.lua"/>
+  <Script file="Preview\PUI_PCM_PreviewViewers.lua"/>
+  <Script file="Preview\PUI_PCM_PreviewCustomTrackers.lua"/>
+  <Script file="Preview\PUI_PCM_PreviewInstaller.lua"/>
   <Script file="Preview\PUI_PCM_Preview.lua"/>
   <Script file="Options\PUI_PCM_Options.lua"/>
   <Script file="Options\PUI_PCM_ConfigShared.lua"/>
