@@ -2,6 +2,9 @@ local addonName = ...
 local pleebug = LibStub("LibPleebug-1")
 pleebug:RegisterAddon(addonName, "PleebUI", {
   PUI_Theme = "UI Theme and Fonts",
+  PUI_BlizzardFonts = "Blizzard Fonts",
+  PUI_WidgetSkins = "Widget Skins and Backdrops",
+  PUI_ThemeOptions = "Theme Settings",
   PUI_OptionsMotion = "Options Animations",
   PUI_KeyboardNavigation = "Keyboard Navigation",
   PUI_Button = "Options Buttons",

@@ -291,7 +291,7 @@ local function _PUI_EnsurePleebUIOptionsChrome(frame, skipNavigationRefresh)
   end
 
   if not frame.__puiResizeGrip then
-    local grip = CreateFrame("Frame", nil, controlsParent or frame)
+    local grip = CreateFrame("Frame", nil, frame)
 
     grip:EnableMouse(true)
     grip.tex = grip:CreateTexture(nil, "OVERLAY")

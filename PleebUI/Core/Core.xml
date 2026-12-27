@@ -9,6 +9,9 @@
   <Script file="EditMode\EditMode_Nudge.lua"/>
   <Script file="EditMode\EditMode.lua"/>
   <Script file="GUI\PUI_Theme.lua"/>
+  <Script file="GUI\PUI_BlizzardFonts.lua"/>
+  <Script file="GUI\PUI_WidgetSkins.lua"/>
+  <Script file="GUI\PUI_ThemeOptions.lua"/>
   <Script file="GUI\PUI_OptionsMotion.lua"/>
   <Script file="GUI\PUI_KeyboardNavigation.lua"/>
   <Script file="GUI\PUI_Button.lua"/>
