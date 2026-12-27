@@ -174,8 +174,9 @@ function AuraFilters.BuildFrameAuraDB(frame, unit)
   return NormalizeAuraDB(output)
 end
 
+-- The saved party aura settings are shared and have no unit.
 local function IsPartyPet(kind, unit)
-  return kind == "party" and unit:find("partypet", 1, true) ~= nil
+  return kind == "party" and unit ~= nil and unit:find("partypet", 1, true) ~= nil
 end
 
 function AuraFilters.BuildGroupedAuraDB(kind, db, unit)

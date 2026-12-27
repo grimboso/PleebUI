@@ -1908,11 +1908,11 @@ local function CreateDamageMeterWindow(index)
             type = "slider",
             label = "Font size",
             min = 8,
-            max = 24,
+            max = 18,
             step = 1,
             get = function() return DamageMeters.db.profile.fontSize end,
             set = function(value)
-              DamageMeters.db.profile.fontSize = Clamp(math_floor(value), 8, 24)
+              DamageMeters.db.profile.fontSize = Clamp(math_floor(value), 8, 18)
               DamageMeters:RefreshAppearance()
             end,
           },

@@ -1099,7 +1099,7 @@ local function DragonridingProvider(AddonObj)
               type = "range",
               name = "Width",
               min = 120,
-              max = 600,
+              max = 800,
               step = 1,
               order = 10,
               get = function()
@@ -1114,7 +1114,7 @@ local function DragonridingProvider(AddonObj)
               type = "range",
               name = "Height",
               min = 6,
-              max = 40,
+              max = 60,
               step = 1,
               order = 20,
               get = function()

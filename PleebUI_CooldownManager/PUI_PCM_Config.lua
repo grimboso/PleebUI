@@ -194,19 +194,11 @@ local function GetViewerBorderDB(cm, viewerKey)
 end
 
 local function GetViewerIconSize(cm, viewerKey)
-  return Clamp(cm.style.viewerSizes[viewerKey] or cm.style.iconSize, 12, 86)
-end
-
-local function SetViewerIconSize(cm, viewerKey, v)
-  cm.style.viewerSizes[viewerKey] = Clamp(v, 12, 86)
+  return cm.style.viewerSizes[viewerKey] or cm.style.iconSize
 end
 
 local function GetViewerIconSpacing(cm, viewerKey)
-  return Clamp(cm.style.viewerSpacing[viewerKey] or cm.style.iconSpacing, 0, 8)
-end
-
-local function SetViewerIconSpacing(cm, viewerKey, v)
-  cm.style.viewerSpacing[viewerKey] = Clamp(v, 0, 8)
+  return cm.style.viewerSpacing[viewerKey] or cm.style.iconSpacing
 end
 
 local function SetViewerFixedWidth(cm, viewerKey, width)
@@ -558,7 +550,7 @@ local function _PCM_BuildBuffIconsTabArgs()
       return GetViewerIconSize(cm, viewerKey)
     end,
     set = function(_, v)
-      SetViewerIconSize(cm, viewerKey, v)
+      cm.style.viewerSizes[viewerKey] = v
       _PCM_RefreshBuffIconViewer(viewerKey)
     end,
   }
@@ -575,7 +567,7 @@ local function _PCM_BuildBuffIconsTabArgs()
       return GetViewerIconSpacing(cm, viewerKey)
     end,
     set = function(_, v)
-      SetViewerIconSpacing(cm, viewerKey, v)
+      cm.style.viewerSpacing[viewerKey] = v
       _PCM_RefreshBuffIconViewer(viewerKey)
     end,
   }
@@ -830,7 +822,7 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
       return GetViewerIconSize(cm, viewerKey)
     end,
     set = function(_, v)
-      SetViewerIconSize(cm, viewerKey, v)
+      cm.style.viewerSizes[viewerKey] = v
       _PCM_ConfigRefreshViewers(viewerKey, opts, "layout")
       ns.FrameUtil.RefreshSmartSnapState("PCM_" .. viewerKey)
     end,
@@ -864,7 +856,7 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
       return GetViewerIconSpacing(cm, viewerKey)
     end,
     set = function(_, v)
-      SetViewerIconSpacing(cm, viewerKey, v)
+      cm.style.viewerSpacing[viewerKey] = v
       _PCM_ConfigRefreshViewers(viewerKey, opts, "layout")
       ns.FrameUtil.RefreshSmartSnapState("PCM_" .. viewerKey)
     end,
@@ -3611,15 +3603,11 @@ local function _PCM_RefreshCustomTrackerOptions(targetKey)
 end
 
 local function _PCM_GetSpellBarById(id)
-  local CM = Cooldowns
-  local root = CM:GetSpellBarsDB()
-
-  local cfg = root[id]
+  local cfg = Cooldowns:GetSpellBarsDB()[id]
   if cfg then
-    CM.NormalizeSpellBarEntry(cfg, id)
+    Cooldowns.NormalizeSpellBarEntry(cfg, id)
   end
-
-  return CM, root, cfg
+  return cfg
 end
 
 local function _PCM_GetSpecializations()
@@ -3942,11 +3930,11 @@ local function _PCM_BuildSpecializationSpellGroup(GetCfg, GetSpellList, OnChange
       name = optionName,
       order = spec.index,
       get = function()
-        local _, _, cfg = GetCfg()
+        local cfg = GetCfg()
         return cfg and _PCM_IsSpecializationEnabled(cfg, specID) or false
       end,
       set = function(_, value)
-        local _, _, cfg = GetCfg()
+        local cfg = GetCfg()
         if not cfg then return end
 
         if _PCM_SetSpecializationEnabled(cfg, specID, value) then
@@ -3961,7 +3949,7 @@ local function _PCM_BuildSpecializationSpellGroup(GetCfg, GetSpellList, OnChange
     local specName = spec.name
 
     local function GetDropdownData()
-      local _, _, cfg = GetCfg()
+      local cfg = GetCfg()
       local assignment = cfg and _PCM_GetSpecAssignment(cfg, specID) or nil
       local editable = cfg and _PCM_IsSpecializationEnabled(cfg, specID)
       local list, sorting
@@ -3978,11 +3966,11 @@ local function _PCM_BuildSpecializationSpellGroup(GetCfg, GetSpellList, OnChange
       name = "Tracked spell",
       order = spec.index,
       disabled = function()
-        local _, _, cfg = GetCfg()
+        local cfg = GetCfg()
         return not (cfg and _PCM_IsSpecializationEnabled(cfg, specID))
       end,
       desc = function()
-        local _, _, cfg = GetCfg()
+        local cfg = GetCfg()
         if not (cfg and _PCM_IsSpecializationEnabled(cfg, specID)) then
           return "Enable " .. specName .. " to use this specialization."
         end
@@ -3998,12 +3986,12 @@ local function _PCM_BuildSpecializationSpellGroup(GetCfg, GetSpellList, OnChange
         return sorting
       end,
       get = function()
-        local _, _, cfg = GetCfg()
+        local cfg = GetCfg()
         local assignment = cfg and _PCM_GetSpecAssignment(cfg, specID) or nil
         return assignment and assignment.spellID and tostring(assignment.spellID) or "none"
       end,
       set = function(_, key)
-        local _, _, cfg = GetCfg()
+        local cfg = GetCfg()
         if not cfg then return end
 
         local spellID = nil
@@ -4050,144 +4038,140 @@ local function _PCM_GetCustomBarSpellList(kind)
   return values, sorting
 end
 
-local _PCM_BuildCustomBarBuffGlowGroup
+local TEXT_ANCHOR_VALUES = {
+  CENTER = "Center",
+  TOP = "Top",
+  BOTTOM = "Bottom",
+  LEFT = "Left",
+  RIGHT = "Right",
+  TOPLEFT = "Top left",
+  TOPRIGHT = "Top right",
+  BOTTOMLEFT = "Bottom left",
+  BOTTOMRIGHT = "Bottom right",
+}
+
+-- Refresh kinds for the option builders of the custom trackers.
+local REFRESH_STYLE = { presentation = true }
+local REFRESH_LAYOUT = { presentation = true, layout = true }
+local REFRESH_VISIBILITY = { visibility = true }
+local REFRESH_TRACKER = {}
+local REFRESH_STACK_ORDER = {}
+
+local function _PCM_IsAuraTracker(cfg)
+  return cfg.kind == "duration" or cfg.kind == "stack"
+end
+
+local function _PCM_IsButtonTracker(cfg)
+  return cfg.presentation == "BUTTON"
+end
+
+-- The glow is saved as <field>Style, <field>Color and <field>Design.
+local function _PCM_AddStateGlowOptions(args, options, field, order, spec)
+  local styleKey, colorKey, designKey = field .. "Style", field .. "Color", field .. "Design"
+  local optionPrefix = spec.optionPrefix or field
+  local colorOrder = order + (spec.orderStep or 1)
+
+  local function IsOff(settings)
+    return settings[styleKey] == "NONE"
+  end
+
+  args[spec.styleOption or styleKey] = options:Select(styleKey, {
+    name = spec.name,
+    order = order,
+    values = Glow.GetStyleValues(true),
+    hidden = spec.hidden,
+    read = function(settings) return Glow.ResolveStyle(settings[styleKey], settings[designKey]) end,
+    write = function(settings, value)
+      settings[styleKey], settings[designKey] = Glow.StoreStyle(value, settings[designKey])
+    end,
+  })
+  args[optionPrefix .. "Color"] = options:Color(colorKey, {
+    name = spec.name .. " color",
+    order = colorOrder,
+    hidden = spec.hideColorWhenOff and function(settings)
+      return IsOff(settings) or spec.hidden ~= nil and spec.hidden(settings)
+    end or nil,
+    disabled = function(settings)
+      return IsOff(settings) or Glow.UsesBlizzardColor(settings[styleKey], settings[designKey])
+    end,
+  })
+  Glow.AddDesignOptions(args, optionPrefix, colorOrder + 0.1, {
+    GetStyle = function()
+      local settings = options.owner.Get()
+      if not settings or spec.hidden and spec.hidden(settings) then return "NONE" end
+      return settings[styleKey]
+    end,
+    GetDesign = function() return options:GetValue(designKey) end,
+    SetDesign = function(design) options:SetValue(designKey, design) end,
+    GetColor = function() return options:GetValue(colorKey) end,
+    SetColor = function(color) options:SetValue(colorKey, color) end,
+    GetThickness = spec.GetThickness,
+    SetThickness = spec.SetThickness,
+  })
+end
+
+-- Lets the user pick the buff that marks a tracker as active.
+local function _PCM_AddActiveBuffOptions(args, options, keys, order, text, hidden)
+  args[keys.source] = options:Select("buffGlowSource", {
+    name = text.source,
+    order = order,
+    values = { CDM = "Buff from Cooldown Manager", CUSTOM = text.custom },
+    hidden = hidden,
+    write = function(cfg, value)
+      cfg.buffGlowSource = value
+      cfg.buffGlowSpellID = nil
+    end,
+  })
+  args[keys.cooldownManager] = options:Select("buffGlowSpellID", {
+    name = "Buff from Cooldown Manager",
+    desc = text.cooldownManagerDesc,
+    order = order + 0.01,
+    values = function() return (_PCM_GetCustomBarSpellList("aura")) end,
+    sorting = function() return (select(2, _PCM_GetCustomBarSpellList("aura"))) end,
+    hidden = function(cfg) return hidden(cfg) or cfg.buffGlowSource == "CUSTOM" end,
+    read = function(cfg) return cfg.buffGlowSpellID and tostring(cfg.buffGlowSpellID) or "none" end,
+    write = function(cfg, value) cfg.buffGlowSpellID = tonumber(value) end,
+  })
+  args[keys.custom] = options:Input("buffGlowSpellID", {
+    name = text.custom,
+    desc = text.customDesc,
+    order = order + 0.01,
+    hidden = function(cfg) return hidden(cfg) or cfg.buffGlowSource ~= "CUSTOM" end,
+    validate = function(_, value)
+      if value == "" then return true end
+      local spellID = tonumber(value)
+      return spellID and spellID > 0 and spellID == math.floor(spellID) or "Enter a whole spell ID."
+    end,
+    write = function(cfg, value) cfg.buffGlowSpellID = tonumber(value) end,
+  })
+end
 
 local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
   local auraKind = kind == "stack" or kind == "duration"
   local chargeKind = kind == "charge"
-  local stackKind = kind == "stack"
-  local textAnchors = {
-    CENTER = "Center",
-    TOP = "Top",
-    BOTTOM = "Bottom",
-    LEFT = "Left",
-    RIGHT = "Right",
-    TOPLEFT = "Top left",
-    TOPRIGHT = "Top right",
-    BOTTOMLEFT = "Bottom left",
-    BOTTOMRIGHT = "Bottom right",
-  }
-  local function GetIcon()
-    local _, _, cfg = GetCfg()
-    return cfg, cfg and cfg.icon
+  local countKind = chargeKind or kind == "stack"
+  local InlineGroup = OptionsUtil.InlineGroup
+
+  local tracker = OptionsUtil.NewBuilder({ Get = GetCfg, Changed = RebuildRuntime })
+  -- Bars have no icon settings, so these options are only shown for buttons.
+  local options = OptionsUtil.NewBuilder({
+    Get = function()
+      local cfg = GetCfg()
+      return cfg and cfg.icon
+    end,
+    Changed = RebuildRuntime,
+  })
+
+  local function IsActiveHidden(icon)
+    return not auraKind and icon.activeAuraEnabled ~= true
   end
 
-  local function SetIconValue(key, value)
-    local cfg, icon = GetIcon()
-    if not cfg or not icon then
-      return
-    end
-    icon[key] = value
-    RebuildRuntime()
+  local function IsCfgActiveHidden(cfg)
+    return not cfg.icon or IsActiveHidden(cfg.icon)
   end
 
-  local function HiddenWhenIconOff()
-    local cfg = select(1, GetIcon())
-    return not (cfg and cfg.presentation == "BUTTON")
-  end
-
-  local function GetStateGlowStyle(field)
-    local _, icon = GetIcon()
-    return icon and Glow.ResolveStyle(icon[field .. "Style"], icon[field .. "Design"]) or "NONE"
-  end
-
-  local function SetStateGlowStyle(field, value)
-    local _, icon = GetIcon()
-    if not icon then return end
-    local style
-    style, icon[field .. "Design"] = Glow.StoreStyle(value, icon[field .. "Design"])
-    SetIconValue(field .. "Style", style)
-  end
-
-  local function StateGlowUsesBlizzardColor(field)
-    local _, icon = GetIcon()
-    return icon ~= nil and Glow.UsesBlizzardColor(icon[field .. "Style"], icon[field .. "Design"])
-  end
-
-  local function AddStateGlowDesignOptions(target, field, order, defaultColor)
-    Glow.AddDesignOptions(target, field, order, {
-      GetStyle = function() return HiddenWhenIconOff() and "NONE" or GetStateGlowStyle(field) end,
-      GetDesign = function()
-        local _, icon = GetIcon()
-        return icon and icon[field .. "Design"]
-      end,
-      SetDesign = function(design) SetIconValue(field .. "Design", design) end,
-      GetColor = function()
-        local _, icon = GetIcon()
-        return icon and icon[field .. "Color"] or defaultColor
-      end,
-      SetColor = function(color) SetIconValue(field .. "Color", color) end,
-    })
-  end
-
-  local args = {
-    size = {
-      type = "range",
-      name = "Button size",
-      order = 10,
-      min = 20,
-      max = 96,
-      step = 1,
-      hidden = HiddenWhenIconOff,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.size or 40
-      end,
-      set = function(_, value) SetIconValue("size", math.floor(value + 0.5)) end,
-    },
-    visibility = {
-      type = "select",
-      name = "Show icon",
-      order = 11,
-      hidden = HiddenWhenIconOff,
-      values = auraKind and {
-        ALWAYS = "Always",
-        ACTIVE = "While aura is active",
-      } or chargeKind and {
-        ALWAYS = "Always",
-        ACTIVE = "While recharging",
-        INACTIVE = "At full charges",
-      } or {
-        ALWAYS = "Always",
-        ACTIVE = "While cooling down",
-        INACTIVE = "While ready",
-      },
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.visibility or "ALWAYS"
-      end,
-      set = function(_, value) SetIconValue("visibility", value) end,
-    },
-    combatOnly = {
-      type = "toggle",
-      name = "Only show in combat",
-      order = 12,
-      hidden = HiddenWhenIconOff,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.combatOnly == true or false
-      end,
-      set = function(_, value) SetIconValue("combatOnly", value == true) end,
-    },
-    outOfCombatAlpha = {
-      type = "range",
-      name = "Out-of-combat opacity",
-      order = 13,
-      min = 0,
-      max = 100,
-      step = 1,
-      hidden = function()
-        local _, icon = GetIcon()
-        return HiddenWhenIconOff() or not (icon and icon.combatOnly == true)
-      end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.outOfCombatAlpha or 0
-      end,
-      set = function(_, value) SetIconValue("outOfCombatAlpha", value) end,
-    },
-    readyAlpha = {
-      type = "range",
+  local readyArgs = {
+    readyAlpha = options:Range("readyAlpha", {
       name = auraKind and "Inactive alpha" or "Ready alpha",
       desc = auraKind and "Opacity while the aura is inactive. Set this to 0 to hide the configured button until the aura appears."
         or chargeKind and "Opacity while all charges are available. Set this to 0 to hide the button while charges are full."
@@ -4195,2302 +4179,675 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
       order = 14,
       min = 0,
       max = 100,
-      step = 1,
-      hidden = function()
-        local _, icon = GetIcon()
-        return HiddenWhenIconOff() or not icon or icon.visibility == "ACTIVE"
-      end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.readyAlpha or 35
-      end,
-      set = function(_, value) SetIconValue("readyAlpha", value) end,
-    },
-    onCooldownAlpha = {
-      type = "range",
+      hidden = function(icon) return icon.visibility == "ACTIVE" end,
+    }),
+    desaturateReady = options:Toggle("desaturateReady", {
+      name = auraKind and "Grayscale while inactive" or "Grayscale while ready",
+      order = 16,
+      hidden = function(icon) return icon.visibility == "ACTIVE" end,
+    }),
+  }
+
+  local timerArgs = {
+    showSwipe = options:Toggle("showSwipe", { name = "Show timer swipe", order = 20 }),
+    showDuration = options:Toggle("showDuration", { name = "Show countdown", order = 21 }),
+  }
+
+  local activeArgs = {
+    activeAuraAlpha = options:Range("activeAuraAlpha", {
+      name = "Active aura alpha",
+      order = 25.2,
+      min = 0,
+      max = 100,
+      hidden = IsActiveHidden,
+    }),
+    activeAuraDesaturate = options:Toggle("activeAuraDesaturate", {
+      name = "Grayscale while buff is active",
+      order = 25.3,
+      hidden = IsActiveHidden,
+    }),
+    activeAuraHideViewerIcon = tracker:Toggle("buffGlowHideViewerIcon", {
+      name = auraKind and "Hide tracked buff from Buff Icons" or "Hide glow buff from Buff Icons",
+      desc = auraKind
+        and "Hide this icon's tracked buff from the Buff Icons group when its active glow is enabled."
+        or "Hide the buff selected for the active glow from the Buff Icons group. The cooldown icon stays visible.",
+      order = 25.45,
+      hidden = function(cfg) return IsCfgActiveHidden(cfg) or cfg.icon.activeAuraGlowStyle == "NONE" end,
+    }),
+  }
+  _PCM_AddStateGlowOptions(activeArgs, options, "activeAuraGlow", 25.4, {
+    name = "Active aura glow",
+    orderStep = 0.1,
+    hidden = IsActiveHidden,
+    hideColorWhenOff = true,
+    GetThickness = function() return tracker:GetValue("buffGlowThickness") end,
+    SetThickness = function(value) tracker:SetValue("buffGlowThickness", value) end,
+  })
+  _PCM_AddRefreshGlowOptions(activeArgs, 31, {
+    Get = function(key) return options:GetValue(key) end,
+    Set = function(key, value)
+      local icon = options.owner.Get()
+      if icon then icon[key] = value end
+    end,
+    Refresh = RebuildRuntime,
+    IsHidden = options:Condition(IsActiveHidden),
+  })
+
+  local fontArgs = {
+    font = options:Font("font", { name = "Font", order = 60 }),
+    outline = options:Select("outline", {
+      name = "Font outline",
+      order = 61,
+      values = function() return OptionsUtil.BuildOutlineValues(false) end,
+    }),
+  }
+  local function AddTextOptions(prefix, sizeKey, label, textOrder)
+    fontArgs[sizeKey] = options:Range(sizeKey, { name = label .. " font size", order = textOrder, min = 8, max = 28 })
+    fontArgs[prefix .. "Scale"] = options:Range(prefix .. "Scale", { name = label .. " scale", order = textOrder + 1, min = 50, max = 200 })
+    fontArgs[prefix .. "Anchor"] = options:Select(prefix .. "Anchor", { name = label .. " anchor", order = textOrder + 2, values = TEXT_ANCHOR_VALUES })
+    fontArgs[prefix .. "X"] = options:Range(prefix .. "X", { name = label .. " X", order = textOrder + 3, min = -50, max = 50 })
+    fontArgs[prefix .. "Y"] = options:Range(prefix .. "Y", { name = label .. " Y", order = textOrder + 4, min = -50, max = 50 })
+    fontArgs[prefix .. "Color"] = options:Color(prefix .. "Color", { name = label .. " color", order = textOrder + 5 })
+  end
+  AddTextOptions("durationText", "fontSize", "Countdown", 40)
+
+  local countArgs = {}
+  if countKind then
+    AddTextOptions("countText", "countFontSize", "Count", 50)
+    countArgs.showCount = options:Toggle("showCount", {
+      name = chargeKind and "Show charge count" or "Show stack count",
+      order = 22,
+    })
+  end
+
+  local cooldownGroup
+  if auraKind then
+    if countKind then
+      activeArgs.showCount = countArgs.showCount
+      activeArgs.showStackStrip = options:Toggle("showStackStrip", { name = "Show stack strip", order = 24 })
+    end
+  else
+    timerArgs.timerDisplay = options:Toggle("activeAuraEnabled", {
+      name = "Enable buff duration timer",
+      desc = "Tracks how long the buff, totem or other effect remains active. Its duration takes priority while active. When it ends, shows the spell cooldown if that timer is enabled.",
+      order = 1,
+    })
+    _PCM_AddActiveBuffOptions(activeArgs, tracker, {
+      source = "activeAuraSource",
+      cooldownManager = "activeAuraCDM",
+      custom = "activeAuraCustom",
+    }, 25.11, { source = "Active aura source", custom = "Custom player buff" }, IsCfgActiveHidden)
+    _PCM_AddStateGlowOptions(readyArgs, options, "readyGlow", 28, {
+      name = chargeKind and "Full-charge glow" or "Ready glow",
+      hideColorWhenOff = true,
+    })
+
+    local cooldownArgs = countArgs
+    cooldownArgs.onCooldownAlpha = options:Range("onCooldownAlpha", {
       name = "On cooldown alpha",
       desc = chargeKind and "Opacity while charges are recharging. Set this to 0 to hide the icon while recharging."
         or "Opacity while the spell is cooling down. Set this to 0 to hide the icon while on cooldown.",
       order = 15,
       min = 0,
       max = 100,
-      step = 1,
-      hidden = function()
-        local _, icon = GetIcon()
-        return auraKind or HiddenWhenIconOff() or not icon or icon.visibility == "INACTIVE"
-      end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.onCooldownAlpha or 100
-      end,
-      set = function(_, value) SetIconValue("onCooldownAlpha", value) end,
-    },
-    desaturateReady = {
-      type = "toggle",
-      name = auraKind and "Grayscale while inactive" or "Grayscale while ready",
-      order = 16,
-      hidden = function()
-        local _, icon = GetIcon()
-        return HiddenWhenIconOff() or not icon or icon.visibility == "ACTIVE"
-      end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.desaturateReady == true or false
-      end,
-      set = function(_, value) SetIconValue("desaturateReady", value == true) end,
-    },
-    desaturateCooldown = {
-      type = "toggle",
+      hidden = function(icon) return icon.visibility == "INACTIVE" end,
+    })
+    cooldownArgs.desaturateCooldown = options:Toggle("desaturateCooldown", {
       name = chargeKind and "Grayscale while recharging" or "Grayscale on cooldown",
       order = 17,
-      hidden = function()
-        local _, icon = GetIcon()
-        return auraKind or HiddenWhenIconOff() or not icon or icon.visibility == "INACTIVE"
-      end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.desaturateCooldown == true or false
-      end,
-      set = function(_, value) SetIconValue("desaturateCooldown", value == true) end,
-    },
-    showSwipe = {
-      type = "toggle",
-      name = "Show timer swipe",
-      order = 20,
-      hidden = HiddenWhenIconOff,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.showSwipe == true or false
-      end,
-      set = function(_, value) SetIconValue("showSwipe", value == true) end,
-    },
-    showDuration = {
-      type = "toggle",
-      name = "Show countdown",
-      order = 21,
-      hidden = HiddenWhenIconOff,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.showDuration == true or false
-      end,
-      set = function(_, value) SetIconValue("showDuration", value == true) end,
-    },
-    showCount = {
-      type = "toggle",
-      name = chargeKind and "Show charge count" or "Show stack count",
-      order = 22,
-      hidden = function() return HiddenWhenIconOff() or not (chargeKind or stackKind) end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.showCount == true or false
-      end,
-      set = function(_, value) SetIconValue("showCount", value == true) end,
-    },
-    showPips = {
-      type = "toggle",
-      name = "Show charge pips",
-      order = 23,
-      hidden = function() return HiddenWhenIconOff() or not chargeKind end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.showPips == true or false
-      end,
-      set = function(_, value) SetIconValue("showPips", value == true) end,
-    },
-    showStackStrip = {
-      type = "toggle",
-      name = "Show stack strip",
-      order = 24,
-      hidden = function() return HiddenWhenIconOff() or not stackKind end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.showStackStrip == true or false
-      end,
-      set = function(_, value) SetIconValue("showStackStrip", value == true) end,
-    },
-    showTooltip = {
-      type = "toggle",
-      name = "Show tooltip",
-      order = 25,
-      hidden = HiddenWhenIconOff,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.showTooltip == true or false
-      end,
-      set = function(_, value) SetIconValue("showTooltip", value == true) end,
-    },
-    timerDisplay = {
-      type = "toggle",
-      name = "Enable buff duration timer",
-      desc = "Tracks how long the buff, totem or other effect remains active. Its duration takes priority while active. When it ends, shows the spell cooldown if that timer is enabled.",
-      order = 1,
-      hidden = function() return auraKind or HiddenWhenIconOff() end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.activeAuraEnabled == true or false
-      end,
-      set = function(_, value) SetIconValue("activeAuraEnabled", value == true) end,
-    },
-    activeAuraSource = {
-      type = "select",
-      name = "Active aura source",
-      order = 25.11,
-      values = {
-        CDM = "Buff from Cooldown Manager",
-        CUSTOM = "Custom player buff",
-      },
-      hidden = function()
-        local cfg, icon = GetIcon()
-        return auraKind or HiddenWhenIconOff() or not (icon and icon.activeAuraEnabled == true)
-      end,
-      get = function()
-        local cfg = select(1, GetIcon())
-        return cfg and cfg.buffGlowSource == "CUSTOM" and "CUSTOM" or "CDM"
-      end,
-      set = function(_, value)
-        local cfg = select(1, GetIcon())
-        if not cfg then return end
-        cfg.buffGlowSource = value == "CUSTOM" and "CUSTOM" or "CDM"
-        cfg.buffGlowSpellID = nil
-        RebuildRuntime()
-      end,
-    },
-    activeAuraCDM = {
-      type = "select",
-      name = "Buff from Cooldown Manager",
-      order = 25.12,
-      values = function()
-        local values = _PCM_GetCustomBarSpellList("aura")
-        return values
-      end,
-      sorting = function()
-        local _, sorting = _PCM_GetCustomBarSpellList("aura")
-        return sorting
-      end,
-      hidden = function()
-        local cfg, icon = GetIcon()
-        return auraKind
-          or HiddenWhenIconOff()
-          or not (icon and icon.activeAuraEnabled == true)
-          or cfg.buffGlowSource == "CUSTOM"
-      end,
-      get = function()
-        local cfg = select(1, GetIcon())
-        local spellID = cfg and cfg.buffGlowSpellID
-        return spellID and tostring(spellID) or "none"
-      end,
-      set = function(_, value)
-        local cfg = select(1, GetIcon())
-        if not cfg then return end
-        cfg.buffGlowSpellID = value ~= "none" and tonumber(value) or nil
-        RebuildRuntime()
-      end,
-    },
-    activeAuraCustom = {
-      type = "input",
-      name = "Custom player buff",
-      order = 25.12,
-      hidden = function()
-        local cfg, icon = GetIcon()
-        return auraKind
-          or HiddenWhenIconOff()
-          or not (icon and icon.activeAuraEnabled == true)
-          or cfg.buffGlowSource ~= "CUSTOM"
-      end,
-      validate = function(_, value)
-        if value == nil or value == "" then return true end
-        local spellID = tonumber(value)
-        if spellID and spellID > 0 and spellID == math.floor(spellID) then return true end
-        return "Enter a whole spell ID."
-      end,
-      get = function()
-        local cfg = select(1, GetIcon())
-        return cfg and cfg.buffGlowSpellID and tostring(cfg.buffGlowSpellID) or ""
-      end,
-      set = function(_, value)
-        local cfg = select(1, GetIcon())
-        if not cfg then return end
-        local spellID = tonumber(value)
-        cfg.buffGlowSpellID = spellID and math.floor(spellID) or nil
-        RebuildRuntime()
-      end,
-    },
-    activeAuraAlpha = {
-      type = "range",
-      name = "Active aura alpha",
-      order = 25.2,
-      min = 0,
-      max = 100,
-      step = 1,
-      hidden = function()
-        local _, icon = GetIcon()
-        return HiddenWhenIconOff() or not auraKind and not (icon and icon.activeAuraEnabled == true)
-      end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.activeAuraAlpha or 100
-      end,
-      set = function(_, value) SetIconValue("activeAuraAlpha", value) end,
-    },
-    activeAuraDesaturate = {
-      type = "toggle",
-      name = "Grayscale while buff is active",
-      order = 25.3,
-      hidden = function()
-        local _, icon = GetIcon()
-        return HiddenWhenIconOff() or not auraKind and not (icon and icon.activeAuraEnabled == true)
-      end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.activeAuraDesaturate == true or false
-      end,
-      set = function(_, value) SetIconValue("activeAuraDesaturate", value == true) end,
-    },
-    activeAuraGlowStyle = {
-      type = "select",
-      name = "Active aura glow",
-      order = 25.4,
-      values = Glow.GetStyleValues(true),
-      hidden = function()
-        local _, icon = GetIcon()
-        return HiddenWhenIconOff() or not auraKind and not (icon and icon.activeAuraEnabled == true)
-      end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and Glow.ResolveStyle(icon.activeAuraGlowStyle, icon.activeAuraGlowDesign) or "NONE"
-      end,
-      set = function(_, value)
-        local _, icon = GetIcon()
-        if not icon then return end
-        local style
-        style, icon.activeAuraGlowDesign = Glow.StoreStyle(value, icon.activeAuraGlowDesign)
-        SetIconValue("activeAuraGlowStyle", style)
-      end,
-    },
-    activeAuraHideViewerIcon = {
-      type = "toggle",
-      name = auraKind and "Hide tracked buff from Buff Icons" or "Hide glow buff from Buff Icons",
-      desc = auraKind
-        and "Hide this icon's tracked buff from the Buff Icons group when its active glow is enabled."
-        or "Hide the buff selected for the active glow from the Buff Icons group. The cooldown icon stays visible.",
-      order = 25.45,
-      hidden = function()
-        local _, icon = GetIcon()
-        return HiddenWhenIconOff()
-          or not icon
-          or icon.activeAuraGlowStyle == "NONE"
-          or (not auraKind and icon.activeAuraEnabled ~= true)
-      end,
-      get = function()
-        local cfg = select(1, GetIcon())
-        return cfg and cfg.buffGlowHideViewerIcon == true or false
-      end,
-      set = function(_, value)
-        local cfg = select(1, GetIcon())
-        if not cfg then return end
-        cfg.buffGlowHideViewerIcon = value == true
-        RebuildRuntime()
-      end,
-    },
-    activeAuraGlowColor = {
-      type = "color",
-      name = "Active aura glow color",
-      order = 25.5,
-      hasAlpha = true,
-      disabled = function()
-        local _, icon = GetIcon()
-        return icon ~= nil and Glow.UsesBlizzardColor(icon.activeAuraGlowStyle, icon.activeAuraGlowDesign)
-      end,
-      hidden = function()
-        local _, icon = GetIcon()
-        return HiddenWhenIconOff()
-          or not icon
-          or (not auraKind and icon.activeAuraEnabled ~= true)
-          or icon.activeAuraGlowStyle == "NONE"
-      end,
-      get = function()
-        local _, icon = GetIcon()
-        return UnpackColor(icon and icon.activeAuraGlowColor, { 1, 0.55, 0.1, 1 })
-      end,
-      set = function(_, r, g, b, a) SetIconValue("activeAuraGlowColor", { r, g, b, a }) end,
-    },
-    cooldownGlowStyle = {
-      type = "select",
+      hidden = function(icon) return icon.visibility == "INACTIVE" end,
+    })
+    _PCM_AddStateGlowOptions(cooldownArgs, options, "cooldownGlow", 26, {
       name = chargeKind and "Recharging glow" or "Cooldown glow",
-      order = 26,
-      hidden = function() return auraKind or HiddenWhenIconOff() end,
-      values = Glow.GetStyleValues(true),
-      get = function() return GetStateGlowStyle("cooldownGlow") end,
-      set = function(_, value) SetStateGlowStyle("cooldownGlow", value) end,
-    },
-    cooldownGlowColor = {
-      type = "color",
-      name = chargeKind and "Recharging glow color" or "Cooldown glow color",
-      order = 27,
-      hasAlpha = true,
-      disabled = function() return StateGlowUsesBlizzardColor("cooldownGlow") end,
-      hidden = function()
-        local _, icon = GetIcon()
-        return auraKind or HiddenWhenIconOff() or not icon or icon.cooldownGlowStyle == "NONE"
-      end,
-      get = function()
-        local _, icon = GetIcon()
-        return UnpackColor(icon and icon.cooldownGlowColor, { 1, 0.55, 0.1, 1 })
-      end,
-      set = function(_, r, g, b, a) SetIconValue("cooldownGlowColor", { r, g, b, a }) end,
-    },
-    readyGlowStyle = {
-      type = "select",
-      name = chargeKind and "Full-charge glow" or "Ready glow",
-      order = 28,
-      hidden = function() return auraKind or HiddenWhenIconOff() end,
-      values = Glow.GetStyleValues(true),
-      get = function() return GetStateGlowStyle("readyGlow") end,
-      set = function(_, value) SetStateGlowStyle("readyGlow", value) end,
-    },
-    readyGlowColor = {
-      type = "color",
-      name = chargeKind and "Full-charge glow color" or "Ready glow color",
-      order = 29,
-      hasAlpha = true,
-      disabled = function() return StateGlowUsesBlizzardColor("readyGlow") end,
-      hidden = function()
-        local _, icon = GetIcon()
-        return auraKind or HiddenWhenIconOff() or not icon or icon.readyGlowStyle == "NONE"
-      end,
-      get = function()
-        local _, icon = GetIcon()
-        return UnpackColor(icon and icon.readyGlowColor, { 0.25, 0.75, 1, 1 })
-      end,
-      set = function(_, r, g, b, a) SetIconValue("readyGlowColor", { r, g, b, a }) end,
-    },
-    chromeStyle = {
-      type = "select",
-      name = "Icon style",
-      order = 30,
-      hidden = HiddenWhenIconOff,
-      values = {
-        PLEEBUI = "PleebUI",
-        SQUARE = "Square",
-        BLIZZARD = "Blizzard",
-      },
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.chromeStyle or "PLEEBUI"
-      end,
-      set = function(_, value) SetIconValue("chromeStyle", value) end,
-    },
-    borderSize = {
-      type = "range",
-      name = "Border size",
-      order = 31,
-      min = 0,
-      max = 8,
-      step = 1,
-      hidden = HiddenWhenIconOff,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.borderSize or 2
-      end,
-      set = function(_, value) SetIconValue("borderSize", math.floor(value + 0.5)) end,
-    },
-    borderColor = {
-      type = "color",
-      name = "Border color",
-      order = 32,
-      hasAlpha = true,
-      hidden = HiddenWhenIconOff,
-      get = function()
-        local _, icon = GetIcon()
-        return UnpackColor(icon and icon.borderColor, { 0.1, 0.1, 0.12, 1 })
-      end,
-      set = function(_, r, g, b, a) SetIconValue("borderColor", { r, g, b, a }) end,
-    },
-    backgroundColor = {
-      type = "color",
-      name = "Background color",
-      order = 33,
-      hasAlpha = true,
-      hidden = HiddenWhenIconOff,
-      get = function()
-        local _, icon = GetIcon()
-        return UnpackColor(icon and icon.backgroundColor, { 0.03, 0.03, 0.04, 1 })
-      end,
-      set = function(_, r, g, b, a) SetIconValue("backgroundColor", { r, g, b, a }) end,
-    },
-    fontSize = {
-      type = "range",
-      name = "Countdown font size",
-      order = 40,
-      min = 8,
-      max = 28,
-      step = 1,
-      hidden = HiddenWhenIconOff,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.fontSize or 14
-      end,
-      set = function(_, value) SetIconValue("fontSize", math.floor(value + 0.5)) end,
-    },
-    durationTextScale = {
-      type = "range",
-      name = "Countdown scale",
-      order = 41,
-      min = 50,
-      max = 200,
-      step = 1,
-      hidden = HiddenWhenIconOff,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.durationTextScale or 100
-      end,
-      set = function(_, value) SetIconValue("durationTextScale", math.floor(value + 0.5)) end,
-    },
-    durationTextAnchor = {
-      type = "select",
-      name = "Countdown anchor",
-      order = 42,
-      hidden = HiddenWhenIconOff,
-      values = textAnchors,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.durationTextAnchor or "CENTER"
-      end,
-      set = function(_, value) SetIconValue("durationTextAnchor", value) end,
-    },
-    durationTextX = {
-      type = "range",
-      name = "Countdown X",
-      order = 43,
-      min = -50,
-      max = 50,
-      step = 1,
-      hidden = HiddenWhenIconOff,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.durationTextX or 0
-      end,
-      set = function(_, value) SetIconValue("durationTextX", math.floor(value + 0.5)) end,
-    },
-    durationTextY = {
-      type = "range",
-      name = "Countdown Y",
-      order = 44,
-      min = -50,
-      max = 50,
-      step = 1,
-      hidden = HiddenWhenIconOff,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.durationTextY or 0
-      end,
-      set = function(_, value) SetIconValue("durationTextY", math.floor(value + 0.5)) end,
-    },
-    durationTextColor = {
-      type = "color",
-      name = "Countdown color",
-      order = 45,
-      hasAlpha = true,
-      hidden = HiddenWhenIconOff,
-      get = function()
-        local _, icon = GetIcon()
-        return UnpackColor(icon and icon.durationTextColor)
-      end,
-      set = function(_, r, g, b, a) SetIconValue("durationTextColor", { r, g, b, a }) end,
-    },
-    countFontSize = {
-      type = "range",
-      name = "Count font size",
-      order = 50,
-      min = 8,
-      max = 28,
-      step = 1,
-      hidden = function() return HiddenWhenIconOff() or not (chargeKind or stackKind) end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.countFontSize or 13
-      end,
-      set = function(_, value) SetIconValue("countFontSize", math.floor(value + 0.5)) end,
-    },
-    countTextScale = {
-      type = "range",
-      name = "Count scale",
-      order = 51,
-      min = 50,
-      max = 200,
-      step = 1,
-      hidden = function() return HiddenWhenIconOff() or not (chargeKind or stackKind) end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.countTextScale or 100
-      end,
-      set = function(_, value) SetIconValue("countTextScale", math.floor(value + 0.5)) end,
-    },
-    countTextAnchor = {
-      type = "select",
-      name = "Count anchor",
-      order = 52,
-      hidden = function() return HiddenWhenIconOff() or not (chargeKind or stackKind) end,
-      values = textAnchors,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.countTextAnchor or "BOTTOMRIGHT"
-      end,
-      set = function(_, value) SetIconValue("countTextAnchor", value) end,
-    },
-    countTextX = {
-      type = "range",
-      name = "Count X",
-      order = 53,
-      min = -50,
-      max = 50,
-      step = 1,
-      hidden = function() return HiddenWhenIconOff() or not (chargeKind or stackKind) end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.countTextX or -2
-      end,
-      set = function(_, value) SetIconValue("countTextX", math.floor(value + 0.5)) end,
-    },
-    countTextY = {
-      type = "range",
-      name = "Count Y",
-      order = 54,
-      min = -50,
-      max = 50,
-      step = 1,
-      hidden = function() return HiddenWhenIconOff() or not (chargeKind or stackKind) end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.countTextY or 2
-      end,
-      set = function(_, value) SetIconValue("countTextY", math.floor(value + 0.5)) end,
-    },
-    countTextColor = {
-      type = "color",
-      name = "Count color",
-      order = 55,
-      hasAlpha = true,
-      hidden = function() return HiddenWhenIconOff() or not (chargeKind or stackKind) end,
-      get = function()
-        local _, icon = GetIcon()
-        return UnpackColor(icon and icon.countTextColor)
-      end,
-      set = function(_, r, g, b, a) SetIconValue("countTextColor", { r, g, b, a }) end,
-    },
-    font = {
-      type = "select",
-      dialogControl = "LSM30_Font",
-      name = "Font",
-      order = 60,
-      hidden = HiddenWhenIconOff,
-      values = function()
-        return OptionsUtil.BuildFontValues(false, "Use theme default", "")
-      end,
-      get = function()
-        local _, icon = GetIcon()
-        return OptionsUtil.ResolveFontKey(icon and icon.font)
-      end,
-      set = function(_, value) SetIconValue("font", value ~= "" and value or nil) end,
-    },
-    outline = {
-      type = "select",
-      name = "Font outline",
-      order = 61,
-      hidden = HiddenWhenIconOff,
-      values = function()
-        return OptionsUtil.BuildOutlineValues(false)
-      end,
-      get = function()
-        local _, icon = GetIcon()
-        return icon and icon.outline or "OUTLINE"
-      end,
-      set = function(_, value) SetIconValue("outline", value) end,
-    },
-  }
-
-  local glowDesignArgs = {}
-  Glow.AddDesignOptions(glowDesignArgs, "activeAuraGlow", 25.6, {
-    GetStyle = function()
-      local _, icon = GetIcon()
-      if HiddenWhenIconOff() or not icon or not auraKind and icon.activeAuraEnabled ~= true then return "NONE" end
-      return icon.activeAuraGlowStyle or "NONE"
-    end,
-    GetDesign = function()
-      local _, icon = GetIcon()
-      return icon and icon.activeAuraGlowDesign
-    end,
-    SetDesign = function(design) SetIconValue("activeAuraGlowDesign", design) end,
-    GetColor = function()
-      local _, icon = GetIcon()
-      return icon and icon.activeAuraGlowColor or { 1, 0.55, 0.1, 1 }
-    end,
-    SetColor = function(color) SetIconValue("activeAuraGlowColor", color) end,
-    GetThickness = function()
-      local cfg = GetIcon()
-      return cfg and cfg.buffGlowThickness or 2
-    end,
-    SetThickness = function(value)
-      local cfg = GetIcon()
-      if not cfg then return end
-      cfg.buffGlowThickness = value
-      RebuildRuntime()
-    end,
-  })
-
-  local readyArgs = {
-    readyAlpha = args.readyAlpha,
-    desaturateReady = args.desaturateReady,
-    readyGlowStyle = args.readyGlowStyle,
-    readyGlowColor = args.readyGlowColor,
-  }
-  if not auraKind then
-    AddStateGlowDesignOptions(readyArgs, "readyGlow", 29.1, { 0.25, 0.75, 1, 1 })
+      hideColorWhenOff = true,
+    })
+    if chargeKind then
+      cooldownArgs.showPips = options:Toggle("showPips", { name = "Show charge pips", order = 23 })
+    end
+    cooldownGroup = InlineGroup(chargeKind and "When recharging" or "When on CD", 30, cooldownArgs)
   end
 
-  local cooldownArgs = {}
-  local activeArgs = {
-    activeAuraSource = args.activeAuraSource,
-    activeAuraCDM = args.activeAuraCDM,
-    activeAuraCustom = args.activeAuraCustom,
-    activeAuraAlpha = args.activeAuraAlpha,
-    activeAuraDesaturate = args.activeAuraDesaturate,
-    activeAuraGlowStyle = args.activeAuraGlowStyle,
-    activeAuraHideViewerIcon = args.activeAuraHideViewerIcon,
-    activeAuraGlowColor = args.activeAuraGlowColor,
-  }
-  for key, option in pairs(glowDesignArgs) do
-    activeArgs[key] = option
-  end
-  _PCM_AddRefreshGlowOptions(activeArgs, 31, {
-    Get = function(key)
-      local _, icon = GetIcon()
-      return icon and icon[key]
-    end,
-    Set = function(key, value)
-      local _, icon = GetIcon()
-      if icon then icon[key] = value end
-    end,
-    Refresh = RebuildRuntime,
-    IsHidden = function()
-      local _, icon = GetIcon()
-      return HiddenWhenIconOff() or not icon or not auraKind and icon.activeAuraEnabled ~= true
-    end,
-  })
-
-  if auraKind then
-    activeArgs.showCount = args.showCount
-    activeArgs.showStackStrip = args.showStackStrip
-  else
-    cooldownArgs.onCooldownAlpha = args.onCooldownAlpha
-    cooldownArgs.desaturateCooldown = args.desaturateCooldown
-    cooldownArgs.cooldownGlowStyle = args.cooldownGlowStyle
-    cooldownArgs.cooldownGlowColor = args.cooldownGlowColor
-    AddStateGlowDesignOptions(cooldownArgs, "cooldownGlow", 27.1, { 1, 0.55, 0.1, 1 })
-    cooldownArgs.showCount = args.showCount
-    cooldownArgs.showPips = args.showPips
-  end
-
-  return {
-    type = "group",
-    name = "Button settings",
-    order = order,
-    inline = true,
-    hidden = HiddenWhenIconOff,
-    args = {
-      design = {
-        type = "group",
-        name = "Button Size & Design",
-        order = 10,
-        inline = true,
-        args = {
-          size = args.size,
-          visibility = args.visibility,
-          combatOnly = args.combatOnly,
-          outOfCombatAlpha = args.outOfCombatAlpha,
-          chromeStyle = args.chromeStyle,
-          borderSize = args.borderSize,
-          borderColor = args.borderColor,
-          backgroundColor = args.backgroundColor,
-          showTooltip = args.showTooltip,
-        },
-      },
-      timer = {
-        type = "group",
-        name = "Timer",
-        order = 15,
-        inline = true,
-        args = {
-          timerDisplay = args.timerDisplay,
-          showSwipe = args.showSwipe,
-          showDuration = args.showDuration,
-        },
-      },
-      ready = {
-        type = "group",
-        name = auraKind and "When inactive" or chargeKind and "At full charges" or "When ready",
-        order = 20,
-        inline = true,
-        args = readyArgs,
-      },
-      cooldown = {
-        type = "group",
-        name = chargeKind and "When recharging" or "When on CD",
+  return InlineGroup("Button settings", order, {
+    design = InlineGroup("Button Size & Design", 10, {
+      size = options:Range("size", { name = "Button size", order = 10, min = 20, max = 96 }),
+      visibility = options:Select("visibility", {
+        name = "Show icon",
+        order = 11,
+        values = auraKind and { ALWAYS = "Always", ACTIVE = "While aura is active" }
+          or chargeKind and { ALWAYS = "Always", ACTIVE = "While recharging", INACTIVE = "At full charges" }
+          or { ALWAYS = "Always", ACTIVE = "While cooling down", INACTIVE = "While ready" },
+      }),
+      combatOnly = options:Toggle("combatOnly", { name = "Only show in combat", order = 12 }),
+      outOfCombatAlpha = options:Range("outOfCombatAlpha", {
+        name = "Out-of-combat opacity",
+        order = 13,
+        min = 0,
+        max = 100,
+        hidden = function(icon) return icon.combatOnly ~= true end,
+      }),
+      showTooltip = options:Toggle("showTooltip", { name = "Show tooltip", order = 25 }),
+      chromeStyle = options:Select("chromeStyle", {
+        name = "Icon style",
         order = 30,
-        inline = true,
-        hidden = auraKind,
-        args = cooldownArgs,
-      },
-      active = {
-        type = "group",
-        name = "When Active",
-        order = 40,
-        inline = true,
-        args = activeArgs,
-      },
-      fonts = {
-        type = "group",
-        name = "Font Settings",
-        order = 50,
-        inline = true,
-        args = {
-          font = args.font,
-          outline = args.outline,
-          fontSize = args.fontSize,
-          durationTextScale = args.durationTextScale,
-          durationTextAnchor = args.durationTextAnchor,
-          durationTextX = args.durationTextX,
-          durationTextY = args.durationTextY,
-          durationTextColor = args.durationTextColor,
-          countFontSize = args.countFontSize,
-          countTextScale = args.countTextScale,
-          countTextAnchor = args.countTextAnchor,
-          countTextX = args.countTextX,
-          countTextY = args.countTextY,
-          countTextColor = args.countTextColor,
-        },
-      },
-    },
-  }
+        values = { PLEEBUI = "PleebUI", SQUARE = "Square", BLIZZARD = "Blizzard" },
+      }),
+      borderSize = options:Range("borderSize", { name = "Border size", order = 31, min = 0, max = 8 }),
+      borderColor = options:Color("borderColor", { name = "Border color", order = 32 }),
+      backgroundColor = options:Color("backgroundColor", { name = "Background color", order = 33 }),
+    }),
+    timer = InlineGroup("Timer", 15, timerArgs),
+    ready = InlineGroup(auraKind and "When inactive" or chargeKind and "At full charges" or "When ready", 20, readyArgs),
+    cooldown = cooldownGroup,
+    active = InlineGroup("When Active", 40, activeArgs),
+    fonts = InlineGroup("Font Settings", 50, fontArgs),
+  }, options:Condition(function() return false end))
 end
 
-local function _PCM_BuildCustomBarStateGroups(GetCfg, RebuildRuntime, chargeKind, order)
-  local function GetValue(key, fallback)
-    local _, _, cfg = GetCfg()
-    local value = cfg and cfg[key]
-    if value == nil then return fallback end
-    return value
+local function _PCM_BuildCustomBarStateGroups(GetCfg, RebuildRuntime, chargeKind)
+  local options = OptionsUtil.NewBuilder({ Get = GetCfg, Changed = RebuildRuntime })
+
+  local function BuildGroup(name, order, alphaKey, alphaName, desaturateKey, desaturateName, glowField, glowName)
+    local args = {
+      alpha = options:Range(alphaKey, { name = alphaName, order = 1, min = 0, max = 100 }),
+      desaturate = options:Toggle(desaturateKey, { name = desaturateName, order = 2 }),
+    }
+    _PCM_AddStateGlowOptions(args, options, glowField, 3, {
+      name = glowName,
+      styleOption = "glow",
+      optionPrefix = "glow",
+    })
+    return OptionsUtil.InlineGroup(name, order, args, options:Condition(_PCM_IsButtonTracker))
   end
 
-  local function SetValue(key, value)
-    local _, _, cfg = GetCfg()
-    if not cfg then return end
-    cfg[key] = value
-    RebuildRuntime()
+  return BuildGroup(
+    chargeKind and "At full charges" or "When ready", 45,
+    "readyAlpha", chargeKind and "Full-charge opacity" or "Ready opacity",
+    "desaturateReady", chargeKind and "Grayscale at full charges" or "Grayscale while ready",
+    "readyGlow", chargeKind and "Full-charge glow" or "Ready glow"
+  ), BuildGroup(
+    chargeKind and "When recharging" or "When on CD", 46,
+    "onCooldownAlpha", chargeKind and "Recharging opacity" or "On cooldown opacity",
+    "desaturateCooldown", chargeKind and "Grayscale while recharging" or "Grayscale on cooldown",
+    "cooldownGlow", chargeKind and "Recharging glow" or "Cooldown glow"
+  )
+end
+
+-- RefreshStyle(cfg) redraws the glow without rebuilding the tracker.
+local function _PCM_BuildCustomBarBuffGlowGroup(GetCfg, RebuildRuntime, RefreshStyle, order)
+  local options = OptionsUtil.NewBuilder({
+    Get = GetCfg,
+    Changed = function(refresh, cfg)
+      if refresh == REFRESH_STYLE then
+        RefreshStyle(cfg)
+      else
+        RebuildRuntime()
+      end
+    end,
+  })
+
+  local function IsInactive(cfg)
+    return not _PCM_IsAuraTracker(cfg) and cfg.activeAuraEnabled ~= true
   end
 
-  local function Hidden()
-    local _, _, cfg = GetCfg()
-    return not cfg or cfg.presentation ~= "BAR"
+  local function IsGlowOff(cfg)
+    if _PCM_IsAuraTracker(cfg) then
+      return cfg.buffGlowEnabled ~= true
+    end
+    return cfg.activeAuraEnabled ~= true or cfg.activeGlowStyle == "NONE"
   end
 
-  local function GetGlowStyle(field)
-    return Glow.ResolveStyle(GetValue(field .. "Style", "NONE"), GetValue(field .. "Design"))
+  local function StoreGlowColor(cfg, color)
+    cfg.activeGlowColor = color
+    cfg.buffGlowColor = color
   end
 
-  local function SetGlowStyle(field, value)
-    local _, _, cfg = GetCfg()
-    if not cfg then return end
-    local style
-    style, cfg[field .. "Design"] = Glow.StoreStyle(value, cfg[field .. "Design"])
-    SetValue(field .. "Style", style)
-  end
+  local args = {
+    showActive = options:Toggle("activeAuraEnabled", {
+      name = "Show while aura is active",
+      order = 1,
+      hidden = _PCM_IsAuraTracker,
+      write = function(cfg, value)
+        cfg.activeAuraEnabled = value
+        cfg.buffGlowEnabled = value and cfg.activeGlowStyle ~= "NONE"
+      end,
+    }),
+    activeAlpha = options:Range("activeAlpha", {
+      name = "Active alpha",
+      order = 2,
+      min = 0,
+      max = 100,
+      hidden = IsInactive,
+    }),
+    desaturateActive = options:Toggle("desaturateActive", {
+      name = "Grayscale while buff is active",
+      order = 3,
+      hidden = IsInactive,
+    }),
+    activeGlowStyle = options:Select("activeGlowStyle", {
+      name = "Active glow",
+      order = 4,
+      values = Glow.GetStyleValues(true),
+      hidden = IsInactive,
+      read = function(cfg) return Glow.ResolveStyle(cfg.activeGlowStyle, cfg.buffGlowDesign) end,
+      write = function(cfg, value)
+        cfg.activeGlowStyle, cfg.buffGlowDesign = Glow.StoreStyle(value, cfg.buffGlowDesign)
+        cfg.buffGlowEnabled = value ~= "NONE" and not IsInactive(cfg)
+      end,
+    }),
+    hideViewerIcon = options:Toggle("buffGlowHideViewerIcon", {
+      name = "Hide from Buff Icons",
+      desc = "Hide the aura used for this glow from the Buff Icons group.",
+      order = 12,
+      hidden = IsGlowOff,
+    }),
+    color = options:Color("activeGlowColor", {
+      name = "Glow color",
+      order = 14,
+      hidden = IsGlowOff,
+      disabled = function(cfg) return Glow.UsesBlizzardColor(cfg.activeGlowStyle, cfg.buffGlowDesign) end,
+      refresh = REFRESH_STYLE,
+      write = StoreGlowColor,
+    }),
+  }
+  _PCM_AddActiveBuffOptions(args, options, {
+    source = "source",
+    cooldownManager = "cdmBuff",
+    custom = "customBuff",
+  }, 10, {
+    source = "Buff source",
+    custom = "Custom buff",
+    customDesc = "Enter a player buff spell ID.",
+    cooldownManagerDesc = "You can select any available Cooldown Manager buff, even if it is not currently shown there. Shown buffs are listed first; buffs not currently shown are grey.",
+  }, IsInactive)
 
-  local function IsGlowColorDisabled(field)
-    local style = GetValue(field .. "Style", "NONE")
-    return style == "NONE" or Glow.UsesBlizzardColor(style, GetValue(field .. "Design"))
-  end
+  Glow.AddDesignOptions(args, "glow", 15, {
+    GetStyle = function()
+      local cfg = GetCfg()
+      if not cfg or IsGlowOff(cfg) then return "NONE" end
+      return cfg.activeGlowStyle ~= "NONE" and cfg.activeGlowStyle or "PIXEL"
+    end,
+    GetDesign = function() return options:GetValue("buffGlowDesign") end,
+    SetDesign = function(design) options:SetValue("buffGlowDesign", design, REFRESH_STYLE) end,
+    GetColor = function() return options:GetValue("activeGlowColor") end,
+    SetColor = function(color)
+      local cfg = GetCfg()
+      if not cfg then return end
+      StoreGlowColor(cfg, color)
+      RefreshStyle(cfg)
+    end,
+    GetThickness = function() return options:GetValue("buffGlowThickness") end,
+    SetThickness = function(value) options:SetValue("buffGlowThickness", value, REFRESH_STYLE) end,
+  })
+  _PCM_AddRefreshGlowOptions(args, 31, {
+    Get = function(key) return options:GetValue(key) end,
+    Set = function(key, value)
+      local cfg = GetCfg()
+      if cfg then cfg[key] = value end
+    end,
+    Refresh = function(styleChanged)
+      local cfg = GetCfg()
+      if styleChanged then
+        RebuildRuntime()
+      elseif cfg then
+        RefreshStyle(cfg)
+      end
+    end,
+    IsHidden = options:Condition(IsInactive),
+  })
 
-  local function AddGlowDesignOptions(args, field, defaultColor)
-    Glow.AddDesignOptions(args, "glow", 5, {
-      GetStyle = function() return GetValue(field .. "Style", "NONE") end,
-      GetDesign = function() return GetValue(field .. "Design") end,
-      SetDesign = function(design) SetValue(field .. "Design", design) end,
-      GetColor = function() return GetValue(field .. "Color", defaultColor) end,
-      SetColor = function(color) SetValue(field .. "Color", color) end,
+  return OptionsUtil.InlineGroup("When active", order, args, options:Condition(_PCM_IsButtonTracker))
+end
+
+-- Settings shared by every custom bar. tracker describes the bar:
+--   Get, Rebuild, RefreshBar(flags), RefreshNode, RefreshStyle(cfg), Delete
+--   kind, spellList, deleteText, widthMin, heightMin, heightMax
+--   modeKey: saved key for the fill or drain choice
+local function _PCM_BuildCustomBarGroups(tracker)
+  local InlineGroup = OptionsUtil.InlineGroup
+  local options = OptionsUtil.NewBuilder({
+    Get = tracker.Get,
+    Changed = function(refresh)
+      if refresh == REFRESH_TRACKER then
+        tracker.RefreshNode()
+      else
+        tracker.RefreshBar(refresh or REFRESH_STYLE)
+      end
+    end,
+  })
+  local IsButton = options:Condition(_PCM_IsButtonTracker)
+
+  local groups = {
+    general = InlineGroup("General", 10, {
+      enabled = options:Toggle("enabled", {
+        name = "Enable tracker",
+        order = 1,
+        default = true,
+        refresh = REFRESH_TRACKER,
+      }),
+      deleteBar = {
+        type = "execute",
+        name = "Delete tracker",
+        order = 3,
+        confirm = true,
+        confirmText = tracker.deleteText,
+        func = function()
+          wipe(_PCMValueCache)
+          tracker.Delete()
+          _PCM_RefreshCustomTrackerOptions(nil)
+        end,
+      },
+    }),
+    specializationSpells = _PCM_BuildSpecializationSpellGroup(tracker.Get, function()
+      return _PCM_GetCustomBarSpellList(tracker.spellList)
+    end, tracker.RefreshNode, 15),
+    icon = _PCM_BuildCustomIconGroup(tracker.Get, tracker.Rebuild, tracker.kind, 15),
+    visibility = InlineGroup("Visibility", 20, {
+      hideOutOfCombat = options:Toggle("hideOutOfCombat", {
+        name = "Hide out of combat",
+        order = 22,
+        refresh = REFRESH_VISIBILITY,
+      }),
+      outOfCombatAlpha = options:Range("outOfCombatAlpha", {
+        name = "Out-of-combat opacity",
+        order = 23,
+        min = 0,
+        max = 100,
+        refresh = REFRESH_VISIBILITY,
+        disabled = function(cfg) return cfg.hideOutOfCombat ~= true end,
+      }),
+    }, IsButton),
+    barLayout = InlineGroup("Bar Size & Layout", 30, {
+      width = options:Range("width", {
+        name = "Total width",
+        order = 30,
+        min = tracker.widthMin,
+        max = 600,
+        refresh = REFRESH_LAYOUT,
+      }),
+      height = options:Range("height", {
+        name = "Bar height",
+        order = 31,
+        min = tracker.heightMin,
+        max = tracker.heightMax,
+        refresh = REFRESH_LAYOUT,
+      }),
+      orientation = options:Select("orientation", {
+        name = "Orientation",
+        order = 32,
+        values = { horizontal = "Horizontal", vertical = "Vertical" },
+        refresh = REFRESH_LAYOUT,
+        write = function(cfg, value)
+          cfg.orientation = value
+          cfg.fillDirection = value == "vertical" and "UP" or "RIGHT"
+          if cfg.iconAnchor then
+            cfg.iconAnchor = value == "vertical" and "top" or "left"
+          end
+        end,
+      }),
+      fillDirection = options:Select("fillDirection", {
+        name = "Direction",
+        order = 34,
+        values = function(cfg)
+          if cfg and cfg.orientation == "vertical" then
+            return { UP = "Up", DOWN = "Down" }
+          end
+          return { LEFT = "Left", RIGHT = "Right" }
+        end,
+      }),
+    }, IsButton),
+    barDesign = InlineGroup("Bar Design", 40, {}, IsButton),
+    whenActive = _PCM_BuildCustomBarBuffGlowGroup(tracker.Get, tracker.Rebuild, tracker.RefreshStyle, 47),
+    fontSettings = InlineGroup("Font Settings", 60, {
+      showText = options:Toggle("showText", { name = "Show text", order = 59, default = true }),
+    }, IsButton),
+  }
+
+  if tracker.modeKey then
+    groups.barLayout.args.barMode = options:Select(tracker.modeKey, {
+      name = "Bar mode",
+      order = 33,
+      values = { fill = "Fill", drain = "Drain" },
     })
   end
 
-  local readyAlpha = {
-    type = "range",
-    name = chargeKind and "Full-charge opacity" or "Ready opacity",
-    order = 1,
-    min = 0,
-    max = 100,
-    step = 1,
-    get = function() return GetValue("readyAlpha", 100) end,
-    set = function(_, value) SetValue("readyAlpha", value) end,
-  }
-  local desaturateReady = {
-    type = "toggle",
-    name = chargeKind and "Grayscale at full charges" or "Grayscale while ready",
-    order = 2,
-    get = function() return GetValue("desaturateReady", false) == true end,
-    set = function(_, value) SetValue("desaturateReady", value == true) end,
-  }
-  local readyGlow = {
-    type = "select",
-    name = chargeKind and "Full-charge glow" or "Ready glow",
-    order = 3,
-    values = Glow.GetStyleValues(true),
-    get = function() return GetGlowStyle("readyGlow") end,
-    set = function(_, value) SetGlowStyle("readyGlow", value) end,
-  }
-  local readyGlowColor = {
-    type = "color",
-    name = chargeKind and "Full-charge glow color" or "Ready glow color",
-    order = 4,
-    hasAlpha = true,
-    disabled = function() return IsGlowColorDisabled("readyGlow") end,
-    get = function()
-      local color = GetValue("readyGlowColor", { 0.25, 0.75, 1, 1 })
-      return color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a
-    end,
-    set = function(_, r, g, b, a)
-      SetValue("readyGlowColor", { r, g, b, a or 1 })
-    end,
-  }
-
-  local cooldownAlpha = {
-    type = "range",
-    name = chargeKind and "Recharging opacity" or "On cooldown opacity",
-    order = 1,
-    min = 0,
-    max = 100,
-    step = 1,
-    get = function() return GetValue("onCooldownAlpha", 100) end,
-    set = function(_, value) SetValue("onCooldownAlpha", value) end,
-  }
-  local desaturateCooldown = {
-    type = "toggle",
-    name = chargeKind and "Grayscale while recharging" or "Grayscale on cooldown",
-    order = 2,
-    get = function() return GetValue("desaturateCooldown", false) == true end,
-    set = function(_, value) SetValue("desaturateCooldown", value == true) end,
-  }
-  local cooldownGlow = {
-    type = "select",
-    name = chargeKind and "Recharging glow" or "Cooldown glow",
-    order = 3,
-    values = Glow.GetStyleValues(true),
-    get = function() return GetGlowStyle("cooldownGlow") end,
-    set = function(_, value) SetGlowStyle("cooldownGlow", value) end,
-  }
-  local cooldownGlowColor = {
-    type = "color",
-    name = chargeKind and "Recharging glow color" or "Cooldown glow color",
-    order = 4,
-    hasAlpha = true,
-    disabled = function() return IsGlowColorDisabled("cooldownGlow") end,
-    get = function()
-      local color = GetValue("cooldownGlowColor", { 1, 0.55, 0.1, 1 })
-      return color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a
-    end,
-    set = function(_, r, g, b, a)
-      SetValue("cooldownGlowColor", { r, g, b, a or 1 })
-    end,
-  }
-
-  local groups = {
-    ready = {
-      type = "group",
-      name = chargeKind and "At full charges" or "When ready",
-      order = order or 45,
-      inline = true,
-      hidden = Hidden,
-      args = {
-        alpha = readyAlpha,
-        desaturate = desaturateReady,
-        glow = readyGlow,
-        glowColor = readyGlowColor,
-      },
-    },
-    cooldown = {
-      type = "group",
-      name = chargeKind and "When recharging" or "When on CD",
-      order = (order or 45) + 1,
-      inline = true,
-      hidden = Hidden,
-      args = {
-        alpha = cooldownAlpha,
-        desaturate = desaturateCooldown,
-        glow = cooldownGlow,
-        glowColor = cooldownGlowColor,
-      },
-    },
-  }
-  AddGlowDesignOptions(groups.ready.args, "readyGlow", { 0.25, 0.75, 1, 1 })
-  AddGlowDesignOptions(groups.cooldown.args, "cooldownGlow", { 1, 0.55, 0.1, 1 })
-  return groups
+  return groups, options
 end
 
-local function _PCM_BuildSpellBarLeafArgs(id)
-  local flat = {}
+-- Settings shared by the cooldown and charge bars.
+local function _PCM_BuildCooldownBarGroups(tracker)
+  local groups, options = _PCM_BuildCustomBarGroups(tracker)
 
-  local function GetCfg()
-    local CM, root, cfg = _PCM_GetSpellBarById(id)
-    return CM, root, cfg
-  end
-
-  local function RebuildRuntime()
-    Cooldowns:SpellBars_Rebuild()
-  end
-
-  local function IsButtonTracker()
-    local _, _, cfg = GetCfg()
-    return cfg and cfg.presentation == "BUTTON" or false
-  end
-
-  local function RefreshRuntime(flags)
-    Cooldowns:SpellBars_RefreshBar(id, flags)
-    ns.FrameUtil.RefreshSmartSnapState("PCM_SpellBar_" .. tostring(id))
-  end
-
-  local function RefreshNodeName()
-    RebuildRuntime()
-    _PCM_RefreshCustomTrackerOptions("spell:" .. tostring(id))
-  end
-
-  flat.enabled = {
-    type = "toggle",
-    name = "Enable tracker",
-    order = 1,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.enabled ~= false or false
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.enabled = not not v
-      RefreshNodeName()
-    end,
-  }
-
-  flat.deleteBar = {
-    type = "execute",
-    name = "Delete tracker",
-    order = 3,
-
-    confirm = true,
-    confirmText = "Delete this cooldown tracker?",
-    func = function()
-      local CM, root, cfg = GetCfg()
-
-      wipe(_PCMValueCache)
-
-      CM:Enable()
-      CM:SpellBars_DeleteBar(id)
-
-      _PCM_RefreshCustomTrackerOptions(nil)
-    end,
-  }
-
-  flat.specializationSpells = _PCM_BuildSpecializationSpellGroup(
-    GetCfg,
-    function()
-      return _PCM_GetCustomBarSpellList("cooldown")
-    end,
-    RefreshNodeName,
-    15
-  )
-
-  flat.showIcon = {
-    type = "toggle",
-    name = "Show icon beside bar",
-    order = 21,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.showIcon == true or false
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.showIcon = not not v
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.hideOutOfCombat = {
-    type = "toggle",
-    name = "Hide out of combat",
-    order = 22,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.hideOutOfCombat == true or false
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.hideOutOfCombat = not not v
-      if cfg.outOfCombatAlpha == nil then
-        cfg.outOfCombatAlpha = 0
-      end
-      RefreshRuntime({ visibility = true })
-    end,
-  }
-
-  flat.outOfCombatAlpha = {
-    type = "range",
-    name = "Out-of-combat opacity",
-    order = 23,
-    min = 0,
-    max = 100,
-    step = 1,
-
-    disabled = function()
-      local CM, root, cfg = GetCfg()
-      return not (cfg and cfg.hideOutOfCombat == true)
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.outOfCombatAlpha or 0
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      if v < 0 then v = 0 end
-      if v > 100 then v = 100 end
-      cfg.outOfCombatAlpha = v
-      RefreshRuntime({ visibility = true })
-    end,
-  }
-
-  flat.width = {
-    type = "range",
-    name = "Total width",
-    order = 30,
-    min = 80,
-    max = 600,
-    step = 1,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.width or 250
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.width = v
-      RefreshRuntime({ presentation = true, layout = true })
-    end,
-  }
-
-  flat.height = {
-    type = "range",
-    name = "Bar height",
-    order = 31,
-    min = 6,
-    max = 40,
-    step = 1,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.height or 25
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.height = v
-      RefreshRuntime({ presentation = true, layout = true })
-    end,
-  }
-
-  flat.orientation = {
-    type = "select",
-    name = "Orientation",
-    order = 32,
-    values = {
-      horizontal = "Horizontal",
-      vertical = "Vertical",
-    },
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.orientation == "vertical" and "vertical" or "horizontal"
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.orientation = value == "vertical" and "vertical" or "horizontal"
-      cfg.fillDirection = cfg.orientation == "vertical" and "UP" or "RIGHT"
-      cfg.iconAnchor = cfg.orientation == "vertical" and "top" or "left"
-      RefreshRuntime({ presentation = true, layout = true })
-    end,
-  }
-
-  flat.barMode = {
-    type = "select",
-    name = "Bar mode",
-    order = 33,
-    values = {
-      fill = "Fill",
-      drain = "Drain",
-    },
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.direction == "drain" and "drain" or "fill"
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.direction = value == "drain" and "drain" or "fill"
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.fillDirection = {
-    type = "select",
-    name = "Direction",
-    order = 34,
-    values = function()
-      local CM, root, cfg = GetCfg()
-      if cfg and cfg.orientation == "vertical" then
-        return { UP = "Up", DOWN = "Down" }
-      end
-      return { LEFT = "Left", RIGHT = "Right" }
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      if not cfg then return "RIGHT" end
-      if cfg.orientation == "vertical" then
-        return cfg.fillDirection == "DOWN" and "DOWN" or "UP"
-      end
-      return cfg.fillDirection == "LEFT" and "LEFT" or "RIGHT"
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      if cfg.orientation == "vertical" then
-        cfg.fillDirection = value == "DOWN" and "DOWN" or "UP"
-      else
-        cfg.fillDirection = value == "LEFT" and "LEFT" or "RIGHT"
-      end
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.texture = {
-    type = "select",
-    name = "Bar texture",
-    order = 35,
-
-    values = function()
-      return OptionsUtil.BuildStatusbarValues(false)
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.texture or "Pleebar"
-    end,
-    set = function(_, key)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.texture = key
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.useClassColor = {
-    type = "toggle",
+  groups.visibility.args.showIcon = options:Toggle("showIcon", { name = "Show icon beside bar", order = 21 })
+  groups.barLayout.args.texture = options:Texture("texture", { name = "Bar texture", order = 35 })
+  groups.barDesign.args.useClassColor = options:Toggle("useClassColor", {
     name = "Use class color",
     order = 40,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.useClassColor == true or false
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.useClassColor = not not v
-      if cfg.useClassColor then
+    write = function(cfg, value)
+      cfg.useClassColor = value
+      if value then
         local r, g, b = _PCM_GetPlayerClassColor()
         cfg.barColor = { r, g, b, 1 }
       end
-      RefreshRuntime({ presentation = true })
     end,
-  }
-
-  flat.barColor = {
-    type = "color",
+  })
+  groups.barDesign.args.barColor = options:Color("barColor", {
     name = "Bar color",
     order = 41,
-    hasAlpha = true,
-
-    disabled = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.useClassColor == true or false
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return UnpackColor(cfg and cfg.barColor, { 1, 1, 1, 1 })
-    end,
-    set = function(_, r, g, b, a)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
+    disabled = function(cfg) return cfg.useClassColor == true end,
+    write = function(cfg, color)
       cfg.useClassColor = false
-      cfg.barColor = { r, g, b, a or 1 }
-      RefreshRuntime({ presentation = true })
+      cfg.barColor = color
     end,
-  }
+  })
+  groups.whenReady, groups.whenCooldown = _PCM_BuildCustomBarStateGroups(tracker.Get, tracker.Rebuild, tracker.kind == "charge")
 
-  flat.borderColor = {
-    type = "color",
-    name = "Border color",
-    order = 42,
-    hasAlpha = true,
+  local fontArgs = groups.fontSettings.args
+  fontArgs.fontSize = options:Range("fontSize", { name = "Font size", order = 60, min = 8, max = 28 })
+  fontArgs.font = options:Font("font", { name = "Timer font", order = 61 })
+  fontArgs.fontOutline = options:ThemeOutline("fontOutline", { name = "Font outline", order = 62 })
+  fontArgs.fontColor = options:Color("fontColor", { name = "Font color", order = 63 })
 
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return UnpackColor(cfg and cfg.borderColor, { 0.12, 0.12, 0.12, 0.955 })
-    end,
-    set = function(_, r, g, b, a)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.borderColor = { r, g, b, a or 1 }
-      RefreshRuntime({ presentation = true })
-    end,
-  }
+  return groups, options
+end
 
-  flat.borderSize = {
-    type = "range",
-    name = "Border thickness",
-    order = 43,
-    min = 0,
-    max = 6,
-    step = 1,
+local function _PCM_BuildSpellBarLeafArgs(id)
+  local groups, options = _PCM_BuildCooldownBarGroups({
+    kind = "cooldown",
+    spellList = "cooldown",
+    deleteText = "Delete this cooldown tracker?",
+    widthMin = 80,
+    heightMin = 6,
+    heightMax = 40,
+    modeKey = "direction",
+    Get = function() return _PCM_GetSpellBarById(id) end,
+    Rebuild = function() Cooldowns:SpellBars_Rebuild() end,
+    RefreshBar = function(flags)
+      Cooldowns:SpellBars_RefreshBar(id, flags)
+      ns.FrameUtil.RefreshSmartSnapState("PCM_SpellBar_" .. tostring(id))
+    end,
+    RefreshNode = function()
+      Cooldowns:SpellBars_Rebuild()
+      _PCM_RefreshCustomTrackerOptions("spell:" .. tostring(id))
+    end,
+    RefreshStyle = function(cfg)
+      PCMPresentation.RefreshCustomBarBuffGlowStyle("cooldown:" .. tostring(id), cfg)
+    end,
+    Delete = function()
+      Cooldowns:Enable()
+      Cooldowns:SpellBars_DeleteBar(id)
+    end,
+  })
 
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.borderSize or 2
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.borderSize = value
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.backgroundColor = {
-    type = "color",
-    name = "Background color",
-    order = 44,
-    hasAlpha = true,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return UnpackColor(cfg and cfg.backgroundColor, { 0.12, 0.12, 0.12, 0.955 })
-    end,
-    set = function(_, r, g, b, a)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.backgroundColor = { r, g, b, a or 1 }
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.showText = {
-    type = "toggle",
-    name = "Show text",
-    order = 59,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.showText ~= false or false
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.showText = value == true
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.fontSize = {
-    type = "range",
-    name = "Font size",
-    order = 60,
-    min = 8,
-    max = 28,
-    step = 1,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.fontSize or 14
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.fontSize = v
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.font = {
-    type = "select",
-    dialogControl = "LSM30_Font",
-    name = "Timer font",
-    order = 61,
-    values = function()
-      return OptionsUtil.BuildFontValues(false, "Use theme default", "")
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.font or "PleebUI"
-    end,
-    set = function(_, key)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.font = key ~= "" and key or nil
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.fontOutline = {
-    type = "select",
-    name = "Font outline",
-    order = 62,
-    values = function()
-      return OptionsUtil.BuildOutlineValues(true, "Use theme default", "")
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.fontOutline or ""
-    end,
-    set = function(_, key)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.fontOutline = key ~= "" and key or nil
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.fontColor = {
-    type = "color",
-    name = "Font color",
-    order = 63,
-    hasAlpha = true,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return UnpackColor(cfg and cfg.fontColor, { 1, 1, 1, 1 })
-    end,
-    set = function(_, r, g, b, a)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.fontColor = { r, g, b, a or 1 }
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.iconAnchor = {
-    type = "select",
+  groups.barLayout.args.iconAnchor = options:Select("iconAnchor", {
     name = "Icon position",
     order = 35,
-    values = function()
-      local CM, root, cfg = GetCfg()
+    refresh = REFRESH_LAYOUT,
+    values = function(cfg)
       if cfg and cfg.orientation == "vertical" then
         return { top = "Top", bottom = "Bottom" }
       end
       return { left = "Left", right = "Right" }
     end,
-    disabled = function()
-      local CM, root, cfg = GetCfg()
-      return not (cfg and cfg.showIcon == true)
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.iconAnchor or "left"
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.iconAnchor = value
-      RefreshRuntime({ presentation = true, layout = true })
-    end,
-  }
+    disabled = function(cfg) return cfg.showIcon ~= true end,
+  })
 
-  local stateGroups = _PCM_BuildCustomBarStateGroups(GetCfg, RebuildRuntime, false, 45)
+  local designArgs = groups.barDesign.args
+  designArgs.borderColor = options:Color("borderColor", {
+    name = "Border color",
+    order = 42,
+    default = { 0.12, 0.12, 0.12, 0.955 },
+  })
+  designArgs.borderSize = options:Range("borderSize", {
+    name = "Border thickness",
+    order = 43,
+    default = 2,
+    min = 0,
+    max = 6,
+  })
+  designArgs.backgroundColor = options:Color("backgroundColor", {
+    name = "Background color",
+    order = 44,
+    default = { 0.12, 0.12, 0.12, 0.955 },
+  })
 
-  return {
-    general = {
-      type = "group",
-      name = "General",
-      order = 10,
-      inline = true,
-      args = {
-        enabled = flat.enabled,
-        deleteBar = flat.deleteBar,
-      },
-    },
-    specializationSpells = flat.specializationSpells,
-    icon = _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, "cooldown", 15),
-    visibility = {
-      type = "group",
-      name = "Visibility",
-      order = 20,
-      inline = true,
-      hidden = IsButtonTracker,
-      args = {
-        showIcon = flat.showIcon,
-        hideOutOfCombat = flat.hideOutOfCombat,
-        outOfCombatAlpha = flat.outOfCombatAlpha,
-      },
-    },
-    barLayout = {
-      type = "group",
-      name = "Bar Size & Layout",
-      order = 30,
-      inline = true,
-      hidden = IsButtonTracker,
-      args = {
-        width = flat.width,
-        height = flat.height,
-        orientation = flat.orientation,
-        barMode = flat.barMode,
-        fillDirection = flat.fillDirection,
-        texture = flat.texture,
-        iconAnchor = flat.iconAnchor,
-      },
-    },
-    barDesign = {
-      type = "group",
-      name = "Bar Design",
-      order = 40,
-      inline = true,
-      hidden = IsButtonTracker,
-      args = {
-        useClassColor = flat.useClassColor,
-        barColor = flat.barColor,
-        borderSize = flat.borderSize,
-        borderColor = flat.borderColor,
-        backgroundColor = flat.backgroundColor,
-      },
-    },
-    whenReady = stateGroups.ready,
-    whenCooldown = stateGroups.cooldown,
-    whenActive = _PCM_BuildCustomBarBuffGlowGroup(
-      GetCfg,
-      RebuildRuntime,
-      "cooldown:" .. tostring(id),
-      47
-    ),
-    fontSettings = {
-      type = "group",
-      name = "Font Settings",
-      order = 60,
-      inline = true,
-      hidden = IsButtonTracker,
-      args = {
-        showText = flat.showText,
-        fontSize = flat.fontSize,
-        font = flat.font,
-        fontOutline = flat.fontOutline,
-        fontColor = flat.fontColor,
-      },
-    },
-  }
+  return groups
 end
 
 local function _PCM_GetChargeCooldownBarById(id)
-  local CM = Cooldowns
-  local root = CM:GetCooldownStackBarsDB()
-
-  local cfg = root[id]
+  local cfg = Cooldowns:GetCooldownStackBarsDB()[id]
   if cfg then
-    CM.NormalizeCooldownStackBarEntry(cfg, id)
+    Cooldowns.NormalizeCooldownStackBarEntry(cfg, id)
   end
+  return cfg
+end
 
-  return CM, root, cfg
+local CHARGE_SLOT_COLORS = {
+  { 0.8, 0.2, 0.2, 1 },
+  { 0.8, 0.8, 0.2, 1 },
+  { 0.2, 0.8, 0.2, 1 },
+  { 0.2, 0.6, 0.8, 1 },
+  { 0.6, 0.2, 0.8, 1 },
+}
+
+local function _PCM_GetLiveMaxCharges(cfg)
+  local spellID = cfg and Cooldowns.GetTrackedSpellIDForCurrentSpec(cfg)
+  local chargeInfo = spellID and C_Spell.GetSpellCharges(spellID)
+  if _G.issecretvalue(chargeInfo) or not chargeInfo then
+    return 2
+  end
+  return Clamp(chargeInfo.maxCharges, 1, 60)
 end
 
 local function _PCM_BuildChargeCooldownBarLeafArgs(id)
-  local flat = {}
+  local groups, options = _PCM_BuildCooldownBarGroups({
+    kind = "charge",
+    spellList = "cooldown",
+    deleteText = "Delete this charge cooldown tracker?",
+    widthMin = 80,
+    heightMin = 6,
+    heightMax = 40,
+    modeKey = "durationBarFillMode",
+    Get = function() return _PCM_GetChargeCooldownBarById(id) end,
+    Rebuild = function() Cooldowns:CooldownStackBars_Rebuild() end,
+    RefreshBar = function(flags)
+      Cooldowns:CooldownStackBars_RefreshBar(id, flags)
+      ns.FrameUtil.RefreshSmartSnapState("PCMChargeCooldownBar:" .. tostring(id))
+    end,
+    RefreshNode = function()
+      Cooldowns:CooldownStackBars_Rebuild()
+      _PCM_RefreshCustomTrackerOptions("chargeSpell:" .. tostring(id))
+    end,
+    RefreshStyle = function(cfg)
+      PCMPresentation.RefreshCustomBarBuffGlowStyle("charge:" .. tostring(id), cfg)
+    end,
+    Delete = function()
+      Cooldowns:Enable()
+      Cooldowns:CooldownStackBars_DeleteBar(id)
+    end,
+  })
 
-  local function GetCfg()
-    local CM, root, cfg = _PCM_GetChargeCooldownBarById(id)
-    return CM, root, cfg
+  local function HasNoSlotBorder(cfg)
+    return cfg.showSlotBorder ~= true
   end
 
-  local function RebuildRuntime()
-    Cooldowns:CooldownStackBars_Rebuild()
-  end
-
-  local function IsButtonTracker()
-    local _, _, cfg = GetCfg()
-    return cfg and cfg.presentation == "BUTTON" or false
-  end
-
-  local function RefreshRuntime(flags)
-    Cooldowns:CooldownStackBars_RefreshBar(id, flags)
-    ns.FrameUtil.RefreshSmartSnapState("PCMChargeCooldownBar:" .. tostring(id))
-  end
-
-  local function RefreshNodeName()
-    RebuildRuntime()
-    _PCM_RefreshCustomTrackerOptions("chargeSpell:" .. tostring(id))
-  end
-
-  local function GetLiveMaxCharges()
-    local CM, root, cfg = GetCfg()
-    local spellID = cfg and CM.GetTrackedSpellIDForCurrentSpec(cfg) or nil
-    local chargeInfo = spellID and C_Spell.GetSpellCharges(spellID) or nil
-    if _G.issecretvalue(chargeInfo) or not chargeInfo then
-      return 2
-    end
-
-    return Clamp(chargeInfo.maxCharges, 1, 60)
-  end
-
-  flat.enabled = {
-    type = "toggle",
-    name = "Enable tracker",
-    order = 1,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.enabled ~= false or false
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.enabled = not not v
-      RefreshNodeName()
-    end,
-  }
-
-  flat.deleteBar = {
-    type = "execute",
-    name = "Delete tracker",
-    order = 3,
-
-    confirm = true,
-    confirmText = "Delete this charge cooldown tracker?",
-    func = function()
-      local CM, root, cfg = GetCfg()
-
-      wipe(_PCMValueCache)
-
-      CM:Enable()
-      CM:CooldownStackBars_DeleteBar(id)
-
-      _PCM_RefreshCustomTrackerOptions(nil)
-    end,
-  }
-
-  flat.specializationSpells = _PCM_BuildSpecializationSpellGroup(
-    GetCfg,
-    function()
-      return _PCM_GetCustomBarSpellList("cooldown")
-    end,
-    RefreshNodeName,
-    15
-  )
-
-  flat.showIcon = {
-    type = "toggle",
-    name = "Show icon beside bar",
-    order = 21,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.showIcon == true or false
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.showIcon = not not v
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.hideOutOfCombat = {
-    type = "toggle",
-    name = "Hide out of combat",
-    order = 22,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.hideOutOfCombat == true or false
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.hideOutOfCombat = not not v
-      if cfg.outOfCombatAlpha == nil then
-        cfg.outOfCombatAlpha = 0
-      end
-      RefreshRuntime({ visibility = true })
-    end,
-  }
-
-  flat.outOfCombatAlpha = {
-    type = "range",
-    name = "Out-of-combat opacity",
-    order = 23,
-    min = 0,
-    max = 100,
-    step = 1,
-
-    disabled = function()
-      local CM, root, cfg = GetCfg()
-      return not (cfg and cfg.hideOutOfCombat == true)
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.outOfCombatAlpha or 0
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      if v < 0 then v = 0 end
-      if v > 100 then v = 100 end
-      cfg.outOfCombatAlpha = v
-      RefreshRuntime({ visibility = true })
-    end,
-  }
-
-  flat.width = {
-    type = "range",
-    name = "Total width",
-    order = 30,
-    min = 80,
-    max = 600,
-    step = 1,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.width or 250
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.width = v
-      RefreshRuntime({ presentation = true, layout = true })
-    end,
-  }
-
-  flat.height = {
-    type = "range",
-    name = "Bar height",
-    order = 31,
-    min = 6,
-    max = 40,
-    step = 1,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.height or 25
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.height = v
-      RefreshRuntime({ presentation = true, layout = true })
-    end,
-  }
-
-  flat.orientation = {
-    type = "select",
-    name = "Orientation",
-    order = 32,
-    values = {
-      horizontal = "Horizontal",
-      vertical = "Vertical",
-    },
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.orientation == "vertical" and "vertical" or "horizontal"
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.orientation = value == "vertical" and "vertical" or "horizontal"
-      cfg.fillDirection = cfg.orientation == "vertical" and "UP" or "RIGHT"
-      RefreshRuntime({ presentation = true, layout = true })
-    end,
-  }
-
-  flat.barMode = {
-    type = "select",
-    name = "Bar mode",
-    order = 33,
-    values = {
-      fill = "Fill",
-      drain = "Drain",
-    },
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.durationBarFillMode == "drain" and "drain" or "fill"
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.durationBarFillMode = value == "drain" and "drain" or "fill"
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.fillDirection = {
-    type = "select",
-    name = "Direction",
-    order = 34,
-    values = function()
-      local CM, root, cfg = GetCfg()
-      if cfg and cfg.orientation == "vertical" then
-        return { UP = "Up", DOWN = "Down" }
-      end
-      return { LEFT = "Left", RIGHT = "Right" }
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      if not cfg then return "RIGHT" end
-      if cfg.orientation == "vertical" then
-        return cfg.fillDirection == "DOWN" and "DOWN" or "UP"
-      end
-      return cfg.fillDirection == "LEFT" and "LEFT" or "RIGHT"
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      if cfg.orientation == "vertical" then
-        cfg.fillDirection = value == "DOWN" and "DOWN" or "UP"
-      else
-        cfg.fillDirection = value == "LEFT" and "LEFT" or "RIGHT"
-      end
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.texture = {
-    type = "select",
-    name = "Bar texture",
-    order = 35,
-
-    values = function()
-      return OptionsUtil.BuildStatusbarValues(false)
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.texture or "Pleebar"
-    end,
-    set = function(_, key)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.texture = key
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.showText = {
-    type = "toggle",
-    name = "Show text",
-    order = 32,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.showText ~= false or false
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.showText = value == true
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.font = {
-    type = "select",
-    dialogControl = "LSM30_Font",
-    name = "Timer font",
-    order = 33,
-
-    values = function()
-      return OptionsUtil.BuildFontValues(false, "Use theme default", "")
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      local v = cfg and cfg.font
-      if v == nil or v == "" then
-        return "PleebUI"
-      end
-      return v
-    end,
-    set = function(_, key)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.font = key
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.fontSize = {
-    type = "range",
-    name = "Font size",
-    order = 34,
-    min = 8,
-    max = 28,
-    step = 1,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.fontSize or 14
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.fontSize = value
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.fontOutline = {
-    type = "select",
-    name = "Font outline",
-    order = 35,
-    values = function()
-      return OptionsUtil.BuildOutlineValues(true, "Use theme default", "")
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.fontOutline or ""
-    end,
-    set = function(_, key)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.fontOutline = key ~= "" and key or nil
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.fontColor = {
-    type = "color",
-    name = "Font color",
-    order = 36,
-    hasAlpha = true,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return UnpackColor(cfg and cfg.fontColor, { 1, 1, 1, 1 })
-    end,
-    set = function(_, r, g, b, a)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.fontColor = { r, g, b, a or 1 }
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.useClassColor = {
-    type = "toggle",
-    name = "Use class color",
-    order = 40,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.useClassColor == true or false
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.useClassColor = not not v
-      if cfg.useClassColor then
-        local r, g, b = _PCM_GetPlayerClassColor()
-        cfg.barColor = { r, g, b, 1 }
-      end
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.barColor = {
-    type = "color",
-    name = "Bar color",
-    order = 41,
-    hasAlpha = true,
-
-    disabled = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.useClassColor == true or false
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return UnpackColor(cfg and cfg.barColor, { 1, 1, 1, 1 })
-    end,
-    set = function(_, r, g, b, a)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.useClassColor = false
-      cfg.barColor = { r, g, b, a or 1 }
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.showSlotBorder = {
-    type = "toggle",
-    name = "Show slot borders",
-    order = 43,
-
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.showSlotBorder == true or false
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.showSlotBorder = not not v
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.slotBorderThickness = {
-    type = "range",
+  local designArgs = groups.barDesign.args
+  designArgs.showSlotBorder = options:Toggle("showSlotBorder", { name = "Show slot borders", order = 43 })
+  designArgs.slotBorderThickness = options:Range("slotBorderThickness", {
     name = "Slot border thickness",
     order = 44,
     min = 0,
     max = 5,
-    step = 1,
-
-    disabled = function()
-      local CM, root, cfg = GetCfg()
-      return not (cfg and cfg.showSlotBorder == true)
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.slotBorderThickness or 1
-    end,
-    set = function(_, v)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      if v < 0 then v = 0 end
-      if v > 5 then v = 5 end
-      cfg.slotBorderThickness = v
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.slotBorderColor = {
-    type = "color",
+    disabled = HasNoSlotBorder,
+  })
+  designArgs.slotBorderColor = options:Color("slotBorderColor", {
     name = "Slot border color",
     order = 45,
-    hasAlpha = true,
-
-    disabled = function()
-      local CM, root, cfg = GetCfg()
-      return not (cfg and cfg.showSlotBorder == true)
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return UnpackColor(cfg and cfg.slotBorderColor, { 0, 0, 0, 1 })
-    end,
-    set = function(_, r, g, b, a)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.slotBorderColor = { r, g, b, a or 1 }
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.slotSpacing = {
-    type = "range",
-    name = "Slot spacing",
-    order = 46,
-    min = 0,
-    max = 20,
-    step = 1,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.slotSpacing or 0
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.slotSpacing = value
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.slotBackgroundColor = {
-    type = "color",
-    name = "Slot background color",
-    order = 47,
-    hasAlpha = true,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return UnpackColor(cfg and cfg.slotBackgroundColor, { 0.12, 0.12, 0.12, 0.95 })
-    end,
-    set = function(_, r, g, b, a)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.slotBackgroundColor = { r, g, b, a or 1 }
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.opacity = {
-    type = "range",
+    disabled = HasNoSlotBorder,
+  })
+  designArgs.slotSpacing = options:Range("slotSpacing", { name = "Slot spacing", order = 46, min = 0, max = 20 })
+  designArgs.slotBackgroundColor = options:Color("slotBackgroundColor", { name = "Slot background color", order = 47 })
+  designArgs.opacity = options:Range("opacity", {
     name = "Bar opacity",
     order = 48,
     min = 0,
     max = 100,
-    step = 1,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return math.floor((cfg and cfg.opacity or 1) * 100 + 0.5)
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.opacity = value / 100
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.useDifferentFullColor = {
-    type = "toggle",
+    read = function(cfg) return math.floor(cfg.opacity * 100 + 0.5) end,
+    write = function(cfg, value) cfg.opacity = value / 100 end,
+  })
+  designArgs.useDifferentFullColor = options:Toggle("useDifferentFullColor", {
     name = "Use a different full-charge color",
     order = 49,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.useDifferentFullColor == true or false
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.useDifferentFullColor = value == true
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.fullChargeColor = {
-    type = "color",
+  })
+  designArgs.fullChargeColor = options:Color("fullChargeColor", {
     name = "Full-charge color",
     order = 50,
-    hasAlpha = true,
-    disabled = function()
-      local CM, root, cfg = GetCfg()
-      return not (cfg and cfg.useDifferentFullColor == true)
-    end,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return UnpackColor(cfg and cfg.fullChargeColor, cfg and cfg.barColor or { 1, 1, 1, 1 })
-    end,
-    set = function(_, r, g, b, a)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.fullChargeColor = { r, g, b, a or 1 }
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.rotateTexture = {
-    type = "select",
+    disabled = function(cfg) return cfg.useDifferentFullColor ~= true end,
+  })
+  designArgs.rotateTexture = options:Select("rotateTexture", {
     name = "Texture rotation",
     order = 51,
-    values = {
-      AUTO = "Automatic",
-      ON = "Always rotate",
-      OFF = "Never rotate",
-    },
-    get = function()
-      local CM, root, cfg = GetCfg()
-      if cfg and cfg.rotateTexture == true then return "ON" end
-      if cfg and cfg.rotateTexture == false then return "OFF" end
-      return "AUTO"
+    values = { AUTO = "Automatic", ON = "Always rotate", OFF = "Never rotate" },
+    read = function(cfg)
+      if cfg.rotateTexture == nil then return "AUTO" end
+      return cfg.rotateTexture and "ON" or "OFF"
     end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.rotateTexture = value == "ON" and true or value == "OFF" and false or nil
-      RefreshRuntime({ presentation = true })
+    write = function(cfg, value)
+      cfg.rotateTexture = nil
+      if value ~= "AUTO" then
+        cfg.rotateTexture = value == "ON"
+      end
     end,
-  }
-
-  flat.dynamicTextOnSlot = {
-    type = "toggle",
+  })
+  designArgs.dynamicTextOnSlot = options:Toggle("dynamicTextOnSlot", {
     name = "Follow the recharging slot",
     order = 52,
     hidden = ns.Client.IsRetail122,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.dynamicTextOnSlot ~= false or false
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.dynamicTextOnSlot = value == true
-      RefreshRuntime({ presentation = true })
-    end,
-  }
-
-  flat.usePerSlotColors = {
-    type = "toggle",
-    name = "Use per-slot colors",
-    order = 53,
-    get = function()
-      local CM, root, cfg = GetCfg()
-      return cfg and cfg.usePerSlotColors == true or false
-    end,
-    set = function(_, value)
-      local CM, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.usePerSlotColors = value == true
-      RefreshRuntime({ presentation = true })
-    end,
-  }
+  })
+  designArgs.usePerSlotColors = options:Toggle("usePerSlotColors", { name = "Use per-slot colors", order = 53 })
 
   local slotColorArgs = {}
-  local defaultSlotColors = {
-    { 0.8, 0.2, 0.2, 1 },
-    { 0.8, 0.8, 0.2, 1 },
-    { 0.2, 0.8, 0.2, 1 },
-    { 0.2, 0.6, 0.8, 1 },
-    { 0.6, 0.2, 0.8, 1 },
-  }
-
-  for index = 1, GetLiveMaxCharges() do
-    local slotIndex = index
-    local field = "chargeSlot" .. slotIndex .. "Color"
-    slotColorArgs[field] = {
-      type = "color",
-      name = "Slot " .. slotIndex .. " color",
-      order = slotIndex,
-      hasAlpha = true,
-      get = function()
-        local CM, root, cfg = GetCfg()
-        return UnpackColor(
-          cfg and cfg[field],
-          defaultSlotColors[slotIndex] or cfg and cfg.barColor or { 1, 1, 1, 1 }
-        )
-      end,
-      set = function(_, r, g, b, a)
-        local CM, root, cfg = GetCfg()
-        if not cfg then return end
-        cfg[field] = { r, g, b, a or 1 }
-        RefreshRuntime({ presentation = true })
-      end,
-    }
+  for index = 1, _PCM_GetLiveMaxCharges(_PCM_GetChargeCooldownBarById(id)) do
+    local key = "chargeSlot" .. index .. "Color"
+    slotColorArgs[key] = options:Color(key, {
+      name = "Slot " .. index .. " color",
+      order = index,
+      read = function(cfg) return cfg[key] or CHARGE_SLOT_COLORS[index] or cfg.barColor end,
+    })
   end
+  groups.slotColors = OptionsUtil.InlineGroup("Slot Colors", 45, slotColorArgs, options:Condition(function(cfg)
+    return _PCM_IsButtonTracker(cfg) or cfg.usePerSlotColors ~= true
+  end))
 
-  local stateGroups = _PCM_BuildCustomBarStateGroups(GetCfg, RebuildRuntime, true, 45)
-
-  return {
-    general = {
-      type = "group",
-      name = "General",
-      order = 10,
-      inline = true,
-      args = {
-        enabled = flat.enabled,
-        deleteBar = flat.deleteBar,
-      },
-    },
-    specializationSpells = flat.specializationSpells,
-    icon = _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, "charge", 15),
-    visibility = {
-      type = "group",
-      name = "Visibility",
-      order = 20,
-      inline = true,
-      hidden = IsButtonTracker,
-      args = {
-        showIcon = flat.showIcon,
-        hideOutOfCombat = flat.hideOutOfCombat,
-        outOfCombatAlpha = flat.outOfCombatAlpha,
-      },
-    },
-    barLayout = {
-      type = "group",
-      name = "Bar Size & Layout",
-      order = 30,
-      inline = true,
-      hidden = IsButtonTracker,
-      args = {
-        width = flat.width,
-        height = flat.height,
-        orientation = flat.orientation,
-        barMode = flat.barMode,
-        fillDirection = flat.fillDirection,
-        texture = flat.texture,
-      },
-    },
-    barDesign = {
-      type = "group",
-      name = "Bar Design",
-      order = 40,
-      inline = true,
-      hidden = IsButtonTracker,
-      args = {
-        useClassColor = flat.useClassColor,
-        barColor = flat.barColor,
-        showSlotBorder = flat.showSlotBorder,
-        slotBorderThickness = flat.slotBorderThickness,
-        slotBorderColor = flat.slotBorderColor,
-        slotSpacing = flat.slotSpacing,
-        slotBackgroundColor = flat.slotBackgroundColor,
-        opacity = flat.opacity,
-        useDifferentFullColor = flat.useDifferentFullColor,
-        fullChargeColor = flat.fullChargeColor,
-        rotateTexture = flat.rotateTexture,
-        dynamicTextOnSlot = flat.dynamicTextOnSlot,
-        usePerSlotColors = flat.usePerSlotColors,
-      },
-    },
-    slotColors = {
-      type = "group",
-      name = "Slot Colors",
-      order = 45,
-      inline = true,
-      hidden = function()
-        local CM, root, cfg = GetCfg()
-        return IsButtonTracker() or not (cfg and cfg.usePerSlotColors == true)
-      end,
-      args = slotColorArgs,
-    },
-    whenReady = stateGroups.ready,
-    whenCooldown = stateGroups.cooldown,
-    whenActive = _PCM_BuildCustomBarBuffGlowGroup(
-      GetCfg,
-      RebuildRuntime,
-      "charge:" .. tostring(id),
-      47
-    ),
-    fontSettings = {
-      type = "group",
-      name = "Font Settings",
-      order = 60,
-      inline = true,
-      hidden = IsButtonTracker,
-      args = {
-        showText = flat.showText,
-        font = flat.font,
-        fontSize = flat.fontSize,
-        fontOutline = flat.fontOutline,
-        fontColor = flat.fontColor,
-      },
-    },
-  }
+  return groups
 end
 
 local function _PCM_GetBuffBarById(id)
   local API = ns.Modules.PCM_BB
-  local root = API.GetStackBarsDB()
-
-  local cfg = root[id]
+  local cfg = API.GetStackBarsDB()[id]
   if cfg then
     API.EnsureStackBarDefaults(cfg, id)
   end
-
-  return API, root, cfg
+  return cfg
 end
 
 local function _PCM_RebuildBuffBarsRuntime()
@@ -6498,371 +4855,17 @@ local function _PCM_RebuildBuffBarsRuntime()
   ns.Modules.PCM_BB.RebuildCustomBars()
 end
 
-
-_PCM_BuildCustomBarBuffGlowGroup = function(GetCfg, RebuildRuntime, trackKey, order)
-  local function GetGlowConfig()
-    local _, _, cfg = GetCfg()
-    return cfg
-  end
-
-  local function IsAuraTracker(cfg)
-    return cfg and (cfg.kind == "duration" or cfg.kind == "stack") or false
-  end
-
-  local function IsGlowEnabled()
-    local cfg = GetGlowConfig()
-    if not cfg then
-      return false
-    end
-    if IsAuraTracker(cfg) then
-      return cfg.buffGlowEnabled == true
-    end
-    return cfg.activeAuraEnabled == true and cfg.activeGlowStyle ~= "NONE"
-  end
-
-  local function IsActiveAuraEnabled()
-    local cfg = GetGlowConfig()
-    return cfg and (IsAuraTracker(cfg) or cfg.activeAuraEnabled == true) or false
-  end
-
-  local function GetActiveGlowStyle()
-    if not IsGlowEnabled() then return "NONE" end
-    local style = GetGlowConfig().activeGlowStyle
-    return style ~= "NONE" and style or "PIXEL"
-  end
-
-  local function GetGlowSource()
-    local cfg = GetGlowConfig()
-    return cfg and cfg.buffGlowSource == "CUSTOM" and "CUSTOM" or "CDM"
-  end
-
-  local function RefreshGlowStyle()
-    local API, _, cfg, actualId = GetCfg()
-    if not cfg then
-      return
-    end
-    if cfg.kind == "duration" then
-      API.RefreshCustomBarStyle(actualId)
-    else
-      PCMPresentation.RefreshCustomBarBuffGlowStyle(trackKey, cfg)
-    end
-  end
-
-  local group = {
-    type = "group",
-    name = "When active",
-    order = order or 55,
-    inline = true,
-    hidden = function()
-      local cfg = GetGlowConfig()
-      return cfg and cfg.presentation == "BUTTON" or false
-    end,
-    args = {
-      showActive = {
-        type = "toggle",
-        name = "Show while aura is active",
-        order = 1,
-        hidden = function()
-          local cfg = GetGlowConfig()
-          return cfg and (cfg.kind == "duration" or cfg.kind == "stack") or false
-        end,
-        get = function() return IsActiveAuraEnabled() end,
-        set = function(_, value)
-          local cfg = GetGlowConfig()
-          if not cfg then return end
-          cfg.activeAuraEnabled = value == true
-          cfg.buffGlowEnabled = cfg.activeAuraEnabled and cfg.activeGlowStyle ~= "NONE"
-          RebuildRuntime()
-        end,
-      },
-      activeAlpha = {
-        type = "range",
-        name = "Active alpha",
-        order = 2,
-        min = 0,
-        max = 100,
-        step = 1,
-        hidden = function() return not IsActiveAuraEnabled() end,
-        get = function()
-          local cfg = GetGlowConfig()
-          return cfg and cfg.activeAlpha or 100
-        end,
-        set = function(_, value)
-          local cfg = GetGlowConfig()
-          if not cfg then return end
-          cfg.activeAlpha = value
-          RebuildRuntime()
-        end,
-      },
-      desaturateActive = {
-        type = "toggle",
-        name = "Grayscale while buff is active",
-        order = 3,
-        hidden = function() return not IsActiveAuraEnabled() end,
-        get = function()
-          local cfg = GetGlowConfig()
-          return cfg and cfg.desaturateActive == true or false
-        end,
-        set = function(_, value)
-          local cfg = GetGlowConfig()
-          if not cfg then return end
-          cfg.desaturateActive = value == true
-          RebuildRuntime()
-        end,
-      },
-      activeGlowStyle = {
-        type = "select",
-        name = "Active glow",
-        order = 4,
-        values = Glow.GetStyleValues(true),
-        hidden = function() return not IsActiveAuraEnabled() end,
-        get = function()
-          local cfg = GetGlowConfig()
-          return cfg and Glow.ResolveStyle(cfg.activeGlowStyle, cfg.buffGlowDesign) or "NONE"
-        end,
-        set = function(_, value)
-          local cfg = GetGlowConfig()
-          if not cfg then return end
-          cfg.activeGlowStyle, cfg.buffGlowDesign = Glow.StoreStyle(value, cfg.buffGlowDesign)
-          cfg.buffGlowEnabled = value ~= "NONE"
-            and (IsAuraTracker(cfg) or cfg.activeAuraEnabled == true)
-          RebuildRuntime()
-        end,
-      },
-      source = {
-        type = "select",
-        name = "Buff source",
-        order = 10,
-        values = {
-          CDM = "Buff from Cooldown Manager",
-          CUSTOM = "Custom buff",
-        },
-        hidden = function()
-          return not IsActiveAuraEnabled()
-        end,
-        get = function()
-          return GetGlowSource()
-        end,
-        set = function(_, value)
-          local cfg = GetGlowConfig()
-          if not cfg then return end
-          cfg.buffGlowSource = value == "CUSTOM" and "CUSTOM" or "CDM"
-          cfg.buffGlowSpellID = nil
-          RebuildRuntime()
-        end,
-      },
-      cdmBuff = {
-        type = "select",
-        name = "Buff from Cooldown Manager",
-        desc = "You can select any available Cooldown Manager buff, even if it is not currently shown there. Shown buffs are listed first; buffs not currently shown are grey.",
-        order = 11,
-        values = function()
-          local values = _PCM_GetCustomBarSpellList("aura")
-          return values
-        end,
-        sorting = function()
-          local _, sorting = _PCM_GetCustomBarSpellList("aura")
-          return sorting
-        end,
-        hidden = function()
-          return not IsActiveAuraEnabled() or GetGlowSource() ~= "CDM"
-        end,
-        get = function()
-          local cfg = GetGlowConfig()
-          local spellID = cfg and cfg.buffGlowSpellID
-          return spellID and tostring(spellID) or "none"
-        end,
-        set = function(_, value)
-          local cfg = GetGlowConfig()
-          if not cfg then return end
-          cfg.buffGlowSpellID = value ~= "none" and tonumber(value) or nil
-          RebuildRuntime()
-        end,
-      },
-      customBuff = {
-        type = "input",
-        name = "Custom buff",
-        desc = "Enter a player buff spell ID.",
-        order = 11,
-        hidden = function()
-          return not IsActiveAuraEnabled() or GetGlowSource() ~= "CUSTOM"
-        end,
-        validate = function(_, value)
-          if value == nil or value == "" then
-            return true
-          end
-
-          local spellID = tonumber(value)
-          if spellID and spellID > 0 and spellID == math.floor(spellID) then
-            return true
-          end
-
-          return "Enter a whole spell ID."
-        end,
-        get = function()
-          local cfg = GetGlowConfig()
-          return cfg and cfg.buffGlowSpellID and tostring(cfg.buffGlowSpellID) or ""
-        end,
-        set = function(_, value)
-          local cfg = GetGlowConfig()
-          if not cfg then return end
-          local spellID = tonumber(value)
-          cfg.buffGlowSpellID = spellID and math.floor(spellID) or nil
-          RebuildRuntime()
-        end,
-      },
-      hideViewerIcon = {
-        type = "toggle",
-        name = "Hide from Buff Icons",
-        desc = "Hide the aura used for this glow from the Buff Icons group.",
-        order = 12,
-        hidden = function()
-          return not IsGlowEnabled()
-        end,
-        get = function()
-          local cfg = GetGlowConfig()
-          return cfg and cfg.buffGlowHideViewerIcon == true or false
-        end,
-        set = function(_, value)
-          local cfg = GetGlowConfig()
-          if not cfg then return end
-          cfg.buffGlowHideViewerIcon = value == true
-          RebuildRuntime()
-        end,
-      },
-      color = {
-        type = "color",
-        name = "Glow color",
-        order = 14,
-        hasAlpha = true,
-        disabled = function()
-          local cfg = GetGlowConfig()
-          return cfg ~= nil and Glow.UsesBlizzardColor(cfg.activeGlowStyle, cfg.buffGlowDesign)
-        end,
-        hidden = function()
-          return not IsGlowEnabled()
-        end,
-        get = function()
-          local cfg = GetGlowConfig()
-          return UnpackColor(cfg and cfg.activeGlowColor, { 0.25, 0.75, 1, 1 })
-        end,
-        set = function(_, r, g, b, a)
-          local cfg = GetGlowConfig()
-          if not cfg then return end
-          local color = { r, g, b, a or 1 }
-          cfg.activeGlowColor = color
-          cfg.buffGlowColor = color
-          RefreshGlowStyle()
-        end,
-      },
-    },
-  }
-
-  Glow.AddDesignOptions(group.args, "glow", 15, {
-    GetStyle = GetActiveGlowStyle,
-    GetDesign = function()
-      local cfg = GetGlowConfig()
-      return cfg and cfg.buffGlowDesign
-    end,
-    SetDesign = function(design)
-      local cfg = GetGlowConfig()
-      if not cfg then return end
-      cfg.buffGlowDesign = design
-      RefreshGlowStyle()
-    end,
-    GetColor = function()
-      local cfg = GetGlowConfig()
-      return cfg and cfg.activeGlowColor or { 0.25, 0.75, 1, 1 }
-    end,
-    SetColor = function(color)
-      local cfg = GetGlowConfig()
-      if not cfg then return end
-      cfg.activeGlowColor = color
-      cfg.buffGlowColor = color
-      RefreshGlowStyle()
-    end,
-    GetThickness = function()
-      local cfg = GetGlowConfig()
-      return cfg and cfg.buffGlowThickness or 2
-    end,
-    SetThickness = function(value)
-      local cfg = GetGlowConfig()
-      if not cfg then return end
-      cfg.buffGlowThickness = value
-      RefreshGlowStyle()
-    end,
-  })
-  _PCM_AddRefreshGlowOptions(group.args, 31, {
-    Get = function(key)
-      local cfg = GetGlowConfig()
-      return cfg and cfg[key]
-    end,
-    Set = function(key, value)
-      local cfg = GetGlowConfig()
-      if cfg then cfg[key] = value end
-    end,
-    Refresh = function(styleChanged)
-      local API, _, cfg, actualId = GetCfg()
-      if styleChanged then
-        RebuildRuntime()
-      elseif cfg and IsAuraTracker(cfg) then
-        API.RefreshCustomBarStyle(actualId)
-      else
-        RefreshGlowStyle()
-      end
-    end,
-    IsHidden = function() return not IsActiveAuraEnabled() end,
-  })
-  return group
-end
-
 local STACK_THRESHOLD_COLOR_VALUES = {
   CLASS = "Class color",
   CUSTOM = "Custom color",
 }
 
-local function _PCM_BuildBuffBarLeafArgs(id)
-  local args = {}
-
-  local function GetCfg()
-    return _PCM_GetBuffBarById(id)
-  end
-
-  local function NotifyAndRebuildName()
-    _PCM_RebuildBuffBarsRuntime()
-    _PCM_RefreshCustomTrackerOptions("bb:" .. tostring(id))
-  end
-
-  local function IsDuration()
-    local API, root, cfg = GetCfg()
-    return cfg and cfg.kind == "duration"
-  end
-
-  local function IsButtonTracker()
-    local _, _, cfg = GetCfg()
-    return cfg and cfg.presentation == "BUTTON" or false
-  end
-
-  local function GetStackColorThresholds()
-    local _, _, cfg = GetCfg()
-    if not cfg or cfg.kind == "duration" then
-      return nil, cfg
-    end
-
-    return AuraWidget.EnsureStackColorThresholds(cfg), cfg
-  end
-
-  local function GetStackColorThreshold(index)
-    local thresholds, cfg = GetStackColorThresholds()
-    return thresholds and thresholds[index], cfg
-  end
+local function _PCM_BuildStackColorThresholdArgs(id, cfg)
+  local thresholds = AuraWidget.EnsureStackColorThresholds(cfg)
 
   local function RefreshStackColors(rebuildOptions)
-    local API, _, cfg, actualId = GetCfg()
-    if cfg then
-      API.RefreshCustomBarStyle(actualId)
-      ns.PCMCustomIcons:FlushAuraStyles()
-    end
+    ns.Modules.PCM_BB.RefreshCustomBarStyle(id)
+    ns.PCMCustomIcons:FlushAuraStyles()
     _PCM_RefreshPreview()
     ns.PCM_ReconcileNativeCDM()
 
@@ -6871,117 +4874,64 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     end
   end
 
-  local function BuildStackColorThresholdGroup(index)
-    local threshold = GetStackColorThreshold(index)
+  local function BuildThresholdGroup(index)
+    local threshold = thresholds[index]
+    local options = OptionsUtil.NewBuilder({
+      Get = function() return threshold end,
+      Changed = function(refresh) RefreshStackColors(refresh == REFRESH_STACK_ORDER) end,
+    })
 
-    return {
-      type = "group",
-      name = "Stack color shift " .. index,
-      order = index,
-      inline = true,
-      hidden = IsDuration,
-      args = {
-        enabled = {
-          type = "toggle",
-          name = "Enable",
-          order = 1,
-          get = function()
-            return threshold and threshold.enabled == true or false
-          end,
-          set = function(_, value)
-            if not threshold then return end
-            threshold.enabled = value and true or false
-            RefreshStackColors(false)
-          end,
-        },
-        value = {
-          type = "range",
-          name = "Start at stack",
-          order = 2,
-          min = 1,
-          max = 30,
-          step = 1,
-          disabled = function()
-            return not threshold or threshold.enabled ~= true
-          end,
-          get = function()
-            return threshold and threshold.value or 1
-          end,
-          set = function(_, value)
-            local _, cfg = GetStackColorThresholds()
-            if not threshold or not cfg then return end
-            threshold.value = value
-            AuraWidget.EnsureStackColorThresholds(cfg)
+    local function IsOff()
+      return threshold.enabled ~= true
+    end
+
+    return OptionsUtil.InlineGroup("Stack color shift " .. index, index, {
+      enabled = options:Toggle("enabled", { name = "Enable", order = 1 }),
+      value = options:Range("value", {
+        name = "Start at stack",
+        order = 2,
+        min = 1,
+        max = 30,
+        disabled = IsOff,
+        refresh = REFRESH_STACK_ORDER,
+        write = function(_, value)
+          threshold.value = value
+          AuraWidget.EnsureStackColorThresholds(cfg)
+        end,
+      }),
+      colorMode = options:Select("colorMode", {
+        name = "Color",
+        order = 3,
+        default = "CUSTOM",
+        values = STACK_THRESHOLD_COLOR_VALUES,
+        disabled = IsOff,
+      }),
+      customColor = options:Color("color", {
+        name = "Custom color",
+        order = 4,
+        disabled = function() return IsOff() or threshold.colorMode ~= "CUSTOM" end,
+        write = function(_, color)
+          threshold.color = color
+          threshold.colorMode = "CUSTOM"
+        end,
+      }),
+      delete = {
+        type = "execute",
+        name = "Delete color shift",
+        confirm = true,
+        confirmText = "Delete this color shift?",
+        order = 5,
+        func = function()
+          if AuraWidget.RemoveStackColorThreshold(cfg, index) then
             RefreshStackColors(true)
-          end,
-        },
-        colorMode = {
-          type = "select",
-          name = "Color",
-          order = 3,
-          values = STACK_THRESHOLD_COLOR_VALUES,
-          disabled = function()
-            return not threshold or threshold.enabled ~= true
-          end,
-          get = function()
-            return threshold and threshold.colorMode or "CUSTOM"
-          end,
-          set = function(_, value)
-            if not threshold then return end
-            threshold.colorMode = value == "CLASS" and "CLASS" or "CUSTOM"
-            RefreshStackColors(false)
-          end,
-        },
-        customColor = {
-          type = "color",
-          name = "Custom color",
-          order = 4,
-          hasAlpha = true,
-          disabled = function()
-            local threshold = GetStackColorThreshold(index)
-            return not threshold
-              or threshold.enabled ~= true
-              or threshold.colorMode ~= "CUSTOM"
-          end,
-          get = function()
-            return UnpackColor(threshold and threshold.color)
-          end,
-          set = function(_, r, g, b, a)
-            if not threshold then return end
-            threshold.color = { r, g, b, a }
-            threshold.colorMode = "CUSTOM"
-            RefreshStackColors(false)
-          end,
-        },
-        delete = {
-          type = "execute",
-          name = "Delete color shift",
-          confirm = true,
-          confirmText = "Delete this color shift?",
-          order = 5,
-          func = function()
-            local _, cfg = GetStackColorThresholds()
-            if cfg and AuraWidget.RemoveStackColorThreshold(cfg, index) then
-              RefreshStackColors(true)
-            end
-          end,
-        },
+          end
+        end,
       },
-    }
+    })
   end
 
-  local function BuildStackColorThresholdArgs()
-    local thresholds, cfg = GetStackColorThresholds()
-    local thresholdArgs = {}
-    if not thresholds or not cfg then
-      return thresholdArgs
-    end
-
-    for index = 1, #thresholds do
-      thresholdArgs["shift" .. index] = BuildStackColorThresholdGroup(index)
-    end
-
-    thresholdArgs.add = {
+  local args = {
+    add = {
       type = "execute",
       name = "Add stack color shift",
       order = #thresholds + 1,
@@ -6991,1047 +4941,195 @@ local function _PCM_BuildBuffBarLeafArgs(id)
           RefreshStackColors(true)
         end
       end,
-    }
-
-    return thresholdArgs
+    },
+  }
+  for index = 1, #thresholds do
+    args["shift" .. index] = BuildThresholdGroup(index)
   end
-
-  args.enabled = {
-    type = "toggle",
-    name = "Enable tracker",
-    order = 1,
-
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.enabled ~= false or false
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.enabled = not not v
-      NotifyAndRebuildName()
-    end,
-  }
-
-  args.deleteBar = {
-    type = "execute",
-    name = "Delete tracker",
-    order = 3,
-
-    confirm = true,
-    confirmText = "Delete this aura tracker?",
-    func = function()
-      local API, root, cfg, actualId = GetCfg()
-      wipe(_PCMValueCache)
-
-      API.DeleteCustomBar(actualId)
-
-      _PCM_RefreshCustomTrackerOptions(nil)
-    end,
-  }
-
-  args.specializationSpells = _PCM_BuildSpecializationSpellGroup(
-    GetCfg,
-    function()
-      return _PCM_GetCustomBarSpellList("aura")
-    end,
-    NotifyAndRebuildName,
-    15
-  )
-
-  args.durationSource = {
-    type = "select",
-    name = "Duration source",
-    desc = ns.PCMCustomDurationSource.sourceHelp,
-    order = 10.4,
-    width = "full",
-    values = ns.PCMCustomDurationSource.sourceValues,
-    sorting = { "automatic", "ground", "aura" },
-    hidden = function() return not IsDuration() end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and ns.PCMCustomDurationSource:Normalize(cfg) or "aura"
-    end,
-    set = function(_, value)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.durationSource = value
-      NotifyAndRebuildName()
-    end,
-  }
-
-  args.auraTrackMode = {
-    type = "select",
-    name = "Aura type",
-    order = 10.5,
-    values = {
-      automatic = "Automatic",
-      player_buff = "Buff",
-      target_debuff = "Debuff",
-    },
-    sorting = { "automatic", "player_buff", "target_debuff" },
-    hidden = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.kind == "duration" and cfg.durationSource == "ground"
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.auraTrackMode or "player_buff"
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-
-      cfg.auraTrackMode = v
-      NotifyAndRebuildName()
-    end,
-  }
-
-  args.maxStacks = {
-    type = "range",
-    name = "Max stacks (segments)",
-    order = 11,
-    min = 1,
-    max = 30,
-    step = 1,
-
-    hidden = function()
-      return IsDuration()
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.maxStacks or 3
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.maxStacks = math.max(1, math.min(30, v))
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.hideViewerIcon = {
-    type = "toggle",
-    name = "Hide buff icon",
-    order = 12,
-
-    hidden = function()
-      return IsDuration()
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.hideViewerIcon == true or false
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.hideViewerIcon = not not v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.durationHideIconFrame = {
-    type = "toggle",
-    name = "Show icon",
-    order = 12,
-
-    hidden = function()
-      return not IsDuration()
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.durationHideIconFrame ~= true or false
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.durationHideIconFrame = v ~= true
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.showOnlyWhenActive = {
-    type = "toggle",
-    name = "Show only when active",
-    order = 13,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.showOnlyWhenActive == true or false
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.showOnlyWhenActive = not not v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.showSpellIconNextToBar = {
-    type = "toggle",
-    name = "Show icon beside bar",
-    order = 13,
-    hidden = function()
-      return IsDuration()
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.showSpellIconNextToBar == true or false
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.showSpellIconNextToBar = not not v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.hideOutOfCombat = {
-    type = "toggle",
-    name = "Hide out of combat",
-    order = 14,
-
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.hideOutOfCombat == true or false
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.hideOutOfCombat = not not v
-      if cfg.outOfCombatAlpha == nil then
-        cfg.outOfCombatAlpha = 0
-      end
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.outOfCombatAlpha = {
-    type = "range",
-    name = "Out-of-combat opacity",
-    order = 15,
-    min = 0,
-    max = 100,
-    step = 1,
-
-    disabled = function()
-      local API, root, cfg = GetCfg()
-      return not (cfg and cfg.hideOutOfCombat == true)
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.outOfCombatAlpha or 0
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      if v < 0 then v = 0 end
-      if v > 100 then v = 100 end
-      cfg.outOfCombatAlpha = v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.width = {
-    type = "range",
-    name = "Total width",
-    order = 20,
-    min = 50,
-    max = 600,
-    step = 1,
-
-    get = function()
-      local API, root, cfg = GetCfg()
-      local fallback = IsDuration() and 200 or 180
-      return cfg and cfg.width or fallback
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.width = v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.height = {
-    type = "range",
-    name = "Bar height",
-    order = 21,
-    min = 5,
-    max = 80,
-    step = 1,
-
-    get = function()
-      local API, root, cfg = GetCfg()
-      local fallback = IsDuration() and 20 or 10
-      return cfg and cfg.height or fallback
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.height = v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.barTexture = {
-    type = "select",
-    name = "Bar texture",
-    order = 22,
-
-    values = function()
-      return OptionsUtil.BuildStatusbarValues(true, "Use theme default", "")
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      if not cfg then return "" end
-      if cfg.kind == "duration" then
-        return cfg.durationTexture or ""
-      end
-      return cfg.stackTexture or ""
-    end,
-    set = function(_, key)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      if cfg.kind == "duration" then
-        cfg.durationTexture = (key ~= "") and key or nil
-      else
-        cfg.stackTexture = (key ~= "") and key or nil
-      end
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.orientation = {
-    type = "select",
-    name = "Orientation",
-    order = 30,
-
-    values = {
-      horizontal = "Horizontal",
-      vertical = "Vertical",
-    },
-    get = function()
-      local API, root, cfg = GetCfg()
-      return (cfg and cfg.orientation == "vertical") and "vertical" or "horizontal"
-    end,
-    set = function(_, key)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.orientation = (key == "vertical") and "vertical" or "horizontal"
-      cfg.fillDirection = (cfg.orientation == "vertical") and "UP" or "RIGHT"
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.barMode = {
-    type = "select",
-    name = "Bar mode",
-    order = 31,
-    hidden = function()
-      return not IsDuration()
-    end,
-    values = {
-      fill = "Fill",
-      drain = "Drain",
-    },
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.durationBarFillMode == "fill" and "fill" or "drain"
-    end,
-    set = function(_, value)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.durationBarFillMode = value == "fill" and "fill" or "drain"
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.fillDirection = {
-    type = "select",
-    name = "Direction",
-    order = 32,
-    values = function()
-      local API, root, cfg = GetCfg()
-      if cfg and cfg.orientation == "vertical" then
-        return { UP = "Up", DOWN = "Down" }
-      end
-      return { RIGHT = "Right", LEFT = "Left" }
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      if not cfg then return "RIGHT" end
-      return tostring(cfg.fillDirection or ((cfg.orientation == "vertical") and "UP" or "RIGHT"))
-    end,
-    set = function(_, key)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.fillDirection = tostring(key or "")
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.useClassColor = {
-    type = "toggle",
-    name = "Use class color",
-    order = 40,
-
-    hidden = function()
-      return IsDuration()
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.useClassColor ~= false or false
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.useClassColor = not not v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.barColor = {
-    type = "color",
-    name = "Custom bar color",
-    order = 41,
-    hasAlpha = true,
-
-    hidden = function()
-      return IsDuration()
-    end,
-    disabled = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.useClassColor ~= false or false
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return UnpackColor(cfg and cfg.barColor, { 1, 1, 1, 1 })
-    end,
-    set = function(_, r, g, b, a)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.barColor = { r, g, b, a or 1 }
-      cfg.useClassColor = false
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.borderSize = {
-    type = "range",
-    name = "Border size",
-    order = 50,
-    min = 0,
-    max = 12,
-    step = 1,
-
-    get = function()
-      local API, root, cfg = GetCfg()
-      local fallback = IsDuration() and 2 or 2
-      return cfg and cfg.borderSize or fallback
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.borderSize = v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.borderColor = {
-    type = "color",
-    name = "Border color",
-    order = 51,
-    hasAlpha = true,
-
-    get = function()
-      local API, root, cfg = GetCfg()
-      return UnpackColor(cfg and cfg.borderColor, { 0.20, 0.20, 0.20, 1.00 })
-    end,
-    set = function(_, r, g, b, a)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.borderColor = { r, g, b, a or 1 }
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.backgroundColor = {
-    type = "color",
-    name = "Background color",
-    order = 52,
-    hasAlpha = true,
-
-    hidden = function()
-      return not IsDuration()
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return UnpackColor(cfg and cfg.backgroundColor, { 0.12, 0.12, 0.12, 0.95 })
-    end,
-    set = function(_, r, g, b, a)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.backgroundColor = { r, g, b, a or 1 }
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.showText = {
-    type = "toggle",
-    name = "Show text",
-    order = 59,
-
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.showText ~= false or false
-    end,
-    set = function(_, value)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.showText = value == true
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.fontSize = {
-    type = "range",
-    name = "Font size",
-    order = 60,
-    min = 0,
-    max = 32,
-    step = 1,
-
-    hidden = function()
-      return IsDuration()
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.fontSize or 14
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.fontSize = v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.fontOffsetX = {
-    type = "range",
-    name = "Charge font offset X",
-    order = 61,
-    min = -50,
-    max = 50,
-    step = 1,
-
-    hidden = function()
-      return IsDuration()
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.fontOffsetX or 0
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.fontOffsetX = v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.fontOffsetY = {
-    type = "range",
-    name = "Charge font offset Y",
-    order = 62,
-    min = -50,
-    max = 50,
-    step = 1,
-
-    hidden = function()
-      return IsDuration()
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.fontOffsetY or 0
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.fontOffsetY = v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.font = {
-    type = "select",
-    dialogControl = "LSM30_Font",
-    name = "Font",
-    order = 63,
-    values = function()
-      return OptionsUtil.BuildFontValues(false, "Use theme default", "")
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      if not cfg then return "FiraSans Heavy" end
-      if cfg.kind == "duration" then
-        return OptionsUtil.ResolveFontKey(cfg.durationFont)
-      end
-      return OptionsUtil.ResolveFontKey(cfg.font)
-    end,
-    set = function(_, key)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      if cfg.kind == "duration" then
-        cfg.durationFont = (key ~= "") and key or nil
-      else
-        cfg.font = (key ~= "") and key or nil
-      end
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.outline = {
-    type = "select",
-    name = "Font outline",
-    order = 64,
-    values = function()
-      return OptionsUtil.BuildOutlineValues(true, "Use theme default", "")
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      if not cfg then return "" end
-      if cfg.kind == "duration" then
-        return cfg.durationOutline or ""
-      end
-      return cfg.outline or ""
-    end,
-    set = function(_, key)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      if cfg.kind == "duration" then
-        cfg.durationOutline = (key ~= "") and key or nil
-      else
-        cfg.outline = (key ~= "") and key or nil
-      end
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.showDuration = {
-    type = "toggle",
-    name = "Enable indicator",
-    order = 70,
-
-    hidden = function()
-      return IsDuration()
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.showDuration == true or false
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.showDuration = not not v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.durationAnchor = {
-    type = "select",
-    name = "Indicator position",
-    order = 71,
-    hidden = function()
-      return IsDuration() or not (select(3, GetCfg()) and select(3, GetCfg()).showDuration == true)
-    end,
-    values = {
-      ["TOP"] = "Bar above",
-      ["BOTTOM"] = "Bar below",
-      ["LEFT"] = "Icon left",
-      ["RIGHT"] = "Icon right",
-    },
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.durationAnchor or "BOTTOM"
-    end,
-    set = function(_, key)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.durationAnchor = tostring(key or "BOTTOM"):upper()
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.durationGap = {
-    type = "range",
-    name = "Spacing between icon and bar",
-    order = 72,
-    min = 0,
-    max = 20,
-    step = 1,
-
-    hidden = function()
-      if IsDuration() then
-        return false
-      end
-      local API, root, cfg = GetCfg()
-      return not (cfg and cfg.showDuration == true)
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.durationGap or 2
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.durationGap = v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.durationHeight = {
-    type = "range",
-    name = "Bar height",
-    order = 74,
-    min = 2,
-    max = 40,
-    step = 1,
-
-    hidden = function()
-      local API, root, cfg = GetCfg()
-      if not cfg then return true end
-
-      if cfg.kind == "duration" then
-        local anchor = cfg.durationAnchor
-        return (anchor == "LEFT" or anchor == "RIGHT")
-      end
-
-      if cfg.showDuration ~= true then
-        return true
-      end
-
-      local anchor = cfg.durationAnchor
-      return (anchor == "LEFT" or anchor == "RIGHT")
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.durationHeight or 10
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.durationHeight = v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.durationBarColor = {
-    type = "color",
-    name = "Bar color",
-    order = 75,
-    hasAlpha = true,
-
-    hidden = function()
-      local API, root, cfg = GetCfg()
-      if not cfg then return true end
-
-      if cfg.kind == "duration" then
-        local anchor = cfg.durationAnchor
-        return (anchor == "LEFT" or anchor == "RIGHT")
-      end
-
-      if cfg.showDuration ~= true then
-        return true
-      end
-
-      local anchor = cfg.durationAnchor
-      return (anchor == "LEFT" or anchor == "RIGHT")
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return UnpackColor(cfg and cfg.durationBarColor, { 1, 1, 1, 1 })
-    end,
-    set = function(_, r, g, b, a)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.durationBarColor = { r, g, b, a or 1 }
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.durationIconSize = {
-    type = "range",
-    name = "Icon size",
-    order = 76,
-    min = 8,
-    max = 86,
-    step = 1,
-
-    hidden = function()
-      local API, root, cfg = GetCfg()
-      if not cfg then return true end
-
-      if cfg.kind == "duration" then
-        local anchor = cfg.durationAnchor
-        return not (anchor == "LEFT" or anchor == "RIGHT")
-      end
-
-      if cfg.showDuration ~= true then
-        return true
-      end
-
-      local anchor = cfg.durationAnchor
-      return not (anchor == "LEFT" or anchor == "RIGHT")
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and (cfg.durationIconSize or cfg.height) or 10
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.durationIconSize = v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.durationIconBorderSize = {
-    type = "range",
-    name = "Icon border size",
-    order = 77,
-    min = 0,
-    max = 12,
-    step = 1,
-
-    hidden = function()
-      local API, root, cfg = GetCfg()
-      if not cfg then return true end
-
-      if cfg.kind == "duration" then
-        local anchor = cfg.durationAnchor
-        return not (anchor == "LEFT" or anchor == "RIGHT")
-      end
-
-      if cfg.showDuration ~= true then
-        return true
-      end
-
-      local anchor = cfg.durationAnchor
-      return not (anchor == "LEFT" or anchor == "RIGHT")
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.durationIconBorderSize or 0
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.durationIconBorderSize = v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.durationIconBorderColor = {
-    type = "color",
-    name = "Icon border color",
-    order = 78,
-    hasAlpha = true,
-
-    hidden = function()
-      local API, root, cfg = GetCfg()
-      if not cfg then return true end
-
-      if cfg.kind == "duration" then
-        local anchor = cfg.durationAnchor
-        return not (anchor == "LEFT" or anchor == "RIGHT")
-      end
-
-      if cfg.showDuration ~= true then
-        return true
-      end
-
-      local anchor = cfg.durationAnchor
-      return not (anchor == "LEFT" or anchor == "RIGHT")
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return UnpackColor(cfg and cfg.durationIconBorderColor, { 0.20, 0.20, 0.20, 1.00 })
-    end,
-    set = function(_, r, g, b, a)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.durationIconBorderColor = { r, g, b, a or 1 }
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.durationHideSpellIcon = {
-    type = "toggle",
-    name = "Hide spell icon",
-    order = 79,
-
-    hidden = function()
-      local API, root, cfg = GetCfg()
-      if not cfg then return true end
-
-      if cfg.kind == "duration" then
-        local anchor = cfg.durationAnchor
-        return not (anchor == "LEFT" or anchor == "RIGHT")
-      end
-
-      if cfg.showDuration ~= true then
-        return true
-      end
-
-      local anchor = cfg.durationAnchor
-      return not (anchor == "LEFT" or anchor == "RIGHT")
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.durationHideSpellIcon == true or false
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.durationHideSpellIcon = not not v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  args.durationCountFontSize = {
-    type = "range",
-    name = "Font size",
-    order = 80,
-    min = 0,
-    max = 32,
-    step = 1,
-
-    hidden = function()
-      return not IsDuration()
-    end,
-    get = function()
-      local API, root, cfg = GetCfg()
-      return cfg and cfg.durationCountFontSize or 0
-    end,
-    set = function(_, v)
-      local API, root, cfg = GetCfg()
-      if not cfg then return end
-      cfg.durationCountFontSize = v
-      _PCM_RebuildBuffBarsRuntime()
-    end,
-  }
-
-  return {
-    general = {
-      type = "group",
-      name = "General",
-      order = 10,
-      inline = true,
-      args = {
-        enabled = args.enabled,
-        auraTrackMode = args.auraTrackMode,
-        durationSource = args.durationSource,
-        maxStacks = args.maxStacks,
-        hideViewerIcon = args.hideViewerIcon,
-        deleteBar = args.deleteBar,
-      },
-    },
-    specializationSpells = args.specializationSpells,
-    icon = _PCM_BuildCustomIconGroup(GetCfg, _PCM_RebuildBuffBarsRuntime, select(3, GetCfg()).kind, 15),
-    visibility = {
-      type = "group",
-      name = "Visibility",
-      order = 20,
-      inline = true,
-      hidden = IsButtonTracker,
-      args = {
-        showOnlyWhenActive = args.showOnlyWhenActive,
-        showSpellIconNextToBar = args.showSpellIconNextToBar,
-        hideOutOfCombat = args.hideOutOfCombat,
-        outOfCombatAlpha = args.outOfCombatAlpha,
-      },
-    },
-    barLayout = {
-      type = "group",
-      name = "Bar Size & Layout",
-      order = 30,
-      inline = true,
-      hidden = IsButtonTracker,
-      args = {
-        width = args.width,
-        height = args.height,
-        barTexture = args.barTexture,
-        orientation = args.orientation,
-        barMode = args.barMode,
-        fillDirection = args.fillDirection,
-      },
-    },
-    barDesign = {
-      type = "group",
-      name = "Bar Design",
-      order = 40,
-      inline = true,
-      hidden = IsButtonTracker,
-      args = {
-        useClassColor = args.useClassColor,
-        barColor = args.barColor,
-        borderSize = args.borderSize,
-        borderColor = args.borderColor,
-        backgroundColor = args.backgroundColor,
-      },
-    },
-    stackColors = {
-      type = "group",
-      name = "Stack color shifts",
-      order = 45,
-      inline = true,
-      hidden = IsDuration,
-      args = BuildStackColorThresholdArgs(),
-    },
-    whenActive = _PCM_BuildCustomBarBuffGlowGroup(
-      GetCfg,
-      _PCM_RebuildBuffBarsRuntime,
-      "buff:" .. tostring(id),
-      50
-    ),
-    fontSettings = {
-      type = "group",
-      name = "Font Settings",
-      order = 60,
-      inline = true,
-      hidden = IsButtonTracker,
-      args = {
-        showText = args.showText,
-        fontSize = args.fontSize,
-        fontOffsetX = args.fontOffsetX,
-        fontOffsetY = args.fontOffsetY,
-        font = args.font,
-        outline = args.outline,
-      },
-    },
-    duration = {
-      type = "group",
-      name = "Duration indicator",
-      order = 70,
-      inline = true,
-      hidden = IsButtonTracker,
-      args = {
-        showDuration = args.showDuration,
-        durationHideIconFrame = args.durationHideIconFrame,
-        durationAnchor = args.durationAnchor,
-        durationGap = args.durationGap,
-        durationHeight = args.durationHeight,
-        durationBarColor = args.durationBarColor,
-        durationIconSize = args.durationIconSize,
-        durationIconBorderSize = args.durationIconBorderSize,
-        durationIconBorderColor = args.durationIconBorderColor,
-        durationHideSpellIcon = args.durationHideSpellIcon,
-        durationCountFontSize = args.durationCountFontSize,
-      },
-    },
-  }
+  return args
 end
 
+local function _PCM_BuildBuffBarLeafArgs(id)
+  local cfg = _PCM_GetBuffBarById(id)
+  local isDuration = cfg.kind == "duration"
+  local InlineGroup = OptionsUtil.InlineGroup
+
+  local groups, options = _PCM_BuildCustomBarGroups({
+    kind = cfg.kind,
+    spellList = "aura",
+    deleteText = "Delete this aura tracker?",
+    widthMin = 50,
+    heightMin = 5,
+    heightMax = 80,
+    modeKey = isDuration and "durationBarFillMode" or nil,
+    Get = function() return _PCM_GetBuffBarById(id) end,
+    Rebuild = _PCM_RebuildBuffBarsRuntime,
+    RefreshBar = _PCM_RebuildBuffBarsRuntime,
+    RefreshNode = function()
+      _PCM_RebuildBuffBarsRuntime()
+      _PCM_RefreshCustomTrackerOptions("bb:" .. tostring(id))
+    end,
+    RefreshStyle = function() ns.Modules.PCM_BB.RefreshCustomBarStyle(id) end,
+    Delete = function() ns.Modules.PCM_BB.DeleteCustomBar(id) end,
+  })
+
+  -- LEFT and RIGHT show the duration as an icon, TOP and BOTTOM as a bar.
+  local function UsesDurationIcon(settings)
+    return settings.durationAnchor == "LEFT" or settings.durationAnchor == "RIGHT"
+  end
+  local function IsDurationOff(settings)
+    return settings.showDuration ~= true
+  end
+  local function IsDurationBarHidden(settings)
+    return IsDurationOff(settings) or UsesDurationIcon(settings)
+  end
+  local function IsDurationIconHidden(settings)
+    return IsDurationOff(settings) or not UsesDurationIcon(settings)
+  end
+
+  local generalArgs = groups.general.args
+  generalArgs.auraTrackMode = options:Select("auraTrackMode", {
+    name = "Aura type",
+    order = 10.5,
+    values = { automatic = "Automatic", player_buff = "Buff", target_debuff = "Debuff" },
+    sorting = { "automatic", "player_buff", "target_debuff" },
+    refresh = REFRESH_TRACKER,
+    hidden = function(settings) return isDuration and settings.durationSource == "ground" end,
+  })
+
+  local visibilityArgs = groups.visibility.args
+  visibilityArgs.showOnlyWhenActive = options:Toggle("showOnlyWhenActive", { name = "Show only when active", order = 13 })
+
+  groups.barLayout.args.barTexture = options:Texture(isDuration and "durationTexture" or "stackTexture", {
+    name = "Bar texture",
+    order = 22,
+    values = function() return OptionsUtil.BuildStatusbarValues(true, "Use theme default", "") end,
+    write = function(settings, value)
+      settings[isDuration and "durationTexture" or "stackTexture"] = value ~= "" and value or nil
+    end,
+  })
+
+  local designArgs = groups.barDesign.args
+  designArgs.borderSize = options:Range("borderSize", { name = "Border size", order = 50, min = 0, max = 12 })
+  designArgs.borderColor = options:Color("borderColor", {
+    name = "Border color",
+    order = 51,
+    default = { 0.20, 0.20, 0.20, 1 },
+  })
+
+  local fontArgs = groups.fontSettings.args
+  fontArgs.font = options:Font(isDuration and "durationFont" or "font", { name = "Font", order = 63 })
+  fontArgs.outline = options:ThemeOutline(isDuration and "durationOutline" or "outline", { name = "Font outline", order = 64 })
+
+  local durationArgs = {
+    durationGap = options:Range("durationGap", {
+      name = "Spacing between icon and bar",
+      order = 72,
+      min = 0,
+      max = 20,
+      hidden = IsDurationOff,
+    }),
+    durationHeight = options:Range("durationHeight", {
+      name = "Bar height",
+      order = 74,
+      min = 2,
+      max = 40,
+      hidden = IsDurationBarHidden,
+    }),
+    durationBarColor = options:Color("durationBarColor", {
+      name = "Bar color",
+      order = 75,
+      hidden = IsDurationBarHidden,
+    }),
+    durationIconSize = options:Range("durationIconSize", {
+      name = "Icon size",
+      order = 76,
+      min = 8,
+      max = 86,
+      hidden = IsDurationIconHidden,
+      read = function(settings) return settings.durationIconSize or settings.height end,
+    }),
+    durationIconBorderSize = options:Range("durationIconBorderSize", {
+      name = "Icon border size",
+      order = 77,
+      min = 0,
+      max = 12,
+      hidden = IsDurationIconHidden,
+    }),
+    durationIconBorderColor = options:Color("durationIconBorderColor", {
+      name = "Icon border color",
+      order = 78,
+      default = { 0.20, 0.20, 0.20, 1 },
+      hidden = IsDurationIconHidden,
+    }),
+    durationHideSpellIcon = options:Toggle("durationHideSpellIcon", {
+      name = "Hide spell icon",
+      order = 79,
+      hidden = IsDurationIconHidden,
+    }),
+  }
+  groups.duration = InlineGroup("Duration indicator", 70, durationArgs, options:Condition(_PCM_IsButtonTracker))
+
+  if isDuration then
+    generalArgs.durationSource = options:Select("durationSource", {
+      name = "Duration source",
+      desc = ns.PCMCustomDurationSource.sourceHelp,
+      order = 10.4,
+      width = "full",
+      values = ns.PCMCustomDurationSource.sourceValues,
+      sorting = { "automatic", "ground", "aura" },
+      refresh = REFRESH_TRACKER,
+    })
+    designArgs.backgroundColor = options:Color("backgroundColor", {
+      name = "Background color",
+      order = 52,
+      default = { 0.12, 0.12, 0.12, 0.95 },
+    })
+    durationArgs.durationHideIconFrame = options:Toggle("durationHideIconFrame", {
+      name = "Show icon",
+      order = 12,
+      read = function(settings) return not settings.durationHideIconFrame end,
+      write = function(settings, value) settings.durationHideIconFrame = not value end,
+    })
+    durationArgs.durationCountFontSize = options:Range("durationCountFontSize", {
+      name = "Font size",
+      order = 80,
+      min = 0,
+      max = 32,
+    })
+    return groups
+  end
+
+  generalArgs.maxStacks = options:Range("maxStacks", { name = "Max stacks (segments)", order = 11, min = 1, max = 30 })
+  generalArgs.hideViewerIcon = options:Toggle("hideViewerIcon", { name = "Hide buff icon", order = 12 })
+  visibilityArgs.showSpellIconNextToBar = options:Toggle("showSpellIconNextToBar", {
+    name = "Show icon beside bar",
+    order = 13,
+  })
+  designArgs.useClassColor = options:Toggle("useClassColor", { name = "Use class color", order = 40 })
+  designArgs.barColor = options:Color("barColor", {
+    name = "Custom bar color",
+    order = 41,
+    disabled = function(settings) return settings.useClassColor end,
+    write = function(settings, color)
+      settings.barColor = color
+      settings.useClassColor = false
+    end,
+  })
+  fontArgs.fontSize = options:Range("fontSize", { name = "Font size", order = 60, min = 0, max = 32 })
+  fontArgs.fontOffsetX = options:Range("fontOffsetX", { name = "Charge font offset X", order = 61, min = -50, max = 50 })
+  fontArgs.fontOffsetY = options:Range("fontOffsetY", { name = "Charge font offset Y", order = 62, min = -50, max = 50 })
+  durationArgs.showDuration = options:Toggle("showDuration", { name = "Enable indicator", order = 70 })
+  durationArgs.durationAnchor = options:Select("durationAnchor", {
+    name = "Indicator position",
+    order = 71,
+    values = { TOP = "Bar above", BOTTOM = "Bar below", LEFT = "Icon left", RIGHT = "Icon right" },
+    hidden = IsDurationOff,
+  })
+  groups.stackColors = InlineGroup("Stack color shifts", 45, _PCM_BuildStackColorThresholdArgs(id, cfg))
+
+  return groups
+end
 
 local function _PCM_IsSpellBarLoaded(cfg)
   if cfg.enabled == false then
@@ -8213,7 +5311,6 @@ end
 
 local function _PCM_BuildCustomBarsManagerArgs(buildContent)
   local args = {}
-  local _, API = _PCM_GetCustomBarsRootLists()
 
   if buildContent ~= false then
     args.create_controls = {
@@ -9600,9 +6697,7 @@ ns.Registry.Options.CooldownManager.getSearchEntries = Options.GetSearchEntries
   GetPCMRoot = P:Def('GetPCMRoot', GetPCMRoot)
   GetViewerBorderDB = P:Def('GetViewerBorderDB', GetViewerBorderDB)
   GetViewerIconSize = P:Def('GetViewerIconSize', GetViewerIconSize)
-  SetViewerIconSize = P:Def('SetViewerIconSize', SetViewerIconSize)
   GetViewerIconSpacing = P:Def('GetViewerIconSpacing', GetViewerIconSpacing)
-  SetViewerIconSpacing = P:Def('SetViewerIconSpacing', SetViewerIconSpacing)
   SetViewerFixedWidth = P:Def('SetViewerFixedWidth', SetViewerFixedWidth)
   GetViewerIconsPerRow = P:Def('GetViewerIconsPerRow', GetViewerIconsPerRow)
   SetViewerIconsPerRow = P:Def('SetViewerIconsPerRow', SetViewerIconsPerRow)

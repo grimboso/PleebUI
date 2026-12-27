@@ -1725,10 +1725,10 @@ function M:AttachMover()
       max = 12,
       step = 1,
       get = function()
-        return self:GetQuickSetupValue("borderSize")
+        return self:GetStackBorderSize()
       end,
       set = function(value)
-        self:SetQuickSetupValue("borderSize", value)
+        self:SetStackBorderSize(value)
       end,
     }
     controls[#controls + 1] = {
