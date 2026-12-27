@@ -4,6 +4,10 @@
   <Script file="PUI_Macros.lua"/>
   <Script file="PUI_AddOnList.lua"/>
   <Script file="PUI_TimeManager.lua"/>
+  <Script file="PUI_CharacterSheetShared.lua"/>
+  <Script file="PUI_CharacterSlots.lua"/>
+  <Script file="PUI_CharacterStats.lua"/>
+  <Script file="PUI_GearManager.lua"/>
   <Script file="PUI_CharacterSheet.lua"/>
   <Script file="PUI_CharacterSheetForever.lua"/>
   <Script file="PUI_Inspect.lua"/>

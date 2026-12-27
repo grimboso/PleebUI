@@ -1,4 +1,3 @@
--- Purpose: UnitFrames options, AceConfig builders, and grouped config mutation helpers.
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 local LibStub  = _G.LibStub
 local Addon    = ns.Addon
