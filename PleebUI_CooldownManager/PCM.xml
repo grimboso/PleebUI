@@ -19,11 +19,21 @@
   <Script file="Viewers\PUI_PCM_BuffBarViewer.lua"/>
   <Script file="Custom\PUI_PCM_CustomCooldownBars.lua"/>
   <Script file="Custom\PUI_PCM_CustomBuffBars.lua"/>
+  <Script file="Custom\PUI_PCM_CustomBuffBarAuras.lua"/>
   <Script file="Custom\PUI_PCM_CustomChargeCooldownBars.lua"/>
   <Script file="Custom\PUI_PCM_ConsumableTracker.lua"/>
   <Script file="Custom\PUI_PCM_CustomTrackerInstaller.lua"/>
   <Script file="Preview\PUI_PCM_Preview.lua"/>
   <Script file="Options\PUI_PCM_Options.lua"/>
+  <Script file="Options\PUI_PCM_ConfigShared.lua"/>
+  <Script file="Options\PUI_PCM_ViewerConfig.lua"/>
+  <Script file="Options\PUI_PCM_IconConfig.lua"/>
+  <Script file="Options\PUI_PCM_BuffBarConfig.lua"/>
+  <Script file="Options\PUI_PCM_CustomTrackerConfig.lua"/>
+  <Script file="Options\PUI_PCM_CustomIconConfig.lua"/>
+  <Script file="Options\PUI_PCM_CustomBarConfig.lua"/>
+  <Script file="Options\PUI_PCM_GroupConfig.lua"/>
+  <Script file="Options\PUI_PCM_ConsumableConfig.lua"/>
   <Script file="Options\PUI_PCM_Config.lua"/>
   <Script file="PUI_Profiling.lua"/>
 </Ui>

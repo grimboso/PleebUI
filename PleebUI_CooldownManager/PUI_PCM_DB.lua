@@ -1579,6 +1579,102 @@ do
   end
 end
 
+-- Defaults the settings pages need before they read the profile.
+local configuredRoot
+
+local function _PCM_EnsureRootDefaults(cm)
+  local style = E.GetStyleDB(cm)
+  cm.borders = cm.borders or {}
+  cm.flags   = cm.flags   or {}
+  cm.viewerSwipes = cm.viewerSwipes or {}
+  cm.iconSettings = cm.iconSettings or {}
+  cm.effects = cm.effects or {}
+  cm.glow    = cm.glow    or {}
+  cm.count   = cm.count   or {}
+
+  if cm.enabled == nil then
+    cm.enabled = true
+  end
+
+  cm.borders.module  = cm.borders.module  or {}
+  cm.borders.viewer  = cm.borders.viewer  or {}
+  cm.borders.buffBar = cm.borders.buffBar or {}
+
+  if cm.borders.enabled == nil then
+    cm.borders.enabled = true
+  end
+  if cm.borders.module.enabled == nil then
+    cm.borders.module.enabled = true
+  end
+  if cm.borders.viewer.enabled == nil then
+    cm.borders.viewer.enabled = true
+  end
+  if cm.borders.buffBar.enabled == nil then
+    cm.borders.buffBar.enabled = true
+  end
+
+  if not style.bgColor then
+    style.bgColor = { 0.12, 0.12, 0.12, 0.95 }
+  end
+  if not style.headerTextColor then
+    style.headerTextColor = { 1, 1, 1, 1 }
+  end
+  if not style.moduleTitleColor then
+    style.moduleTitleColor = { 1, 1, 1, 1 }
+  end
+  if not style.viewerTitleColor then
+    style.viewerTitleColor = { 1, 1, 1, 1 }
+  end
+  if not style.iconBgColor then
+    style.iconBgColor = { 0, 0, 0, 0.35 }
+  end
+  if not style.buffBarTextColor then
+    style.buffBarTextColor = { 1, 1, 1, 1 }
+  end
+
+  if cm.effects.hideEssential == nil then
+    cm.effects.hideEssential = false
+  end
+  if cm.effects.hideUtility == nil then
+    cm.effects.hideUtility = false
+  end
+
+  if cm.glow.enabled == nil then
+    cm.glow.enabled = true
+  end
+  if not cm.glow.type then
+    cm.glow.type = "proc"
+    if not cm.glow.color then
+      cm.glow.blizzardColor = true
+    end
+  end
+  if not cm.glow.color then
+    cm.glow.color = { 0.95, 0.95, 0.32, 1 }
+  end
+  if cm.glow.speed == nil then
+    cm.glow.speed = 100
+  end
+  if cm.glow.scale == nil then
+    cm.glow.scale = 1.0
+  end
+  if cm.glow.lines == nil then
+    cm.glow.lines = 8
+  end
+  if cm.glow.thickness == nil then
+    cm.glow.thickness = 2
+  end
+end
+
+
+function E.GetConfiguredRoot()
+  local cm = E.GetPCMRoot()
+  if configuredRoot ~= cm then
+    _PCM_EnsureRootDefaults(cm)
+    configuredRoot = cm
+  end
+
+  return cm
+end
 
   E.Attach = P:Def('E.Attach', E.Attach)
   E.IsRendererMigrationComplete = P:Def('E.IsRendererMigrationComplete', E.IsRendererMigrationComplete)
@@ -1587,7 +1683,9 @@ end
   E.SetOwnedViewerTooltipEnabled = P:Def('E.SetOwnedViewerTooltipEnabled', E.SetOwnedViewerTooltipEnabled)
   E.GetOwnedViewerHideWhenInactive = P:Def('E.GetOwnedViewerHideWhenInactive', E.GetOwnedViewerHideWhenInactive)
   E.SetOwnedViewerHideWhenInactive = P:Def('E.SetOwnedViewerHideWhenInactive', E.SetOwnedViewerHideWhenInactive)
+  _PCM_EnsureRootDefaults = P:Def('_PCM_EnsureRootDefaults', _PCM_EnsureRootDefaults)
   E.GetPCMRoot = P:Def('E.GetPCMRoot', E.GetPCMRoot)
+  E.GetConfiguredRoot = P:Def('E.GetConfiguredRoot', E.GetConfiguredRoot)
   E.GetCooldownGroupsDB = P:Def('E.GetCooldownGroupsDB', E.GetCooldownGroupsDB)
   E.GetBuffIconTrackingDB = P:Def('E.GetBuffIconTrackingDB', E.GetBuffIconTrackingDB)
   E.GetViewerSwipeDB = P:Def('E.GetViewerSwipeDB', E.GetViewerSwipeDB)
