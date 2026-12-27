@@ -1,8 +1,7 @@
-local optionsRegistry = ns.Registry.Options
-
 local _, ns = ...
 local OptionsUI = {}
 ns.OptionsUI = OptionsUI
+local optionsRegistry = ns.Registry.Options
 local PUI_OptionsProfiler = select(1, ns.Pleebug:DropIn({}))
 
 local Addon = ns.Addon
