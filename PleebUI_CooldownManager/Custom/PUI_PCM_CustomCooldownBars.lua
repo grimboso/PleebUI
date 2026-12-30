@@ -103,12 +103,13 @@ local function _SB_EnsureBar(id)
 
   local fillClip = CreateFrame("Frame", nil, bar.barFrame)
   fillClip:SetAllPoints(bar.cooldownBar)
-  fillClip:SetFrameLevel(bar.cooldownBar:GetFrameLevel())
+  -- A clipping frame on the level of the bar can end up behind the bar background.
+  fillClip:SetFrameLevel(bar.barFrame:GetFrameLevel() + 1)
   fillClip:SetClipsChildren(true)
   bar.fillClip = fillClip
 
   bar.readyBar = CreateFrame("StatusBar", nil, fillClip)
-  bar.readyBar:SetFrameLevel(bar.cooldownBar:GetFrameLevel())
+  bar.readyBar:SetFrameLevel(fillClip:GetFrameLevel() + 1)
   Pixel.SetStatusBarTexture(bar.readyBar, WHITE_TEXTURE)
   bar.readyBar:SetMinMaxValues(0, 1)
   bar.readyBar:SetValue(1)

@@ -228,7 +228,8 @@ end
 
 function CustomBars.GetBarColor(cfg)
   if cfg.useClassColor then
-    local color = _G.C_ClassColor.GetClassColor(select(2, _G.UnitClass("player")))
+    local _, classFile = _G.UnitClass("player")
+    local color = _G.C_ClassColor.GetClassColor(classFile)
     return { color.r, color.g, color.b, 1 }
   end
   return cfg.barColor
