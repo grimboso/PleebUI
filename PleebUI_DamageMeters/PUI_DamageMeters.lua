@@ -73,6 +73,7 @@ Constants.RUNTIME_EVENTS = {
   "PLAYER_REGEN_ENABLED",
   "PLAYER_ENTERING_WORLD",
   "UNIT_FLAGS",
+  "GROUP_ROSTER_UPDATE",
   "ENCOUNTER_START",
   "ENCOUNTER_END",
   "CHALLENGE_MODE_START",
@@ -568,6 +569,47 @@ function DamageMeters:CancelEncounterEndRefresh()
   self.pendingEncounterSuccess = nil
 end
 
+local function CloseLiveEnemyBreakdown()
+  local selection = DamageMeters.breakdownSelection
+  if selection and selection.mode == "LIVE_ENEMY_PLAYERS" then Breakdown.Close() end
+end
+
+-- isPlayer is false when only group members are fighting.
+local function StartCombat(isPlayer)
+  DamageMeters:CancelEncounterEndRefresh()
+  Breakdown.InvalidateTargetAnalysisCache()
+  DamageMeters.combatGeneration = DamageMeters.combatGeneration + 1
+  DamageMeters.playerInCombat = isPlayer
+  DamageMeters.waitingForGroupCombatEnd = not isPlayer
+  DamageMeters:CancelHistoryCaptureWork()
+  DamageMeters:SelectCurrentSessionsOnCombat()
+
+  local selection = DamageMeters.breakdownSelection
+  if selection and (selection.sessionID ~= nil or selection.isLocalPlayer ~= true) then
+    Breakdown.Close()
+  end
+  if DamageMeters:MarkCurrentWindowsDirty() then
+    DamageMeters:ScheduleCombatRefresh()
+  end
+end
+StartCombat = P:Def("StartCombat", StartCombat)
+
+local function EndCombat()
+  CloseLiveEnemyBreakdown()
+  DamageMeters.playerInCombat = false
+  DamageMeters.waitingForGroupCombatEnd = false
+  DamageMeters.currentDisplaySessionID = History:OnCombatEnded()
+  DamageMeters:CancelCombatRefresh()
+  DamageMeters:QueueWindowRefreshes()
+  DamageMeters:ScheduleHistoryCaptureWork(0.3)
+end
+EndCombat = P:Def("EndCombat", EndCombat)
+
+local function WaitForGroupCombatEnd()
+  DamageMeters.playerInCombat = false
+  DamageMeters.waitingForGroupCombatEnd = true
+end
+
 local function RunScheduledEncounterEndRefresh()
   DamageMeters.encounterEndTimer = nil
   local combatGeneration = DamageMeters.pendingEncounterGeneration
@@ -583,23 +625,10 @@ local function RunScheduledEncounterEndRefresh()
   end
 
   if success ~= 1 and IsGroupInCombat() then
-    DamageMeters.playerInCombat = false
-    DamageMeters.waitingForGroupCombatEnd = true
-    return
+    WaitForGroupCombatEnd()
+  else
+    EndCombat()
   end
-
-  if DamageMeters.breakdownSelection
-    and DamageMeters.breakdownSelection.mode == "LIVE_ENEMY_PLAYERS"
-  then
-    Breakdown.Close()
-  end
-
-  DamageMeters.playerInCombat = false
-  DamageMeters.waitingForGroupCombatEnd = false
-  DamageMeters.currentDisplaySessionID = History:OnCombatEnded()
-  DamageMeters:CancelCombatRefresh()
-  DamageMeters:QueueWindowRefreshes()
-  DamageMeters:ScheduleHistoryCaptureWork(0.3)
 end
 
 function DamageMeters:ScheduleEncounterEndRefresh(success)
@@ -649,8 +678,6 @@ function DamageMeters:ReconcileRuntimeState()
   self.playerInCombat = IsPlainUnitInCombat("player")
   self.waitingForGroupCombatEnd = not self.playerInCombat and IsGroupInCombat()
 end
-
-
 
 function DamageMeters:SetRuntimeEnabled(enabled)
   enabled = enabled == true
@@ -731,23 +758,8 @@ function DamageMeters:ClearUnsavedCombatHistory()
 end
 
 function DamageMeters:PLAYER_REGEN_DISABLED()
-  self:CancelEncounterEndRefresh()
   self:UnregisterEvent("UNIT_FLAGS")
-  Breakdown.InvalidateTargetAnalysisCache()
-  self.combatGeneration = self.combatGeneration + 1
-  self.playerInCombat = true
-  self.waitingForGroupCombatEnd = false
-  self:CancelHistoryCaptureWork()
-  self:SelectCurrentSessionsOnCombat()
-  if self.breakdownSelection
-    and (self.breakdownSelection.sessionID ~= nil or self.breakdownSelection.isLocalPlayer ~= true)
-  then
-    Breakdown.Close()
-  end
-
-  if self:MarkCurrentWindowsDirty() then
-    self:ScheduleCombatRefresh()
-  end
+  StartCombat(true)
 end
 
 function DamageMeters:ADDON_RESTRICTION_STATE_CHANGED(_, restrictionType, state)
@@ -773,21 +785,10 @@ function DamageMeters:PLAYER_REGEN_ENABLED()
   self:CancelEncounterEndRefresh()
   self:RegisterEvent("UNIT_FLAGS")
   if IsGroupInCombat() then
-    self.playerInCombat = false
-    self.waitingForGroupCombatEnd = true
-    return
+    WaitForGroupCombatEnd()
+  else
+    EndCombat()
   end
-
-  if self.breakdownSelection and self.breakdownSelection.mode == "LIVE_ENEMY_PLAYERS" then
-    Breakdown.Close()
-  end
-
-  self.playerInCombat = false
-  self.waitingForGroupCombatEnd = false
-  self.currentDisplaySessionID = History:OnCombatEnded()
-  self:CancelCombatRefresh()
-  self:QueueWindowRefreshes()
-  self:ScheduleHistoryCaptureWork(0.3)
 end
 
 function DamageMeters:UNIT_FLAGS(_, unit)
@@ -798,59 +799,22 @@ function DamageMeters:UNIT_FLAGS(_, unit)
     return
   end
 
+  local unitInCombat = IsPlainUnitInCombat(unit)
   if self.waitingForGroupCombatEnd then
-    if IsPlainUnitInCombat(unit) or IsGroupInCombat() then
-      return
-    end
-
-    if self.breakdownSelection and self.breakdownSelection.mode == "LIVE_ENEMY_PLAYERS" then
-      Breakdown.Close()
-    end
-
-    self.waitingForGroupCombatEnd = false
-    self.currentDisplaySessionID = History:OnCombatEnded()
-    self:CancelCombatRefresh()
-    self:QueueWindowRefreshes()
-    self:ScheduleHistoryCaptureWork(0.3)
-    return
+    if not unitInCombat and not IsGroupInCombat() then EndCombat() end
+  elseif unitInCombat then
+    StartCombat(false)
   end
+end
 
-  if not IsPlainUnitInCombat(unit) then
-    return
-  end
-
-  self.combatGeneration = self.combatGeneration + 1
-  self.waitingForGroupCombatEnd = true
-  Breakdown.InvalidateTargetAnalysisCache()
-  self:CancelHistoryCaptureWork()
-  self:SelectCurrentSessionsOnCombat()
-  if self.breakdownSelection
-    and (self.breakdownSelection.sessionID ~= nil or self.breakdownSelection.isLocalPlayer ~= true)
-  then
-    Breakdown.Close()
-  end
-  if self:MarkCurrentWindowsDirty() then
-    self:ScheduleCombatRefresh()
-  end
+-- Members who leave the group send no combat update.
+function DamageMeters:GROUP_ROSTER_UPDATE()
+  if self.waitingForGroupCombatEnd and not IsGroupInCombat() then EndCombat() end
 end
 
 function DamageMeters:ENCOUNTER_START(_, encounterID, encounterName, difficultyID, groupSize)
   History:OnEncounterStart(encounterID, encounterName, difficultyID, groupSize)
-  self:CancelEncounterEndRefresh()
-  Breakdown.InvalidateTargetAnalysisCache()
-  self.combatGeneration = self.combatGeneration + 1
-  self.playerInCombat = true
-  self.waitingForGroupCombatEnd = false
-  self:CancelHistoryCaptureWork()
-  self:SelectCurrentSessionsOnCombat()
-  if self.breakdownSelection
-    and (self.breakdownSelection.sessionID ~= nil or self.breakdownSelection.isLocalPlayer ~= true)
-  then
-    Breakdown.Close()
-  end
-  if self:MarkCurrentWindowsDirty() then
-    self:ScheduleCombatRefresh()
-  end
+  StartCombat(true)
 end
 
 function DamageMeters:ENCOUNTER_END(
@@ -895,24 +859,18 @@ end
 
 function DamageMeters:PLAYER_ENTERING_WORLD()
   self:CancelEncounterEndRefresh()
-  Breakdown.InvalidateTargetAnalysisCache()
-  Breakdown.InvalidateDeathRecapCache()
-  self.combatGeneration = self.combatGeneration + 1
-  self.playerInCombat = IsPlainUnitInCombat("player")
-  self.waitingForGroupCombatEnd = not self.playerInCombat and IsGroupInCombat()
+  self:ReconcileRuntimeState()
   if self.playerInCombat or self.waitingForGroupCombatEnd then
     self:SelectCurrentSessionsOnCombat()
   end
   History:ReconcileDungeonState()
 
-  if self.breakdownSelection then
-    if self.breakdownSelection.mode == "LIVE_ENEMY_PLAYERS" then
-      Breakdown.Close()
-    elseif (self.playerInCombat or self.waitingForGroupCombatEnd)
-      and self.breakdownSelection.isLocalPlayer ~= true
-    then
-      Breakdown.Close()
-    end
+  CloseLiveEnemyBreakdown()
+  if self.breakdownSelection
+    and self.breakdownSelection.isLocalPlayer ~= true
+    and (self.playerInCombat or self.waitingForGroupCombatEnd)
+  then
+    Breakdown.Close()
   end
 
   self:CancelCombatRefresh()

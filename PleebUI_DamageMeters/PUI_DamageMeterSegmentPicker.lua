@@ -535,7 +535,8 @@ function SegmentPicker.ConfirmDeleteRecord(picker, data)
         deleted = History:DeleteSavedDungeon(data.recordID)
       end
       if deleted then
-        SegmentPicker.ReloadData(picker)
+        -- Clicking the confirmation closes the picker.
+        if picker:IsShown() then SegmentPicker.ReloadData(picker) end
         DamageMeters:RefreshWindows()
       end
     end,
@@ -575,7 +576,7 @@ function SegmentPicker.ConfirmDeleteSection(picker, panel)
       if panel.key == "KEYSTONES" then
         picker.keystoneSavedID = nil
       end
-      SegmentPicker.ReloadData(picker)
+      if picker:IsShown() then SegmentPicker.ReloadData(picker) end
       DamageMeters:RefreshWindows()
     end,
   })

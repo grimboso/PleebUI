@@ -6,7 +6,11 @@ end
 local DamageMeters = ns.Modules.DamageMeters
 local IsSecret = ns.DamageMeterUtil.IsSecret
 
-local sources, pool = {}, {}
+local P = ns.Pleebug:DropIn({}, { name = "DamageMeters.Threat" })
+
+-- One reusable row for each group member and pet, rebuilt only when the group, a pet or a name changes.
+local sources, members = {}, {}
+local memberCount, membersOutdated = 0, true
 local session = { combatSources = sources }
 ns.DamageMeterThreat = session
 
@@ -29,50 +33,71 @@ local Refresh
 local TRACKING_EVENTS = {
   "PLAYER_TARGET_CHANGED",
   "UNIT_PET",
+  "UNIT_NAME_UPDATE",
   "PLAYER_REGEN_DISABLED",
   "PLAYER_REGEN_ENABLED",
 }
 local pull = { name = "Pull Aggro", isPullThreat = true, threatPercent = 100, order = 0 }
-local count
 
 local function IsAttackable(unit)
   local attackable = UnitCanAttack("player", unit)
   return not IsSecret(attackable) and attackable
 end
 
-local function AddSource(unit, owner)
-  local exists = UnitExists(unit)
-  if IsSecret(exists) or not exists then
-    return
+local function AddMember(unit, owner)
+  if owner then
+    local exists = UnitExists(unit)
+    if not IsSecret(exists) and not exists then return end
   end
 
-  local tanking, _, percent, _, amount = UnitDetailedThreatSituation(unit, mob)
-  if IsSecret(amount) or IsSecret(percent) or IsSecret(tanking)
-    or not amount or amount <= 0 or not percent
-  then
-    return
-  end
-
-  count = count + 1
-  local source = pool[count]
+  memberCount = memberCount + 1
+  local source = members[memberCount]
   if not source then
-    source = {}
-    pool[count] = source
+    source = { order = memberCount }
+    members[memberCount] = source
   end
 
   local name = UnitName(unit)
   local _, class = UnitClass(owner or unit)
   local isPlayer = not owner and UnitIsUnit(unit, "player")
+  if not owner and (IsSecret(name) or not name) then membersOutdated = true end
+  source.unit = unit
   source.name = not IsSecret(name) and name or ""
   source.classFilename = not IsSecret(class) and class or false
   source.specIconID = owner and 132161 or nil
   source.isLocalPlayer = not IsSecret(isPlayer) and isPlayer == true
+end
+
+local function RebuildMembers()
+  membersOutdated = false
+  memberCount = 0
+  if IsInRaid() then
+    for index = 1, GetNumGroupMembers() do
+      AddMember(raidUnits[index])
+      AddMember(raidPets[index], raidUnits[index])
+    end
+    return
+  end
+  AddMember("player")
+  AddMember("pet", "player")
+  for index = 1, GetNumSubgroupMembers() do
+    AddMember(partyUnits[index])
+    AddMember(partyPets[index], partyUnits[index])
+  end
+end
+RebuildMembers = P:Def("RebuildMembers", RebuildMembers)
+
+local function ReadThreat(source)
+  local tanking, _, percent, _, amount = UnitDetailedThreatSituation(source.unit, mob)
+  if IsSecret(amount) or IsSecret(percent) or IsSecret(tanking)
+    or not amount or amount <= 0 or not percent
+  then
+    return false
+  end
   source.totalAmount = amount
   source.threatPercent = percent
   source.tanking = tanking
-  source.order = count
-  sources[count] = source
-  return source
+  return true
 end
 
 local function ByThreat(left, right)
@@ -115,33 +140,22 @@ local function Rebuild()
 
   local hadRows, oldLabel = #sources > 0, session.label
   wipe(sources)
-  count = 0
   local name = mob and UnitName(mob)
   session.label = not IsSecret(name) and name or nil
   if mob then
+    if membersOutdated then RebuildMembers() end
     local player
-    if IsInRaid() then
-      for index = 1, GetNumGroupMembers() do
-        local unit = raidUnits[index]
-        local source = AddSource(unit)
-        if source and source.isLocalPlayer then
-          player = source
-        end
-        AddSource(raidPets[index], unit)
-      end
-    else
-      player = AddSource("player")
-      AddSource("pet", "player")
-      for index = 1, GetNumSubgroupMembers() do
-        local unit = partyUnits[index]
-        AddSource(unit)
-        AddSource(partyPets[index], unit)
+    for index = 1, memberCount do
+      local source = members[index]
+      if ReadThreat(source) then
+        sources[#sources + 1] = source
+        if source.isLocalPlayer then player = source end
       end
     end
 
     if player and player.tanking == false and player.threatPercent > 0 then
       pull.totalAmount = player.totalAmount * 100 / player.threatPercent
-      sources[count + 1] = pull
+      sources[#sources + 1] = pull
     end
     table.sort(sources, ByThreat)
     local rank = 0
@@ -160,6 +174,7 @@ local function Rebuild()
   end
   return followTarget and InCombatLockdown()
 end
+Rebuild = P:Def("Rebuild", Rebuild)
 
 local function QueueRefresh()
   if not pending then
@@ -202,7 +217,12 @@ Refresh = function()
 end
 
 events:SetScript("OnEvent", function(_, event, unit)
-  if event == "PLAYER_TARGET_CHANGED" then
+  if event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" then
+    membersOutdated = true
+  elseif event == "UNIT_PET" or event == "UNIT_NAME_UPDATE" then
+    if not IsSecret(unit) and not groupTokens[unit] then return end
+    membersOutdated = true
+  elseif event == "PLAYER_TARGET_CHANGED" then
     Refresh()
     return
   end
@@ -215,7 +235,7 @@ events:SetScript("OnEvent", function(_, event, unit)
     if not IsSecret(same) and not same then
       return
     end
-  elseif (event == "UNIT_THREAT_SITUATION_UPDATE" or event == "UNIT_PET")
+  elseif event == "UNIT_THREAT_SITUATION_UPDATE"
     and not IsSecret(unit) and not groupTokens[unit]
   then
     return
@@ -233,6 +253,7 @@ function session.SetActive(enabled, requireGroup)
     return
   end
   active = enabled
+  membersOutdated = true
   groupedOnly = requireGroup
   if enabled then
     events:RegisterEvent("GROUP_ROSTER_UPDATE")

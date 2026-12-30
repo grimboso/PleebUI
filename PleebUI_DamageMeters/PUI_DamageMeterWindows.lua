@@ -1266,6 +1266,7 @@ local function RefreshWindow(window, session, windowDB)
   if not DamageMeters.runtimeEnabled or not window.frame:IsVisible() then
     return
   end
+  if session == nil then window.needsSelectionRefresh = nil end
 
   if windowDB and windowDB ~= window.runtime then
     windowDB = CompileWindowRuntime(window, windowDB)
@@ -2223,6 +2224,7 @@ function DamageMeters:ReadCombatWindowSlot(window)
   window.needsCombatRefresh = nil
   if window.frame:IsVisible() and not window.navigationMode then
     local windowRuntime = window.runtime
+    window.needsSelectionRefresh = nil
     return GetCombatSession(windowRuntime, windowRuntime.meter) or NO_COMBAT_SESSION
   end
 end
