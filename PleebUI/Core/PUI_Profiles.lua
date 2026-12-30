@@ -300,9 +300,13 @@ local function PUI_Profile_ShowImportNameDialog(importText, state)
 
     frame.status:SetText("Creating profile...")
 
-    local ok, nameOrErr = Addon:ImportProfileString(importText, profileName, true)
+    local ok, nameOrErr, cooldownLayouts = Addon:ImportProfileString(importText, profileName, true)
     if ok then
       state.statusText = "Imported and switched to profile '" .. tostring(nameOrErr) .. "'."
+      local layoutStatus = ns.CooldownLayouts.OfferImport(cooldownLayouts)
+      if layoutStatus then
+        state.statusText = state.statusText .. " " .. layoutStatus
+      end
       frame.status:SetText(state.statusText)
       ns.OptionsLifecycle.RefreshModel({ "Profiles" })
       frame:Hide()
@@ -385,7 +389,7 @@ local function ProfilesProvider(Addon)
       args = {
         description = {
           type = "description",
-          name = "Export or import a complete PleebUI profile.",
+          name = "Export or import a complete PleebUI profile. This character's Cooldown Manager layouts and alerts are included.",
           order = 1,
           fontSize = "medium",
         },

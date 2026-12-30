@@ -747,6 +747,7 @@ function Addon:ExportCurrentProfile()
       profile = _PUI_CloneProfileData(db.profile),
       namespaces = _PUI_GetNamespaceProfileExportData(db, profileName),
       sharedSettings = sharedSettings,
+      cooldownLayouts = ns.CooldownLayouts.GetExportData(),
     },
   }
 
@@ -830,7 +831,7 @@ function Addon:ImportProfileString(text, targetProfileName, applyNow)
     self:RequestUpdate("Options", { options = true })
   end
 
-  return true, profileName
+  return true, profileName, payload.data.cooldownLayouts
 end
 
 

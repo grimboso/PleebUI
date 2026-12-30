@@ -445,26 +445,11 @@ local function ReadSavedLayout(tag, serialized)
 
   local savedLayout
   if serialized ~= "" then
-    local payload = serialized:match("^1|(.*)$")
-    if not payload then
-      return nil, false
-    end
-    local decoded = C_EncodingUtil.DecodeBase64(payload)
-    if not decoded then
-      return nil, false
-    end
-    local inflated = C_EncodingUtil.DecompressString(decoded, Enum.CompressionMethod.Deflate)
-    if not inflated then
-      return nil, false
-    end
-    local data = C_EncodingUtil.DeserializeCBOR(inflated)
-    if type(data) ~= "table" then
+    local data = ns.CooldownLayouts.Decode(serialized)
+    if not data then
       return nil, false
     end
     local version = data[1]
-    if version ~= 1 and version ~= 2 and version ~= 3 and version ~= 4 and version ~= 5 then
-      return nil, false
-    end
     local activeLayouts = data[2]
     local layouts = data[3]
     local specLayouts = layouts and layouts[tag]

@@ -140,6 +140,29 @@ function Addon:ApplyChildAddonProfile()
   ShowReloadPrompt("Your changes need a reload to take effect.\n\nApply them and reload the UI?", true)
 end
 
+-- Applies the profile's addon choices in the same reload, so the two popups never replace each other.
+function Addon:ShowProfileReloadOffer(offer)
+  DismissReloadPrompt()
+  ReloadPromptCallback = function()
+    DismissReloadPrompt()
+    SaveProfileAddonStates()
+    offer.apply()
+  end
+  ReloadPromptRequested = true
+  self:PUI_ConfirmAction({
+    title = offer.title,
+    text = offer.text,
+    yesText = offer.yesText,
+    noText = offer.noText,
+    reloadUI = true,
+    onYes = ReloadPromptCallback,
+    onNo = function()
+      DismissReloadPrompt()
+      Addon:QueueChildAddonProfileCheck()
+    end,
+  })
+end
+
 local function IsRequestedPromptShown()
   local dialog = Addon._PUIConfirmDialog
   return ReloadPromptRequested and dialog:IsShown() and dialog._onYes == ReloadPromptCallback

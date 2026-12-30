@@ -21,6 +21,7 @@
   <Script file="GUI\PUI_ColorPicker.lua"/>
   <Script file="GUI\PUI_Window.lua"/>
   <Script file="Shared\PUI_JobQueue.lua"/>
+  <Script file="PUI_CooldownLayouts.lua"/>
   <Script file="PUI_Profiles.lua"/>
   <Script file="PUI_ChildAddons.lua"/>
   <Script file="GUI\PUI_TabGroup.lua"/>
