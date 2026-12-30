@@ -94,15 +94,19 @@ local function HidePredictionWidgets(widgets)
   -- widgets.overHealAbsorbIndicator:Hide()
 end
 
+-- The shared setting turns a bar off everywhere. Each frame type can also turn it off for itself.
+function UFHealPrediction.GetEnabledBars(config)
+  local settings = ns.UnitFrames.db.profile.healthPrediction
+  return settings.incomingHeals ~= false and config.showIncomingHeals ~= false,
+    settings.damageAbsorbs ~= false and config.showDamageAbsorbs ~= false,
+    settings.healAbsorbs ~= false and config.showHealAbsorbs ~= false
+end
+
 local function GetPredictionFlags(frame)
-  local profile = ns.UnitFrames.db.profile
-  local settings = profile.healthPrediction
-  if frame.config and frame.config.hideHealth == true then
+  if frame.config.hideHealth == true then
     return false, false, false
   end
-  return settings.incomingHeals ~= false,
-    settings.damageAbsorbs ~= false,
-    settings.healAbsorbs ~= false
+  return UFHealPrediction.GetEnabledBars(frame.config)
 end
 
 local function ApplyNativePredictionWidgets(frame)
@@ -221,6 +225,7 @@ ConfigurePredictionBar = P:Def("ConfigurePredictionBar", ConfigurePredictionBar)
 AnchorPredictionBar = P:Def("AnchorPredictionBar", AnchorPredictionBar)
 -- AnchorOverflowIndicator = P:Def("AnchorOverflowIndicator", AnchorOverflowIndicator)
 HidePredictionWidgets = P:Def("HidePredictionWidgets", HidePredictionWidgets)
+UFHealPrediction.GetEnabledBars = P:Def("UFHealPrediction.GetEnabledBars", UFHealPrediction.GetEnabledBars)
 GetPredictionFlags = P:Def("GetPredictionFlags", GetPredictionFlags)
 ApplyNativePredictionWidgets = P:Def("ApplyNativePredictionWidgets", ApplyNativePredictionWidgets)
 UFHealPrediction.Construct = P:Def("UFHealPrediction.Construct", UFHealPrediction.Construct)

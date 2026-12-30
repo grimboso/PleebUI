@@ -545,6 +545,10 @@ local function UpdateAuraPreviewDurations(box, elapsed)
         icon.Cooldown:SetCooldown(now, duration)
       end
 
+      if icon.DurationBar then
+        icon.DurationBar:SetValue(remaining / duration)
+      end
+
       if icon.__puiAuraPreviewShowDurationText ~= false then
         icon.Duration:SetText(AuraButtons.DurationFormatter:FormatNumber(remaining))
       end
@@ -669,7 +673,7 @@ local function GetAuraManagerPreviewContext(path)
     if not (selectedID and displays[selectedID]) then
       selectedID = nil
 
-      if not selectedAuraType then
+      if not selectedAuraType and path[#path] ~= "add" then
         selectedID = selectionDB.selectedCustomDisplayID
       end
     end
@@ -1422,10 +1426,6 @@ end
 
 local function HideAuraManagerPreviewControls(box)
   box.__puiAuraCreateToolbar:Hide()
-
-  for _, button in ipairs(box.__puiAuraCreateButtons) do
-    button:Hide()
-  end
 
   box.__puiAuraSelectionLabel:Hide()
   box.__puiAuraVisibilityButton:Hide()

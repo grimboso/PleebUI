@@ -16,6 +16,7 @@ local Shared = ns.UFPreviewShared
 local INLINE_DENSITY_CONTROL_WIDTH = Shared.INLINE_DENSITY_CONTROL_WIDTH
 local INLINE_DENSITY_CONTROL_HEIGHT = Shared.INLINE_DENSITY_CONTROL_HEIGHT
 local INLINE_DENSITY_CONTROL_GAP = Shared.INLINE_DENSITY_CONTROL_GAP
+local CopyPreviewPath = Shared.CopyPreviewPath
 local GetInlineGroupedPreviewDensity = Shared.GetInlineGroupedPreviewDensity
 local ShowAuraPreviewTooltip = Shared.ShowAuraPreviewTooltip
 local HideAuraPreviewTooltip = Shared.HideAuraPreviewTooltip
@@ -127,34 +128,16 @@ local function SetAuraPreviewButtonTooltip(button, title, description)
   button:SetScript("OnLeave", HideAuraPreviewTooltip)
 end
 
-local function LayoutAuraPreviewCreateButtons(box)
+local function LayoutAuraPreviewAddButton(box)
   local toolbar = box.__puiAuraCreateToolbar
-  local buttons = box.__puiAuraCreateButtons
-  local availableWidth = math_max(80, box:GetCanvas():GetWidth() - 16)
+  local button = box.__puiAuraAddButton
+  local text = button:GetFontString()
+  local height = math_max(22, math_ceil(text:GetStringHeight()) + 8)
 
-  local offsetX = 0
-  local offsetY = 0
-  local rowHeight = 0
-
-  for _, button in ipairs(buttons) do
-    local text = button:GetFontString()
-    local width = math_min(availableWidth, math_max(66, math_ceil(text:GetStringWidth()) + 20))
-    local height = math_max(22, math_ceil(text:GetStringHeight()) + 8)
-
-    button:ClearAllPoints()
-    if offsetX > 0 and offsetX + width > availableWidth then
-      offsetX = 0
-      offsetY = offsetY + rowHeight + 4
-      rowHeight = 0
-    end
-
-    button:SetPoint("TOPLEFT", toolbar, "TOPLEFT", offsetX, -offsetY)
-    button:SetSize(width, height)
-    offsetX = offsetX + width + 4
-    rowHeight = math_max(rowHeight, height)
-  end
-
-  toolbar:SetHeight(toolbar:IsShown() and offsetY + rowHeight or 0)
+  button:ClearAllPoints()
+  button:SetPoint("TOPLEFT", toolbar, "TOPLEFT", 0, 0)
+  button:SetSize(math_max(66, math_ceil(text:GetStringWidth()) + 20), height)
+  toolbar:SetHeight(toolbar:IsShown() and height or 0)
 end
 
 local function CreateAuraPreviewEyeLine(button, width, height, xOffset, yOffset, rotation)
@@ -180,9 +163,7 @@ end
 
 local function UpdateAuraPreviewVisibilityButton(box, context, display)
   local button = box.__puiAuraVisibilityButton
-  local show = context.supportsAuraManager
-    and display
-    and display.protected ~= true
+  local show = context.supportsAuraManager and display ~= nil
 
   button:SetShown(show == true)
 
@@ -193,10 +174,10 @@ local function UpdateAuraPreviewVisibilityButton(box, context, display)
   local enabled = display.enabled ~= false
   button.__puiAuraDisplayID = display.id
   button.__puiAuraDisplayEnabled = enabled
-  button.__puiAuraPreviewTooltipTitle = enabled and "Hide aura display" or "Show aura display"
+  button.__puiAuraPreviewTooltipTitle = enabled and "Hide these auras" or "Show these auras"
   button.__puiAuraPreviewTooltipDescription = enabled
-    and "Disable the selected display without deleting its settings."
-    or "Enable the selected display and restore it to the preview."
+    and "Turns the selected auras off and keeps their settings."
+    or "Turns the selected auras on again."
   UpdateAuraPreviewVisibilityIcon(button, enabled)
 end
 
@@ -246,10 +227,14 @@ UpdateAuraPreviewSelectionUI = function(box, context)
   local label = box.__puiAuraSelectionLabel
 
   if display then
-    local typeLabel = display.displayType == "slot" and "Aura Slot" or "Aura Group"
-    label:SetText("Editing: " .. display.name .. "  -  " .. typeLabel)
+    label:SetText("Editing: " .. display.name .. (
+      display.enabled == false and " (off)"
+      or not ns.UFAuraFilters.IsShownForPlayer(display)
+        and (ns.Client.IsForever and " (not for your class)" or " (not for your spec)")
+      or ""
+    ))
   elseif context.supportsAuraManager then
-    label:SetText("Select an aura display in the preview.")
+    label:SetText("Click an aura in the preview to edit it.")
   else
     label:SetText("Preview follows the selected unit-frame settings.")
   end
@@ -464,52 +449,21 @@ local function EnsureAuraManagerPreviewControls(box)
     toolbar:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", -8, -8)
     toolbar:SetFrameLevel(canvas:GetFrameLevel() + 100)
 
-    local definitions = {
-      {
-        label = "Buff Slot",
-        displayType = "slot",
-        auraType = "HELPFUL",
-        tooltip = "Create one fixed icon that tracks one helpful spell ID.",
-      },
-      {
-        label = "Buff Group",
-        displayType = "group",
-        auraType = "HELPFUL",
-        tooltip = "Create a flowing row or grid of matching Helpful auras.",
-      },
-      {
-        label = "Debuff Slot",
-        displayType = "slot",
-        auraType = "HARMFUL",
-        tooltip = "Create one fixed Harmful icon. Midnight secret aura identity can limit exact live verification.",
-      },
-      {
-        label = "Debuff Group",
-        displayType = "group",
-        auraType = "HARMFUL",
-        tooltip = "Create a flowing row or grid of matching Harmful auras.",
-      },
-    }
+    local addButton = CreateFrame("Button", nil, toolbar, "UIPanelButtonTemplate")
+    addButton:SetText("+ Add aura")
+    addButton:SetFrameLevel(toolbar:GetFrameLevel() + 1)
+    addButton:SetScript("OnClick", function()
+      local context = box.__puiAuraPreviewContext
+      local path = CopyPreviewPath(context.managerPath)
+      path[#path + 1] = "add"
+      DismissAuraPreviewHint(context)
+      context.addon:SelectOptionsPath(path)
+    end)
+    StyleAuraPreviewButton(addButton)
+    SetAuraPreviewButtonTooltip(addButton, "Add aura", "Show one buff or debuff, or a group of them.")
 
     box.__puiAuraCreateToolbar = toolbar
-    box.__puiAuraCreateButtons = {}
-
-    for _, definition in ipairs(definitions) do
-      local displayType = definition.displayType
-      local auraType = definition.auraType
-      local button = CreateFrame("Button", nil, toolbar, "UIPanelButtonTemplate")
-
-      button:SetText("+ " .. definition.label)
-      button:SetFrameLevel(toolbar:GetFrameLevel() + 1)
-      button:SetScript("OnClick", function()
-        local context = box.__puiAuraPreviewContext
-        DismissAuraPreviewHint(context)
-        Preview.AuraManagerDisplayCreator(context.unitKey, displayType, auraType)
-      end)
-      StyleAuraPreviewButton(button)
-      SetAuraPreviewButtonTooltip(button, "Add " .. definition.label, definition.tooltip)
-      box.__puiAuraCreateButtons[#box.__puiAuraCreateButtons + 1] = button
-    end
+    box.__puiAuraAddButton = addButton
 
     local selectionLabel = canvas:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     selectionLabel:SetPoint("TOPLEFT", toolbar, "BOTTOMLEFT", 0, -6)
@@ -555,13 +509,10 @@ local function EnsureAuraManagerPreviewControls(box)
     interactionHint:Hide()
     box.__puiAuraInteractionHint = interactionHint
 
-    canvas:HookScript("OnSizeChanged", function()
-      LayoutAuraPreviewCreateButtons(box)
-      Preview.RefreshAuraManagerPreview()
-    end)
+    canvas:HookScript("OnSizeChanged", Preview.RefreshAuraManagerPreview)
   end
 
-  LayoutAuraPreviewCreateButtons(box)
+  LayoutAuraPreviewAddButton(box)
   EnsureInlineGroupedPreviewControls(box)
 
   if not box.__puiAuraPreviewZoomControl then
@@ -626,12 +577,7 @@ SyncAuraPreviewControls = function(box, context)
   local showCreateButtons = context.supportsAuraManager and path[auraPageIndex] == "auras"
 
   toolbar:SetShown(showCreateButtons)
-
-  for _, button in ipairs(box.__puiAuraCreateButtons) do
-    button:SetShown(showCreateButtons)
-  end
-
-  LayoutAuraPreviewCreateButtons(box)
+  LayoutAuraPreviewAddButton(box)
 
   box.__puiAuraPreviewZoomControl:Show()
   box.__puiAuraPreviewZoomControl:SetZoom(context.previewZoom)
@@ -648,7 +594,7 @@ UpdatePreviewPan = P:Def("UpdatePreviewPan", UpdatePreviewPan)
 StartPreviewPan = P:Def("StartPreviewPan", StartPreviewPan)
 StyleAuraPreviewButton = P:Def("StyleAuraPreviewButton", StyleAuraPreviewButton)
 SetAuraPreviewButtonTooltip = P:Def("SetAuraPreviewButtonTooltip", SetAuraPreviewButtonTooltip)
-LayoutAuraPreviewCreateButtons = P:Def("LayoutAuraPreviewCreateButtons", LayoutAuraPreviewCreateButtons)
+LayoutAuraPreviewAddButton = P:Def("LayoutAuraPreviewAddButton", LayoutAuraPreviewAddButton)
 CreateAuraPreviewEyeLine = P:Def("CreateAuraPreviewEyeLine", CreateAuraPreviewEyeLine)
 UpdateAuraPreviewVisibilityIcon = P:Def("UpdateAuraPreviewVisibilityIcon", UpdateAuraPreviewVisibilityIcon)
 UpdateAuraPreviewVisibilityButton = P:Def("UpdateAuraPreviewVisibilityButton", UpdateAuraPreviewVisibilityButton)

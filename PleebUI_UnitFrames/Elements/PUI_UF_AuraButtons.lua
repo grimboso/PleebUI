@@ -14,6 +14,7 @@ local tostring = _G.tostring
 local Theme = ns.Theme
 local OptionsUtil = ns.OptionsUtil
 local AuraWidget = ns.AuraWidget
+local Glow = ns.Glow
 local Round = ns.Pixel.Round
 
 local DurationFormatter = C_StringUtil.CreateNumericRuleFormatter()
@@ -55,6 +56,12 @@ DurationFormatter:SetBreakpoints({
   },
 })
 AuraButtons.DurationFormatter = DurationFormatter
+AuraButtons.DEFAULT_REFRESH_GLOW_STYLE = "PULSE"
+
+local WHITE_TEXTURE = [[Interface\Buttons\WHITE8X8]]
+local DISPEL_BORDER_TEXTURE = [[Interface\AddOns\PleebUI\Media\Textures\SquareBorder.tga]]
+-- Width of the border inside the texture, in pixels.
+local DISPEL_BORDER_MARGIN = 4
 
 local function GetColorChannels(color)
   if color.GetRGBA then
@@ -70,6 +77,18 @@ end
 local function GetColorSignature(color)
   local r, g, b, a = GetColorChannels(color)
   return table_concat({ tostring(r), tostring(g), tostring(b), tostring(a) }, ",")
+end
+
+local function GetRefreshGlowSignature(appearance)
+  if appearance.refreshGlow ~= true then
+    return "0"
+  end
+
+  return table_concat({
+    tostring(appearance.refreshGlowStyle),
+    GetColorSignature(appearance.refreshGlowColor or Glow.REFRESH_COLOR),
+    Glow.GetDesignKey(appearance.refreshGlowDesign),
+  }, ",")
 end
 
 function AuraButtons.BuildAppearanceSignature(appearance)
@@ -93,37 +112,63 @@ function AuraButtons.BuildAppearanceSignature(appearance)
     tostring(appearance.stackAnchor),
     tostring(appearance.stackXOffset),
     tostring(appearance.stackYOffset),
+    GetRefreshGlowSignature(appearance),
   }, "\31")
 end
 
-local function CreateBorderTexture(button, subLevel)
-  local texture = button:CreateTexture(nil, "OVERLAY", nil, subLevel)
+-- Blizzard locks the button after it is built, so every look setting has to be in here.
+function AuraButtons.BuildLookSignature(look)
+  local parts = { look.showAs }
+
+  if look.showAs == "BAR" then
+    parts[#parts + 1] = look.barVertical and "1" or "0"
+    parts[#parts + 1] = look.barReverse and "1" or "0"
+    parts[#parts + 1] = look.barShowTime and "1" or "0"
+    parts[#parts + 1] = look.barShowStacks and "1" or "0"
+    parts[#parts + 1] = GetColorSignature(look.barColor)
+    parts[#parts + 1] = GetColorSignature(look.barBackgroundColor)
+  elseif look.showAs == "HEALTH" then
+    parts[#parts + 1] = GetColorSignature(look.healthColor)
+    parts[#parts + 1] = tostring(look.healthStrength)
+  end
+
+  if look.glowStyle then
+    parts[#parts + 1] = look.glowStyle
+    parts[#parts + 1] = GetColorSignature(look.glowColor)
+    parts[#parts + 1] = Glow.GetDesignKey(look.glowDesign)
+  end
+
+  return table_concat(parts, "\31")
+end
+
+local function CreateBorderTexture(button)
+  local texture = button:CreateTexture(nil, "OVERLAY", nil, 6)
   texture:SetColorTexture(1, 1, 1, 1)
   return texture
 end
 
-local function EnsureSquareBorder(button, key, subLevel)
-  local border = button[key]
+local function EnsureStaticBorder(button)
+  local border = button.StaticBorder
   if border then
     return border
   end
 
   border = {
-    CreateBorderTexture(button, subLevel),
-    CreateBorderTexture(button, subLevel),
-    CreateBorderTexture(button, subLevel),
-    CreateBorderTexture(button, subLevel),
+    CreateBorderTexture(button),
+    CreateBorderTexture(button),
+    CreateBorderTexture(button),
+    CreateBorderTexture(button),
   }
   border.Top = border[1]
   border.Bottom = border[2]
   border.Left = border[3]
   border.Right = border[4]
-  button[key] = border
+  button.StaticBorder = border
 
   return border
 end
 
-local function ApplySquareBorderLayout(border, button, size, manageVisibility)
+local function ApplyStaticBorderLayout(border, button, size)
   size = math_max(0, Round(size * ns.Pixel.GetOnePixel()))
 
   border.Top:ClearAllPoints()
@@ -146,24 +191,48 @@ local function ApplySquareBorderLayout(border, button, size, manageVisibility)
   border.Right:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
   border.Right:SetWidth(size)
 
-  if manageVisibility then
-    local shown = size > 0
-    border.Top:SetShown(shown)
-    border.Bottom:SetShown(shown)
-    border.Left:SetShown(shown)
-    border.Right:SetShown(shown)
-  end
+  local shown = size > 0
+  border.Top:SetShown(shown)
+  border.Bottom:SetShown(shown)
+  border.Left:SetShown(shown)
+  border.Right:SetShown(shown)
 end
 
 local function ApplyStaticBorder(button, size, color)
-  local border = EnsureSquareBorder(button, "StaticBorder", 6)
-  ApplySquareBorderLayout(border, button, size, true)
+  local border = EnsureStaticBorder(button)
+  ApplyStaticBorderLayout(border, button, size)
 
   local r, g, b, a = GetColorChannels(color)
   border.Top:SetVertexColor(r, g, b, a)
   border.Bottom:SetVertexColor(r, g, b, a)
   border.Left:SetVertexColor(r, g, b, a)
   border.Right:SetVertexColor(r, g, b, a)
+end
+
+-- One sliced texture, because Blizzard updates every registered dispel texture on each aura change.
+-- Returns nil when the border has no width.
+local function ConfigureDispelBorder(button, size)
+  size = Round(size * ns.Pixel.GetOnePixel())
+  if size <= 0 then
+    return nil
+  end
+
+  local border = button.DispelBorder
+  if not border then
+    border = button:CreateTexture(nil, "OVERLAY", nil, 7)
+    border:SetAllPoints(button)
+    border:SetTexture(DISPEL_BORDER_TEXTURE, "CLAMP", "CLAMP", "NEAREST")
+    border:SetTextureSliceMargins(
+      DISPEL_BORDER_MARGIN,
+      DISPEL_BORDER_MARGIN,
+      DISPEL_BORDER_MARGIN,
+      DISPEL_BORDER_MARGIN
+    )
+    button.DispelBorder = border
+  end
+
+  border:SetScale(size / DISPEL_BORDER_MARGIN)
+  return border
 end
 
 local function ApplyAuraTextFont(fontString, fontKey, size, outline)
@@ -226,12 +295,58 @@ local function CreateIconButtonParts(button)
   textHolder.PUIDurationText = duration
 end
 
-function AuraButtons.ApplyButtonAppearance(button, appearance, size, renderScale)
-  renderScale = renderScale or 1
-  size = math_max(Round(1), Round(size))
+function AuraButtons.CreateBarButtonParts(button)
+  local textHolder = CreateFrame("Frame", nil, button)
+  textHolder:SetAllPoints(button)
+  textHolder:SetFrameLevel(button:GetFrameLevel() + 1)
+  button.Count = textHolder:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+  button.Duration = textHolder:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+end
 
-  button:SetSize(size, size)
-  button.Cooldown:SetDrawSwipe(appearance.disableSwipe ~= true)
+-- The bar is one level below the button, so the border of the button stays on top of it.
+function AuraButtons.ConfigureBar(button, look)
+  local bar = button.DurationBar
+  if not bar then
+    bar = CreateFrame("StatusBar", nil, button)
+    bar:SetAllPoints(button)
+    bar:SetStatusBarTexture(WHITE_TEXTURE)
+    bar:SetMinMaxValues(0, 1)
+    bar:EnableMouse(false)
+    bar.Background = bar:CreateTexture(nil, "BACKGROUND")
+    bar.Background:SetAllPoints(bar)
+    bar.Background:SetTexture(WHITE_TEXTURE)
+    button.DurationBar = bar
+  end
+
+  bar:SetFrameLevel(math_max(0, button:GetFrameLevel() - 1))
+  bar:SetOrientation(look.barVertical and "VERTICAL" or "HORIZONTAL")
+  bar:SetReverseFill(look.barReverse == true)
+  bar:SetStatusBarColor(GetColorChannels(look.barColor))
+  bar.Background:SetVertexColor(GetColorChannels(look.barBackgroundColor))
+  return bar
+end
+
+function AuraButtons.ConfigureHealthColor(button, look)
+  local texture = button.HealthColor
+  if not texture then
+    texture = button:CreateTexture(nil, "ARTWORK", nil, 1)
+    texture:SetAllPoints(button)
+    texture:SetTexture(WHITE_TEXTURE)
+    button.HealthColor = texture
+  end
+
+  local r, g, b = GetColorChannels(look.healthColor)
+  texture:SetVertexColor(r, g, b, look.healthStrength)
+  return texture
+end
+
+function AuraButtons.ApplyButtonAppearance(button, appearance, width, height, renderScale)
+  renderScale = renderScale or 1
+
+  button:SetSize(math_max(Round(1), Round(width)), math_max(Round(1), Round(height)))
+  if button.Cooldown then
+    button.Cooldown:SetDrawSwipe(appearance.disableSwipe ~= true)
+  end
   ApplyAuraTextFont(
     button.Count,
     appearance.stackFont,
@@ -258,7 +373,6 @@ function AuraButtons.ApplyButtonAppearance(button, appearance, size, renderScale
     appearance.durationXOffset * renderScale,
     appearance.durationYOffset * renderScale
   )
-  button.Duration:SetShown(appearance.disableCountdownText ~= true)
   ApplyStaticBorder(
     button,
     appearance.borderSize * renderScale,
@@ -267,26 +381,90 @@ function AuraButtons.ApplyButtonAppearance(button, appearance, size, renderScale
 end
 
 function AuraButtons.ApplyPreviewDispelBorder(button, size, color)
-  local border = EnsureSquareBorder(button, "DispelBorder", 7)
-  ApplySquareBorderLayout(border, button, size, true)
-
-  local r, g, b, a = GetColorChannels(color)
-  border.Top:SetVertexColor(r, g, b, a)
-  border.Bottom:SetVertexColor(r, g, b, a)
-  border.Left:SetVertexColor(r, g, b, a)
-  border.Right:SetVertexColor(r, g, b, a)
+  local border = ConfigureDispelBorder(button, size)
+  if border then
+    border:SetVertexColor(GetColorChannels(color))
+    border:Show()
+  elseif button.DispelBorder then
+    button.DispelBorder:Hide()
+  end
 end
 
-function AuraButtons.CreateButton(element, options, button)
+-- For preview and test frames, which are reused with another look.
+function AuraButtons.ApplyPreviewLook(button, look, appearance, width, height, renderScale)
+  local coversFrame = look.showAs == "GLOW" or look.showAs == "HEALTH"
+
+  if coversFrame then
+    button:SetSize(width, height)
+    if button.StaticBorder then
+      for _, texture in ipairs(button.StaticBorder) do
+        texture:Hide()
+      end
+    end
+  else
+    AuraButtons.ApplyButtonAppearance(button, appearance, width, height, renderScale)
+  end
+
+  if look.showAs == "BAR" then
+    AuraButtons.ConfigureBar(button, look):Show()
+  elseif button.DurationBar then
+    button.DurationBar:Hide()
+  end
+
+  if look.showAs == "HEALTH" then
+    AuraButtons.ConfigureHealthColor(button, look):Show()
+  elseif button.HealthColor then
+    button.HealthColor:Hide()
+  end
+
+  if look.glowStyle then
+    button.ActiveGlow = button.ActiveGlow or Glow.Attach(button, 8)
+    Glow.Show(button.ActiveGlow, look.glowStyle, look.glowColor, look.glowDesign)
+  elseif button.ActiveGlow then
+    Glow.Hide(button.ActiveGlow)
+  end
+end
+
+local function BuildCoverButton(button, look)
+  button:EnableMouse(false)
+  button:SetMouseMotionEnabled(false)
+  button:SetMouseClickEnabled(false)
+
+  if look.showAs == "HEALTH" then
+    AuraButtons.ConfigureHealthColor(button, look)
+  end
+end
+
+local function BuildBarButton(button, look, appearance)
+  local bar = AuraButtons.ConfigureBar(button, look)
+  button:SetDurationBar(bar, {
+    interpolation = Enum.StatusBarInterpolation.Immediate,
+    direction = Enum.StatusBarTimerDirection.RemainingTime,
+  })
+
+  AuraButtons.CreateBarButtonParts(button)
+  if look.barShowTime then
+    button:SetDurationText(button.Duration, {
+      textFormatter = DurationFormatter,
+    })
+  end
+  if look.barShowStacks then
+    button:SetApplicationCount(button.Count, {})
+  end
+
+  ApplyMouseSettings(button, appearance)
+end
+
+local function BuildIconButton(element, options, button, appearance)
   local kind = options.__puiAuraKind
-  local size = math_max(Round(1), Round(options.size))
   CreateIconButtonParts(button)
   local parts = AuraWidget.BindIconButton(button)
 
-  local appearance = options.__puiAuraAppearance
-  button:SetDurationText(parts.duration, {
-    textFormatter = DurationFormatter,
-  })
+  if appearance.disableCountdownText ~= true then
+    button:SetDurationText(parts.duration, {
+      textFormatter = DurationFormatter,
+    })
+  end
 
   local flash = button:CreateTexture(nil, "OVERLAY", nil, 4)
   flash:SetAllPoints(button)
@@ -303,16 +481,9 @@ function AuraButtons.CreateButton(element, options, button)
   button:AddAuraShownAnimation(flashGroup)
 
   if kind == "debuffs" then
-    local dispelBorder = EnsureSquareBorder(button, "DispelBorder", 7)
-    ApplySquareBorderLayout(
-      dispelBorder,
-      button,
-      appearance.dispelBorderSize,
-      false
-    )
-
-    for index = 1, #dispelBorder do
-      button:AddDispelTypeTexture(dispelBorder[index], {
+    local dispelBorder = ConfigureDispelBorder(button, appearance.dispelBorderSize)
+    if dispelBorder then
+      button:AddDispelTypeTexture(dispelBorder, {
         style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
         showWhenHarmful = true,
         showWhenHelpful = false,
@@ -323,7 +494,40 @@ function AuraButtons.CreateButton(element, options, button)
   end
 
   ApplyMouseSettings(button, appearance)
-  AuraButtons.ApplyButtonAppearance(button, appearance, size)
+end
+
+function AuraButtons.CreateButton(element, options, button)
+  local look = options.__puiAuraLook
+  local appearance = options.__puiAuraAppearance
+  local width, height = options.width, options.height
+  local coversFrame = look.showAs == "GLOW" or look.showAs == "HEALTH"
+
+  if coversFrame then
+    BuildCoverButton(button, look)
+  else
+    if look.showAs == "BAR" then
+      BuildBarButton(button, look, appearance)
+    else
+      BuildIconButton(element, options, button, appearance)
+    end
+    AuraButtons.ApplyButtonAppearance(button, appearance, width, height)
+  end
+
+  if look.glowStyle then
+    Glow.Create(button, width, height, look.glowStyle, look.glowColor, look.glowDesign)
+  end
+
+  if not coversFrame and appearance.refreshGlow == true then
+    Glow.ConfigureRefresh(
+      nil,
+      button,
+      width,
+      height,
+      appearance.refreshGlowStyle or AuraButtons.DEFAULT_REFRESH_GLOW_STYLE,
+      appearance.refreshGlowColor,
+      appearance.refreshGlowDesign
+    )
+  end
 end
 
 local P = select(1, ns.Pleebug:DropIn(AuraButtons, { name = "UnitFrames.AuraButtons" }))
@@ -331,13 +535,23 @@ ApplyAuraTextFont = P:Def("AuraButtons.ApplyAuraTextFont", ApplyAuraTextFont)
 ApplyAuraTextPoint = P:Def("AuraButtons.ApplyAuraTextPoint", ApplyAuraTextPoint)
 GetColorSignature = P:Def("AuraButtons.GetColorSignature", GetColorSignature)
 AuraButtons.BuildAppearanceSignature = P:Def("AuraButtons.BuildAppearanceSignature", AuraButtons.BuildAppearanceSignature)
+AuraButtons.BuildLookSignature = P:Def("AuraButtons.BuildLookSignature", AuraButtons.BuildLookSignature)
+AuraButtons.CreateBarButtonParts = P:Def("AuraButtons.CreateBarButtonParts", AuraButtons.CreateBarButtonParts)
+AuraButtons.ApplyPreviewLook = P:Def("AuraButtons.ApplyPreviewLook", AuraButtons.ApplyPreviewLook)
+AuraButtons.ConfigureBar = P:Def("AuraButtons.ConfigureBar", AuraButtons.ConfigureBar)
+AuraButtons.ConfigureHealthColor = P:Def("AuraButtons.ConfigureHealthColor", AuraButtons.ConfigureHealthColor)
+BuildCoverButton = P:Def("AuraButtons.BuildCoverButton", BuildCoverButton)
+BuildBarButton = P:Def("AuraButtons.BuildBarButton", BuildBarButton)
+BuildIconButton = P:Def("AuraButtons.BuildIconButton", BuildIconButton)
 CreateIconButtonParts = P:Def("AuraButtons.CreateIconButtonParts", CreateIconButtonParts)
 AuraButtons.ApplyButtonAppearance = P:Def("AuraButtons.ApplyButtonAppearance", AuraButtons.ApplyButtonAppearance)
 AuraButtons.ApplyPreviewDispelBorder = P:Def("AuraButtons.ApplyPreviewDispelBorder", AuraButtons.ApplyPreviewDispelBorder)
 AuraButtons.CreateButton = P:Def("AuraButtons.CreateButton", AuraButtons.CreateButton)
 GetColorChannels = P:Def("AuraButtons.GetColorChannels", GetColorChannels)
 CreateBorderTexture = P:Def("AuraButtons.CreateBorderTexture", CreateBorderTexture)
-EnsureSquareBorder = P:Def("AuraButtons.EnsureSquareBorder", EnsureSquareBorder)
-ApplySquareBorderLayout = P:Def("AuraButtons.ApplySquareBorderLayout", ApplySquareBorderLayout)
+EnsureStaticBorder = P:Def("AuraButtons.EnsureStaticBorder", EnsureStaticBorder)
+ApplyStaticBorderLayout = P:Def("AuraButtons.ApplyStaticBorderLayout", ApplyStaticBorderLayout)
+ConfigureDispelBorder = P:Def("AuraButtons.ConfigureDispelBorder", ConfigureDispelBorder)
+GetRefreshGlowSignature = P:Def("AuraButtons.GetRefreshGlowSignature", GetRefreshGlowSignature)
 ApplyStaticBorder = P:Def("AuraButtons.ApplyStaticBorder", ApplyStaticBorder)
 ApplyMouseSettings = P:Def("AuraButtons.ApplyMouseSettings", ApplyMouseSettings)

@@ -17,6 +17,7 @@ local tostring = _G.tostring
 local Theme = ns.Theme
 local AuraButtons = ns.UFAuraButtons
 local AuraLayout = ns.UFAuraLayout
+local Glow = ns.Glow
 local Shared = ns.UFPreviewShared
 local DISPEL_PREVIEW_INTERVAL = Shared.DISPEL_PREVIEW_INTERVAL
 local DISPEL_PREVIEW_TYPES = Shared.DISPEL_PREVIEW_TYPES
@@ -48,6 +49,9 @@ local AURA_PREVIEW_ANCHOR_POINTS = {
   "BOTTOM",
   "BOTTOMRIGHT",
 }
+
+-- How far outside the frame a frame glow can be clicked.
+local GLOW_CLICK_EDGE = 5
 
 local StartAuraPreviewDrag
 local StopAuraPreviewDrag
@@ -355,23 +359,14 @@ FocusAuraManagerOption = function(sectionKey, optionKey)
   end)
 end
 
-NavigateAuraPreviewElement = function(previewDisplay, sectionKey, optionKey)
+NavigateAuraPreviewElement = function(previewDisplay, sectionKey)
   local context = previewDisplay.context
   local path = BuildAuraManagerDisplayPath(context, previewDisplay.display)
-
-  local advancedSections = {
-    spellIDs = true,
-    regularFilters = true,
-    blacklist = true,
-    appearance = true,
-    sorting = true,
-  }
-
-  path[#path + 1] = advancedSections[sectionKey] and "advanced" or "overview"
+  path[#path + 1] = "look"
 
   DismissAuraPreviewHint(context)
   context.addon:SelectOptionsPath(path)
-  FocusAuraManagerOption(sectionKey, optionKey)
+  FocusAuraManagerOption(sectionKey, "value")
 end
 
 local function GetPreviewAuraState(display, displayIndex, iconIndex, sample)
@@ -392,35 +387,77 @@ local function GetPreviewAuraState(display, displayIndex, iconIndex, sample)
     applications = sample.applications or applications,
     dispelColor = sample.dispelColor,
     elapsedFraction = 0.18 + ((seed % 5) * 0.12),
+    isRefreshable = iconIndex == 1,
   }
 end
 
-local function CreateAuraPreviewIcon(box, context, display, appearance, spellID, size, state)
+local function ConfigurePreviewRefreshGlow(icon, appearance, isRefreshable)
+  if appearance.refreshGlow == true and isRefreshable then
+    icon.__puiRefreshGlow = icon.__puiRefreshGlow or Glow.Attach(icon, 10)
+    Glow.Show(
+      icon.__puiRefreshGlow,
+      appearance.refreshGlowStyle or AuraButtons.DEFAULT_REFRESH_GLOW_STYLE,
+      appearance.refreshGlowColor or Glow.REFRESH_COLOR,
+      appearance.refreshGlowDesign
+    )
+  elseif icon.__puiRefreshGlow then
+    Glow.Hide(icon.__puiRefreshGlow)
+  end
+end
+
+local function CreateAuraPreviewIcon(box, previewDisplay, appearance, spellID, state)
+  local context = previewDisplay.context
+  local look = previewDisplay.look
+  local isIcon = look.showAs == "ICON"
+  local isBar = look.showAs == "BAR"
   local icon = AcquireAuraPreviewIcon(box, box.__puiPreviewStage)
-  icon.__puiAuraDisplayID = display.id
+  icon.__puiAuraDisplayID = previewDisplay.display.id
 
   icon.Icon:SetTexture(C_Spell.GetSpellTexture(spellID) or "Interface\\Icons\\INV_Misc_QuestionMark")
+  icon.Icon:SetShown(isIcon)
+  icon.Cooldown:SetAlpha(isIcon and 1 or 0)
   icon.Count:Show()
-  icon.__puiAuraPreviewShowDurationText = appearance.disableCountdownText ~= true
-  AuraButtons.ApplyButtonAppearance(icon, appearance, size, context.scale)
+  if look.showAs == "HEALTH" then
+    icon:SetFrameLevel(context.health:GetFrameLevel())
+  end
+  AuraButtons.ApplyPreviewLook(
+    icon,
+    look,
+    appearance,
+    previewDisplay.width,
+    previewDisplay.height,
+    context.scale
+  )
+
+  local showDuration = isBar and look.barShowTime
+    or isIcon and appearance.disableCountdownText ~= true
+  icon.__puiAuraPreviewShowDurationText = showDuration
 
   if state.duration > 0 then
     local elapsed = state.duration * state.elapsedFraction
+    local remaining = state.duration - elapsed
     icon.__puiAuraPreviewDurationValue = state.duration
-    icon.__puiAuraPreviewExpiration = GetTime() + state.duration - elapsed
+    icon.__puiAuraPreviewExpiration = GetTime() + remaining
     icon.Cooldown:SetCooldown(GetTime() - elapsed, state.duration)
     icon.Cooldown:Show()
-    icon.Duration:SetText(AuraButtons.DurationFormatter:FormatNumber(state.duration - elapsed))
+    icon.Duration:SetText(showDuration and AuraButtons.DurationFormatter:FormatNumber(remaining) or "")
+    if isBar then
+      icon.DurationBar:SetValue(remaining / state.duration)
+    end
     EnableAuraPreviewDurationUpdates(box)
   else
     icon.Cooldown:SetCooldown(0, 0)
     icon.Cooldown:Hide()
     icon.Duration:SetText("")
+    if isBar then
+      icon.DurationBar:SetValue(1)
+    end
   end
 
-  icon.Count:SetText(state.applications > 1 and tostring(state.applications) or "")
+  local showCount = isIcon or isBar and look.barShowStacks
+  icon.Count:SetText(showCount and state.applications > 1 and tostring(state.applications) or "")
 
-  if state.dispelColor then
+  if isIcon and state.dispelColor then
     AuraButtons.ApplyPreviewDispelBorder(
       icon,
       appearance.dispelBorderSize * context.scale,
@@ -429,6 +466,8 @@ local function CreateAuraPreviewIcon(box, context, display, appearance, spellID,
   else
     AuraButtons.ApplyPreviewDispelBorder(icon, 0, { 1, 1, 1, 1 })
   end
+
+  ConfigurePreviewRefreshGlow(icon, appearance, state.isRefreshable and (isIcon or isBar))
 
   return icon
 end
@@ -467,7 +506,10 @@ local function AcquireAuraPreviewDisplayControl(box, parent)
         local previewDisplay = button.__puiAuraPreviewDisplay
         return previewDisplay.display.name
       end,
-      description = "Click to configure this exact aura display. Drag to reposition it.",
+      description = function(button)
+        return button.__puiAuraPreviewDisplay.coverRegion and "Click to open these settings."
+          or "Click to open these settings. Drag to move it."
+      end,
       onClick = function(button)
         local previewDisplay = button.__puiAuraPreviewDisplay
         local context = previewDisplay.context
@@ -498,17 +540,13 @@ local function AcquireAuraPreviewDisplayControl(box, parent)
   return control
 end
 
-local function CreateAuraPreviewElementButton(icon, navigation, title, description, sectionKey, optionKey)
+local function CreateAuraPreviewElementButton(icon, navigation, title, description, sectionKey)
   local button = ns.PreviewBox.CreateInteraction(icon, icon, {
     draggable = true,
     title = title,
     description = description,
     onClick = function(self)
-      NavigateAuraPreviewElement(
-        self.navigation.previewDisplay,
-        self.sectionKey,
-        self.optionKey
-      )
+      NavigateAuraPreviewElement(self.navigation.previewDisplay, self.sectionKey)
     end,
     onDragStart = function(self)
       StartAuraPreviewDrag(self.navigation.previewDisplay.control)
@@ -520,7 +558,6 @@ local function CreateAuraPreviewElementButton(icon, navigation, title, descripti
 
   button.navigation = navigation
   button.sectionKey = sectionKey
-  button.optionKey = optionKey
 
   navigation.buttons[#navigation.buttons + 1] = button
   return button
@@ -531,7 +568,10 @@ local function ConfigureAuraPreviewElementNavigation(previewDisplay)
   local icon = previewDisplay.icons[1]
 
   -- Only the first member gets the small border and text buttons, a full raid would need thousands.
-  if context.supportsAuraManager == false or (context.sampleIndex or 1) > 1 then
+  if context.supportsAuraManager == false
+    or (context.sampleIndex or 1) > 1
+    or previewDisplay.look.showAs ~= "ICON"
+  then
     return
   end
 
@@ -548,9 +588,8 @@ local function ConfigureAuraPreviewElementNavigation(previewDisplay)
         icon,
         navigation,
         "Border settings",
-        "Open the selected display and highlight its border-size control.",
-        "appearance",
-        "borderSize"
+        "Open the border settings of these auras.",
+        "border"
       )
     end
 
@@ -558,17 +597,15 @@ local function ConfigureAuraPreviewElementNavigation(previewDisplay)
       icon,
       navigation,
       "Duration text settings",
-      "Open the selected display and highlight its duration-font control.",
-      "appearance",
-      "durationTextSize"
+      "Open the duration text settings of these auras.",
+      "duration"
     )
     navigation.stackButton = CreateAuraPreviewElementButton(
       icon,
       navigation,
       "Stack text settings",
-      "Open the selected display and highlight its stack-font control.",
-      "appearance",
-      "stackTextSize"
+      "Open the stack text settings of these auras.",
+      "stacks"
     )
 
     icon.__puiAuraPreviewElementNavigation = navigation
@@ -656,6 +693,24 @@ local function PositionAuraPreviewDisplay(previewDisplay, xOffset, yOffset, anch
   previewDisplay.previewAnchorPoint = anchorPoint
   previewDisplay.previewRelativePoint = relativePoint
 
+  if previewDisplay.coverRegion then
+    previewDisplay.icons[1]:SetAllPoints(previewDisplay.coverRegion)
+    local control = previewDisplay.control
+    if control then
+      control:ClearAllPoints()
+      -- The levels sit between the health bar and text buttons of the frame, so those stay clickable.
+      if previewDisplay.look.showAs == "HEALTH" then
+        control:SetAllPoints(previewDisplay.coverRegion)
+        control:SetFrameLevel(target:GetFrameLevel() + 42)
+      else
+        control:SetPoint("TOPLEFT", target, "TOPLEFT", -GLOW_CLICK_EDGE, GLOW_CLICK_EDGE)
+        control:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", GLOW_CLICK_EDGE, -GLOW_CLICK_EDGE)
+        control:SetFrameLevel(target:GetFrameLevel() + 39)
+      end
+    end
+    return
+  end
+
   local minX
   local minY
   local maxX
@@ -679,8 +734,8 @@ local function PositionAuraPreviewDisplay(previewDisplay, xOffset, yOffset, anch
       anchorPoint,
       currentX,
       currentY,
-      metrics.size,
-      metrics.size
+      previewDisplay.width,
+      previewDisplay.height
     )
 
     minX = minX and math_min(minX, left) or left
@@ -845,6 +900,11 @@ StartAuraPreviewDrag = function(control)
   local previewDisplay = control.__puiAuraPreviewDisplay
   local context = previewDisplay.context
 
+  if previewDisplay.coverRegion then
+    Shared.StartPreviewPan(previewDisplay.box)
+    return
+  end
+
   if context.allowDrag == false or InCombatLockdown() then
     return
   end
@@ -941,6 +1001,11 @@ BuildAuraPreviewDisplay = function(box, context, display, displayIndex)
     return nil
   end
 
+  -- The aura being edited shows even if the current specialization doesn't use it.
+  if display.id ~= context.selectedID and not ns.UFAuraFilters.IsShownForPlayer(display) then
+    return nil
+  end
+
   local target = context.frame
   local metrics = AuraLayout.ResolveDisplayMetrics(
     context.rawWidth,
@@ -959,28 +1024,39 @@ BuildAuraPreviewDisplay = function(box, context, display, displayIndex)
   local anchorPoint = display.anchorPoint
   local relativePoint = display.relativePoint
   local appearance = ns.UFAuraFilters.BuildEffectiveAppearance(context.auraDB, display)
+  local look = ns.UFAuraFilters.BuildLook(display)
+  local width, height = AuraLayout.ResolveButtonSize(
+    look,
+    metrics.size,
+    context.rawWidth * context.scale,
+    context.rawHeight * context.scale,
+    context.scale
+  )
   local output = {
     box = box,
     context = context,
     display = display,
+    look = look,
+    coverRegion = look.showAs == "GLOW" and target
+      or look.showAs == "HEALTH" and context.health:GetStatusBarTexture()
+      or nil,
     icons = {},
     metrics = metrics,
+    width = width,
+    height = height,
     target = target,
   }
 
   for index = 1, shown do
-    local iconX, iconY = AuraLayout.GetIconOffset(metrics, index)
     local sample = GetPreviewAuraSample(
       display,
       displayIndex + (context.sampleIndex or 0) * 3 + index - 1
     )
-    local icon = CreateAuraPreviewIcon(
+    output.icons[index] = CreateAuraPreviewIcon(
       box,
-      context,
-      display,
+      output,
       appearance,
       sample.spellID,
-      metrics.size,
       GetPreviewAuraState(
         display,
         displayIndex + (context.sampleIndex or 0) * 3,
@@ -988,16 +1064,6 @@ BuildAuraPreviewDisplay = function(box, context, display, displayIndex)
         sample
       )
     )
-
-    icon:SetPoint(
-      anchorPoint,
-      target,
-      relativePoint,
-      xOffset + iconX,
-      yOffset + iconY
-    )
-
-    output.icons[#output.icons + 1] = icon
   end
 
   if not context.installer then
@@ -1345,6 +1411,7 @@ FocusAuraManagerOption = P:Def("FocusAuraManagerOption", FocusAuraManagerOption)
 NavigateAuraPreviewElement = P:Def("NavigateAuraPreviewElement", NavigateAuraPreviewElement)
 GetPreviewAuraState = P:Def("GetPreviewAuraState", GetPreviewAuraState)
 CreateAuraPreviewIcon = P:Def("CreateAuraPreviewIcon", CreateAuraPreviewIcon)
+ConfigurePreviewRefreshGlow = P:Def("ConfigurePreviewRefreshGlow", ConfigurePreviewRefreshGlow)
 ResetAuraPreviewDisplayControl = P:Def("ResetAuraPreviewDisplayControl", ResetAuraPreviewDisplayControl)
 BeginAuraPreviewDisplayPool = P:Def("BeginAuraPreviewDisplayPool", BeginAuraPreviewDisplayPool)
 AcquireAuraPreviewDisplayControl = P:Def("AcquireAuraPreviewDisplayControl", AcquireAuraPreviewDisplayControl)

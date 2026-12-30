@@ -78,15 +78,15 @@ local UNIT_CONTROLS = {
   { "layout/health/useClassColor", "Class colors", optional = true },
 }
 local AURA_CONTROLS = {
-  { "overview/display/enabled", "Show this aura display" },
-  { "overview/iconSize/iconSize", "Icon size" },
-  { "overview/layout/maxIcons", "Maximum auras" },
+  { "show/display/enabled", "Show these auras" },
+  { "look/iconSize/iconSize", "Icon size" },
+  { "position/layout/maxIcons", "Maximum auras" },
 }
 local DEFENSIVE_AURA_CONTROLS = {
-  { "overview/display/enabled", "Show this aura display" },
-  { "overview/defensiveAppearance/iconSize", "Icon size" },
-  { "overview/display/showDefensives", "Show defensives" },
-  { "overview/display/showExternals", "Show externals" },
+  { "show/display/enabled", "Show these auras" },
+  { "look/iconSize/iconSize", "Icon size" },
+  { "show/display/showDefensives", "Show defensives" },
+  { "show/display/showExternals", "Show externals" },
 }
 local BAR_CONTROLS = {
   { "layout/arrangement/iconSize", "Button size" },

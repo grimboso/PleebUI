@@ -3,6 +3,7 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 local AuraTrackers = {}
 ns.UFAuraTrackers = AuraTrackers
 
+local AuraButtons = ns.UFAuraButtons
 local AuraContainers = ns.UFAuraContainers
 local AuraFilters = ns.UFAuraFilters
 
@@ -11,27 +12,31 @@ local function BuildSlotOptions(
   display,
   layout,
   candidateFilters,
-  appearance
+  appearance,
+  look
 )
   local options = {
     __puiAuraKind = display.auraType == "HARMFUL" and "debuffs" or "buffs",
     __puiAuraAppearance = appearance,
-    size = layout.size,
+    __puiAuraLook = look,
+    width = layout.buttonWidth,
+    height = layout.buttonHeight,
     candidateFilters = candidateFilters,
     sortMethod = AuraContainers.GetSortMethod(display),
     sortDirection = AuraContainers.GetSortDirection(display),
   }
 
   options.initializeFrame = function(button)
-    AuraContainers.InitializeAuraButton(container, options, button)
-    AuraContainers.ApplySlotButtonLayout(button, layout)
+    AuraContainers.ApplySlotButtonLayout(container.__owner, button, layout)
+    AuraButtons.CreateButton(container, options, button)
   end
 
   return options
 end
 
 function AuraTrackers.CreateRuntime(frame, auraDB, display, sharedHost)
-  local layout = AuraContainers.BuildDisplayLayout(frame, display)
+  local look = AuraFilters.BuildLook(display)
+  local layout = AuraContainers.BuildDisplayLayout(frame, display, look)
   local appearance = AuraFilters.BuildEffectiveAppearance(auraDB, display)
   local candidateFilters = AuraFilters.BuildCandidateFilters(display)
   local filterString = AuraFilters.BuildFilterString(display)
@@ -59,7 +64,8 @@ function AuraTrackers.CreateRuntime(frame, auraDB, display, sharedHost)
     display,
     layout,
     candidateFilters,
-    appearance
+    appearance,
+    look
   )
   runtime.key = container:AddSlot(filterString, runtime.options)
 

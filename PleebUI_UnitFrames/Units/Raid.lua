@@ -1063,6 +1063,14 @@ function RaidFrames:RefreshAuraDisplay(flags)
   UFAuraContainers.QueueGroupedRefresh(self, flags, InvalidateRaidAuraDB, IterateRaidFrames)
 end
 
+function RaidFrames:PLAYER_SPECIALIZATION_CHANGED(_, unit)
+  if unit == "player" then
+    UFAuraContainers.RefreshSpecializationDisplays(self.db.profile.auras, function(request)
+      self:RefreshAuraDisplay(request)
+    end)
+  end
+end
+
 function RaidFrames:RefreshTextures()
   UFStyle.ResolveMedia(UF)
 
@@ -1381,6 +1389,9 @@ function RaidFrames:StartRuntime()
   self:RegisterEvent("PLAYER_ENTERING_WORLD")
   self:RegisterEvent("PARTY_MEMBER_ENABLE", "RefreshAuraAvailability")
   self:RegisterEvent("PARTY_MEMBER_DISABLE", "RefreshAuraAvailability")
+  if not ns.Client.IsForever then
+    self:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
+  end
 
   if self.db.profile.hideBlizzard == true then
     self:DisableBlizzardRaidFrames()

@@ -349,7 +349,7 @@ local RELEASE_1_3 = {
     {
       title = "Unit Frame aura system rework",
       description = "Unit Frame aura displays were reworked around Midnight 12.1 AuraContainers, with separate default buffs, defensives and externals, important buffs, and debuffs while keeping custom Aura Groups and Aura Slots in the Aura Manager.",
-      location = "PleebUI > Unit Frames > select a frame > Auras > Aura Manager",
+      location = "PleebUI > Unit Frames > select a frame > Auras",
     },
     {
       title = "Action Bar controls",

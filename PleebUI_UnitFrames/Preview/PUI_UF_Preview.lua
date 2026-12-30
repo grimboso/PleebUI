@@ -168,10 +168,6 @@ function Preview.RefreshAuraManagerPreview()
   end)
 end
 
-function Preview.RegisterAuraManagerDisplayCreator(callback)
-  Preview.AuraManagerDisplayCreator = callback
-end
-
 function Preview.RegisterAuraManagerVisibilityCommitter(callback)
   Preview.AuraManagerVisibilityCommitter = callback
 end
@@ -313,7 +309,6 @@ end
 RenderAuraManagerPreview = P:Def("RenderAuraManagerPreview", RenderAuraManagerPreview)
 Preview.HandleUnitFrameOptionsPathChanged = P:Def("Preview:HandleUnitFrameOptionsPathChanged", Preview.HandleUnitFrameOptionsPathChanged)
 Preview.RefreshAuraManagerPreview = P:Def("Preview:RefreshAuraManagerPreview", Preview.RefreshAuraManagerPreview)
-Preview.RegisterAuraManagerDisplayCreator = P:Def("Preview:RegisterAuraManagerDisplayCreator", Preview.RegisterAuraManagerDisplayCreator)
 Preview.RegisterAuraManagerVisibilityCommitter = P:Def("Preview:RegisterAuraManagerVisibilityCommitter", Preview.RegisterAuraManagerVisibilityCommitter)
 Preview.RegisterAuraManagerPositionCommitter = P:Def("Preview:RegisterAuraManagerPositionCommitter", Preview.RegisterAuraManagerPositionCommitter)
 Preview.BuildUnitFramePreview = P:Def("Preview:BuildUnitFramePreview", Preview.BuildUnitFramePreview)

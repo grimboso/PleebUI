@@ -15,6 +15,7 @@ local UFCB_NewUnitBuilder = Config.NewUnitBuilder
 local UFCB_BuildFontValues = Config.BuildFontValues
 local UFCB_BuildOutlineSelect = Config.BuildOutlineSelect
 local UFCB_BuildTextureSelect = Config.BuildTextureSelect
+local UFCB_BuildHealthOverlayToggles = Config.BuildHealthOverlayToggles
 local TEXT_KEYS = Config.TEXT_KEYS
 local UFCB_BuildNameFormatOption = Config.BuildNameFormatOption
 local UFCB_BuildTextPlacementArgs = Config.BuildTextPlacementArgs
@@ -118,22 +119,24 @@ local function UFCB_BuildUnitLayoutArgs(unitKey)
     range = range,
   }
 
+  local health = UFCB_BuildHealthOverlayToggles(options, "healthPrediction")
   if unitKey == "player" then
-    args.health = UFCB_BuildFixedGroup("Health bar", 20, {
-      useClassColor = options:Toggle("useClassColor", { name = "Use class color", order = 0.7, default = true, refresh = "appearance" }),
-      color = options:Color("colors", {
-        name = "Color", order = 0.8, hasAlpha = false, refresh = "appearance",
-        hidden = function() return cfg.useClassColor ~= false end,
-        read = function()
-          return cfg.colors and cfg.colors.healthBar or ns.UFStyle.GetUFThemeColors().healthBar
-        end,
-        write = function(_, color)
-          cfg.colors = cfg.colors or {}
-          cfg.colors.healthBar = color
-        end,
-      }),
+    health.useClassColor = options:Toggle("useClassColor", { name = "Use class color", order = 0.7, default = true, refresh = "appearance" })
+    health.color = options:Color("colors", {
+      name = "Color", order = 0.8, hasAlpha = false, refresh = "appearance",
+      hidden = function() return cfg.useClassColor ~= false end,
+      read = function()
+        return cfg.colors and cfg.colors.healthBar or ns.UFStyle.GetUFThemeColors().healthBar
+      end,
+      write = function(_, color)
+        cfg.colors = cfg.colors or {}
+        cfg.colors.healthBar = color
+      end,
     })
-  elseif unitKey == "boss" then
+  end
+  args.health = UFCB_BuildFixedGroup("Health bar", 20, health)
+
+  if unitKey == "boss" then
     args.note = {
       type = "description",
       name = "Boss 1-5 share the same size, power, text and aura settings. Boss 1 anchors to the Boss Frames mover. Boss 2-5 follow the shared growth direction and spacing.",

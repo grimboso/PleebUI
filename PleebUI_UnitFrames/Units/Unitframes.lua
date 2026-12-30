@@ -630,31 +630,43 @@ local function GetAnchorCoordinate(width, height, point)
   return x, y
 end
 
-local function GetAnchoredIconBounds(anchorX, anchorY, anchorPoint, size)
-  local left = anchorX - (size * 0.5)
+local function GetAnchoredIconBounds(anchorX, anchorY, anchorPoint, width, height)
+  local left = anchorX - (width * 0.5)
   if anchorPoint:find("LEFT", 1, true) then
     left = anchorX
   elseif anchorPoint:find("RIGHT", 1, true) then
-    left = anchorX - size
+    left = anchorX - width
   end
 
-  local bottom = anchorY - (size * 0.5)
+  local bottom = anchorY - (height * 0.5)
   if anchorPoint:find("TOP", 1, true) then
-    bottom = anchorY - size
+    bottom = anchorY - height
   elseif anchorPoint:find("BOTTOM", 1, true) then
     bottom = anchorY
   end
 
-  return left, left + size, bottom + size, bottom
+  return left, left + width, bottom + height, bottom
 end
 
 local function GetAuraDisplayBounds(frameWidth, frameHeight, healthHeight, display)
+  local look = ns.UFAuraFilters.BuildLook(display)
+  if look.showAs == "GLOW" or look.showAs == "HEALTH" then
+    return 0, frameWidth, frameHeight, 0
+  end
+
   local metrics = UFAuraLayout.ResolveDisplayMetrics(
     frameWidth,
     healthHeight,
     1,
     false,
     display
+  )
+  local buttonWidth, buttonHeight = UFAuraLayout.ResolveButtonSize(
+    look,
+    metrics.size,
+    frameWidth,
+    frameHeight,
+    1
   )
   local anchorX, anchorY = GetAnchorCoordinate(
     frameWidth,
@@ -675,7 +687,8 @@ local function GetAuraDisplayBounds(frameWidth, frameHeight, healthHeight, displ
       anchorX + xOffset,
       anchorY + yOffset,
       display.anchorPoint,
-      metrics.size
+      buttonWidth,
+      buttonHeight
     )
 
     left = left and math_min(left, iconLeft) or iconLeft
@@ -1529,6 +1542,20 @@ function UF:RefreshAuraDisplay(flags)
   RefreshAuraSnapMovers(nil)
 end
 
+function UF:PLAYER_SPECIALIZATION_CHANGED(_, unit)
+  if unit ~= "player" then
+    return
+  end
+
+  for unitKey, config in pairs(self.db.profile.units) do
+    if config.auras then
+      UFAuraContainers.RefreshSpecializationDisplays(config.auras, function(request)
+        request.unit = unitKey
+        self:RefreshAuraDisplay(request)
+      end)
+    end
+  end
+end
 
 local function GetUnitFrameOptionsTab(unitKey)
   if unitKey == "player" then
@@ -2006,6 +2033,9 @@ function UF:StartRuntime()
   self.__puiRuntimeAvailable = true
   self._lastPositionGroup = CurrentGroupContext()
   self:RegisterEvent("GROUP_ROSTER_UPDATE")
+  if not ns.Client.IsForever then
+    self:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
+  end
   local positionSettings = self:GetPositionSettings()
   if positionSettings.switchMode == "Auto" then
     positionSettings.active = self._lastPositionGroup

@@ -49,7 +49,7 @@ local function Round(value)
   return ns.Pixel.Round(tonumber(value) or 0)
 end
 
-local function BuildDisplayLayout(frame, display)
+local function BuildDisplayLayout(frame, display, look)
   local target = AuraLayout.ResolveAttachTarget(frame, display.attachTo)
   local health = frame.Health or frame
   local metrics = AuraLayout.ResolveDisplayMetrics(
@@ -60,6 +60,13 @@ local function BuildDisplayLayout(frame, display)
     display
   )
   local initialAnchor = display.anchorPoint
+  local buttonWidth, buttonHeight = AuraLayout.ResolveButtonSize(
+    look,
+    metrics.size,
+    frame:GetWidth(),
+    frame:GetHeight(),
+    1
+  )
 
   if display.specialType == "DEFENSIVES_EXTERNALS" and display.anchorPoint == "CENTER" then
     initialAnchor = metrics.growthX == "LEFT" and "RIGHT" or "LEFT"
@@ -78,6 +85,9 @@ local function BuildDisplayLayout(frame, display)
     spacing = metrics.spacing,
     width = metrics.maximumLineSize,
     maxIcons = metrics.maxIcons,
+    showAs = look.showAs,
+    buttonWidth = buttonWidth,
+    buttonHeight = buttonHeight,
   }
 end
 
@@ -95,6 +105,26 @@ local function BuildDisplayLayoutSignature(layout)
     tostring(layout.spacing),
     tostring(layout.width),
     tostring(layout.maxIcons),
+  }, "\31")
+end
+
+local function BuildSlotLayoutSignature(frame, layout)
+  -- The position settings have no effect on a slot that covers the frame.
+  if layout.showAs == "GLOW" then
+    return table_concat({ tostring(layout.buttonWidth), tostring(layout.buttonHeight) }, "\31")
+  elseif layout.showAs == "HEALTH" then
+    local health = frame.Health
+    return table_concat({
+      tostring(health:GetStatusBarTexture()),
+      tostring(health:GetFrameStrata()),
+      tostring(health:GetFrameLevel()),
+    }, "\31")
+  end
+
+  return table_concat({
+    BuildDisplayLayoutSignature(layout),
+    tostring(layout.buttonWidth),
+    tostring(layout.buttonHeight),
   }, "\31")
 end
 
@@ -198,9 +228,26 @@ local function InitializeAuraButton(container, options, button)
   AuraButtons.CreateButton(container, options, button)
 end
 
-local function ApplySlotButtonLayout(button, layout)
+local function ApplySlotButtonLayout(frame, button, layout)
   button:ClearAllPoints()
-  button:SetSize(layout.size, layout.size)
+
+  if layout.showAs == "HEALTH" then
+    -- Above the health color and below the absorb bars and the texts.
+    local health = frame.Health
+    button:SetAllPoints(health:GetStatusBarTexture())
+    button:SetFrameStrata(health:GetFrameStrata())
+    button:SetFrameLevel(health:GetFrameLevel())
+    return
+  end
+
+  button:SetFrameLevel(frame.RaisedElementParent.AuraLevel)
+
+  if layout.showAs == "GLOW" then
+    button:SetAllPoints(frame)
+    return
+  end
+
+  button:SetSize(layout.buttonWidth, layout.buttonHeight)
   button:SetPoint(
     layout.anchorPoint,
     layout.attachTarget,
@@ -210,11 +257,13 @@ local function ApplySlotButtonLayout(button, layout)
   )
 end
 
-local function BuildDisplayOptions(container, display, layout, layoutIndex, candidateFilters, appearance)
+local function BuildDisplayOptions(container, display, layout, layoutIndex, candidateFilters, appearance, look)
   local options = {
     __puiAuraKind = display.auraType == "HARMFUL" and "debuffs" or "buffs",
     __puiAuraAppearance = appearance,
-    size = layout.size,
+    __puiAuraLook = look,
+    width = layout.buttonWidth,
+    height = layout.buttonHeight,
     candidateFilters = candidateFilters,
     sortMethod = SORT_METHODS[display.sortMethod] or AuraContainerSortMethod.ExpirationOnly,
     sortDirection = SORT_DIRECTIONS[display.sortDirection] or AuraContainerSortDirection.Normal,
@@ -230,7 +279,7 @@ local function BuildDisplayOptions(container, display, layout, layoutIndex, cand
 end
 
 local function IsDisplayEnabled(aDB, display)
-  if aDB.enabled == false or display.enabled == false then
+  if aDB.enabled == false or display.enabled == false or not AuraFilters.IsShownForPlayer(display) then
     return false
   end
 
@@ -381,12 +430,14 @@ local function BuildRuntimeCreationKey(frame, aDB, display)
     usesEncounterGroup and "ENCOUNTER" or "STANDARD",
   }
 
-  local layout = BuildDisplayLayout(frame, display)
+  local look = AuraFilters.BuildLook(display)
+  local layout = BuildDisplayLayout(frame, display, look)
   local appearance = AuraFilters.BuildEffectiveAppearance(aDB, display)
   parts[#parts + 1] = BuildAuraButtonAppearanceSignature(appearance, layout)
 
   if display.displayType == "slot" then
-    parts[#parts + 1] = BuildDisplayLayoutSignature(layout)
+    parts[#parts + 1] = AuraButtons.BuildLookSignature(look)
+    parts[#parts + 1] = BuildSlotLayoutSignature(frame, layout)
   elseif display.builtInKey == "DEFAULT_DEBUFF" then
     local highlightRuntimeKey = AuraHighlight.BuildRuntimeKey(frame)
     if highlightRuntimeKey then
@@ -398,7 +449,8 @@ local function BuildRuntimeCreationKey(frame, aDB, display)
 end
 
 local function CreateDisplayRuntime(frame, aDB, display)
-  local layout = BuildDisplayLayout(frame, display)
+  local look = AuraFilters.BuildLook(display)
+  local layout = BuildDisplayLayout(frame, display, look)
   local sharedHost = UsesSharedAuraHost(aDB, display)
     and AcquireSharedAuraHost(frame, display.auraType, layout)
     or nil
@@ -421,7 +473,8 @@ local function CreateDisplayRuntime(frame, aDB, display)
     layout,
     primaryLayoutIndex,
     candidateFilters,
-    appearance
+    appearance,
+    look
   )
   local filterString = AuraFilters.BuildFilterString(display)
   local runtime = {
@@ -456,7 +509,8 @@ local function CreateDisplayRuntime(frame, aDB, display)
       layout,
       1,
       encounterCandidateFilters,
-      appearance
+      appearance,
+      look
     )
 
     runtime.encounterOptions = encounterOptions
@@ -539,7 +593,7 @@ local function ConfigureDisplayRuntime(frame, aDB, display, runtime)
     return
   end
 
-  local layout = BuildDisplayLayout(frame, display)
+  local layout = BuildDisplayLayout(frame, display, AuraFilters.BuildLook(display))
   local layoutSignature = BuildDisplayLayoutSignature(layout)
   local candidateSignature = AuraFilters.BuildCandidateFilterSignature(display)
 
@@ -830,7 +884,6 @@ RefreshDriver:SetScript("OnEvent", FlushPendingFrameRequests)
 
 AuraContainers.BuildDisplayLayout = BuildDisplayLayout
 AuraContainers.CreateAuraElement = CreateAuraElement
-AuraContainers.InitializeAuraButton = InitializeAuraButton
 AuraContainers.IsDisplayEnabled = IsDisplayEnabled
 AuraContainers.SetRuntimeEnabled = SetRuntimeEnabled
 AuraContainers.SetRuntimeShown = SetRuntimeShown
@@ -914,6 +967,23 @@ function AuraContainers.RefreshFrame(frame, request)
   end
 
   AuraContainers.Configure(frame)
+end
+
+-- After a specialization change, for the displays that only show for chosen specializations.
+function AuraContainers.RefreshSpecializationDisplays(auraDB, RefreshDisplay)
+  local refreshed = false
+
+  for displayID, display in pairs(auraDB.customDisplays or {}) do
+    if display.showFor then
+      RefreshDisplay({ rebuildDB = true, auras = true, displayID = displayID, auraChange = "state" })
+      refreshed = true
+    end
+  end
+
+  if refreshed then
+    ns.UFPreview.RefreshAuraManagerPreview()
+    ns.OptionsLifecycle.RefreshModel({ "unitframes" })
+  end
 end
 
 function AuraContainers.RefreshHighlight(frame)
@@ -1064,6 +1134,7 @@ BuildDisplayOptions = P:Def("BuildDisplayOptions", BuildDisplayOptions)
 UsesSharedAuraHost = P:Def("UsesSharedAuraHost", UsesSharedAuraHost)
 BuildDisplayLayout = P:Def("BuildDisplayLayout", BuildDisplayLayout)
 BuildDisplayLayoutSignature = P:Def("BuildDisplayLayoutSignature", BuildDisplayLayoutSignature)
+BuildSlotLayoutSignature = P:Def("BuildSlotLayoutSignature", BuildSlotLayoutSignature)
 BuildAuraGroupLayout = P:Def("BuildAuraGroupLayout", BuildAuraGroupLayout)
 BuildAuraGroupLayoutSignature = P:Def("BuildAuraGroupLayoutSignature", BuildAuraGroupLayoutSignature)
 BuildAuraButtonAppearanceSignature = P:Def(

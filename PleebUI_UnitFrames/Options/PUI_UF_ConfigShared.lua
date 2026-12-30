@@ -447,6 +447,26 @@ local function UFCB_BuildOutlineSelect(options, key, option, readOutline)
   return options:Select(key, option)
 end
 
+-- refresh is the builder's own refresh value for the heal and absorb bars.
+local function UFCB_BuildHealthOverlayToggles(options, refresh)
+  local function OverlayToggle(key, sharedKey, name, order)
+    return options:Toggle(key, {
+      name = name,
+      desc = "Only for these frames. If it is turned off in General settings, it is off on every frame.",
+      order = order,
+      default = true,
+      refresh = refresh,
+      disabled = function() return UF.db.profile.healthPrediction[sharedKey] == false end,
+    })
+  end
+
+  return {
+    showIncomingHeals = OverlayToggle("showIncomingHeals", "incomingHeals", "Show incoming heals", 10),
+    showDamageAbsorbs = OverlayToggle("showDamageAbsorbs", "damageAbsorbs", "Show shields and absorbs", 11),
+    showHealAbsorbs = OverlayToggle("showHealAbsorbs", "healAbsorbs", "Show heal absorbs", 12),
+  }
+end
+
 local function UFCB_BuildTextureSelect(options, key, option)
   option.dialogControl = "LSM30_Statusbar"
   return options:Texture(key, option)
@@ -590,6 +610,7 @@ UFCB_BuildNameFormatOption = P:Def("UFCB_BuildNameFormatOption", UFCB_BuildNameF
 UFCB_BuildOutlineSelect = P:Def("UFCB_BuildOutlineSelect", UFCB_BuildOutlineSelect)
 UFCB_BuildTextModeSelect = P:Def("UFCB_BuildTextModeSelect", UFCB_BuildTextModeSelect)
 UFCB_BuildTextPlacementArgs = P:Def("UFCB_BuildTextPlacementArgs", UFCB_BuildTextPlacementArgs)
+UFCB_BuildHealthOverlayToggles = P:Def("UFCB_BuildHealthOverlayToggles", UFCB_BuildHealthOverlayToggles)
 UFCB_BuildTextureSelect = P:Def("UFCB_BuildTextureSelect", UFCB_BuildTextureSelect)
 UFCB_GetGroupedFramesEnabled = P:Def("UFCB_GetGroupedFramesEnabled", UFCB_GetGroupedFramesEnabled)
 UFCB_NewBuilder = P:Def("UFCB_NewBuilder", UFCB_NewBuilder)
@@ -633,6 +654,7 @@ Config.BuildFontValues = UFCB_BuildFontValues
 Config.BuildGlobalFontToggle = UFCB_BuildGlobalFontToggle
 Config.BuildFontSelect = UFCB_BuildFontSelect
 Config.BuildOutlineSelect = UFCB_BuildOutlineSelect
+Config.BuildHealthOverlayToggles = UFCB_BuildHealthOverlayToggles
 Config.BuildTextureSelect = UFCB_BuildTextureSelect
 Config.TEXT_KEYS = TEXT_KEYS
 Config.BuildNameFormatOption = UFCB_BuildNameFormatOption

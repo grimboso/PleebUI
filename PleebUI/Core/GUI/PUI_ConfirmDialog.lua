@@ -28,12 +28,18 @@ local function _PUI_StopConfirmCountdown(dialog)
 end
 _PUI_StopConfirmCountdown = PUI_OptionsProfiler:Def("_PUI_StopConfirmCountdown", _PUI_StopConfirmCountdown)
 
+local function _PUI_IsConfirmCheckboxTicked(dialog)
+  if dialog._checkboxText then
+    return dialog._checkbox:GetValue() == true
+  end
+end
+
 local function _PUI_DeclineConfirmation(dialog)
   _PUI_StopConfirmCountdown(dialog)
   dialog:Hide()
   local decline = dialog._onNo
   dialog._onYes, dialog._onNo = nil, nil
-  if decline then decline() end
+  if decline then decline(_PUI_IsConfirmCheckboxTicked(dialog)) end
 end
 _PUI_DeclineConfirmation = PUI_OptionsProfiler:Def("_PUI_DeclineConfirmation", _PUI_DeclineConfirmation)
 
@@ -41,7 +47,7 @@ local function _PUI_ApplyConfirmation(dialog)
   _PUI_StopConfirmCountdown(dialog)
   local accept = dialog._onYes
   dialog._onYes, dialog._onNo = nil, nil
-  if accept then accept() end
+  if accept then accept(_PUI_IsConfirmCheckboxTicked(dialog)) end
 end
 
 local function _PUI_CreateConfirmReloadButton(dialog)
@@ -74,6 +80,28 @@ local function _PUI_CreateConfirmReloadButton(dialog)
   }
   return button
 end
+
+local function _PUI_ConfigureConfirmCheckbox(dialog, text)
+  dialog._checkboxText = text
+  local checkbox = dialog._checkbox
+  if not text then
+    if checkbox then checkbox.frame:Hide() end
+    return
+  end
+
+  if not checkbox then
+    checkbox = LibStub("AceGUI-3.0"):Create("PUI_Checkbox")
+    ns.AceHooks.TakeOwnership(checkbox)
+    checkbox.frame:SetParent(dialog)
+    checkbox.frame:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", 16, 48)
+    checkbox:SetWidth(388)
+    dialog._checkbox = checkbox
+  end
+  checkbox:SetLabel(text)
+  checkbox:SetValue(false)
+  checkbox.frame:Show()
+end
+_PUI_ConfigureConfirmCheckbox = PUI_OptionsProfiler:Def("_PUI_ConfigureConfirmCheckbox", _PUI_ConfigureConfirmCheckbox)
 
 local function _PUI_SetConfirmMessage(f, inCombat)
   local text = f._text
@@ -109,7 +137,8 @@ local function _PUI_RefreshConfirmDialog(f, inCombat)
   if showReloadButton then
     ns.KeyboardNavigation.RegisterFrame(acceptButton, "button", "button", nil, nil, nil, acceptButton._keyboardActions)
   end
-  f:SetHeight(math.max(190, math.ceil(f._msg:GetStringHeight()) + 110))
+  local checkboxHeight = f._checkboxText and 36 or 0
+  f:SetHeight(math.max(190, math.ceil(f._msg:GetStringHeight()) + 110 + checkboxHeight))
 end
 _PUI_RefreshConfirmDialog = PUI_OptionsProfiler:Def("_PUI_RefreshConfirmDialog", _PUI_RefreshConfirmDialog)
 
@@ -187,6 +216,7 @@ local function _PUI_GetConfirmDialog()
 end
 _PUI_GetConfirmDialog = PUI_OptionsProfiler:Def("_PUI_GetConfirmDialog", _PUI_GetConfirmDialog)
 
+-- With checkboxText the dialog also shows a checkbox. onYes and onNo receive whether it is ticked.
 function Addon:PUI_ConfirmAction(opts)
   opts = opts or {}
 
@@ -216,6 +246,7 @@ function Addon:PUI_ConfirmAction(opts)
     end))
   end
 
+  _PUI_ConfigureConfirmCheckbox(f, opts.checkboxText)
   f._title:SetText(opts.title or "Confirm")
   f._btnNo:SetText(opts.noText or CANCEL)
 

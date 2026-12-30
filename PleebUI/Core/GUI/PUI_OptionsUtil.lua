@@ -327,6 +327,17 @@ function OptionBuilder:ThemeOutline(key, option)
   return BuildOption(self, "select", key, option, ShowThemeOutline, StoreThemeOutline)
 end
 
+-- A title between the pages of a tree. It can't be selected. Its key has to start with this prefix.
+local TREE_HEADING_PREFIX = "heading_"
+
+function OptionsUtil.TreeHeading(name, order)
+  return { type = "group", name = name, order = order, disabled = true, args = {} }
+end
+
+function OptionsUtil.IsTreeHeading(key)
+  return type(key) == "string" and key:sub(1, #TREE_HEADING_PREFIX) == TREE_HEADING_PREFIX
+end
+
 function OptionsUtil.InlineGroup(name, order, args, hidden)
   return { type = "group", name = name, order = order, inline = true, hidden = hidden, args = args }
 end

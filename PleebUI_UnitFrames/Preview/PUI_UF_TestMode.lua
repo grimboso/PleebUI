@@ -8,8 +8,11 @@ local UF = ns.Modules.UnitFrames
 local PartyFrames = ns.Modules.PartyFrames
 local RaidFrames = ns.Modules.RaidFrames
 local CastBar = ns.Modules.CastBar
+local AuraButtons = ns.UFAuraButtons
 local AuraLayout = ns.UFAuraLayout
 local Theme = ns.Theme
+local AuraFilters = ns.UFAuraFilters
+local Glow = ns.Glow
 local Inspector = ns.UFTestInspector
 
 local AuraUtil = _G.AuraUtil
@@ -329,6 +332,7 @@ local function EnsureTestVisuals(frame)
     healAbsorb = healAbsorb,
     auraHolders = {},
     auraIcons = {},
+    auraLooks = {},
   }
 
   frame.__puiTestScenarioVisuals = visuals
@@ -360,6 +364,10 @@ local function HideTestVisuals(frame)
   for _, icon in ipairs(visuals.auraIcons) do
     icon:Hide()
   end
+
+  for _, button in pairs(visuals.auraLooks) do
+    button:Hide()
+  end
 end
 
 local function AcquireTestAuraHolder(visuals, displayID)
@@ -389,14 +397,61 @@ local function AcquireTestAuraIcon(visuals, index, parent)
   return icon
 end
 
-local function GetTestAuraDB(frame, sample)
-  local filters = ns.UFAuraFilters
-
-  if sample.groupKind then
-    return filters.BuildGroupedAuraDB(sample.groupKind, sample.db, sample.unit)
+local function AcquireTestAuraLook(visuals, displayID)
+  local button = visuals.auraLooks[displayID]
+  if not button then
+    button = CreateFrame("Button", nil, visuals.root)
+    AuraButtons.CreateBarButtonParts(button)
+    visuals.auraLooks[displayID] = button
   end
 
-  return filters.BuildFrameAuraDB(frame, sample.unit)
+  button:ClearAllPoints()
+  button:Show()
+  return button
+end
+
+-- Bars, frame glows and health colors. Icons come from the shared icon pool.
+local function ShowTestAuraLook(frame, sample, visuals, display, look, appearance)
+  local button = AcquireTestAuraLook(visuals, display.id)
+  local width, height = AuraLayout.ResolveButtonSize(look, 0, frame:GetWidth(), frame:GetHeight(), 1)
+  local isBar = look.showAs == "BAR"
+
+  if isBar then
+    button:SetPoint(
+      display.anchorPoint,
+      AuraLayout.ResolveAttachTarget(frame, display.attachTo),
+      display.relativePoint,
+      display.xOffset,
+      display.yOffset
+    )
+    Inspector:AttachAura(button, frame, {
+      displayID = display.id,
+      display = display,
+      name = display.name,
+    })
+  elseif look.showAs == "HEALTH" then
+    button:SetAllPoints(frame.Health:GetStatusBarTexture())
+    button:SetFrameLevel(frame.Health:GetFrameLevel())
+  else
+    button:SetAllPoints(frame)
+    button:SetFrameLevel(frame:GetFrameLevel() + 80)
+  end
+
+  button:EnableMouse(isBar)
+  AuraButtons.ApplyPreviewLook(button, look, appearance, width, height)
+  button.Duration:SetText(isBar and look.barShowTime and tostring(5 + (sample.index % 13)) or "")
+  button.Count:SetText(isBar and look.barShowStacks and "2" or "")
+  if isBar then
+    button.DurationBar:SetValue(0.35 + (sample.index % 5) * 0.12)
+  end
+end
+
+local function GetTestAuraDB(frame, sample)
+  if sample.groupKind then
+    return AuraFilters.BuildGroupedAuraDB(sample.groupKind, sample.db, sample.unit)
+  end
+
+  return AuraFilters.BuildFrameAuraDB(frame, sample.unit)
 end
 
 local function GetTestAuraCount(activity, display, sampleIndex, maximum)
@@ -427,6 +482,10 @@ local function ApplyTestAuras(frame, sample, activity, visuals, auraDisplayCache
     icon:Hide()
   end
 
+  for _, button in pairs(visuals.auraLooks) do
+    button:Hide()
+  end
+
   for _, holder in pairs(visuals.auraHolders) do
     holder:Hide()
   end
@@ -438,23 +497,38 @@ local function ApplyTestAuras(frame, sample, activity, visuals, auraDisplayCache
     cacheKey = sample.unit
   end
 
-  local displays = auraDisplayCache[cacheKey]
-  if displays == nil then
+  local cached = auraDisplayCache[cacheKey]
+  if cached == nil then
     local auraDB = GetTestAuraDB(frame, sample)
-    displays = auraDB.enabled ~= false
-      and ns.UFAuraFilters.GetSortedDisplays(ns.UFAuraFilters.NormalizeDisplays(auraDB))
-      or false
-    auraDisplayCache[cacheKey] = displays
+    cached = auraDB.enabled ~= false and {
+      auraDB = auraDB,
+      displays = AuraFilters.GetSortedDisplays(AuraFilters.NormalizeDisplays(auraDB)),
+    } or false
+    auraDisplayCache[cacheKey] = cached
   end
 
-  if not displays then
+  if not cached then
     return
   end
 
   local iconIndex = 0
 
-  for displayIndex, display in ipairs(displays) do
-    if display.enabled ~= false then
+  for displayIndex, display in ipairs(cached.displays) do
+    local look = AuraFilters.BuildLook(display)
+    local enabled = display.enabled ~= false and AuraFilters.IsShownForPlayer(display)
+
+    if enabled and look.showAs ~= "ICON" then
+      if GetTestAuraCount(activity, display, sample.index + displayIndex, 1) > 0 then
+        ShowTestAuraLook(
+          frame,
+          sample,
+          visuals,
+          display,
+          look,
+          AuraFilters.BuildEffectiveAppearance(cached.auraDB, display)
+        )
+      end
+    elseif enabled then
       local metrics = AuraLayout.ResolveDisplayMetrics(
         frame:GetWidth(),
         frame.Health:GetHeight(),
@@ -507,11 +581,16 @@ local function ApplyTestAuras(frame, sample, activity, visuals, auraDisplayCache
           display = display,
           name = display.name,
         })
+
+        if look.glowStyle then
+          icon.ActiveGlow = icon.ActiveGlow or Glow.Attach(icon, 8)
+          Glow.Show(icon.ActiveGlow, look.glowStyle, look.glowColor, look.glowDesign)
+        elseif icon.ActiveGlow then
+          Glow.Hide(icon.ActiveGlow)
+        end
       end
     end
   end
-
-
 end
 
 local function GetTestVisualConfig(frame, sample)
@@ -754,12 +833,12 @@ local function ApplyTestHealthOverlay(frame, sample, activity, visuals)
   local unit = sample.unit
   local predictionTexture = UFStyle.ResolveStatusbarTexture("absorb", unit, config)
   local profile = UF.db.profile
-  local settings = profile.healthPrediction
+  local incomingHeals, damageAbsorbs, healAbsorbs = UFHealPrediction.GetEnabledBars(config)
   local colors = profile.colors
   local reverseFill = health:GetReverseFill()
   local baseLevel = health:GetFrameLevel()
 
-  if settings.incomingHeals ~= false then
+  if incomingHeals then
     ConfigureTestHealthSegment(
       visuals.prediction,
       health,
@@ -769,7 +848,7 @@ local function ApplyTestHealthOverlay(frame, sample, activity, visuals)
       baseLevel + 1
     )
   end
-  if settings.damageAbsorbs ~= false then
+  if damageAbsorbs then
     ConfigureTestHealthSegment(
       visuals.absorb,
       health,
@@ -779,7 +858,7 @@ local function ApplyTestHealthOverlay(frame, sample, activity, visuals)
       baseLevel + 3
     )
   end
-  if settings.healAbsorbs ~= false then
+  if healAbsorbs then
     ConfigureTestHealthSegment(
       visuals.healAbsorb,
       health,
@@ -791,13 +870,13 @@ local function ApplyTestHealthOverlay(frame, sample, activity, visuals)
   end
 
   if (activity == "HEALING" or activity == "MIXED")
-    and settings.incomingHeals ~= false
+    and incomingHeals
   then
     AnchorTestHealthSegment(visuals.prediction, health, healthTexture, 0.16, true)
     visuals.prediction:Show()
   end
   if (activity == "HEALING" or activity == "MIXED")
-    and settings.damageAbsorbs ~= false
+    and damageAbsorbs
   then
     AnchorTestHealthSegment(
       visuals.absorb,
@@ -810,7 +889,7 @@ local function ApplyTestHealthOverlay(frame, sample, activity, visuals)
   end
 
   if (activity == "DAMAGE" or activity == "MIXED")
-    and settings.healAbsorbs ~= false
+    and healAbsorbs
   then
     AnchorTestHealthSegment(
       visuals.healAbsorb,

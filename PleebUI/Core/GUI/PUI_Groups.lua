@@ -501,7 +501,42 @@ end
 _PUI_SkinPCMTrackerTreeButton = PUI_OptionsProfiler:Def("_PUI_SkinPCMTrackerTreeButton", _PUI_SkinPCMTrackerTreeButton)
 
 
+local function _PUI_SkinTreeHeading(button)
+  local colors = Theme.GetColors()
+  local text = button.text
+
+  button.__puiTreeCardLayoutKey = nil
+  _PUI_HidePCMTrackerTreeCard(button)
+  button:SetNormalTexture("")
+  button:SetPushedTexture("")
+  button:SetHighlightTexture("")
+  button:SetDisabledTexture("")
+  button:SetHeight(_PUI_GetTreeButtonHeight(button))
+  Theme.SetSquareBackdrop(button, { bg = { 0, 0, 0, 0 }, border = { 0, 0, 0, 0 } }, 0)
+  if button.__puiSelectedAccent then
+    button.__puiSelectedAccent:Hide()
+  end
+
+  text.__puiOptionsFontOwned = true
+  Theme.ApplyFont(text, "nav", 10)
+  text:SetText(button.treeline.text)
+  text:SetTextColor(colors.accent[1], colors.accent[2], colors.accent[3], colors.accent[4])
+  text:ClearAllPoints()
+  text:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 4, 4)
+  text:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -4, 4)
+  text:SetHeight(Theme.GetOptionsFontHeight("nav", 10))
+  text:SetJustifyH("LEFT")
+  text:Show()
+end
+_PUI_SkinTreeHeading = PUI_OptionsProfiler:Def("_PUI_SkinTreeHeading", _PUI_SkinTreeHeading)
+
+
 function WidgetSkins.TreeButton(button, isSelected)
+  if ns.OptionsUtil.IsTreeHeading(button.value) then
+    _PUI_SkinTreeHeading(button)
+    return
+  end
+
   ns.OptionsMotion.StyleTreeHover(button)
   _PUI_ConfigureTreeExpandTarget(button.toggle, button.__puiCompactPCMTree == true and 26 or 12)
   local trackerData = _PUI_GetPCMTrackerTreeData(button)

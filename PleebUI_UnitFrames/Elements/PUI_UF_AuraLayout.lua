@@ -77,6 +77,25 @@ function AuraLayout.ResolveDisplayMetrics(frameWidth, healthHeight, scale, group
   }
 end
 
+-- Size of one aura button. frameWidth and frameHeight are already scaled, the saved bar sizes are not.
+function AuraLayout.ResolveButtonSize(look, iconSize, frameWidth, frameHeight, scale)
+  if look.showAs == "BAR" then
+    local length = look.barMatchFrame and (look.barVertical and frameHeight or frameWidth)
+      or look.barLength * scale
+    length = math_max(Round(1), Round(length))
+    local thickness = math_max(Round(1), Round(look.barThickness * scale))
+
+    if look.barVertical then
+      return thickness, length
+    end
+    return length, thickness
+  elseif look.showAs == "GLOW" or look.showAs == "HEALTH" then
+    return Round(frameWidth), Round(frameHeight)
+  end
+
+  return iconSize, iconSize
+end
+
 function AuraLayout.GetSyntheticDisplayIconCount(display, maximum)
   if display.specialType ~= "DEFENSIVES_EXTERNALS" then
     return maximum
@@ -130,6 +149,7 @@ local P = select(1, ns.Pleebug:DropIn(AuraLayout, { name = "UnitFrames.AuraLayou
 AuraLayout.ResolveAttachTarget = P:Def("AuraLayout.ResolveAttachTarget", AuraLayout.ResolveAttachTarget)
 AuraLayout.ResolveIconSize = P:Def("AuraLayout.ResolveIconSize", AuraLayout.ResolveIconSize)
 AuraLayout.ResolveDisplayMetrics = P:Def("AuraLayout.ResolveDisplayMetrics", AuraLayout.ResolveDisplayMetrics)
+AuraLayout.ResolveButtonSize = P:Def("AuraLayout.ResolveButtonSize", AuraLayout.ResolveButtonSize)
 AuraLayout.GetSyntheticDisplayIconCount = P:Def(
   "AuraLayout.GetSyntheticDisplayIconCount",
   AuraLayout.GetSyntheticDisplayIconCount

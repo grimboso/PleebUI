@@ -1,8 +1,8 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
-local LibStub  = _G.LibStub
 local Addon    = ns.Addon
 local OptionsUtil = ns.OptionsUtil
 local UF       = ns.UnitFrames
+local AuraFilters = ns.UFAuraFilters
 local P = ns.Pleebug:DropIn({})
 local InlineGroup = OptionsUtil.InlineGroup
 local Config = ns.UFConfig
@@ -38,65 +38,76 @@ local UFCB_AURA_SORT_METHOD_VALUES = {
   PLAYER = "Player",
 }
 
-local UFCB_CUSTOM_AURA_DISPLAY_TYPE_VALUES = {
-  group = "Aura group",
-  slot = "Aura slot",
+local UFCB_NEW_AURA_TYPE_VALUES = {
+  HELPFUL = "Buff",
+  HARMFUL = "Debuff",
 }
 
-local UFCB_CUSTOM_AURA_TYPE_VALUES = {
-  HELPFUL = "Helpful",
-  HARMFUL = "Harmful",
+local UFCB_SHOW_AS_VALUES = {
+  ICON = "Icon",
+  BAR = "Bar",
+  GLOW = "Frame glow",
+  HEALTH = "Health bar color",
+}
+
+local UFCB_SHOW_AS_SORTING = { "ICON", "BAR", "GLOW", "HEALTH" }
+
+local UFCB_SHOW_AS_DESCRIPTIONS = {
+  ICON = "The spell icon with its time and stacks.",
+  BAR = "A bar that runs down with the time left.",
+  GLOW = "A glow around the whole frame while the aura is active.",
+  HEALTH = "Colors the health bar while the aura is active.",
 }
 
 local UFCB_CUSTOM_AURA_FILTER_MODE_VALUES = {
   NONE = "Disabled",
-  WHITELIST = "Whitelist",
-  BLACKLIST = "Blacklist",
-  BOTH = "Whitelist and blacklist",
+  WHITELIST = "Only show listed spells",
+  BLACKLIST = "Hide listed spells",
+  BOTH = "Use both lists",
 }
 
 local UFCB_CUSTOM_AURA_HELPFUL_FILTER_VALUES = {
-  DEFAULT = "All helpful auras",
-  RAID = "Raid",
-  RAID_IN_COMBAT = "Raid in combat",
+  DEFAULT = "All buffs",
+  RAID = "Buffs you can cast",
+  RAID_IN_COMBAT = "Raid frame buffs in combat",
   CROWD_CONTROL = "Crowd control",
   BIG_DEFENSIVE = "Big defensive",
   EXTERNAL_DEFENSIVE = "External defensive",
-  RAID_PLAYER_DISPELLABLE = "Player-dispellable raid auras",
-  DISPELLABLE = "Dispellable",
+  RAID_PLAYER_DISPELLABLE = "Your group can remove",
+  DISPELLABLE = "Can be removed",
   IMPORTANT = "Important",
-  CANCELABLE = "Cancelable",
+  CANCELABLE = "You can cancel",
 }
 
 local UFCB_CUSTOM_AURA_HARMFUL_FILTER_VALUES = {
-  DEFAULT = "All harmful auras",
-  RAID = "Raid",
-  RAID_IN_COMBAT = "Raid in combat",
+  DEFAULT = "All debuffs",
+  RAID = "You can dispel",
+  RAID_IN_COMBAT = "Raid frame debuffs in combat",
   CROWD_CONTROL = "Crowd control",
-  RAID_PLAYER_DISPELLABLE = "Player-dispellable raid auras",
-  DISPELLABLE = "Dispellable",
+  RAID_PLAYER_DISPELLABLE = "Your group can dispel",
+  DISPELLABLE = "Can be dispelled",
 }
 
 local UFCB_CUSTOM_AURA_FILTER_DESCRIPTIONS = {
   HELPFUL = {
-    DEFAULT = "All helpful auras.",
-    RAID = "Helpful auras Blizzard considers applicable by you.",
-    RAID_IN_COMBAT = "Auras Blizzard flags for raid frames during combat. Enable Cast by me to show the self-cast HoTs described by Blizzard's raid-frame filter.",
-    CROWD_CONTROL = "Auras Blizzard classifies as crowd control, such as stuns, fears, silences, and slows.",
-    BIG_DEFENSIVE = "Auras Blizzard classifies as major defensive cooldowns.",
-    EXTERNAL_DEFENSIVE = "Auras Blizzard classifies as defensive cooldowns applied to another unit.",
-    RAID_PLAYER_DISPELLABLE = "Helpful auras that someone in your raid can purge or steal.",
-    DISPELLABLE = "Helpful auras that can be dispelled, purged, or stolen, regardless of whether you or your group can currently remove them.",
-    IMPORTANT = "Helpful auras Blizzard flags as important, including buffs intended to remain visible on enemy nameplates.",
-    CANCELABLE = "Helpful auras the player can cancel.",
+    DEFAULT = "Every buff.",
+    RAID = "Buffs that you can cast yourself.",
+    RAID_IN_COMBAT = "Buffs that Blizzard shows on raid frames in combat. Turn on Cast by me to see your own HoTs.",
+    CROWD_CONTROL = "Stuns, fears, silences, slows and other crowd control.",
+    BIG_DEFENSIVE = "Major defensive cooldowns.",
+    EXTERNAL_DEFENSIVE = "Defensive cooldowns cast on someone else.",
+    RAID_PLAYER_DISPELLABLE = "Buffs that someone in your group can purge or steal.",
+    DISPELLABLE = "Buffs that can be dispelled, purged or stolen, even if nobody in your group can do it.",
+    IMPORTANT = "Buffs that Blizzard marks as important, such as the ones on enemy nameplates.",
+    CANCELABLE = "Buffs that you can cancel yourself.",
   },
   HARMFUL = {
-    DEFAULT = "All harmful auras.",
-    RAID = "Harmful auras Blizzard considers dispellable by you.",
-    RAID_IN_COMBAT = "Auras Blizzard flags for raid frames during combat.",
-    CROWD_CONTROL = "Auras Blizzard classifies as crowd control, such as stuns, fears, silences, and slows.",
-    RAID_PLAYER_DISPELLABLE = "Harmful auras that someone in your raid can dispel.",
-    DISPELLABLE = "Harmful auras that can be dispelled, regardless of whether you or your group can currently remove them.",
+    DEFAULT = "Every debuff.",
+    RAID = "Debuffs that you can dispel.",
+    RAID_IN_COMBAT = "Debuffs that Blizzard shows on raid frames in combat.",
+    CROWD_CONTROL = "Stuns, fears, silences, slows and other crowd control.",
+    RAID_PLAYER_DISPELLABLE = "Debuffs that someone in your group can dispel.",
+    DISPELLABLE = "Debuffs that can be dispelled, even if nobody in your group can do it.",
   },
 }
 
@@ -107,13 +118,13 @@ local function UFCB_BuildAuraGeneralArgs(options)
 
   return {
     tooltips = options:Toggle("tooltips", {
-      name = "Enable aura mouseover tooltips",
-      desc = "Master toggle for PleebUI aura icon tooltips. The global unit mouseover tooltip setting also hard-disables these.",
+      name = "Show aura tooltips",
+      desc = "Shows a tooltip when you point at an aura icon. Tooltips stay hidden if unit frame tooltips are turned off.",
       order = 2, default = true,
     }),
     tooltipKinds = {
       type = "group",
-      name = "Tooltip categories",
+      name = "Show tooltips for",
       inline = true,
       order = 3,
       disabled = options:Condition(function(auras) return auras.tooltips == false end),
@@ -123,15 +134,15 @@ local function UFCB_BuildAuraGeneralArgs(options)
       },
     },
     clickThrough = options:Toggle("clickThrough", {
-      name = "Click Through",
-      desc = "Prevents the aura icons from taking mouse clicks. Use this when you want the unit frame underneath to handle your mouse instead of the icons.",
+      name = "Click through icons",
+      desc = "Clicks go to the unit frame under the icons.",
       order = 4,
     }),
     spacing = options:Range("spacing", { name = "Spacing", order = 5, min = 0, max = 20, default = 2 }),
     showAuraSpellIDs = {
       type = "toggle",
-      name = "Show aura spell IDs outside /pui",
-      desc = "PleebUI always shows aura spell IDs while /pui is open. Enable this to keep showing them after the window closes. The non-persistent CVar is reapplied on PLAYER_ENTERING_WORLD.",
+      name = "Always show spell IDs in aura tooltips",
+      desc = "Spell IDs always show while this window is open. Turn this on to keep them after you close it.",
       order = 6,
       get = function()
         local quality = Addon.db.profile.quality
@@ -145,26 +156,6 @@ local function UFCB_BuildAuraGeneralArgs(options)
       end,
     },
   }
-end
-
-local function UFCB_FocusAuraSlotSpellID(displayID)
-  local AceGUI = LibStub("AceGUI-3.0")
-
-  for index = 1, AceGUI:GetWidgetCount("EditBox") do
-    local editBox = _G["AceGUI-3.0EditBox" .. index]
-    local widget = editBox and editBox.obj
-    local user = widget and widget:GetUserDataTable()
-    local option = user and user.option
-
-    if editBox and editBox:IsShown()
-      and option
-      and option.arg and option.arg.puiAuraSlotSpellID == displayID
-    then
-      widget:SetFocus()
-      widget:HighlightText()
-      return
-    end
-  end
 end
 
 local AURA_EDITOR_PARENT_UNITS = {
@@ -181,7 +172,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
   }
 
   function editor:GetDisplays()
-    return ns.UFAuraFilters.NormalizeDisplays(getAuras())
+    return AuraFilters.NormalizeDisplays(getAuras())
   end
 
   function editor:GetSelectedID()
@@ -196,7 +187,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
       return selectedID
     end
 
-    selectedID = ns.UFAuraFilters.BUILT_IN_DISPLAY_IDS.DEFAULT_BUFF
+    selectedID = AuraFilters.BUILT_IN_DISPLAY_IDS.DEFAULT_BUFF
 
     auras.selectedCustomDisplayID = selectedID
     return selectedID
@@ -236,7 +227,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
     return path
   end
 
-  function editor:Refresh(rebuildOptions, targetPath, afterSelect, changeType, displayID)
+  function editor:Refresh(rebuildOptions, targetPath, changeType, displayID)
     ns.UFPreview.RefreshAuraManagerPreview()
 
     if self.runtimeRefreshTimer then
@@ -253,7 +244,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
 
     if rebuildOptions then
       refresh(request)
-      Addon:NotifyOptionsTreeChanged("unitframes", targetPath or ns._PUIActiveOptionsPath, afterSelect)
+      Addon:NotifyOptionsTreeChanged("unitframes", targetPath or ns._PUIActiveOptionsPath)
       return
     end
 
@@ -266,7 +257,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
   function editor:GetOrderedDisplays(auraType, includeProtected)
     local output = {}
 
-    for _, display in ipairs(ns.UFAuraFilters.GetSortedDisplays(self:GetDisplays())) do
+    for _, display in ipairs(AuraFilters.GetSortedDisplays(self:GetDisplays())) do
       if display.auraType == auraType and (includeProtected or not display.protected) then
         output[#output + 1] = display
       end
@@ -285,7 +276,7 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
 
   -- rebuildTab also rebuilds the options and opens that tab of the display.
   function editor:CommitDisplay(display, changeType, rebuildTab)
-    ns.UFAuraFilters.NormalizeDisplay(display, display.id)
+    AuraFilters.NormalizeDisplay(display, display.id)
     self:SyncSelection()
 
     local targetPath
@@ -294,10 +285,11 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
       targetPath[#targetPath + 1] = rebuildTab
     end
 
-    self:Refresh(rebuildTab ~= nil, targetPath, nil, changeType, display.id)
+    self:Refresh(rebuildTab ~= nil, targetPath, changeType, display.id)
   end
 
-  function editor:CreateDisplay(displayType, auraType)
+  -- With a spell ID it shows that one spell, otherwise it is a group that shows several auras.
+  function editor:CreateDisplay(auraType, spellID, showAs)
     if UFCB_BlockCombat() then
       return
     end
@@ -312,41 +304,36 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
     end
 
     local baseOrder = auraType == "HARMFUL" and 1200 or 300
-    local display = ns.UFAuraFilters.CreateDisplay(id)
+    local display = AuraFilters.CreateDisplay(id)
 
-    display.displayType = displayType
     display.auraType = auraType
     display.order = (ordered[#ordered] and ordered[#ordered].order or baseOrder) + 10
 
-    display.name = (displayType == "slot" and "Aura Slot " or "Aura Group ") .. tostring(id)
-
-    if displayType == "slot" then
+    if spellID then
+      display.displayType = "slot"
+      display.name = C_Spell.GetSpellName(spellID)
       display.spellFilterMode = "WHITELIST"
-      display.includeSpellIDs = {}
-      display.excludeSpellIDs = {}
+      display.includeSpellIDs = { [spellID] = true }
       display.maxIcons = 1
+
+      if showAs ~= "ICON" then
+        display.showAs = showAs
+      end
+      if showAs == "BAR" then
+        display.anchorPoint = "BOTTOMLEFT"
+        display.relativePoint = "BOTTOMLEFT"
+      end
     end
 
-    displays[id] = ns.UFAuraFilters.NormalizeDisplay(display, id)
+    displays[id] = AuraFilters.NormalizeDisplay(display, id)
     auras.nextCustomDisplayID = id + 1
     auras.selectedCustomDisplayID = id
 
     self:ReindexCategory(auraType)
 
-    local afterSelect
-    if displayType == "slot" then
-      afterSelect = function()
-        UFCB_FocusAuraSlotSpellID(id)
-      end
-    end
-
     local targetPath = self:GetDisplayPath(id)
-
-    if displayType == "slot" then
-      targetPath[#targetPath + 1] = "advanced"
-    end
-
-    self:Refresh(true, targetPath, afterSelect, "topology", id)
+    targetPath[#targetPath + 1] = spellID and "look" or "show"
+    self:Refresh(true, targetPath, "topology", id)
   end
 
   function editor:DeleteSelectedDisplay()
@@ -375,13 +362,13 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
     auras.selectedCustomDisplayID = nil
     self:ReindexCategory(auraType)
 
-    local builtInIDs = ns.UFAuraFilters.BUILT_IN_DISPLAY_IDS
+    local builtInIDs = AuraFilters.BUILT_IN_DISPLAY_IDS
     local replacementID = auraType == "HARMFUL"
       and builtInIDs.DEFAULT_DEBUFF
       or builtInIDs.DEFAULT_BUFF
 
     auras.selectedCustomDisplayID = replacementID
-    self:Refresh(true, self:GetDisplayPath(replacementID), nil, "topology", selectedID)
+    self:Refresh(true, self:GetDisplayPath(replacementID), "topology", selectedID)
   end
 
   function editor:ResetSelectedDisplay()
@@ -398,8 +385,8 @@ local function UFCB_CreateCustomAuraEditor(getAuras, refresh, fixedDisplayID, un
 
     local displayID = display.id
 
-    if ns.UFAuraFilters.ResetBuiltInDisplay(auras, display.builtInKey, self.defaultAuras) then
-      self:Refresh(true, self:GetDisplayPath(displayID), nil, "topology", displayID)
+    if AuraFilters.ResetBuiltInDisplay(auras, display.builtInKey, self.defaultAuras) then
+      self:Refresh(true, self:GetDisplayPath(displayID), "topology", displayID)
     end
   end
 
@@ -409,22 +396,57 @@ end
 -- What a change to an aura display affects. rebuildTab also rebuilds the options and opens that tab.
 local AURA_STATE_CHANGE = { type = "state" }
 local AURA_FILTER_CHANGE = { type = "filter" }
-local AURA_FILTER_PAGE_CHANGE = { type = "filter", rebuildTab = "advanced" }
+local AURA_FILTER_PAGE_CHANGE = { type = "filter", rebuildTab = "show" }
 local AURA_LAYOUT_CHANGE = { type = "layout" }
+local AURA_LOOK_CHANGE = { type = "appearance" }
 local AURA_SORT_CHANGE = { type = "sort" }
-local AURA_NAME_CHANGE = { type = "display", rebuildTab = "overview" }
+local AURA_NAME_CHANGE = { type = "display", rebuildTab = "show" }
 
--- Appearance settings that other aura displays share. One entry per group on the Advanced tab.
+local function UFCB_IsShownAs(...)
+  local looks = { ... }
+  return function(settings)
+    return tContains(looks, AuraFilters.GetShowAs(settings))
+  end
+end
+
+local function UFCB_Not(condition)
+  return function(settings)
+    return not condition(settings)
+  end
+end
+
+local UFCB_IsIcon = UFCB_IsShownAs("ICON")
+local UFCB_IsBar = UFCB_IsShownAs("BAR")
+local UFCB_IsIconOrBar = UFCB_IsShownAs("ICON", "BAR")
+
+local function UFCB_HasBarText(key)
+  return function(settings)
+    return UFCB_IsIcon(settings) or UFCB_IsBar(settings) and AuraFilters.GetLookSetting(settings, key)
+  end
+end
+
+-- Appearance settings that other aura displays share. One entry per group on the Look tab.
 local AURA_APPEARANCE_GROUPS = {
-  { group = "duration", title = "Duration text", key = "durationTextSize", name = "Font size", min = 6, max = 32 },
-  { group = "stacks", title = "Stack text", key = "stackTextSize", name = "Font size", min = 6, max = 32 },
-  { group = "border", title = "Border", key = "borderSize", name = "Thickness", min = 0, max = 8 },
-  { group = "tooltips", title = "Tooltips", key = "tooltips", name = "Show tooltips" },
-  { group = "swipe", title = "Cooldown swipe", key = "disableSwipe", name = "Hide swipe" },
-  { group = "countdown", title = "Countdown", key = "disableCountdownText", name = "Hide countdown" },
+  {
+    group = "duration", title = "Duration text", key = "durationTextSize", name = "Font size", min = 6, max = 32,
+    IsUsed = UFCB_HasBarText("barShowTime"),
+  },
+  {
+    group = "stacks", title = "Stack text", key = "stackTextSize", name = "Font size", min = 6, max = 32,
+    IsUsed = UFCB_HasBarText("barShowStacks"),
+  },
+  { group = "border", title = "Border", key = "borderSize", name = "Thickness", min = 0, max = 8, IsUsed = UFCB_IsIconOrBar },
+  { group = "tooltips", title = "Tooltips", key = "tooltips", name = "Show tooltips", IsUsed = UFCB_IsIconOrBar },
+  { group = "swipe", title = "Cooldown swipe", key = "disableSwipe", name = "Hide swipe", IsUsed = UFCB_IsIcon },
+  { group = "countdown", title = "Countdown", key = "disableCountdownText", name = "Hide countdown", IsUsed = UFCB_IsIcon },
+  {
+    group = "refreshGlow", title = "Refresh glow", key = "refreshGlow", name = "Glow when it can be refreshed",
+    desc = "The icon or bar glows when you can cast the spell again without losing time. Not every buff or debuff has this window.",
+    IsUsed = UFCB_IsIconOrBar,
+  },
 }
 
-local function UFCB_BuildAuraFilterArgs(options, display, builtInKey, isSlot)
+local function UFCB_BuildAuraFilterArgs(options, display, builtInKey, isSlot, unitKey)
   local isHarmful = display.auraType == "HARMFUL"
   local isDefaultDebuff = builtInKey == "DEFAULT_DEBUFF"
   local isCustomGroup = not isSlot and not isDefaultDebuff
@@ -453,7 +475,7 @@ local function UFCB_BuildAuraFilterArgs(options, display, builtInKey, isSlot)
       order = 2,
     }),
     maxDuration = options:Range("maxDuration", {
-      name = "Maximum duration", desc = "Set to 0 to disable the maximum-duration candidate filter.",
+      name = "Maximum duration", desc = "Only shows auras that last this many seconds or less. Set to 0 to show all.",
       order = 5, min = 0, max = 10800, refresh = AURA_FILTER_CHANGE,
     }),
   }
@@ -461,11 +483,18 @@ local function UFCB_BuildAuraFilterArgs(options, display, builtInKey, isSlot)
   if not isSlot then
     args.hidePermanent = Toggle("hidePermanent", { name = "Hide permanent auras", order = 6 })
     if isHarmful then
-      args.hideSated = Toggle("hideSated", { name = "Hide Sated", desc = "Hides Bloodlust-style lockout debuffs.", order = 8 })
+      args.hideSated = Toggle("hideSated", { name = "Hide Sated", desc = "Hides Sated and the other debuffs that block a new Bloodlust.", order = 8 })
     else
       args.hideRaidBuff = Toggle("hideRaidBuff", {
-        name = "Hide raid buff", desc = "Hides the core raid buff provided by your current class.", order = 7,
+        name = "Hide raid buff", desc = "Hides the raid buff of your own class.", order = 7,
       })
+      if builtInKey == "DEFAULT_BUFF" and (unitKey == "party" or unitKey == "raid") then
+        args.hideDefensives = Toggle("hideDefensives", {
+          name = "Hide defensives",
+          desc = "Leaves defensives and externals out of this group, so they only show in Defensives and externals.",
+          order = 9,
+        })
+      end
     end
   end
 
@@ -473,7 +502,7 @@ local function UFCB_BuildAuraFilterArgs(options, display, builtInKey, isSlot)
     local descriptions = UFCB_CUSTOM_AURA_FILTER_DESCRIPTIONS[display.auraType]
 
     args.filterPreset = options:Select("filterPreset", {
-      name = "Base filter", order = 1, refresh = AURA_FILTER_CHANGE,
+      name = "Show", order = 1, refresh = AURA_FILTER_CHANGE,
       desc = function(settings) return descriptions[settings.filterPreset] end,
       values = isHarmful and UFCB_CUSTOM_AURA_HARMFUL_FILTER_VALUES or UFCB_CUSTOM_AURA_HELPFUL_FILTER_VALUES,
     })
@@ -481,9 +510,7 @@ local function UFCB_BuildAuraFilterArgs(options, display, builtInKey, isSlot)
       type = "description",
       name = function()
         return descriptions[options:GetValue("filterPreset")]
-          .. "\n\nThe Base filter selects one Blizzard aura category. "
-          .. args.onlyPlayer.name
-          .. " and the other filters below narrow that result further. Use another Aura Group to show an additional category."
+          .. "\n\nThe options below hide more of these. To show another kind of aura as well, use Add aura."
       end,
       order = 1.5,
       width = "full",
@@ -499,8 +526,8 @@ local function UFCB_BuildAuraSpellIDArgs(options, display, isSlot)
   local function SpellIDInput(key, option)
     option.width = "full"
     option.refresh = AURA_FILTER_CHANGE
-    option.read = function(settings) return ns.UFAuraFilters.SpellIDsToText(settings[key]) end
-    option.write = function(settings, value) settings[key] = ns.UFAuraFilters.NormalizeSpellIDs(value) end
+    option.read = function(settings) return AuraFilters.SpellIDsToText(settings[key]) end
+    option.write = function(settings, value) settings[key] = AuraFilters.NormalizeSpellIDs(value) end
     return options:Input(key, option)
   end
 
@@ -509,7 +536,7 @@ local function UFCB_BuildAuraSpellIDArgs(options, display, isSlot)
   if display.auraType == "HARMFUL" then
     args.midnightWarning = {
       type = "description",
-      name = "|TInterface\\DialogFrame\\UI-Dialog-Icon-AlertNew:16:16:0:0|t |cffffc107Midnight limitation:|r Harmful exact spell ID filters are evaluated by Blizzard's secure aura system. The editor can configure them, but cannot verify secret live aura identity in combat.",
+      name = "|TInterface\\DialogFrame\\UI-Dialog-Icon-AlertNew:16:16:0:0|t |cffffc107Midnight limitation:|r Blizzard checks debuff spell IDs itself. PleebUI can't see in combat whether an ID matches, so test it on a real target.",
       order = 1.5,
       width = "full",
     }
@@ -517,24 +544,23 @@ local function UFCB_BuildAuraSpellIDArgs(options, display, isSlot)
 
   if isSlot then
     args.includeSpellIDs = SpellIDInput("includeSpellIDs", {
-      arg = { puiAuraSlotSpellID = display.id },
-      name = "Spell ID", desc = "Enter the single spell ID tracked by this Aura Slot.", order = 2,
+      name = "Spell ID", desc = "Point at an aura while this window is open to see its spell ID.", order = 2,
     })
     return args
   end
 
   args.mode = options:Select("spellFilterMode", {
-    name = "Spell ID filter mode", order = 1, values = UFCB_CUSTOM_AURA_FILTER_MODE_VALUES, refresh = AURA_FILTER_PAGE_CHANGE,
+    name = "Use spell list", order = 1, values = UFCB_CUSTOM_AURA_FILTER_MODE_VALUES, refresh = AURA_FILTER_PAGE_CHANGE,
   })
   args.includeSpellIDs = SpellIDInput("includeSpellIDs", {
-    name = "Whitelisted spell IDs", desc = "Enter spell IDs separated by commas, spaces or line breaks.", order = 2,
+    name = "Only show these spell IDs", desc = "Separate spell IDs with commas or spaces.", order = 2,
     disabled = function(settings)
       return settings.spellFilterMode ~= "WHITELIST" and settings.spellFilterMode ~= "BOTH"
     end,
   })
   args.excludeSpellIDs = SpellIDInput("excludeSpellIDs", {
-    name = "Blacklisted spell IDs",
-    desc = "Enter spell IDs separated by commas, spaces or line breaks. A spell ID present in both lists is excluded.",
+    name = "Hide these spell IDs",
+    desc = "Separate spell IDs with commas or spaces. A spell in both lists is hidden.",
     order = 3,
     disabled = function(settings)
       return settings.spellFilterMode ~= "BLACKLIST" and settings.spellFilterMode ~= "BOTH"
@@ -562,13 +588,13 @@ local function UFCB_BuildAuraBlacklistArgs(options, unitKey)
 
   return {
     enabled = options:Toggle("spellFilterMode", {
-      name = "Enable blacklist", desc = "Enable blacklisting debuffs on the " .. unitLabel .. ".", order = 1,
+      name = "Hide chosen debuffs", desc = "Hides the debuffs in this list on the " .. unitLabel .. ".", order = 1,
       refresh = AURA_FILTER_PAGE_CHANGE,
       read = function(settings) return settings.spellFilterMode == "BLACKLIST" end,
       write = function(settings, enabled) settings.spellFilterMode = enabled and "BLACKLIST" or "NONE" end,
     }),
     addSpellID = options:Input("excludeSpellIDs", {
-      name = "Add Spell ID", desc = "Add a Spell ID to this frame's blacklist.", order = 2, width = "full",
+      name = "Add spell ID", desc = "Hides this debuff on this frame.", order = 2, width = "full",
       refresh = AURA_FILTER_PAGE_CHANGE,
       disabled = function(settings) return settings.spellFilterMode ~= "BLACKLIST" end,
       validate = function(_, value)
@@ -577,7 +603,7 @@ local function UFCB_BuildAuraBlacklistArgs(options, unitKey)
           return true
         end
 
-        return "Enter a whole Spell ID."
+        return "Enter a spell ID, for example 57723."
       end,
       read = ReadNothing,
       write = function(settings, value) settings.excludeSpellIDs[tonumber(value)] = true end,
@@ -589,19 +615,222 @@ local function UFCB_BuildAuraBlacklistArgs(options, unitKey)
       width = "full",
     },
     removeSpellID = options:Select("excludeSpellIDs", {
-      name = "Remove blacklisted spell",
-      desc = "View the spells blacklisted for this frame and select one to remove it.",
+      name = "Hidden debuffs",
+      desc = "Choose a debuff to show it again.",
       order = 4, width = "full",
       refresh = AURA_FILTER_PAGE_CHANGE,
       values = GetSpellValues,
       disabled = function(settings) return next(settings.excludeSpellIDs) == nil end,
       confirm = function(_, spellID)
-        return "Remove " .. GetSpellValues(options.owner.Get())[spellID] .. " from this frame's blacklist?"
+        return "Show " .. GetSpellValues(options.owner.Get())[spellID] .. " on this frame again?"
       end,
       read = ReadNothing,
       write = function(settings, spellID) settings.excludeSpellIDs[spellID] = nil end,
     }),
   }
+end
+
+local showForChoices
+
+local function UFCB_GetShowForChoices()
+  if showForChoices then
+    return showForChoices
+  end
+
+  local values, sorting, sortKeys = {}, {}, {}
+  local playerClass = Config.PLAYER_CLASS
+
+  local function AddChoice(key, name, sortKey)
+    values[key] = name
+    sorting[#sorting + 1] = key
+    sortKeys[key] = sortKey
+  end
+
+  for classID = 1, GetNumClasses() do
+    local class = C_CreatureInfo.GetClassInfo(classID)
+    if class then
+      local isPlayerClass = class.classFile == playerClass
+      local sortKey = (isPlayerClass and "1" or "2") .. class.className
+
+      if ns.Client.IsForever then
+        AddChoice(class.classFile, class.className, sortKey)
+      else
+        for index = 1, C_SpecializationInfo.GetNumSpecializationsForClassID(classID) do
+          local specID, name, _, icon = GetSpecializationInfoForClassID(classID, index)
+          if not isPlayerClass then
+            name = class.className .. ": " .. name
+          end
+          AddChoice(specID, "|T" .. icon .. ":16:16:0:0|t " .. name, sortKey .. index)
+        end
+      end
+    end
+  end
+
+  table.sort(sorting, function(left, right) return sortKeys[left] < sortKeys[right] end)
+
+  showForChoices = { values = values, sorting = sorting }
+  return showForChoices
+end
+
+local function UFCB_BuildAuraShowForArgs(options, GetDisplay, Commit)
+  local isForever = ns.Client.IsForever
+
+  local function ShowsForEveryone()
+    local settings = GetDisplay()
+    return not settings or settings.showFor == nil
+  end
+
+  return {
+    mode = options:Select("showFor", {
+      name = "Show for", order = 1, refresh = AURA_STATE_CHANGE,
+      desc = "This profile can be used by several characters and specs. Choose who sees this aura.",
+      values = {
+        ALL = isForever and "All classes" or "All specs",
+        CHOSEN = isForever and "Chosen classes" or "Chosen specs",
+      },
+      sorting = { "ALL", "CHOSEN" },
+      read = function(settings) return settings.showFor and "CHOSEN" or "ALL" end,
+      write = function(settings, value)
+        if value == "ALL" then
+          settings.showFor = nil
+        elseif not settings.showFor then
+          local key = AuraFilters.GetPlayerShowForKey()
+          settings.showFor = {}
+          if key then
+            settings.showFor[key] = true
+          end
+        end
+      end,
+    }),
+    chosen = {
+      type = "multiselect",
+      name = isForever and "Classes" or "Specs",
+      order = 2,
+      hidden = ShowsForEveryone,
+      values = function() return UFCB_GetShowForChoices().values end,
+      sorting = function() return UFCB_GetShowForChoices().sorting end,
+      get = function(_, key)
+        local settings = GetDisplay()
+        return settings and settings.showFor and settings.showFor[key] == true or false
+      end,
+      set = function(_, key, value)
+        if UFCB_BlockCombat() then return end
+        local settings = GetDisplay()
+        if settings and settings.showFor then
+          settings.showFor[key] = value and true or nil
+          Commit(settings)
+        end
+      end,
+    },
+    status = {
+      type = "description",
+      order = 3,
+      width = "full",
+      hidden = ShowsForEveryone,
+      name = function()
+        local settings = GetDisplay()
+        if not settings or AuraFilters.IsShownForPlayer(settings) then
+          return isForever and "Your class sees this aura." or "Your current spec sees this aura."
+        elseif next(settings.showFor) == nil then
+          return "Nothing is chosen, so nobody sees this aura."
+        end
+        return isForever and "Your class doesn't see this aura." or "Your current spec doesn't see this aura."
+      end,
+    },
+  }
+end
+
+-- The settings of a display with one aura that decide what it looks like. args is the Look tab.
+local function UFCB_AddAuraLookArgs(args, options, GetDisplay, Commit)
+  local function LookOption(optionType, key, option)
+    option.default = AuraFilters.GetLookSetting({}, key)
+    option.refresh = AURA_LOOK_CHANGE
+    return options[optionType](options, key, option)
+  end
+
+  local function MatchesFrame(settings)
+    return AuraFilters.GetLookSetting(settings, "barMatchFrame")
+  end
+
+  local function HasGlow()
+    local settings = GetDisplay()
+    return settings and AuraFilters.BuildLook(settings).glowStyle ~= nil
+  end
+
+  args.showAs = InlineGroup("Show as", 1, {
+    showAs = options:Select("showAs", {
+      name = "Show as", order = 1, values = UFCB_SHOW_AS_VALUES, sorting = UFCB_SHOW_AS_SORTING, refresh = AURA_LOOK_CHANGE,
+      read = AuraFilters.GetShowAs,
+    }),
+    description = {
+      type = "description",
+      name = function()
+        local settings = GetDisplay()
+        return settings and UFCB_SHOW_AS_DESCRIPTIONS[AuraFilters.GetShowAs(settings)] or ""
+      end,
+      order = 2,
+      width = "full",
+    },
+  })
+
+  args.bar = InlineGroup("Bar", 5, {
+    barColor = LookOption("Color", "barColor", { name = "Bar color", order = 1 }),
+    barBackgroundColor = LookOption("Color", "barBackgroundColor", { name = "Background color", order = 2 }),
+    barVertical = options:Select("barVertical", {
+      name = "Bar direction", order = 3, values = { HORIZONTAL = "Horizontal", VERTICAL = "Vertical" }, refresh = AURA_LOOK_CHANGE,
+      read = function(settings) return AuraFilters.GetLookSetting(settings, "barVertical") and "VERTICAL" or "HORIZONTAL" end,
+      write = function(settings, value) settings.barVertical = value == "VERTICAL" end,
+    }),
+    barReverse = LookOption("Toggle", "barReverse", {
+      name = "Reverse fill", desc = "Fills the bar from the right, or from the top when it is vertical.", order = 4,
+    }),
+    barThickness = LookOption("Range", "barThickness", { name = "Thickness", order = 5, min = 1, max = 40 }),
+    barMatchFrame = LookOption("Toggle", "barMatchFrame", {
+      name = "As long as the frame", desc = "The bar follows the width of the frame, or its height when the bar is vertical.", order = 6,
+    }),
+    barLength = LookOption("Range", "barLength", { name = "Length", order = 7, min = 4, max = 400, hidden = MatchesFrame }),
+    barShowTime = LookOption("Toggle", "barShowTime", { name = "Show time left", order = 8 }),
+    barShowStacks = LookOption("Toggle", "barShowStacks", { name = "Show stacks", order = 9 }),
+  }, options:Condition(UFCB_Not(UFCB_IsBar)))
+
+  args.health = InlineGroup("Health bar color", 5, {
+    healthColor = LookOption("Color", "healthColor", { name = "Color", order = 1, hasAlpha = false }),
+    healthStrength = LookOption("Range", "healthStrength", {
+      name = "Strength", desc = "Lower values let more of the normal health color through.",
+      order = 2, min = 0.1, max = 1, step = 0.05, isPercent = true,
+    }),
+  }, options:Condition(UFCB_Not(UFCB_IsShownAs("HEALTH"))))
+
+  local glow = {
+    activeGlow = options:Toggle("activeGlow", {
+      name = "Glow while active", desc = "Keeps the icon or bar glowing for as long as the aura is there.",
+      order = 1, width = "full", refresh = AURA_LOOK_CHANGE, hidden = UFCB_Not(UFCB_IsIconOrBar),
+    }),
+  }
+  ns.Glow.AddOptions(glow, "activeGlow", 2, {
+    name = "Glow style",
+    colorName = "Glow color",
+    Get = function(key)
+      local settings = GetDisplay()
+      if not settings then return nil end
+      if key == "activeGlowStyle" and not settings.activeGlowStyle then
+        return AuraFilters.GetDefaultGlowStyle(AuraFilters.GetShowAs(settings))
+      end
+      return AuraFilters.GetLookSetting(settings, key)
+    end,
+    Set = function(key, value)
+      if not UFCB_BlockCombat() then
+        GetDisplay()[key] = value
+      end
+    end,
+    Refresh = function()
+      if not InCombatLockdown() then
+        Commit(GetDisplay())
+      end
+    end,
+    IsHidden = function() return not HasGlow() end,
+  })
+  args.activeGlow = InlineGroup("Glow", 6, glow, options:Condition(UFCB_IsShownAs("HEALTH")))
 end
 
 local function UFCB_BuildAuraDisplayTabs(getAuras, refresh, displayID, defaultAuras, unitKey)
@@ -643,7 +872,7 @@ local function UFCB_BuildAuraDisplayTabs(getAuras, refresh, displayID, defaultAu
     return function(settings)
       local value = GetAppearanceStore(settings)[key]
       if value == nil then
-        value = ns.UFAuraFilters.BuildEffectiveAppearance(getAuras(), settings)[key]
+        value = AuraFilters.BuildEffectiveAppearance(getAuras(), settings)[key]
       end
       return value
     end
@@ -663,7 +892,7 @@ local function UFCB_BuildAuraDisplayTabs(getAuras, refresh, displayID, defaultAu
     end
 
     local option = {
-      name = definition.name, order = 10, min = definition.min, max = definition.max,
+      name = definition.name, desc = definition.desc, order = 10, min = definition.min, max = definition.max,
       disabled = not isAppearanceOwner and IsInherited or nil,
     }
     local args = { value = AppearanceOption(definition.min and "Range" or "Toggle", key, option) }
@@ -675,14 +904,43 @@ local function UFCB_BuildAuraDisplayTabs(getAuras, refresh, displayID, defaultAu
         write = function(settings, enabled)
           local value
           if enabled then
-            value = ReadAppearance(key)(settings)
+            value = ReadAppearance(key)(settings) or false
           end
           settings.appearanceOverrides[key] = value
         end,
       })
     end
 
-    return UFCB_BuildFixedGroup(definition.title, 10 + order, args, 0.5)
+    if key == "refreshGlow" and isAppearanceOwner then
+      ns.Glow.AddOptions(args, "refreshGlow", 30, {
+        name = "Glow style",
+        colorName = "Glow color",
+        defaultStyle = ns.UFAuraButtons.DEFAULT_REFRESH_GLOW_STYLE,
+        defaultColor = ns.Glow.REFRESH_COLOR,
+        Get = function(field)
+          local settings = GetDisplay()
+          return settings and ReadAppearance(field)(settings)
+        end,
+        Set = function(field, value)
+          if not UFCB_BlockCombat() then
+            GetAppearanceStore(GetDisplay())[field] = value
+          end
+        end,
+        Refresh = function()
+          if not InCombatLockdown() then
+            editor:CommitDisplay(GetDisplay(), "sharedAppearance")
+          end
+        end,
+        IsHidden = function()
+          local settings = GetDisplay()
+          return not settings or ReadAppearance("refreshGlow")(settings) ~= true
+        end,
+      })
+    end
+
+    local group = UFCB_BuildFixedGroup(definition.title, 10 + order, args, 0.5)
+    group.hidden = options:Condition(UFCB_Not(definition.IsUsed))
+    return group
   end
 
   local function LayoutRange(key, name, order, min, max)
@@ -700,22 +958,14 @@ local function UFCB_BuildAuraDisplayTabs(getAuras, refresh, displayID, defaultAu
   if isDefensives then
     general.showDefensives = options:Toggle("showDefensives", { name = "Show defensives", order = 1.1, refresh = AURA_STATE_CHANGE })
     general.showExternals = options:Toggle("showExternals", { name = "Show externals", order = 1.2, refresh = AURA_STATE_CHANGE })
-  else
-    general.auraType = {
-      type = "select",
-      name = "Aura type",
-      desc = "Helpful and Harmful displays cannot be converted after creation.",
-      order = 4,
-      values = UFCB_CUSTOM_AURA_TYPE_VALUES,
-      disabled = true,
-      get = function() return display.auraType end,
-    }
   end
 
-  local description = builtInKey == "CROWD_CONTROL" and "Shows the crowd-control debuff with the longest time remaining."
-    or builtInKey == "IMPORTANT_BUFFS" and "Shows major offensive cooldown buffs. Big defensives and external defensives stay in their separate tracker."
+  local auraNoun = display.auraType == "HARMFUL" and "debuff" or "buff"
+  local description = builtInKey == "CROWD_CONTROL" and "Shows the crowd control effect with the longest time left."
+    or builtInKey == "IMPORTANT_BUFFS" and "Shows major offensive cooldowns. Defensives and externals have their own entry."
+    or not builtInKey and (isSlot and "Shows one " .. auraNoun .. "." or "Shows several " .. auraNoun .. "s.")
   if description then
-    general.description = { type = "description", name = description, order = 1.3, width = "full" }
+    general.description = { type = "description", name = description, order = 0.8, width = "full" }
   end
 
   if display.protected then
@@ -724,59 +974,76 @@ local function UFCB_BuildAuraDisplayTabs(getAuras, refresh, displayID, defaultAu
       name = "Reset to default",
       confirm = true,
       confirmText = "Restore this section to its default settings?",
-      desc = "Restore this built-in aura display to the current PleebUI defaults for this frame type.",
+      desc = "Restores the PleebUI defaults for these auras.",
       order = 2,
       width = 0.8,
       func = function() editor:ResetSelectedDisplay() end,
     }
   else
     general.rename = options:Input("name", {
-      name = "Display name", desc = "Give this Aura Group or Aura Slot a recognizable name.", order = 0.5, width = "full",
+      name = "Name", desc = "The name shown in the list.", order = 0.5, width = "full",
       refresh = AURA_NAME_CHANGE,
       write = function(settings, value) settings.name = strtrim(value) end,
     })
     general.delete = {
       type = "execute",
-      name = isSlot and "Delete Aura Slot" or "Delete Aura Group",
-      desc = "Permanently delete this custom aura display.",
+      name = "Delete",
+      desc = "Deletes this aura and its settings for good.",
+      confirm = true,
+      confirmText = "Delete this aura and its settings?",
       order = 2,
       width = 0.8,
       func = function() editor:DeleteSelectedDisplay() end,
     }
   end
 
-  local overview = { display = InlineGroup("General", isSlot and 20 or 10, general) }
-  local advanced = {}
+  local show = { display = InlineGroup("General", 1, general) }
+  local look = {
+    iconSize = InlineGroup("Size", 5, { iconSize = LayoutRange("iconSize", "Icon size", 1, 8, 64) },
+      options:Condition(UFCB_Not(UFCB_IsIcon))),
+  }
+  local positionArgs = {
+    xOffset = LayoutRange("xOffset", "X offset", 3, -300, 300),
+    yOffset = LayoutRange("yOffset", "Y offset", 4, -300, 300),
+  }
+  local position = {
+    layout = InlineGroup("Position and layout", 1, positionArgs, options:Condition(UFCB_Not(UFCB_IsIconOrBar))),
+    coversFrame = {
+      type = "description",
+      name = "Frame glows and health bar colors always follow the frame, so there is nothing to place.",
+      order = 2,
+      width = "full",
+      hidden = options:Condition(UFCB_IsIconOrBar),
+    },
+  }
+
+  if isSlot then
+    UFCB_AddAuraLookArgs(look, options, GetDisplay, function(settings)
+      editor:CommitDisplay(settings, "appearance")
+    end)
+  end
 
   if isDefensives then
-    overview.defensiveAppearance = InlineGroup("Appearance", 5, {
-      iconSize = LayoutRange("iconSize", "Icon size", 1, 8, 64),
-      tooltips = AppearanceOption("Toggle", "tooltips", {
+    look.tooltips = InlineGroup("Tooltips", 14, {
+      value = AppearanceOption("Toggle", "tooltips", {
         name = "Show tooltips", order = 2, disabled = function() return getAuras().tooltips == false end,
       }),
-    })
-    overview.defensiveLayout = InlineGroup("Position and layout", 30, {
-      spacing = LayoutRange("spacing", "Spacing", 1, 0, 20),
-      anchorPoint = options:Select("anchorPoint", {
-        name = "Anchor", order = 2, values = TEXT_ANCHOR_VALUES, refresh = AURA_LAYOUT_CHANGE,
-        write = function(settings, value) settings.anchorPoint, settings.relativePoint = value, value end,
-      }),
-      xOffset = LayoutRange("xOffset", "X offset", 3, -300, 300),
-      yOffset = LayoutRange("yOffset", "Y offset", 4, -300, 300),
+    }, options:Condition(UFCB_Not(UFCB_IsIconOrBar)))
+    positionArgs.anchorPoint = options:Select("anchorPoint", {
+      name = "Anchor", order = 2, values = TEXT_ANCHOR_VALUES, refresh = AURA_LAYOUT_CHANGE,
+      write = function(settings, value) settings.anchorPoint, settings.relativePoint = value, value end,
     })
   else
-    overview.iconSize = InlineGroup("Size", 5, { iconSize = LayoutRange("iconSize", "Icon size", 0.5, 8, 64) })
-    overview.layout = InlineGroup("Position and layout", 30, {
-      anchorPoint = LayoutSelect("anchorPoint", "Aura group point", 2, TEXT_ANCHOR_VALUES,
-        "The point on the aura group that is attached to the unit frame point below."),
-      relativePoint = LayoutSelect("relativePoint", "Unit frame point", 2.1, TEXT_ANCHOR_VALUES,
-        "The point on the unit frame that the aura group is attached to."),
-      xOffset = LayoutRange("xOffset", "X offset", 3, -300, 300),
-      yOffset = LayoutRange("yOffset", "Y offset", 4, -300, 300),
-    })
+    positionArgs.anchorPoint = LayoutSelect("anchorPoint", "Aura point", 2, TEXT_ANCHOR_VALUES,
+      "The point on the auras that is attached to the frame point.")
+    positionArgs.relativePoint = LayoutSelect("relativePoint", "Frame point", 2.1, TEXT_ANCHOR_VALUES,
+      "The point on the unit frame that the auras are attached to.")
 
     for order, definition in ipairs(AURA_APPEARANCE_GROUPS) do
-      advanced[definition.group] = BuildAppearanceGroup(definition, order)
+      -- The other built-in displays never show the refresh glow.
+      if definition.key ~= "refreshGlow" or isAppearanceOwner or not builtInKey then
+        look[definition.group] = BuildAppearanceGroup(definition, order)
+      end
     end
   end
 
@@ -786,25 +1053,24 @@ local function UFCB_BuildAuraDisplayTabs(getAuras, refresh, displayID, defaultAu
       return isDefaultDebuff and settings.includeBossAuras == true and settings.onlyPlayer == true
     end
 
-    local layout = overview.layout.args
-    layout.maxIcons = options:Range("maxIcons", {
+    positionArgs.maxIcons = options:Range("maxIcons", {
       name = function(settings)
         return HasTwoCategories(settings) and "Maximum auras per category" or "Maximum auras"
       end,
       desc = function(settings)
         if HasTwoCategories(settings) then
-          return "Sets the separate limits for player-applied debuffs and boss or encounter debuffs."
+          return "Your own debuffs and boss debuffs each get this many icons."
         end
 
-        return "Party and Raid use Icon size × Maximum auras for maximumLineSize. Player, Target, Focus and Boss use the unit-frame width."
+        return "The most icons to show at once. Party and raid frames keep them on one line. Other frames start a new line when the frame is full."
       end,
       order = 6, min = 1, max = 40, refresh = AURA_LAYOUT_CHANGE,
     })
-    layout.spacing = LayoutRange("spacing", "Icon spacing", 7, 0, 20)
-    layout.growthX = LayoutSelect("growthX", "Horizontal growth", 8, UFCB_AURA_GROWTH_X_VALUES)
-    layout.growthY = LayoutSelect("growthY", "Vertical growth", 9, UFCB_AURA_GROWTH_Y_VALUES)
+    positionArgs.spacing = LayoutRange("spacing", "Icon spacing", 7, 0, 20)
+    positionArgs.growthX = LayoutSelect("growthX", "Horizontal growth", 8, UFCB_AURA_GROWTH_X_VALUES)
+    positionArgs.growthY = LayoutSelect("growthY", "Vertical growth", 9, UFCB_AURA_GROWTH_Y_VALUES)
 
-    advanced.sorting = InlineGroup("Sorting", 50, {
+    show.sorting = InlineGroup("Sorting", 50, {
       sortMethod = options:Select("sortMethod", {
         name = "Sort method", order = 10, width = "relative", relWidth = 0.5,
         values = UFCB_AURA_SORT_METHOD_VALUES, refresh = AURA_SORT_CHANGE,
@@ -818,82 +1084,270 @@ local function UFCB_BuildAuraDisplayTabs(getAuras, refresh, displayID, defaultAu
 
   -- The other built-in slots have a fixed filter.
   if not isSlot or not builtInKey then
-    general.displayType = {
-      type = "select",
-      name = "Type",
-      desc = "The display type is fixed when the display is created.",
-      order = 3,
-      values = UFCB_CUSTOM_AURA_DISPLAY_TYPE_VALUES,
-      disabled = true,
-      get = function() return display.displayType end,
-    }
-    advanced.regularFilters = InlineGroup("Filtering", 25, UFCB_BuildAuraFilterArgs(options, display, builtInKey, isSlot))
+    show.regularFilters = InlineGroup("Filtering", 25, UFCB_BuildAuraFilterArgs(options, display, builtInKey, isSlot, unitKey))
     if not isDefaultDebuff then
-      advanced.spellIDs = InlineGroup(isSlot and "Tracked aura" or "Spell ID filtering", isSlot and 10 or 20,
+      show.spellIDs = InlineGroup(isSlot and "Spell" or "Spell list", isSlot and 10 or 20,
         UFCB_BuildAuraSpellIDArgs(options, display, isSlot))
     elseif unitKey == "target" or unitKey == "focus" or unitKey == "boss" then
-      advanced.blacklist = InlineGroup("Blacklist", 27, UFCB_BuildAuraBlacklistArgs(options, unitKey))
-      advanced.blacklist.desc = "Add Spell IDs to this frame's Default Debuffs blacklist."
+      show.blacklist = InlineGroup("Hidden debuffs", 27, UFCB_BuildAuraBlacklistArgs(options, unitKey))
+      show.blacklist.desc = "Debuffs that never show on this frame."
     end
   end
 
+  if not builtInKey then
+    show.showFor = InlineGroup("Show for", 30, UFCB_BuildAuraShowForArgs(options, GetDisplay, function(settings)
+      editor:CommitDisplay(settings, "state")
+    end))
+  end
+
   return {
-    overview = { type = "group", name = "Overview", order = 1, args = overview },
-    advanced = not isDefensives and { type = "group", name = "Advanced", order = 2, args = advanced } or nil,
+    show = { type = "group", name = "What to show", order = 1, args = show },
+    look = { type = "group", name = "Look", order = 2, args = look },
+    position = { type = "group", name = "Position", order = 3, args = position },
   }
 end
 
 local function UFCB_GetAuraManagerTreeLabel(display)
-  local amount = display.displayType == "slot" and "1 aura" or display.maxIcons .. " auras"
+  if display.enabled == false then
+    return display.name .. " - Off"
+  elseif not AuraFilters.IsShownForPlayer(display) then
+    return display.name .. (ns.Client.IsForever and " - Other classes" or " - Other specs")
+  elseif display.builtInKey then
+    return display.name
+  elseif display.displayType ~= "slot" then
+    return display.name .. " - up to " .. display.maxIcons
+  end
 
-  return display.name .. " - " .. TEXT_ANCHOR_VALUES[display.anchorPoint] .. " / " .. amount
+  return display.name .. " - " .. UFCB_SHOW_AS_VALUES[AuraFilters.GetShowAs(display)]
+end
+
+local function UFCB_FindSpellID(text)
+  local spellID = tonumber(text)
+  if spellID then
+    return spellID > 0 and spellID == math.floor(spellID) and C_Spell.DoesSpellExist(spellID) and spellID or nil
+  end
+
+  return text ~= "" and C_Spell.GetSpellIDForSpellIdentifier(text) or nil
+end
+
+local classSpells
+local classSpellsListener = CreateFrame("Frame")
+classSpellsListener:SetScript("OnEvent", function(self)
+  self:UnregisterEvent("SPELLS_CHANGED")
+  classSpells = nil
+end)
+
+-- The buffs and debuffs that Blizzard's Cooldown Manager tracks for the player come first, because those are aura IDs.
+-- The spellbook only has the ID of the spell that is cast.
+local function UFCB_GetClassSpells()
+  if classSpells then
+    return classSpells
+  end
+
+  local values, sorting, auraTypes = {}, {}, {}
+  local names, nameCounts, positions = {}, {}, {}
+
+  local function IsDebuffSpell(spellID)
+    return C_Spell.IsSpellHarmful(spellID) and not C_Spell.IsSpellHelpful(spellID)
+  end
+
+  local function AddSpell(spellID, isDebuff)
+    local name = not auraTypes[spellID] and C_Spell.GetSpellName(spellID)
+    if not name then return end
+
+    auraTypes[spellID] = isDebuff and "HARMFUL" or "HELPFUL"
+    sorting[#sorting + 1] = spellID
+    positions[spellID] = #sorting
+    names[spellID] = name
+    nameCounts[name] = (nameCounts[name] or 0) + 1
+  end
+
+  for _, category in ipairs({ Enum.CooldownViewerCategory.TrackedBuff, Enum.CooldownViewerCategory.TrackedBar }) do
+    for _, cooldownID in ipairs(C_CooldownViewer.GetCooldownViewerCategorySet(category)) do
+      local info = C_CooldownViewer.GetCooldownViewerCooldownInfo(cooldownID)
+      if info and info.spellID then
+        local isDebuff = not info.selfAura and IsDebuffSpell(info.spellID)
+        for _, spellID in ipairs(info.linkedSpellIDs) do
+          AddSpell(spellID, isDebuff)
+        end
+        if #info.linkedSpellIDs == 0 then
+          AddSpell(info.spellID, isDebuff)
+        end
+      end
+    end
+  end
+
+  local bank = Enum.SpellBookSpellBank.Player
+  for lineIndex = Enum.SpellBookSkillLineIndex.Class, C_SpellBook.GetNumSpellBookSkillLines() do
+    local line = C_SpellBook.GetSpellBookSkillLineInfo(lineIndex)
+    if line and not line.offSpecID and not line.shouldHide then
+      for slot = line.itemIndexOffset + 1, line.itemIndexOffset + line.numSpellBookItems do
+        local item = C_SpellBook.GetSpellBookItemInfo(slot, bank)
+        if item and item.itemType == Enum.SpellBookItemType.Spell and item.spellID
+          and not item.isPassive and not item.isOffSpec
+          and not (ns.Client.IsForever and C_SpellBook.IsSpellBookItemLowRank(slot, bank))
+        then
+          AddSpell(item.spellID, IsDebuffSpell(item.spellID))
+        end
+      end
+    end
+  end
+
+  table.sort(sorting, function(left, right)
+    if names[left] == names[right] then
+      return positions[left] < positions[right]
+    end
+    return names[left] < names[right]
+  end)
+
+  for _, spellID in ipairs(sorting) do
+    local name = names[spellID]
+    local icon = C_Spell.GetSpellTexture(spellID)
+    values[spellID] = (icon and "|T" .. icon .. ":16:16:0:0|t " or "")
+      .. name .. (nameCounts[name] > 1 and " (" .. spellID .. ")" or "")
+  end
+
+  classSpells = { values = values, sorting = sorting, auraTypes = auraTypes }
+  classSpellsListener:RegisterEvent("SPELLS_CHANGED")
+  return classSpells
+end
+
+-- What is filled in on the Add aura page of each frame. Not saved.
+local newAuras = {}
+
+local function UFCB_BuildAddAuraArgs(editor)
+  local newAura = newAuras[editor.unitKey]
+  if not newAura then
+    newAura = { spell = "", auraType = "HELPFUL", showAs = "ICON" }
+    newAuras[editor.unitKey] = newAura
+  end
+
+  local options = UFCB_NewBuilder(function() return newAura end, function() end)
+
+  local function Description(order, GetText)
+    return { type = "description", name = GetText, order = order, width = "full" }
+  end
+
+  local function AddGroup(auraType, name, order)
+    return {
+      type = "execute",
+      name = name,
+      order = order,
+      func = function() editor:CreateDisplay(auraType) end,
+    }
+  end
+
+  return {
+    single = InlineGroup("One buff or debuff", 1, {
+      classSpell = options:Select("spell", {
+        name = "Your spells",
+        desc = "Buffs and debuffs that Blizzard tracks for you, and the spells in your spellbook. If a name is listed more than once, try the first one first.",
+        order = 0.5,
+        width = "full",
+        values = function() return UFCB_GetClassSpells().values end,
+        sorting = function() return UFCB_GetClassSpells().sorting end,
+        read = function(settings)
+          local spellID = UFCB_FindSpellID(settings.spell)
+          return spellID and UFCB_GetClassSpells().auraTypes[spellID] and spellID or nil
+        end,
+        write = function(settings, spellID)
+          settings.spell = tostring(spellID)
+          settings.auraType = UFCB_GetClassSpells().auraTypes[spellID] or settings.auraType
+        end,
+      }),
+      spell = options:Input("spell", {
+        name = "Or any spell name or ID",
+        desc = "Names work for spells your character knows. For any other spell, use its ID. Point at an aura while this window is open to see its spell ID.",
+        order = 1,
+        width = "full",
+        write = function(settings, value) settings.spell = strtrim(value) end,
+      }),
+      result = Description(2, function()
+        if newAura.spell == "" then
+          return "Choose one of your spells or type another one. You can change everything else later."
+        end
+
+        local spellID = UFCB_FindSpellID(newAura.spell)
+        if not spellID then
+          return "No spell found. Try its spell ID."
+        end
+        return (C_Spell.GetSpellName(spellID) or "Spell") .. " (" .. spellID .. ")\n"
+          .. "Some buffs and debuffs have another ID than the spell that applies them."
+      end),
+      auraType = options:Select("auraType", { name = "Buff or debuff", order = 3, values = UFCB_NEW_AURA_TYPE_VALUES }),
+      showAs = options:Select("showAs", {
+        name = "Show as", order = 4, values = UFCB_SHOW_AS_VALUES, sorting = UFCB_SHOW_AS_SORTING,
+      }),
+      showAsDescription = Description(5, function() return UFCB_SHOW_AS_DESCRIPTIONS[newAura.showAs] end),
+      add = {
+        type = "execute",
+        name = "Add aura",
+        order = 6,
+        disabled = function() return UFCB_FindSpellID(newAura.spell) == nil end,
+        func = function()
+          if InCombatLockdown() then
+            UFCB_BlockCombat()
+            return
+          end
+          local spellID = UFCB_FindSpellID(newAura.spell)
+          newAuras[editor.unitKey] = nil
+          editor:CreateDisplay(newAura.auraType, spellID, newAura.showAs)
+        end,
+      },
+    }),
+    several = InlineGroup("Several auras", 2, {
+      description = Description(1, "A row of icons with every buff or debuff that matches the filters you choose."),
+      buffs = AddGroup("HELPFUL", "Add buffs", 2),
+      debuffs = AddGroup("HARMFUL", "Add debuffs", 3),
+    }),
+  }
 end
 
 local function UFCB_BuildAuraManagerTreeArgs(getAuras, refresh, defaultAuras, unitKey)
-  local editor = UFCB_CreateCustomAuraEditor(getAuras, refresh, nil, nil, defaultAuras)
+  local editor = UFCB_CreateCustomAuraEditor(getAuras, refresh, nil, unitKey, defaultAuras)
   local displays = editor:GetDisplays()
-  local builtInIDs = ns.UFAuraFilters.BUILT_IN_DISPLAY_IDS
-  local tree = {}
+  local builtInIDs = AuraFilters.BUILT_IN_DISPLAY_IDS
+  local tree = {
+    heading_always = OptionsUtil.TreeHeading("Always shown", 10),
+    heading_cooldowns = OptionsUtil.TreeHeading("Cooldowns and control", 20),
+    heading_own = OptionsUtil.TreeHeading("My own auras", 30),
+    add = { type = "group", name = "+ Add aura", order = 31, args = UFCB_BuildAddAuraArgs(editor) },
+  }
 
-  local function AddPage(key, displayID, name, order)
+  local function AddPage(key, displayID, order)
     if not displays[displayID] then return end
 
     tree[key] = {
       type = "group",
-      name = name,
+      name = function()
+        local current = editor:GetDisplays()[displayID]
+        return current and UFCB_GetAuraManagerTreeLabel(current) or ""
+      end,
       order = order,
       childGroups = "tab",
       args = UFCB_BuildAuraDisplayTabs(getAuras, refresh, displayID, defaultAuras, unitKey),
     }
   end
 
-  AddPage("buffs", builtInIDs.DEFAULT_BUFF, "Default Buffs", 1)
-  AddPage("defensives", builtInIDs.DEFENSIVES_EXTERNALS, "Defensives and Externals", 2)
-  AddPage("important", builtInIDs.IMPORTANT_BUFFS, "Offensive Cooldowns", 3)
-  AddPage("debuffs", builtInIDs.DEFAULT_DEBUFF, "Default Debuffs", 1000)
-
-  for index, displayID in ipairs({ builtInIDs.CROWD_CONTROL, builtInIDs.ARMOR_DEBUFF }) do
-    local display = displays[displayID]
-    if display then
-      AddPage("display_" .. displayID, displayID, display.name, 1000 + index)
-    end
-  end
+  AddPage("buffs", builtInIDs.DEFAULT_BUFF, 11)
+  AddPage("debuffs", builtInIDs.DEFAULT_DEBUFF, 12)
+  AddPage("defensives", builtInIDs.DEFENSIVES_EXTERNALS, 21)
+  AddPage("important", builtInIDs.IMPORTANT_BUFFS, 22)
+  AddPage("display_" .. builtInIDs.CROWD_CONTROL, builtInIDs.CROWD_CONTROL, 23)
+  AddPage("display_" .. builtInIDs.ARMOR_DEBUFF, builtInIDs.ARMOR_DEBUFF, 24)
 
   for _, auraType in ipairs({ "HELPFUL", "HARMFUL" }) do
     for _, display in ipairs(editor:GetOrderedDisplays(auraType, false)) do
       local displayID = display.id
 
-      AddPage("display_" .. displayID, displayID, function()
-        local current = editor:GetDisplays()[displayID]
-        return current and UFCB_GetAuraManagerTreeLabel(current) or "Aura display"
-      end, display.order)
+      AddPage("display_" .. displayID, displayID, 100 + display.order)
     end
   end
 
   return tree
 end
 
--- opts.AddGeneralArgs(args, options) is optional and adds options to the General tab.
+-- opts.AddGeneralArgs(args, options) is optional and adds options to the All auras tab.
 local function UFCB_BuildAuraTabs(opts)
   local options = UFCB_NewBuilder(opts.getAuras, function() opts.refresh() end)
   local general = UFCB_BuildAuraGeneralArgs(options)
@@ -902,11 +1356,11 @@ local function UFCB_BuildAuraTabs(opts)
   end
 
   return {
-    general = { type = "group", name = "General", order = 1, args = general },
+    general = { type = "group", name = "For all auras", order = 2, args = general },
     customDisplays = {
       type = "group",
-      name = "Aura Manager",
-      order = 2,
+      name = "Auras",
+      order = 1,
       childGroups = "tree",
       args = UFCB_BuildAuraManagerTreeArgs(opts.getAuras, opts.refresh, opts.defaults, opts.unitKey),
     },
@@ -928,35 +1382,6 @@ local function UFCB_BuildUnitAurasArgs(unitKey)
   })
 end
 
-local function UFCB_CreateAuraManagerPreviewDisplay(unitKey, displayType, auraType)
-  local getAuras
-  local refresh
-
-  if unitKey == "party" or unitKey == "raid" then
-    getAuras = function()
-      local auras = UFCB_GetGroupedDB(unitKey).auras
-      auras.kind = unitKey
-      return auras
-    end
-
-    refresh = function(flags)
-      UFCB_GetGroupedModule(unitKey):RefreshAuraDisplay(flags)
-      UFCB_RefreshGroupedTestPreview(unitKey)
-    end
-  else
-    getAuras = function()
-      return UF:ResolveUnitConfig(unitKey).auras
-    end
-
-    refresh = function(flags)
-      flags.unit = unitKey
-      UFCB_RefreshUFAuras(flags)
-    end
-  end
-
-  UFCB_CreateCustomAuraEditor(getAuras, refresh, nil, unitKey):CreateDisplay(displayType, auraType)
-end
-
 local function UFCB_CommitAuraManagerPreviewVisibility(unitKey, displayID, enabled)
   if UFCB_BlockCombat() then
     return
@@ -965,14 +1390,14 @@ local function UFCB_CommitAuraManagerPreviewVisibility(unitKey, displayID, enabl
   local grouped = unitKey == "party" or unitKey == "raid"
   local auraDB = (grouped and UFCB_GetGroupedDB(unitKey) or UF:ResolveUnitConfig(unitKey)).auras
 
-  local displays = ns.UFAuraFilters.NormalizeDisplays(auraDB)
+  local displays = AuraFilters.NormalizeDisplays(auraDB)
   local display = displays[displayID]
   if not display then
     return
   end
 
   display.enabled = enabled == true
-  ns.UFAuraFilters.NormalizeDisplay(display, displayID)
+  AuraFilters.NormalizeDisplay(display, displayID)
   auraDB.selectedCustomDisplayID = displayID
 
   ns.UFPreview.RefreshAuraManagerPreview()
@@ -1012,7 +1437,7 @@ local function UFCB_CommitAuraManagerPreviewPosition(
   local grouped = unitKey == "party" or unitKey == "raid"
   local auraDB = (grouped and UFCB_GetGroupedDB(unitKey) or UF:ResolveUnitConfig(unitKey)).auras
 
-  local displays = ns.UFAuraFilters.NormalizeDisplays(auraDB)
+  local displays = AuraFilters.NormalizeDisplays(auraDB)
   local display = displays[displayID]
   if not display then
     return
@@ -1022,7 +1447,7 @@ local function UFCB_CommitAuraManagerPreviewPosition(
   display.relativePoint = relativePoint
   display.xOffset = xOffset
   display.yOffset = yOffset
-  ns.UFAuraFilters.NormalizeDisplay(display, displayID)
+  AuraFilters.NormalizeDisplay(display, displayID)
   auraDB.selectedCustomDisplayID = displayID
 
   ns.UFPreview.RefreshAuraManagerPreview()
@@ -1047,10 +1472,99 @@ local function UFCB_CommitAuraManagerPreviewPosition(
   ns.OptionsLifecycle.RefreshModel({ "unitframes" })
 end
 
-UFCB_CreateAuraManagerPreviewDisplay = P:Def(
-  "UFCB_CreateAuraManagerPreviewDisplay",
-  UFCB_CreateAuraManagerPreviewDisplay
-)
+local REFRESH_GLOW_PROMPT_UNITS = { "party", "raid", "target" }
+
+local function UFCB_GetDefaultBuffAppearance(unitKey)
+  local auras
+  if unitKey == "target" then
+    auras = UF:ResolveUnitConfig(unitKey).auras
+  else
+    auras = UFCB_GetGroupedDB(unitKey).auras
+    auras.kind = unitKey
+  end
+
+  local display = AuraFilters.NormalizeDisplays(auras)[AuraFilters.BUILT_IN_DISPLAY_IDS.DEFAULT_BUFF]
+  display.appearance = display.appearance or {}
+  return display.appearance
+end
+
+local function UFCB_EnableBuffRefreshGlow()
+  for _, unitKey in ipairs(REFRESH_GLOW_PROMPT_UNITS) do
+    UFCB_GetDefaultBuffAppearance(unitKey).refreshGlow = true
+
+    local request = {
+      rebuildDB = true,
+      auras = true,
+      displayID = AuraFilters.BUILT_IN_DISPLAY_IDS.DEFAULT_BUFF,
+      auraChange = "sharedAppearance",
+    }
+    if unitKey == "target" then
+      request.unit = unitKey
+      UFCB_RefreshUFAuras(request)
+    else
+      UFCB_GetGroupedModule(unitKey):RefreshAuraDisplay(request)
+      UFCB_RefreshGroupedTestPreview(unitKey)
+    end
+  end
+
+  ns.UFPreview.RefreshAuraManagerPreview()
+  ns.OptionsLifecycle.RefreshModel({ "unitframes" })
+end
+
+local function UFCB_IsBuffRefreshGlowEnabled()
+  for _, unitKey in ipairs(REFRESH_GLOW_PROMPT_UNITS) do
+    if UFCB_GetDefaultBuffAppearance(unitKey).refreshGlow ~= true then
+      return false
+    end
+  end
+
+  return true
+end
+
+local function UFCB_OfferBuffRefreshGlow()
+  local global = Addon.db.global
+  local dialog = Addon._PUIConfirmDialog
+  if global.refreshGlowPromptDismissed == true
+    or Addon:IsInstallWizardPending()
+    or not UF:IsEnabled()
+    or InCombatLockdown()
+    or dialog and dialog:IsShown()
+    or UFCB_IsBuffRefreshGlowEnabled()
+  then
+    return
+  end
+
+  Addon:PUI_ConfirmAction({
+    title = "Refresh glow for buffs",
+    text = "Buffs on party, raid and target frames can glow when you can cast them again without losing time.\n\n"
+      .. "Turn this on? You can change it later for each frame under Unit Frames, Auras, Buffs, Look.",
+    checkboxText = "Don't show this again",
+    yesText = YES,
+    noText = NO,
+    onYes = function()
+      if UFCB_BlockCombat() then
+        return
+      end
+      global.refreshGlowPromptDismissed = true
+      UFCB_EnableBuffRefreshGlow()
+    end,
+    onNo = function(dontShowAgain)
+      if dontShowAgain then
+        global.refreshGlowPromptDismissed = true
+      end
+    end,
+  })
+end
+
+if not ns.Client.IsForever then
+  local loginFrame = CreateFrame("Frame")
+  loginFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+  loginFrame:SetScript("OnEvent", function(self)
+    self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+    UFCB_OfferBuffRefreshGlow()
+  end)
+end
+
 UFCB_CommitAuraManagerPreviewVisibility = P:Def(
   "UFCB_CommitAuraManagerPreviewVisibility",
   UFCB_CommitAuraManagerPreviewVisibility
@@ -1059,14 +1573,18 @@ UFCB_CommitAuraManagerPreviewPosition = P:Def(
   "UFCB_CommitAuraManagerPreviewPosition",
   UFCB_CommitAuraManagerPreviewPosition
 )
-ns.UFPreview.RegisterAuraManagerDisplayCreator(UFCB_CreateAuraManagerPreviewDisplay)
 ns.UFPreview.RegisterAuraManagerVisibilityCommitter(UFCB_CommitAuraManagerPreviewVisibility)
 ns.UFPreview.RegisterAuraManagerPositionCommitter(UFCB_CommitAuraManagerPreviewPosition)
 UFCB_CreateCustomAuraEditor = P:Def("UFCB_CreateCustomAuraEditor", UFCB_CreateCustomAuraEditor)
 UFCB_GetAuraManagerTreeLabel = P:Def("UFCB_GetAuraManagerTreeLabel", UFCB_GetAuraManagerTreeLabel)
 UFCB_BuildAuraManagerTreeArgs = P:Def("UFCB_BuildAuraManagerTreeArgs", UFCB_BuildAuraManagerTreeArgs)
 UFCB_BuildUnitAurasArgs = P:Def("UFCB_BuildUnitAurasArgs", UFCB_BuildUnitAurasArgs)
-UFCB_FocusAuraSlotSpellID = P:Def("UFCB_FocusAuraSlotSpellID", UFCB_FocusAuraSlotSpellID)
+UFCB_AddAuraLookArgs = P:Def("UFCB_AddAuraLookArgs", UFCB_AddAuraLookArgs)
+UFCB_BuildAddAuraArgs = P:Def("UFCB_BuildAddAuraArgs", UFCB_BuildAddAuraArgs)
+UFCB_FindSpellID = P:Def("UFCB_FindSpellID", UFCB_FindSpellID)
+UFCB_GetClassSpells = P:Def("UFCB_GetClassSpells", UFCB_GetClassSpells)
+UFCB_GetShowForChoices = P:Def("UFCB_GetShowForChoices", UFCB_GetShowForChoices)
+UFCB_BuildAuraShowForArgs = P:Def("UFCB_BuildAuraShowForArgs", UFCB_BuildAuraShowForArgs)
 UFCB_BuildAuraBlacklistArgs = P:Def("UFCB_BuildAuraBlacklistArgs", UFCB_BuildAuraBlacklistArgs)
 UFCB_BuildAuraDisplayTabs = P:Def("UFCB_BuildAuraDisplayTabs", UFCB_BuildAuraDisplayTabs)
 UFCB_BuildAuraFilterArgs = P:Def("UFCB_BuildAuraFilterArgs", UFCB_BuildAuraFilterArgs)

@@ -102,7 +102,10 @@ local function UFCB_BuildGeneralLayoutArgs()
   local media = UFCB_NewUnitBuilder(ufDB.media, nil, UFCB_RefreshUFTextures)
 
   local function PredictionToggle(key, name)
-    return prediction:Toggle(key, { name = name, order = 1, default = true })
+    return prediction:Toggle(key, {
+      name = name, order = 1, default = true,
+      desc = "For all unit frames. Each frame also has its own toggle under Layout and appearance.",
+    })
   end
 
   local function PredictionColor(key, name, order, enabledKey)

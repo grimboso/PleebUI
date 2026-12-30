@@ -22,6 +22,7 @@ local UFCB_BuildGlobalFontToggle = Config.BuildGlobalFontToggle
 local UFCB_BuildFontSelect = Config.BuildFontSelect
 local UFCB_BuildOutlineSelect = Config.BuildOutlineSelect
 local UFCB_BuildTextureSelect = Config.BuildTextureSelect
+local UFCB_BuildHealthOverlayToggles = Config.BuildHealthOverlayToggles
 local TEXT_KEYS = Config.TEXT_KEYS
 local UFCB_BuildNameFormatOption = Config.BuildNameFormatOption
 local UFCB_BuildTextPlacementArgs = Config.BuildTextPlacementArgs
@@ -38,6 +39,9 @@ local GROUPED_GENERAL_COMMON_RESET_KEYS = {
   powerHeight = true,
   borderSize = true,
   useClassColor = true,
+  showIncomingHeals = true,
+  showDamageAbsorbs = true,
+  showHealAbsorbs = true,
   healthTexture = true,
   powerTexture = true,
   absorbTexture = true,
@@ -365,6 +369,18 @@ local function UFCB_BuildGroupedLayoutArgs(kind)
     return UFCB_BuildTextureSelect(options, key, { name = name, order = order, read = read, refresh = { textures = true } })
   end
 
+  local health = UFCB_BuildHealthOverlayToggles(options, { healthPrediction = true })
+  health.useClassColor = options:Toggle("useClassColor", {
+    name = "Use class color", order = 1, default = true, refresh = { healthColor = true },
+  })
+  health.color = colors:Color("healthBar", {
+    name = "Color", order = 2, hasAlpha = false, refresh = { healthColor = true },
+    hidden = function() return UFCB_GetGroupedDB(kind).useClassColor ~= false end,
+  })
+  health.backgroundColor = colors:Color("healthMissing", {
+    name = "Background color", order = 3, refresh = { healthMissingColor = true },
+  })
+
   local args = {
     core = InlineGroup("Feature", 1, {
       reset = UFCB_BuildGroupedResetOption(kind),
@@ -382,18 +398,7 @@ local function UFCB_BuildGroupedLayoutArgs(kind)
       width = options:Range("width", { name = "Width", order = 1, min = isRaid and 40 or 80, max = 400, refresh = RESIZE_REFRESH }),
       height = options:Range("height", { name = "Height", order = 2, min = 12, max = 80, refresh = RESIZE_REFRESH }),
     }),
-    health = UFCB_BuildFixedGroup("Health bar", 20, {
-      useClassColor = options:Toggle("useClassColor", {
-        name = "Use class color", order = 1, default = true, refresh = { healthColor = true },
-      }),
-      color = colors:Color("healthBar", {
-        name = "Color", order = 2, hasAlpha = false, refresh = { healthColor = true },
-        hidden = function() return UFCB_GetGroupedDB(kind).useClassColor ~= false end,
-      }),
-      backgroundColor = colors:Color("healthMissing", {
-        name = "Background color", order = 3, refresh = { healthMissingColor = true },
-      }),
-    }),
+    health = UFCB_BuildFixedGroup("Health bar", 20, health),
     power = UFCB_BuildFixedGroup("Power bar", 30, {
       hidePower = options:Toggle("showPower", {
         name = "Hide power", desc = "Hide the power bar and its text.", order = 0.5, refresh = { power = true },
@@ -664,15 +669,15 @@ local function UFCB_BuildGroupedAuraArgs(kind)
     unitKey = kind,
     AddGeneralArgs = function(args, options)
       args.enabled = options:Toggle("enabled", {
-        name = "Enable auras", desc = "Master toggle for all Aura Groups and Aura Slots on these unit frames.", order = 1,
+        name = "Enable auras", desc = "Turns all auras on these frames on or off.", order = 1,
       })
-      args.disableSwipe = options:Toggle("disableSwipe", { name = "Disable swipe", order = 6.1 })
-      args.disableCountdownText = options:Toggle("disableCountdownText", { name = "Disable countdown text", order = 6.2 })
+      args.disableSwipe = options:Toggle("disableSwipe", { name = "Hide swipe", order = 6.1 })
+      args.disableCountdownText = options:Toggle("disableCountdownText", { name = "Hide countdown", order = 6.2 })
       args.testModePreview = InlineGroup("Frame test mode", 10.5, {
         testMode = UFCB_BuildTestModeToggle("uf." .. kind, "Show test frames", 0.5),
         info = {
           type = "description",
-          name = "Shows the configured party or raid layout with synthetic activity. Use the Test Mode toolbar to change frame count, activity, cast bars, and Movers.",
+          name = "Shows example frames with your layout. Use the Test Mode toolbar to change the number of frames, the activity and the cast bars.",
           order = 1,
           fontSize = "medium",
         },

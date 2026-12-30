@@ -958,6 +958,14 @@ function PartyFrames:RefreshAuraDisplay(flags)
   UFAuraContainers.QueueGroupedRefresh(self, flags, InvalidatePartyAuraDB, IteratePartyFrames)
 end
 
+function PartyFrames:PLAYER_SPECIALIZATION_CHANGED(_, unit)
+  if unit == "player" then
+    UFAuraContainers.RefreshSpecializationDisplays(self.db.profile.auras, function(request)
+      self:RefreshAuraDisplay(request)
+    end)
+  end
+end
+
 function PartyFrames:RefreshTextures()
   UFStyle.ResolveMedia(UF)
 
@@ -1225,6 +1233,9 @@ function PartyFrames:StartRuntime()
   end
 
   self:RegisterEvent("PLAYER_ENTERING_WORLD")
+  if not ns.Client.IsForever then
+    self:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
+  end
   oUF:Factory(function()
     self:Refresh()
   end)

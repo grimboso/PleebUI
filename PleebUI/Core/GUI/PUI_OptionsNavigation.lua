@@ -442,7 +442,7 @@ local function _PUI_IndexNextSearchOption(build)
 
   local key, path, depth = item.key, item.path, item.depth
   local opt = item.opt or _PUI_CreateProviderOption(item.node, build.activePath)
-  if depth > 12 or opt.hidden == true then
+  if depth > 12 or opt.hidden == true or ns.OptionsUtil.IsTreeHeading(key) then
     return
   end
 

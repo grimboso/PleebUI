@@ -283,7 +283,6 @@ function AuraFilters.CreateDisplay(id)
   return {
     id = id,
     enabled = true,
-    name = "Aura Group " .. tostring(id),
     displayType = "group",
     auraType = "HELPFUL",
     filterPreset = "DEFAULT",
@@ -386,7 +385,7 @@ local function CreateDefaultBuffDisplay(auraDB)
   display.builtInKey = "DEFAULT_BUFF"
   display.protected = true
   display.order = 100
-  display.name = "Default Buff Group"
+  display.name = "Buffs"
   display.enabled = auraDB.showBuffs ~= false and auraDB.buffFilterMode ~= "NONE"
   display.auraType = "HELPFUL"
   display.filterPreset = grouped and "RAID_IN_COMBAT" or "DEFAULT"
@@ -418,7 +417,7 @@ local function CreateDefensivesAndExternalsDisplay(auraDB)
   display.specialType = "DEFENSIVES_EXTERNALS"
   display.protected = true
   display.order = 200
-  display.name = "Defensives and Externals"
+  display.name = "Defensives and externals"
   display.displayType = "slot"
   display.enabled = true
   display.showDefensives = true
@@ -451,7 +450,7 @@ local function CreateImportantBuffsDisplay(auraDB)
   display.specialType = "IMPORTANT_BUFFS"
   display.protected = true
   display.order = 300
-  display.name = "Offensive Cooldowns"
+  display.name = "Offensive cooldowns"
   display.displayType = "slot"
   display.enabled = true
   display.auraType = "HELPFUL"
@@ -514,7 +513,7 @@ local function CreateDefaultDebuffDisplay(auraDB)
   display.builtInKey = "DEFAULT_DEBUFF"
   display.protected = true
   display.order = 1100
-  display.name = "Default Debuff Group"
+  display.name = "Debuffs"
   display.enabled = auraDB.showDebuffs ~= false and auraDB.debuffFilterMode ~= "NONE"
   display.auraType = "HARMFUL"
   display.filterPreset = "DEFAULT"
@@ -596,12 +595,12 @@ function AuraFilters.NormalizeDisplay(display, id)
   display.order = tonumber(display.order) or defaultOrder
 
   if display.builtInKey == "DEFAULT_BUFF" then
-    display.name = "Default Buff Group"
+    display.name = "Buffs"
     display.displayType = "group"
     display.auraType = "HELPFUL"
     display.order = 100
   elseif display.builtInKey == "DEFENSIVES_EXTERNALS" then
-    display.name = "Defensives and Externals"
+    display.name = "Defensives and externals"
     display.displayType = "slot"
     display.auraType = "HELPFUL"
     display.specialType = "DEFENSIVES_EXTERNALS"
@@ -636,7 +635,7 @@ function AuraFilters.NormalizeDisplay(display, id)
       display.appearanceOverrides.tooltips = true
     end
   elseif display.builtInKey == "IMPORTANT_BUFFS" then
-    display.name = "Offensive Cooldowns"
+    display.name = "Offensive cooldowns"
     display.displayType = "slot"
     display.auraType = "HELPFUL"
     display.specialType = "IMPORTANT_BUFFS"
@@ -663,7 +662,7 @@ function AuraFilters.NormalizeDisplay(display, id)
       display.appearanceOverrides.tooltips = true
     end
   elseif display.builtInKey == "CROWD_CONTROL" then
-    display.name = "Crowd Control"
+    display.name = "Crowd control"
     display.displayType = "slot"
     display.auraType = "HARMFUL"
     display.order = 1101
@@ -685,7 +684,7 @@ function AuraFilters.NormalizeDisplay(display, id)
     display.onlyPlayer = false
     display.maxIcons = 1
   elseif display.builtInKey == "DEFAULT_DEBUFF" then
-    display.name = "Default Debuff Group"
+    display.name = "Debuffs"
     display.displayType = "group"
     display.auraType = "HARMFUL"
     display.specialType = nil
@@ -700,10 +699,8 @@ function AuraFilters.NormalizeDisplay(display, id)
     display.stealable = false
     display.hideRaidBuff = false
   else
-    local prefix = display.displayType == "slot" and "Aura Slot " or "Aura Group "
-
     if type(display.name) ~= "string" or not display.name:find("%S") then
-      display.name = prefix .. tostring(display.id)
+      display.name = (display.auraType == "HARMFUL" and "Debuffs " or "Buffs ") .. display.id
     end
   end
 
@@ -732,6 +729,7 @@ function AuraFilters.NormalizeDisplay(display, id)
   display.stealable = display.stealable == true
   display.hidePermanent = display.hidePermanent == true
   display.hideRaidBuff = display.hideRaidBuff == true
+  display.hideDefensives = display.hideDefensives == true
   display.hideSated = display.hideSated == true
 
   if display.builtInKey == "DEFENSIVES_EXTERNALS" then
@@ -784,7 +782,30 @@ function AuraFilters.NormalizeDisplay(display, id)
   display.appearance = type(display.appearance) == "table" and display.appearance or nil
   display.appearanceOverrides = type(display.appearanceOverrides) == "table" and display.appearanceOverrides or {}
 
+  if display.builtInKey or type(display.showFor) ~= "table" then
+    display.showFor = nil
+  end
+
   return display
+end
+
+-- showFor lists who sees an aura: specialization IDs, or class names on Forever. Without it everyone does.
+function AuraFilters.GetPlayerShowForKey()
+  if ns.Client.IsForever then
+    return (UnitClassBase("player"))
+  end
+
+  local specIndex = C_SpecializationInfo.GetSpecialization()
+  return specIndex and (C_SpecializationInfo.GetSpecializationInfo(specIndex)) or nil
+end
+
+function AuraFilters.IsShownForPlayer(display)
+  if not display.showFor then
+    return true
+  end
+
+  local key = AuraFilters.GetPlayerShowForKey()
+  return key ~= nil and display.showFor[key] == true
 end
 
 function AuraFilters.GetSortedDisplays(normalizedDisplays)
@@ -916,6 +937,11 @@ function AuraFilters.BuildEffectiveAppearance(auraDB, display)
     appearance = display.appearance
   else
     appearance = MergeAppearance(base, display.appearanceOverrides)
+
+    -- The other built-in displays track cooldowns and control effects, which are not refreshed.
+    if display.builtInKey then
+      appearance.refreshGlow = false
+    end
   end
 
   if auraDB.tooltips == false then
@@ -923,6 +949,78 @@ function AuraFilters.BuildEffectiveAppearance(auraDB, display)
   end
 
   return appearance
+end
+
+-- A slot can show its aura as an icon, a bar, a glow around the frame or a color over the health bar.
+-- The settings are only saved after a change, so a slot without them is an icon.
+local SHOW_AS = { ICON = true, BAR = true, GLOW = true, HEALTH = true }
+
+local BAR_LOOK_KEYS = {
+  "barMatchFrame",
+  "barLength",
+  "barThickness",
+  "barVertical",
+  "barReverse",
+  "barShowTime",
+  "barShowStacks",
+  "barColor",
+  "barBackgroundColor",
+}
+
+local LOOK_DEFAULTS = {
+  barMatchFrame = true,
+  barLength = 60,
+  barThickness = 4,
+  barVertical = false,
+  barReverse = false,
+  barShowTime = false,
+  barShowStacks = false,
+  barColor = { 0.35, 0.85, 0.45, 1 },
+  barBackgroundColor = { 0, 0, 0, 0.5 },
+  healthColor = { 0.2, 0.75, 0.65, 1 },
+  healthStrength = 0.6,
+  activeGlow = false,
+  activeGlowColor = { 0.95, 0.95, 0.32, 1 },
+}
+
+function AuraFilters.GetLookSetting(display, key)
+  local value = display[key]
+  if value == nil then
+    value = LOOK_DEFAULTS[key]
+  end
+  return value
+end
+
+function AuraFilters.GetShowAs(display)
+  return display.displayType == "slot" and SHOW_AS[display.showAs] and display.showAs or "ICON"
+end
+
+function AuraFilters.GetDefaultGlowStyle(showAs)
+  return showAs == "GLOW" and "PIXEL" or "PROC"
+end
+
+function AuraFilters.BuildLook(display)
+  local showAs = AuraFilters.GetShowAs(display)
+  local look = { showAs = showAs }
+
+  if showAs == "BAR" then
+    for _, key in ipairs(BAR_LOOK_KEYS) do
+      look[key] = AuraFilters.GetLookSetting(display, key)
+    end
+  elseif showAs == "HEALTH" then
+    look.healthColor = AuraFilters.GetLookSetting(display, "healthColor")
+    look.healthStrength = AuraFilters.GetLookSetting(display, "healthStrength")
+  end
+
+  if showAs == "GLOW"
+    or display.displayType == "slot" and showAs ~= "HEALTH" and display.activeGlow == true
+  then
+    look.glowStyle = display.activeGlowStyle or AuraFilters.GetDefaultGlowStyle(showAs)
+    look.glowColor = AuraFilters.GetLookSetting(display, "activeGlowColor")
+    look.glowDesign = display.activeGlowDesign
+  end
+
+  return look
 end
 
 function AuraFilters.BuildFilterString(display)
@@ -952,6 +1050,11 @@ function AuraFilters.BuildFilterString(display)
     filters[#filters + 1] = "PLAYER"
   end
 
+  if display.hideDefensives and display.builtInKey == "DEFAULT_BUFF" then
+    filters[#filters + 1] = "!BIG_DEFENSIVE"
+    filters[#filters + 1] = "!EXTERNAL_DEFENSIVE"
+  end
+
   return table_concat(filters, "|")
 end
 
@@ -973,14 +1076,22 @@ local function AppendMapSignature(parts, prefix, source)
   end
 end
 
+-- A spell list makes the aura container reread every aura when unit flags change.
+-- On Retail the RAID_IN_COMBAT filter already leaves these buffs out.
+local function NeedsRaidBuffList(display)
+  return display.hideRaidBuff
+    and (ns.Client.IsForever or display.filterPreset ~= "RAID_IN_COMBAT")
+end
+
 function AuraFilters.BuildCandidateFilterSignature(display)
   display = AuraFilters.NormalizeDisplay(display, display.id)
 
+  local needsRaidBuffList = NeedsRaidBuffList(display)
   local parts = {
     tostring(display.spellFilterMode),
     tostring(display.maxDuration),
     display.hidePermanent and "permanent:1" or "permanent:0",
-    display.hideRaidBuff and "raid:1" or "raid:0",
+    needsRaidBuffList and "raid:1" or "raid:0",
     display.hideSated and "sated:1" or "sated:0",
     display.bossAura and "boss:1" or "boss:0",
     display.bossOrRoleAura and "bossrole:1" or "bossrole:0",
@@ -989,7 +1100,7 @@ function AuraFilters.BuildCandidateFilterSignature(display)
     display.includeBossAuras and "bossunion:1" or "bossunion:0",
   }
 
-  if display.hideRaidBuff then
+  if needsRaidBuffList then
     parts[#parts + 1] = "class:" .. tostring(UnitClassBase("player"))
   end
 
@@ -1019,7 +1130,7 @@ function AuraFilters.BuildCandidateFilters(display)
     filters.maxDuration = math_huge
   end
 
-  if display.hideRaidBuff then
+  if NeedsRaidBuffList(display) then
     local classBuffs = RAID_BUFFS_BY_CLASS[UnitClassBase("player")]
     if classBuffs then
       filters.excludeSpellIDs = MergeMap(filters.excludeSpellIDs, classBuffs)
@@ -1065,9 +1176,14 @@ AuraFilters.CreateDisplay = P:Def("AuraFilters.CreateDisplay", AuraFilters.Creat
 AuraFilters.BuildLegacyAppearance = P:Def("AuraFilters.BuildLegacyAppearance", AuraFilters.BuildLegacyAppearance)
 AuraFilters.ResetBuiltInDisplay = P:Def("AuraFilters.ResetBuiltInDisplay", AuraFilters.ResetBuiltInDisplay)
 AuraFilters.NormalizeDisplay = P:Def("AuraFilters.NormalizeDisplay", AuraFilters.NormalizeDisplay)
+AuraFilters.GetPlayerShowForKey = P:Def("AuraFilters.GetPlayerShowForKey", AuraFilters.GetPlayerShowForKey)
+AuraFilters.IsShownForPlayer = P:Def("AuraFilters.IsShownForPlayer", AuraFilters.IsShownForPlayer)
 AuraFilters.GetSortedDisplays = P:Def("AuraFilters.GetSortedDisplays", AuraFilters.GetSortedDisplays)
 AuraFilters.NormalizeDisplays = P:Def("AuraFilters.NormalizeDisplays", AuraFilters.NormalizeDisplays)
 AuraFilters.BuildEffectiveAppearance = P:Def("AuraFilters.BuildEffectiveAppearance", AuraFilters.BuildEffectiveAppearance)
+AuraFilters.GetLookSetting = P:Def("AuraFilters.GetLookSetting", AuraFilters.GetLookSetting)
+AuraFilters.GetShowAs = P:Def("AuraFilters.GetShowAs", AuraFilters.GetShowAs)
+AuraFilters.BuildLook = P:Def("AuraFilters.BuildLook", AuraFilters.BuildLook)
 AuraFilters.BuildFilterString = P:Def("AuraFilters.BuildFilterString", AuraFilters.BuildFilterString)
 AuraFilters.BuildCandidateFilterSignature = P:Def("AuraFilters.BuildCandidateFilterSignature", AuraFilters.BuildCandidateFilterSignature)
 AuraFilters.BuildCandidateFilters = P:Def("AuraFilters.BuildCandidateFilters", AuraFilters.BuildCandidateFilters)
@@ -1075,6 +1191,7 @@ AuraFilters.BuildEncounterCandidateFilters = P:Def("AuraFilters.BuildEncounterCa
 CopyMap = P:Def("AuraFilters.CopyMap", CopyMap)
 MergeMap = P:Def("AuraFilters.MergeMap", MergeMap)
 AppendMapSignature = P:Def("AuraFilters.AppendMapSignature", AppendMapSignature)
+NeedsRaidBuffList = P:Def("AuraFilters.NeedsRaidBuffList", NeedsRaidBuffList)
 MergeAppearance = P:Def("AuraFilters.MergeAppearance", MergeAppearance)
 NormalizeSingleSpellID = P:Def("AuraFilters.NormalizeSingleSpellID", NormalizeSingleSpellID)
 CreateDefaultBuffDisplay = P:Def("AuraFilters.CreateDefaultBuffDisplay", CreateDefaultBuffDisplay)
