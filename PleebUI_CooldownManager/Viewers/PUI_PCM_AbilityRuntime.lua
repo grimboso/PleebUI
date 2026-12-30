@@ -1526,7 +1526,6 @@ local function AcquireRecord(viewer, entry, generation)
       if cooldownInfo and not cooldownInfo.isActive then
         return
       end
-      stateMask = STATE_GCD_ONLY
     end
 
     MarkRecordDirty(record, DIRTY_STATE, stateMask)
@@ -1730,7 +1729,9 @@ local function MarkCooldownEventBucket(bucketName, stateMask, spellID, baseSpell
         if canRefreshGCDOnly and not directMatch then
           needsRefresh = record.totemActive ~= true
             and (isOnGCD or record.displayedCooldownIsOnGCD == true)
-          recordStateMask = STATE_GCD_ONLY
+          -- A cooldown can start without an event of its own, so its first swipe also needs the full refresh.
+          local onOwnCooldown = cooldownInfo and cooldownInfo.isActive and not isOnGCD
+          recordStateMask = onOwnCooldown and STATE_COOLDOWN or STATE_GCD_ONLY
         end
         record.cooldownIsOnGCD = isOnGCD
         -- Retain only public booleans until this record is flushed.
