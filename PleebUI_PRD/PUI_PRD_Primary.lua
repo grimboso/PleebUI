@@ -180,13 +180,44 @@ local function _PUI_PRD_EnsurePrimaryTickOverlay(self)
   return overlay
 end
 
+-- Returns nil when the spell is not known, is free right now or does not use the power on the bar.
+local function _PUI_PRD_GetSpellTickValue(entry, powerType)
+  local spellID = C_Spell.GetOverrideSpell(entry.spellID)
+  if not C_SpellBook.IsSpellKnownOrInSpellBook(entry.spellID)
+    and not C_SpellBook.IsSpellKnownOrInSpellBook(spellID)
+  then
+    return nil
+  end
+
+  for _, cost in ipairs(C_Spell.GetSpellPowerCost(spellID) or {}) do
+    if cost.type == powerType and cost.minCost > 0
+      and (cost.requiredAuraID == 0 or cost.hasRequiredAura)
+    then
+      return cost.minCost
+    end
+  end
+  return nil
+end
+
+-- The cost is saved as the value, so the tick keeps a place when it is read without its spell.
+function M.GetPrimaryTickValue(entry, powerType)
+  if not entry.spellID then
+    return entry.value
+  end
+
+  local value = _PUI_PRD_GetSpellTickValue(entry, powerType)
+  entry.value = value or entry.value
+  return value
+end
+
 -- Shared by the live bar and the preview. Ticks above the maximum are left out.
 function M.LayoutPrimaryTicks(overlay, textures, config, maximum, width, autoHeight)
   local shown = 0
   if config and config.enabled == true and maximum and maximum > 0 and width > 0 then
+    local _, powerType = M:GetPrimaryResourceKey()
     for index = 1, #config.entries do
       local entry = config.entries[index]
-      local value = entry.value
+      local value = M.GetPrimaryTickValue(entry, powerType)
 
       if value and value >= 0 and value <= maximum then
         shown = shown + 1
@@ -216,12 +247,51 @@ function M.LayoutPrimaryTicks(overlay, textures, config, maximum, width, autoHei
   overlay:SetShown(shown > 0)
 end
 
+-- Costs change with talents and buffs. Only bars with a tick that follows a spell listen for that.
+local function _PUI_PRD_UpdateSpellTickEvents(self, tickConfig)
+  local values
+  if self._puiRuntimeStarted and tickConfig then
+    local _, powerType = self:GetPrimaryResourceKey()
+    for index, entry in ipairs(tickConfig.entries) do
+      if entry.spellID then
+        values = values or {}
+        values[index] = M.GetPrimaryTickValue(entry, powerType) or false
+      end
+    end
+  end
+
+  self._puiSpellTickValues = values
+  if values then
+    self:RegisterEvent("SPELL_UPDATE_USABLE", "OnSpellTickCostChanged")
+    self:RegisterEvent("SPELLS_CHANGED", "OnSpellTickCostChanged")
+  else
+    self:UnregisterEvent("SPELL_UPDATE_USABLE")
+    self:UnregisterEvent("SPELLS_CHANGED")
+  end
+end
+
+function M:OnSpellTickCostChanged()
+  local resourceSettings = self:GetPrimaryResourceSettings()
+  local _, powerType = self:GetPrimaryResourceKey()
+  local entries = resourceSettings and resourceSettings.ticks.entries or {}
+  for index, value in pairs(self._puiSpellTickValues) do
+    local entry = entries[index]
+    if not entry or not entry.spellID or (M.GetPrimaryTickValue(entry, powerType) or false) ~= value then
+      self:RefreshPrimaryTicks()
+      ns.PRDPreview.MarkDirty()
+      return
+    end
+  end
+end
+
 function M:RefreshPrimaryTicks()
   local owner = self.primary
   local resourceSettings = self:GetPrimaryResourceSettings()
   local tickConfig = resourceSettings and resourceSettings.ticks
+  local shown = self.db.profile.hidePrimary ~= true and tickConfig and tickConfig.enabled == true
+  _PUI_PRD_UpdateSpellTickEvents(self, shown and tickConfig or nil)
 
-  if self.db.profile.hidePrimary == true or not tickConfig or tickConfig.enabled ~= true then
+  if not shown then
     if self._puiPrimaryTickOverlay then
       self._puiPrimaryTickOverlay:Hide()
     end
@@ -1081,6 +1151,7 @@ end
   _PUI_PRD_EnsurePrimaryTickOverlay = P:Def("_PUI_PRD_EnsurePrimaryTickOverlay", _PUI_PRD_EnsurePrimaryTickOverlay)
   M.LayoutPrimaryTicks = P:Def("LayoutPrimaryTicks", M.LayoutPrimaryTicks)
   M.RefreshPrimaryTicks = P:Def("RefreshPrimaryTicks", M.RefreshPrimaryTicks)
+  M.OnSpellTickCostChanged = P:Def("OnSpellTickCostChanged", M.OnSpellTickCostChanged)
   _PUI_PRD_HideNativeAnonymousBackground = P:Def("_PUI_PRD_HideNativeAnonymousBackground", _PUI_PRD_HideNativeAnonymousBackground)
   _PUI_PRD_GetNativeBarConfig = P:Def("_PUI_PRD_GetNativeBarConfig", _PUI_PRD_GetNativeBarConfig)
   _PUI_PRD_GetClassColor = P:Def("_PUI_PRD_GetClassColor", _PUI_PRD_GetClassColor)

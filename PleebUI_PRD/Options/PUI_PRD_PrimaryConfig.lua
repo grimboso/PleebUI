@@ -147,6 +147,54 @@ local function PRD_AddDruidFormGroups(args, state)
   end
 end
 
+-- Spells from the spell book that use the power on the bar. 0 stands for a fixed value.
+local function PRD_BuildTickSpellValues(entries)
+  local values, sorting = { [0] = "None" }, {}
+  local _, powerType = PRD:GetPrimaryResourceKey()
+
+  local function AddSpell(spellID)
+    local name = not values[spellID] and C_Spell.GetSpellName(spellID)
+    if name then
+      values[spellID] = name
+      sorting[#sorting + 1] = spellID
+    end
+  end
+
+  local bank = Enum.SpellBookSpellBank.Player
+  for lineIndex = 1, C_SpellBook.GetNumSpellBookSkillLines() do
+    local line = C_SpellBook.GetSpellBookSkillLineInfo(lineIndex)
+    if line and not line.offSpecID and not line.shouldHide then
+      for slot = line.itemIndexOffset + 1, line.itemIndexOffset + line.numSpellBookItems do
+        local item = C_SpellBook.GetSpellBookItemInfo(slot, bank)
+        if item and item.itemType == Enum.SpellBookItemType.Spell and item.spellID
+          and not item.isPassive and not item.isOffSpec
+          and not (ns.Client.IsForever and C_SpellBook.IsSpellBookItemLowRank(slot, bank))
+        then
+          for _, cost in ipairs(C_Spell.GetSpellPowerCost(item.spellID) or {}) do
+            if cost.type == powerType then
+              AddSpell(C_Spell.GetBaseSpell(item.spellID))
+            end
+          end
+        end
+      end
+    end
+  end
+  for _, entry in ipairs(entries) do
+    if entry.spellID then
+      AddSpell(entry.spellID)
+    end
+  end
+
+  table.sort(sorting, function(left, right)
+    if values[left] == values[right] then
+      return left < right
+    end
+    return values[left] < values[right]
+  end)
+  table.insert(sorting, 1, 0)
+  return values, sorting
+end
+
 local function PRD_BuildPrimaryTicksGroup(tickConfig)
   local entries = tickConfig.entries
   local flags = { primaryTicks = true }
@@ -238,12 +286,25 @@ local function PRD_BuildPrimaryTicksGroup(tickConfig)
     },
   }
 
+  local spellValues, spellSorting
+  if #entries > 0 and not IsOff() then
+    spellValues, spellSorting = PRD_BuildTickSpellValues(entries)
+  end
+
   for index, tick in ipairs(entries) do
     local tickOptions = PRD_NewBuilder(tick, flags)
 
     args["tick" .. index] = InlineGroup("Tick " .. index, 10 + index, {
+      spell = tickOptions:Select("spellID", {
+        name = "Follow spell cost",
+        desc = "Keeps the tick at the current cost of a spell. The tick is hidden while you do not know the spell.",
+        order = 0.5, default = 0, values = spellValues or {}, sorting = spellSorting,
+        write = function(_, value) tick.spellID = value ~= 0 and value or nil end,
+      }),
       value = tickOptions:Input("value", {
         name = "Value", order = 1,
+        arg = PRD_Reason("Set Follow spell cost to None to enter a value."),
+        disabled = function() return tick.spellID ~= nil end,
         validate = function(_, value)
           local number = tonumber(value)
           local maximum = GetMaximum() or 0

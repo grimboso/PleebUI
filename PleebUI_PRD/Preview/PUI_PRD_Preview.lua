@@ -906,6 +906,7 @@ local function PRDPreview_UpdateSecondaryBar(
       bar.status:SetMinMaxValues(0, barMaximum)
       bar.status:SetValue(current)
     end
+    Secondary.UpdatePurifyPreview(bar.status, config.behavior, current, barMaximum, maximum)
   end
 
   local buffActive = config.cues.buffGlowSpellID > 0

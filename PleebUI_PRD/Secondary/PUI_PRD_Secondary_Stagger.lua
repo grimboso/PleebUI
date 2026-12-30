@@ -5,6 +5,7 @@ local P = ns.Pleebug:DropIn({}, { name = "PRD_Secondary_Stagger" })
 
 -- Stagger drains without an event of its own.
 local POLL_INTERVAL = 0.3
+local PURIFYING_BREW = 119582
 local pollBar
 
 local function Build(bar)
@@ -22,8 +23,11 @@ local function Update(bar)
     bar.drawnValue = nil
     if issecretvalue(maxHealth) then
       status:SetMinMaxValues(0, maxHealth)
+      Secondary.UpdatePurifyPreview(status, behavior, stagger, nil, maxHealth)
     else
-      status:SetMinMaxValues(0, math.max(1, maxHealth) * behavior.fillCeiling / 100)
+      local barMaximum = math.max(1, maxHealth) * behavior.fillCeiling / 100
+      status:SetMinMaxValues(0, barMaximum)
+      Secondary.UpdatePurifyPreview(status, behavior, stagger, barMaximum, maxHealth)
     end
     status:SetValue(stagger)
     Secondary.SetBarColor(status, bar.r, bar.g, bar.b, bar.a)
@@ -39,8 +43,10 @@ local function Update(bar)
   bar.drawnMaximum = maxHealth
 
   local severity = Secondary.GetStaggerSeverity(behavior, stagger / maxHealth * 100)
-  status:SetMinMaxValues(0, maxHealth * behavior.fillCeiling / 100)
+  local barMaximum = maxHealth * behavior.fillCeiling / 100
+  status:SetMinMaxValues(0, barMaximum)
   status:SetValue(stagger)
+  Secondary.UpdatePurifyPreview(status, behavior, stagger, barMaximum, maxHealth)
   if behavior.useSeverityColors then
     Secondary.SetBarColor(status, unpack(severity.color))
   else
@@ -60,13 +66,32 @@ local function Update(bar)
   Secondary.SetText(bar, text)
 end
 
+-- The preview only shows while the spell can be cast. The state can be secret, so it goes straight
+-- into the alpha.
+local function UpdatePurifyReady(bar)
+  local preview = bar.status.purifyPreview
+  if not bar.config.behavior.showPurifyPreview or not preview then
+    return
+  end
+
+  local duration = C_SpellBook.IsSpellKnown(PURIFYING_BREW)
+    and C_Spell.GetSpellCooldownDuration(PURIFYING_BREW, true)
+  if duration then
+    preview:SetAlphaFromBoolean(duration:IsZero(), 1, 0)
+  else
+    preview:SetAlpha(0)
+  end
+end
+
 Update = P:Def("Stagger.Update", Update)
+UpdatePurifyReady = P:Def("Stagger.UpdatePurifyReady", UpdatePurifyReady)
 
 local pollGroup = CreateFrame("Frame"):CreateAnimationGroup()
 pollGroup:SetLooping("REPEAT")
 pollGroup:CreateAnimation("Animation"):SetDuration(POLL_INTERVAL)
 pollGroup:SetScript("OnLoop", function()
   Update(pollBar)
+  UpdatePurifyReady(pollBar)
 end)
 
 local function StartAndUpdate(bar)
@@ -75,6 +100,7 @@ local function StartAndUpdate(bar)
     pollGroup:Play()
   end
   Update(bar)
+  UpdatePurifyReady(bar)
 end
 
 local function Deactivate()

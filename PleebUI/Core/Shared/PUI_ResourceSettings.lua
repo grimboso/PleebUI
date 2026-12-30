@@ -100,6 +100,8 @@ local DEFINITIONS = {
         behaviorDefaults = {
           useSeverityColors = true,
           showSeverityLabel = false,
+          showPurifyPreview = false,
+          purifyColor = { 1, 1, 1, 0.45 },
         },
         behaviorLimits = {
           yellowThreshold = { 0, 99, 30 },

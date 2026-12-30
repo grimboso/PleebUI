@@ -148,6 +148,16 @@ function RESOURCE_BEHAVIOR_OPTIONS.STAGGER(options, args)
     name = "Fill ceiling", order = 5, min = 0.01, max = 5,
     desc = "Stagger fills the bar at this percentage of maximum health. Severity colors still use the actual health percentage.",
   })
+  args.showPurifyPreview = options:Toggle("showPurifyPreview", {
+    name = "Show Purifying Brew preview",
+    desc = "Marks the part of the bar Purifying Brew would clear. Only shown while the spell is ready.",
+    order = 6, refresh = update,
+  })
+  args.purifyColor = options:Color("purifyColor", {
+    name = "Preview color", order = 7, refresh = update,
+    arg = PRD_Reason("Enable Show Purifying Brew preview first."),
+    disabled = function(behavior) return behavior.showPurifyPreview ~= true end,
+  })
 end
 
 function RESOURCE_BEHAVIOR_OPTIONS.COMBO_POINTS(options, args, settings)

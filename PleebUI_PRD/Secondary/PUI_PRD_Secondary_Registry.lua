@@ -216,6 +216,8 @@ local function ResolveResourceConfig(profile, definition, specID)
       rechargeDirection = sourceBehavior.rechargeDirection or "LTR",
       useSeverityColors = sourceBehavior.useSeverityColors ~= false,
       showSeverityLabel = sourceBehavior.showSeverityLabel == true,
+      showPurifyPreview = sourceBehavior.showPurifyPreview == true,
+      purifyColor = CopyColor(sourceBehavior.purifyColor, { 1, 1, 1, 0.45 }),
       yellowThreshold = sourceBehavior.yellowThreshold or 30,
       redThreshold = sourceBehavior.redThreshold or 60,
       fillCeiling = sourceBehavior.fillCeiling or 100,

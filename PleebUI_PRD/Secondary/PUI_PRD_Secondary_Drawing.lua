@@ -52,6 +52,59 @@ function Secondary.GetStaggerSeverity(behavior, percentage)
   return STAGGER_SEVERITIES[1]
 end
 
+-- Purifying Brew clears half of the Stagger, but at least 8% of maximum health.
+local PURIFY_SHARE = 0.5
+local PURIFY_MINIMUM_HEALTH = 0.08
+
+local function EnsurePurifyPreview(status)
+  local preview = status.purifyPreview
+  if not preview then
+    -- The invisible fill ends where the Stagger would end after the cast.
+    preview = CreateFrame("StatusBar", nil, status)
+    preview:SetAllPoints(status)
+    preview:SetFrameLevel(status:GetFrameLevel() + 1)
+    preview:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    preview:GetStatusBarTexture():SetAlpha(0)
+    preview.cleared = preview:CreateTexture(nil, "ARTWORK")
+    status.purifyPreview = preview
+  end
+
+  local fill = status:GetStatusBarTexture()
+  if preview.fill ~= fill then
+    preview.fill = fill
+    preview.cleared:ClearAllPoints()
+    preview.cleared:SetPoint("TOPLEFT", preview:GetStatusBarTexture(), "TOPRIGHT")
+    preview.cleared:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
+  end
+  return preview
+end
+
+-- Marks the part of the fill that Purifying Brew would clear. barMaximum is the value of a full bar.
+function Secondary.UpdatePurifyPreview(status, behavior, stagger, barMaximum, maxHealth)
+  if not behavior.showPurifyPreview or issecretvalue(maxHealth) then
+    if status.purifyPreview then
+      status.purifyPreview:Hide()
+    end
+    return
+  end
+
+  local preview = EnsurePurifyPreview(status)
+  preview.cleared:SetColorTexture(unpack(behavior.purifyColor))
+  if issecretvalue(stagger) then
+    -- Half of a secret value is drawn by doubling the range. The minimum is left out here.
+    preview:SetMinMaxValues(0, barMaximum / PURIFY_SHARE)
+    preview:SetValue(stagger)
+    preview:Show()
+    return
+  end
+
+  local cleared = math.max(stagger * PURIFY_SHARE, maxHealth * PURIFY_MINIMUM_HEALTH)
+  preview:SetMinMaxValues(0, barMaximum)
+  preview:SetValue(math.max(0, stagger - cleared))
+  preview:SetShown(stagger > 0)
+end
+Secondary.UpdatePurifyPreview = P:Def("UpdatePurifyPreview", Secondary.UpdatePurifyPreview)
+
 local function ThresholdMatches(mode, value, threshold)
   if mode == "BELOW" then
     return value < threshold
