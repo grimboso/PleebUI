@@ -227,7 +227,7 @@ local function EnsureCopyFrame()
     Shared.CopyFrame:StopMovingOrSizing()
   end)
 
-  Shared.CopyFrame:SetFrameStrata("DIALOG")
+  Shared.CopyFrame:SetFrameStrata("FULLSCREEN_DIALOG")
   Shared.CopyFrame:SetFrameLevel(9999)
   Shared.CopyFrame:SetToplevel(true)
 

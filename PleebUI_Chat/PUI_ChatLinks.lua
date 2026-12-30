@@ -118,7 +118,7 @@ local function EnsureUrlPopupFrame()
   Shared.UrlPopupFrame = f
 
   f:SetSize(460, 120)
-  f:SetFrameStrata("DIALOG")
+  f:SetFrameStrata("FULLSCREEN_DIALOG")
   f:SetFrameLevel(9999)
   f:SetToplevel(true)
   f:SetClampedToScreen(true)
