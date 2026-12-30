@@ -1371,6 +1371,19 @@ function FrameUtil:UnregisterMover(key)
   end
 end
 
+local P = ns.Pleebug:DropIn({}, { name = "EditMode" })
+FrameUtil.RefreshMoverLayering = P:Def("FrameUtil.RefreshMoverLayering", FrameUtil.RefreshMoverLayering)
+FrameUtil.SetMoverFrameVisible = P:Def("FrameUtil.SetMoverFrameVisible", FrameUtil.SetMoverFrameVisible)
+FrameUtil.UpdateLinearHeaderAnchorSize = P:Def("FrameUtil.UpdateLinearHeaderAnchorSize", FrameUtil.UpdateLinearHeaderAnchorSize)
+FrameUtil.EnsureHeaderMover = P:Def("FrameUtil.EnsureHeaderMover", FrameUtil.EnsureHeaderMover)
+FrameUtil.EnsureGhostMovers = P:Def("FrameUtil.EnsureGhostMovers", FrameUtil.EnsureGhostMovers)
+FrameUtil.RefreshGhostMover = P:Def("FrameUtil.RefreshGhostMover", FrameUtil.RefreshGhostMover)
+FrameUtil.EnsureGhostMover = P:Def("FrameUtil.EnsureGhostMover", FrameUtil.EnsureGhostMover)
+FrameUtil.RefreshAllGhostMovers = P:Def("FrameUtil.RefreshAllGhostMovers", FrameUtil.RefreshAllGhostMovers)
+FrameUtil.CompleteProfileTransition = P:Def("FrameUtil.CompleteProfileTransition", FrameUtil.CompleteProfileTransition)
+FrameUtil.RegisterMover = P:Def("FrameUtil.RegisterMover", FrameUtil.RegisterMover)
+FrameUtil.RefreshMoverOverlay = P:Def("FrameUtil.RefreshMoverOverlay", FrameUtil.RefreshMoverOverlay)
+
 EditMode.MoversByKey = MoversByKey
 EditMode.MoversList = MoversList
 EditMode.GhostMoverHelpers = GhostMoverHelpers

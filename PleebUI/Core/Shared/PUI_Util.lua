@@ -37,3 +37,25 @@ end
 function Util.CopyValue(value)
   return type(value) == "table" and CopyTable(value) or value
 end
+
+function Util.CapturePoints(region)
+  local points = {}
+  for index = 1, region:GetNumPoints() do points[index] = { region:GetPoint(index) } end
+  return points
+end
+
+function Util.RestorePoints(region, points)
+  region:ClearAllPoints()
+  for _, point in ipairs(points) do region:SetPoint(unpack(point, 1, 5)) end
+end
+
+function Util.CaptureGeometry(region)
+  local width, height = region:GetSize()
+  return { points = Util.CapturePoints(region), width = width, height = height, scale = region:GetScale() }
+end
+
+function Util.RestoreGeometry(region, geometry)
+  region:SetScale(geometry.scale)
+  region:SetSize(geometry.width, geometry.height)
+  Util.RestorePoints(region, geometry.points)
+end

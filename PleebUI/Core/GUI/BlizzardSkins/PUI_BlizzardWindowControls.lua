@@ -59,6 +59,7 @@ local exteriorGrips = {
 }
 local active
 local driver = CreateFrame("Frame")
+local ApplyAfterCombat
 local positioner = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
 local pendingLayout = {}
 
@@ -142,7 +143,7 @@ local function ApplyWindow(frame)
   local state = windows[frame]
   if state.applying or frame:IsForbidden() or (not enabled and not state.windowedScaleApplied) then return end
   if InCombatLockdown() then
-    driver:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ns.JobQueue:AfterCombat("BlizzardWindows", ApplyAfterCombat)
     return
   end
 
@@ -250,7 +251,7 @@ function Controls.Install(frame, visualRoot, name, controlsParent)
   if embedded[name] or frame:IsForbidden() then return end
   if InCombatLockdown() then
     pendingControls[frame] = { visualRoot = visualRoot, name = name, controlsParent = controlsParent }
-    driver:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ns.JobQueue:AfterCombat("BlizzardWindows", ApplyAfterCombat)
     return
   end
   pendingControls[frame] = nil
@@ -384,20 +385,17 @@ function Controls.Install(frame, visualRoot, name, controlsParent)
   ApplyWindow(frame)
 end
 
-driver:SetScript("OnEvent", function(self, event)
-  if event == "PLAYER_REGEN_DISABLED" then
-    StopInteraction()
-  else
-    self:UnregisterEvent("PLAYER_REGEN_ENABLED")
-    for frame, request in pairs(pendingControls) do
-      Controls.Install(frame, request.visualRoot, request.name, request.controlsParent)
-    end
-    for frame in pairs(windows) do
-      local shown = frame:IsShown()
-      if not issecretvalue(shown) and shown then ApplyWindow(frame) end
-    end
+function ApplyAfterCombat()
+  for frame, request in pairs(pendingControls) do
+    Controls.Install(frame, request.visualRoot, request.name, request.controlsParent)
   end
-end)
+  for frame in pairs(windows) do
+    local shown = frame:IsShown()
+    if not issecretvalue(shown) and shown then ApplyWindow(frame) end
+  end
+end
+
+driver:SetScript("OnEvent", function() StopInteraction() end)
 
 function Controls.RefreshTheme()
   local accent = ns.Theme.GetColors().accent

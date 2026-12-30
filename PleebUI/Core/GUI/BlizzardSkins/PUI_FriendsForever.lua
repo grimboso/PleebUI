@@ -313,18 +313,7 @@ do
 
   local function ScaleSocialFriendsList(scrollBox)
     -- Keep Blizzard's row extents and click scripts in their original layout.
-    if not InCombatLockdown() then
-      scrollBox:SetScale(SOCIAL_FRIENDS_SCALE)
-      return
-    end
-
-    local pending = CreateFrame("Frame")
-    pending:RegisterEvent("PLAYER_REGEN_ENABLED")
-    pending:SetScript("OnEvent", function(self, event)
-      self:UnregisterEvent(event)
-      self:SetScript("OnEvent", nil)
-      scrollBox:SetScale(SOCIAL_FRIENDS_SCALE)
-    end)
+    ns.JobQueue:AfterCombat(scrollBox, function() scrollBox:SetScale(SOCIAL_FRIENDS_SCALE) end)
   end
 
   local function ResizeSocialFilterControl(control, scale, registration)

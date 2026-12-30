@@ -684,6 +684,12 @@ SlashCmdList["PUIEDITMODEKEYBOARD"] = function()
   Addon:SetEditMode(true, true)
 end
 
+local P = ns.Pleebug:DropIn({}, { name = "EditMode" })
+SyncOverlay = P:Def("SyncOverlay", SyncOverlay)
+EnsureOverlay = P:Def("EnsureOverlay", EnsureOverlay)
+FrameUtil.ApplyMoverVisibilityPreset = P:Def("FrameUtil.ApplyMoverVisibilityPreset", FrameUtil.ApplyMoverVisibilityPreset)
+FrameUtil.OnEditModeChanged = P:Def("FrameUtil.OnEditModeChanged", FrameUtil.OnEditModeChanged)
+
 EditMode.SetMoverEditSessionHidden = SetMoverEditSessionHidden
 EditMode.RefreshMoverEditSessionVisibility = RefreshMoverEditSessionVisibility
 EditMode.SyncOverlay = SyncOverlay

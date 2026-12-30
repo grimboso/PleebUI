@@ -12,13 +12,18 @@ local pendingAlerts = {}
 local alertRefreshQueued = false
 local driver = CreateFrame("Frame")
 
-local function ApplyScale(frame, container)
+local ApplyScale
+local function ApplyAllScales()
+  for frame, container in pairs(containers) do ApplyScale(frame, container) end
+end
+
+function ApplyScale(frame, container)
   local scale = scales[container]
   local base = baseScales[frame]
   if not scale and not base then return end
   if frame:IsForbidden() then return end
   if InCombatLockdown() then
-    driver:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ns.JobQueue:AfterCombat("NotificationScales", ApplyAllScales)
     return
   end
   if not base then
@@ -89,11 +94,7 @@ end
 driver:RegisterEvent("PLAYER_LOGIN")
 driver:SetScript("OnEvent", function(self, event)
   self:UnregisterEvent(event)
-  if event == "PLAYER_LOGIN" then
-    InstallSystems()
-  else
-    for frame, container in pairs(containers) do ApplyScale(frame, container) end
-  end
+  InstallSystems()
 end)
 
 Skins.Register("Blizzard_Communities", "CommunitiesFrame.NotificationSettingsDialog", {

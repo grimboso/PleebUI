@@ -278,6 +278,16 @@ function OptionBuilder:Color(key, option)
   return BuildOption(self, "color", key, option, ShowColor, StoreColor)
 end
 
+local function StoreNamedColor(r, g, b, a)
+  return { r = r, g = g, b = b, a = a or 1 }
+end
+
+-- For colors that are saved as { r = r, g = g, b = b, a = a }.
+function OptionBuilder:NamedColor(key, option)
+  option.hasAlpha = option.hasAlpha ~= false
+  return BuildOption(self, "color", key, option, ShowColor, StoreNamedColor)
+end
+
 local function ShowText(value)
   return value == nil and "" or tostring(value)
 end

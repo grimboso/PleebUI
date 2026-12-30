@@ -2473,6 +2473,18 @@ function FrameUtil.SetSmartSnapEnabled(enabled)
   FrameUtil._GetEditModeDB().smartSnapEnabled = FrameUtil._smartSnapEnabled
 end
 
+local P = ns.Pleebug:DropIn({}, { name = "EditMode" })
+RelayoutSmartSnapCluster = P:Def("RelayoutSmartSnapCluster", RelayoutSmartSnapCluster)
+FlushPendingSmartSnapRelayouts = P:Def("FlushPendingSmartSnapRelayouts", FlushPendingSmartSnapRelayouts)
+ApplySmartSnapSizeSync = P:Def("ApplySmartSnapSizeSync", ApplySmartSnapSizeSync)
+FindSmartSnapCandidate = P:Def("FindSmartSnapCandidate", FindSmartSnapCandidate)
+FrameUtil.BeginProfileTransition = P:Def("FrameUtil.BeginProfileTransition", FrameUtil.BeginProfileTransition)
+FrameUtil.CompleteStartupLayout = P:Def("FrameUtil.CompleteStartupLayout", FrameUtil.CompleteStartupLayout)
+FrameUtil.RefreshSmartSnapRuntimeLayout = P:Def("FrameUtil.RefreshSmartSnapRuntimeLayout", FrameUtil.RefreshSmartSnapRuntimeLayout)
+FrameUtil.RefreshSmartSnapState = P:Def("FrameUtil.RefreshSmartSnapState", FrameUtil.RefreshSmartSnapState)
+FrameUtil.UpdateSmartSnapCandidate = P:Def("FrameUtil.UpdateSmartSnapCandidate", FrameUtil.UpdateSmartSnapCandidate)
+FrameUtil.CommitSmartSnapCandidate = P:Def("FrameUtil.CommitSmartSnapCandidate", FrameUtil.CommitSmartSnapCandidate)
+
 EditMode.SmartSnapLinks = SmartSnapLinks
 EditMode.PendingSmartSnapRelayouts = PendingSmartSnapRelayouts
 EditMode.PendingSmartSnapRuntimeRelayouts = PendingSmartSnapRuntimeRelayouts

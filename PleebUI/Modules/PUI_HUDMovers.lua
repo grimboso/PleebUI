@@ -158,14 +158,14 @@ local function ApplyHUDAnchor(entry, position)
   entry.applying = false
 end
 
+local QueueHUDAnchorUpdate
 local function ApplyHUDAnchors()
   anchorUpdateQueued = false
   if InCombatLockdown() then
-    driver:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ns.JobQueue:AfterCombat("HUDMovers", QueueHUDAnchorUpdate)
     return
   end
 
-  driver:UnregisterEvent("PLAYER_REGEN_ENABLED")
   if ns.Client.IsForever then
     local profile = Addon.db.profile
     MigratePlayerAuraPosition(profile, "PlayerBuffs", "buffs")
@@ -195,7 +195,7 @@ local function ApplyHUDAnchors()
   end
 end
 
-local function QueueHUDAnchorUpdate()
+function QueueHUDAnchorUpdate()
   if anchorUpdateQueued then return end
   anchorUpdateQueued = true
   -- Apply after Blizzard's layout and scale updates have finished.
@@ -356,13 +356,7 @@ function HUD.AddOptions(args)
 end
 
 driver:RegisterEvent("PLAYER_LOGIN")
-driver:SetScript("OnEvent", function(self, event)
-  if event == "PLAYER_REGEN_ENABLED" then
-    self:UnregisterEvent(event)
-    QueueHUDAnchorUpdate()
-    return
-  end
-
+driver:SetScript("OnEvent", function(self)
   self:UnregisterEvent("PLAYER_LOGIN")
 
   local tracker = ObjectiveTrackerFrame

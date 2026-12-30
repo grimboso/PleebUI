@@ -168,12 +168,13 @@ end
 
 local driver = CreateFrame("Frame")
 local queued, masterDirty
+local QueueTrackerSkin
 local function FlushTrackerSkin()
   queued = false
   if tracker:IsForbidden() then return end
   RefreshBackdrop()
   if InCombatLockdown() then
-    driver:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ns.JobQueue:AfterCombat("ObjectiveTracker", QueueTrackerSkin)
     return
   end
   RefreshHeader(tracker.Header, true, masterDirty)
@@ -191,16 +192,13 @@ local function FlushTrackerSkin()
   end
 end
 
-local function QueueTrackerSkin()
+function QueueTrackerSkin()
   if queued then return end
   queued = true
   C_Timer.After(0, FlushTrackerSkin)
 end
 
-driver:SetScript("OnEvent", function(self, event)
-  if event == "PLAYER_REGEN_ENABLED" then self:UnregisterEvent(event) end
-  QueueTrackerSkin()
-end)
+driver:SetScript("OnEvent", QueueTrackerSkin)
 
 local function ObserveTrackerModule(module)
   if modules[module] or module:IsForbidden() or not module.Header then return end
