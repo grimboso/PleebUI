@@ -5,15 +5,14 @@ ns.RaidUtilityModule = Module
 
 local LibStub = _G.LibStub
 local LibKeyBound = LibStub("LibKeyBound-1.0")
-local P, TrackThis = ns.Pleebug:DropIn(Module, { name = "Modules.RaidUtility" })
+local P = ns.Pleebug:DropIn(Module, { name = "Modules.RaidUtility" })
 
 
-local Addon = ns.Addon
 local API = ns.QualityAPI
 local Glow = ns.Glow
 local Round = ns.Pixel.Round
 
-local NormalizeDB = API.NormalizeDB
+local GetQ = API.GetDB
 local Clamp = ns.Util.Clamp
 local SeedAnchorDefaults = API.SeedAnchorDefaults
 local POSITION_DEFAULTS = API.RaidPositionDefaults
@@ -130,14 +129,14 @@ local function EnsureBresLustWidget()
   BRLLustGlow = Glow.Attach(BRLWidgetLust, 8)
 
   local function ApplyAnchor()
-    local qq = NormalizeDB()
+    local qq = GetQ()
     local a = qq.bresLustWidgetAnchor
     f:ClearAllPoints()
     f:SetPoint("CENTER", UIParent, "CENTER", a.x, a.y)
   end
 
   local function ApplyLayout()
-    local qq = NormalizeDB()
+    local qq = GetQ()
     local size = Round(qq.bresLustWidgetIconSize)
     local showBres = not not qq.bresWidgetEnable
     local showLust = not not qq.lustWidgetEnable
@@ -183,11 +182,11 @@ local function EnsureBresLustWidget()
 end
 
 BRLWidget_UpdateGhostMover = function()
-  local q = NormalizeDB()
+  local q = GetQ()
   local d = POSITION_DEFAULTS.bresLustWidget
 
   local function SavePosition(frame)
-    local qq = NormalizeDB()
+    local qq = GetQ()
     local gx, gy = ns.FrameUtil.GetMoverOffsets(frame)
 
     qq.bresLustWidgetAnchor.x = math.floor(gx + 0.5)
@@ -206,7 +205,7 @@ BRLWidget_UpdateGhostMover = function()
     smartSnap = {
       family = "positionOnly",
       isRuntimeActive = function()
-        local q = NormalizeDB()
+        local q = GetQ()
         return q.bresWidgetEnable == true or q.lustWidgetEnable == true
       end,
     },
@@ -218,7 +217,7 @@ BRLWidget_UpdateGhostMover = function()
       y = q.bresLustWidgetAnchor.y,
     },
     shouldShow = function()
-      local qq = NormalizeDB()
+      local qq = GetQ()
       if not qq.bresWidgetEnable and not qq.lustWidgetEnable then
         return false
       end
@@ -231,13 +230,13 @@ BRLWidget_UpdateGhostMover = function()
       BRLWidget_UpdateGhostMover()
     end,
     resetPosition = function()
-      local qq = NormalizeDB()
+      local qq = GetQ()
       qq.bresLustWidgetAnchor = SeedAnchorDefaults(nil, d)
       BRLWidgetFrame.__puiApplyAnchor()
       BRLWidget_UpdateGhostMover()
     end,
     quickSettings = function()
-      local qq = NormalizeDB()
+      local qq = GetQ()
       return {
         ownerKey = "quality_bres_lust_widget",
         title = "Battle resurrection and Bloodlust",
@@ -471,7 +470,8 @@ local function EnsureBresLustWidgetEvents(enableBres, enableLust)
 end
 
 local function ApplyBresLustWidget()
-  BRLWidgetConfig = NormalizeDB()
+  BRLWidgetConfig = GetQ()
+  if not BRLWidgetFrame and not BRLWidgetConfig.bresWidgetEnable and not BRLWidgetConfig.lustWidgetEnable then return end
   local f = EnsureBresLustWidget()
 
   f.__puiApplyLayout()
@@ -488,7 +488,6 @@ local RaidUtilityFrames = {}
 local RaidUtilityGhostMovers = {}
 local RaidUtilityEvents = CreateFrame("Frame", "PleebUI_QualityRaidUtilityEvents")
 RaidUtilityEvents:Hide()
-local RaidUtilityPendingRefresh = false
 local RaidUtilityDragState
 
 local function RaidUtility_InRestrictedInstance()
@@ -529,7 +528,7 @@ local function RaidUtility_HasPermission()
 end
 
 local function RaidUtility_ShouldShowFrame()
-  local q = NormalizeDB()
+  local q = GetQ()
   if q.raidUtilityShowOnlyInGroup then
     return RaidUtility_HasPermission()
   end
@@ -628,8 +627,12 @@ local RaidUtility_CancelWindowDrag
 local RaidUtility_Refresh
 local ApplyRaidUtility
 
+local function RaidUtility_ApplyAfterCombat()
+  ns.JobQueue:AfterCombat("RaidUtility", ApplyRaidUtility)
+end
+
 local function RaidUtility_GetExtraPullTimers()
-  return NormalizeDB().raidUtilityExtraPullTimers
+  return GetQ().raidUtilityExtraPullTimers
 end
 
 local function RaidUtility_GetPullTimerSeconds(extraIndex)
@@ -638,7 +641,7 @@ local function RaidUtility_GetPullTimerSeconds(extraIndex)
     return timers[extraIndex] or 10
   end
 
-  return NormalizeDB().raidUtilityPullTimerSeconds
+  return GetQ().raidUtilityPullTimerSeconds
 end
 
 local function RaidUtility_FormatPullButtonText(seconds)
@@ -646,7 +649,7 @@ local function RaidUtility_FormatPullButtonText(seconds)
 end
 
 local function RaidUtility_GetMarkerButtonSize(kind)
-  local q = NormalizeDB()
+  local q = GetQ()
   local spec = RAID_UTILITY_WINDOW_SPECS[kind]
   return Round(q[spec.buttonSizeKey])
 end
@@ -668,7 +671,7 @@ end
 
 local function RaidUtility_SetPullTimerSeconds(seconds, extraIndex)
   local value = Clamp(seconds, 1, 60)
-  local q = NormalizeDB()
+  local q = GetQ()
 
   if extraIndex then
     local timers = RaidUtility_GetExtraPullTimers()
@@ -683,14 +686,14 @@ local function RaidUtility_SetPullTimerSeconds(seconds, extraIndex)
 end
 
 local function RaidUtility_AddExtraPullTimer()
-  local q = NormalizeDB()
+  local q = GetQ()
   local seconds = q.raidUtilityPullTimerSeconds
   local timers = q.raidUtilityExtraPullTimers
   local newIndex = #timers + 1
   timers[newIndex] = seconds
 
   if InCombatLockdown() then
-    RaidUtilityPendingRefresh = true
+    RaidUtility_ApplyAfterCombat()
     RaidUtilityFrames.buttons.buttons.add:SetEnabled(false)
     return
   end
@@ -707,13 +710,7 @@ local function RaidUtility_DeleteExtraPullTimer(extraIndex)
   local timers = RaidUtility_GetExtraPullTimers()
   if extraIndex and timers[extraIndex] then
     table.remove(timers, extraIndex)
-
-    if InCombatLockdown() then
-      RaidUtilityPendingRefresh = true
-      return
-    end
-
-    ApplyRaidUtility()
+    RaidUtility_ApplyAfterCombat()
   end
 end
 
@@ -916,7 +913,7 @@ end
 local function RaidUtility_ApplyAnchor(kind)
   local frame = RaidUtilityFrames[kind]
   local spec = RAID_UTILITY_WINDOW_SPECS[kind]
-  local anchor = NormalizeDB()[spec.anchorKey]
+  local anchor = GetQ()[spec.anchorKey]
 
   frame:ClearAllPoints()
   frame:SetPoint(
@@ -930,7 +927,7 @@ end
 
 local function RaidUtility_StoreAnchor(kind, sourceFrame)
   local spec = RAID_UTILITY_WINDOW_SPECS[kind]
-  local q = NormalizeDB()
+  local q = GetQ()
   local x, y = ns.FrameUtil.GetMoverOffsets(sourceFrame)
   q[spec.anchorKey] = {
     x = math.floor(x + 0.5),
@@ -951,7 +948,7 @@ end
 local function RaidUtility_UpdateWindowAlpha(kind, forceShown, useFade)
   local frame = RaidUtilityFrames[kind]
   local spec = RAID_UTILITY_WINDOW_SPECS[kind]
-  local q = NormalizeDB()
+  local q = GetQ()
   local shownAlpha = q[spec.alphaKey]
   local hiddenAlpha = q[spec.fadeOutAlphaKey]
   local isHovered = frame:IsMouseOver()
@@ -960,7 +957,8 @@ local function RaidUtility_UpdateWindowAlpha(kind, forceShown, useFade)
     and not ns.Flags.IsEditing
     and not isHovered
 
-  if q[spec.hideInCombatKey] and InCombatLockdown() then
+  -- Lockdown starts after PLAYER_REGEN_DISABLED, so the player's own combat state is checked as well.
+  if q[spec.hideInCombatKey] and (InCombatLockdown() or UnitAffectingCombat("player")) then
     hiddenAlpha = 0
   end
 
@@ -1377,7 +1375,7 @@ RaidUtility_UpdateLayout = function()
     and buttonsFrame:GetNumPoints() > 0
     and raidMarkersFrame:GetNumPoints() > 0
     and worldMarkersFrame:GetNumPoints() > 0
-    and NormalizeDB().raidUtilitySmartSnapSeeded == true
+    and GetQ().raidUtilitySmartSnapSeeded == true
   then
     RaidUtility_ShowDragGhosts()
     ns.FrameUtil.RelayoutSmartSnapCluster(RAID_UTILITY_WINDOW_SPECS.buttons.moverKey, true)
@@ -1388,7 +1386,7 @@ end
 local function RaidUtility_SetWindowShown(kind, shown)
   local frame = RaidUtilityFrames[kind]
   local spec = RAID_UTILITY_WINDOW_SPECS[kind]
-  local q = NormalizeDB()
+  local q = GetQ()
 
   if shown then
     if q[spec.hideInCombatKey] and not q[spec.mouseoverKey] then
@@ -1406,15 +1404,13 @@ local function RaidUtility_SetWindowShown(kind, shown)
 end
 
 RaidUtility_Refresh = function()
-  local q = NormalizeDB()
+  local q = GetQ()
 
   if InCombatLockdown() then
-    RaidUtilityPendingRefresh = true
+    RaidUtility_ApplyAfterCombat()
     RaidUtility_UpdateGhostMovers()
     return
   end
-
-  RaidUtilityPendingRefresh = false
 
   local shouldShow = RaidUtility_ShouldShowFrame()
     and not RaidUtility_InRestrictedInstance()
@@ -1469,7 +1465,7 @@ RaidUtility_Refresh = function()
 end
 
 local function RaidUtility_BuildQuickSettings(kind)
-  local q = NormalizeDB()
+  local q = GetQ()
   local spec = RAID_UTILITY_WINDOW_SPECS[kind]
   local controls = {
     {
@@ -1574,7 +1570,7 @@ local function RaidUtility_BuildQuickSettings(kind)
 end
 
 RaidUtility_UpdateGhostMovers = function()
-  local q = NormalizeDB()
+  local q = GetQ()
 
   for _, kind in ipairs(RAID_UTILITY_WINDOW_ORDER) do
     local windowKind = kind
@@ -1597,7 +1593,7 @@ RaidUtility_UpdateGhostMovers = function()
       smartSnap = {
         family = "raidUtility",
         isRuntimeActive = function()
-          return NormalizeDB()[spec.enabledKey] == true
+          return GetQ()[spec.enabledKey] == true
         end,
       },
       fallbackAnchor = {
@@ -1608,14 +1604,14 @@ RaidUtility_UpdateGhostMovers = function()
         y = anchor.y,
       },
       shouldShow = function()
-        local current = NormalizeDB()
+        local current = GetQ()
         RaidUtility_UpdateWindowAlpha(windowKind, false, false)
         return current[spec.enabledKey] == true and ns.Flags.IsEditing
       end,
       optionsString = "CombatTools,groupTab",
       savePosition = SavePosition,
       resetPosition = function()
-        local current = NormalizeDB()
+        local current = GetQ()
         current[spec.anchorKey] = SeedAnchorDefaults(nil, spec.defaults)
         RaidUtility_ApplyAnchor(windowKind)
         RaidUtility_UpdateGhostMovers()
@@ -1630,7 +1626,7 @@ end
 
 RaidUtility_ShowDragGhosts = function()
   RaidUtility_UpdateGhostMovers()
-  local q = NormalizeDB()
+  local q = GetQ()
   for _, kind in ipairs(RAID_UTILITY_WINDOW_ORDER) do
     local mover = RaidUtilityGhostMovers[kind]
     local spec = RAID_UTILITY_WINDOW_SPECS[kind]
@@ -1645,7 +1641,7 @@ RaidUtility_HideDragGhosts = function()
 end
 
 local function RaidUtility_SeedSmartSnapLinks()
-  local q = NormalizeDB()
+  local q = GetQ()
   if q.raidUtilitySmartSnapSeeded == true then return end
 
   for _, kind in ipairs(RAID_UTILITY_WINDOW_ORDER) do
@@ -1706,15 +1702,11 @@ RaidUtility_CancelWindowDrag = function()
   state.driver:Hide()
   state.window.snapHint:Hide()
 
-  if InCombatLockdown() then
-    Module.pendingDragRestore = state.smartSnap
+  ns.JobQueue:AfterCombat("RaidUtilityDrag", function()
+    ns.FrameUtil.CancelExternalSmartSnapDrag(state.smartSnap)
+    RaidUtility_SyncLiveWindowsToGhosts()
     RaidUtility_HideDragGhosts()
-    return
-  end
-
-  ns.FrameUtil.CancelExternalSmartSnapDrag(state.smartSnap)
-  RaidUtility_SyncLiveWindowsToGhosts()
-  RaidUtility_HideDragGhosts()
+  end)
 end
 
 local function RaidUtility_UpdateWindowDrag(kind)
@@ -1758,7 +1750,7 @@ local function RaidUtility_UpdateWindowDrag(kind)
 end
 
 local function RaidUtility_StartWindowDrag(kind)
-  local q = NormalizeDB()
+  local q = GetQ()
   local spec = RAID_UTILITY_WINDOW_SPECS[kind]
   local window = RaidUtilityFrames[kind]
   if InCombatLockdown() or ns.Flags.IsEditing or not q[spec.freeMoveKey] then
@@ -1918,16 +1910,11 @@ RaidUtilityEvents:SetScript("OnEvent", function(_, event)
     return
   end
 
-  if event == "PLAYER_REGEN_DISABLED" then
-    RaidUtility_CancelWindowDrag()
+  if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
+    if event == "PLAYER_REGEN_DISABLED" then RaidUtility_CancelWindowDrag() end
     for _, kind in ipairs(RAID_UTILITY_WINDOW_ORDER) do
       RaidUtility_UpdateWindowAlpha(kind, false, false)
     end
-    return
-  end
-
-  if event == "PLAYER_REGEN_ENABLED" and RaidUtilityPendingRefresh then
-    ApplyRaidUtility()
     return
   end
 
@@ -1936,19 +1923,14 @@ end)
 
 local function RaidUtility_UpdateEventRegistration()
   local f = RaidUtilityEvents
-  local q = NormalizeDB()
+  local q = GetQ()
   local buttonsEnabled = q.raidUtilityButtonsEnable == true
   local raidMarkersEnabled = q.raidUtilityRaidMarkersEnable == true
   local worldMarkersEnabled = q.raidUtilityWorldMarkersEnable == true
 
   f:UnregisterAllEvents()
 
-  if not buttonsEnabled and not raidMarkersEnabled and not worldMarkersEnabled then
-    if RaidUtilityPendingRefresh then
-      f:RegisterEvent("PLAYER_REGEN_ENABLED")
-    end
-    return
-  end
+  if not buttonsEnabled and not raidMarkersEnabled and not worldMarkersEnabled then return end
 
   f:RegisterEvent("PLAYER_ENTERING_WORLD")
   f:RegisterEvent("GROUP_ROSTER_UPDATE")
@@ -1963,7 +1945,18 @@ local function RaidUtility_UpdateEventRegistration()
 end
 
 ApplyRaidUtility = function()
-  EnsureRaidUtility()
+  if not RaidUtilityFrames.buttons then
+    local q = GetQ()
+    if not q.raidUtilityButtonsEnable and not q.raidUtilityRaidMarkersEnable and not q.raidUtilityWorldMarkersEnable then
+      return
+    end
+    -- The marker buttons are secure, so they can't be set up during combat.
+    if InCombatLockdown() then
+      RaidUtility_ApplyAfterCombat()
+      return
+    end
+    EnsureRaidUtility()
+  end
   RaidUtility_SeedSmartSnapLinks()
   RaidUtility_Refresh()
   RaidUtility_UpdateEventRegistration()
@@ -1976,235 +1969,91 @@ function Module.ApplyAll()
   ApplyRaidUtility()
 end
 
-function Module.BuildBresLustOptions(ctx)
-  local function GlowDisabled()
-    return ctx.GetQ().lustWidgetEnable ~= true
-  end
-
+function Module.BuildBresLustOptions(options)
+  local function LustOff(q) return not q.lustWidgetEnable end
   local function SetGlowValue(key, value)
-    ctx.GetQ()[key] = value
-    ctx.RequestApply()
+    GetQ()[key] = value
+    options.owner.Changed()
   end
 
-  local options = {
-    type = "group",
-    name = "Battle resurrection and Bloodlust",
-    order = 40,
-    inline = true,
-    args = {
-      general = {
-        type = "group",
-        name = "General",
-        order = 10,
-        inline = true,
-        args = {
-          bresWidgetEnable = ctx.ToggleOption("Battle resurrection", "bresWidgetEnable", 1),
-          lustWidgetEnable = ctx.ToggleOption("Bloodlust", "lustWidgetEnable", 2),
-          bresLustWidgetShowOnlyInGroup = ctx.ToggleOption("Show only in group", "bresLustWidgetShowOnlyInGroup", 3),
-          lustGlowStyle = {
-            type = "select",
-            name = "Bloodlust glow",
-            desc = "Glow on the Bloodlust icon while Bloodlust is active.",
-            order = 5,
-            values = Glow.GetStyleValues(true),
-            disabled = GlowDisabled,
-            get = function() return ctx.GetQ().lustGlowStyle end,
-            set = function(_, value) SetGlowValue("lustGlowStyle", value) end,
-          },
-          lustGlowColor = {
-            type = "color",
-            name = "Bloodlust glow color",
-            order = 6,
-            hasAlpha = true,
-            disabled = function()
-              local q = ctx.GetQ()
-              return GlowDisabled() or q.lustGlowStyle == "NONE"
-                or Glow.UsesBlizzardColor(q.lustGlowStyle, q.lustGlowDesign)
-            end,
-            get = function()
-              local color = ctx.GetQ().lustGlowColor
-              return color[1], color[2], color[3], color[4]
-            end,
-            set = function(_, r, g, b, a) SetGlowValue("lustGlowColor", { r, g, b, a or 1 }) end,
-          },
-        },
-      },
-      layout = {
-        type = "group",
-        name = "Layout",
-        order = 20,
-        inline = true,
-        args = {
-          bresLustWidgetIconSize = ctx.RangeOption("Icon size", "bresLustWidgetIconSize", 16, 64, 1, 1),
-        },
-      },
-    },
+  local args = {
+    bresWidgetEnable = options:Toggle("bresWidgetEnable", { name = "Battle resurrection", order = 1 }),
+    lustWidgetEnable = options:Toggle("lustWidgetEnable", { name = "Bloodlust", order = 2 }),
+    bresLustWidgetShowOnlyInGroup = options:Toggle("bresLustWidgetShowOnlyInGroup", {
+      name = "Show only in group", order = 3,
+      disabled = function(q) return not q.bresWidgetEnable and LustOff(q) end,
+    }),
+    bresLustWidgetIconSize = options:Range("bresLustWidgetIconSize", {
+      name = "Icon size", order = 4, min = 16, max = 64,
+      disabled = function(q) return not q.bresWidgetEnable and LustOff(q) end,
+    }),
+    lustGlowStyle = options:Select("lustGlowStyle", {
+      name = "Bloodlust glow", order = 5,
+      desc = "Glow on the Bloodlust icon while Bloodlust is active.",
+      values = Glow.GetStyleValues(true), disabled = LustOff,
+    }),
+    lustGlowColor = options:Color("lustGlowColor", {
+      name = "Bloodlust glow color", order = 6,
+      disabled = function(q)
+        return LustOff(q) or q.lustGlowStyle == "NONE" or Glow.UsesBlizzardColor(q.lustGlowStyle, q.lustGlowDesign)
+      end,
+    }),
   }
-
-  Glow.AddDesignOptions(options.args.general.args, "lustGlow", 7, {
-    GetStyle = function() return GlowDisabled() and "NONE" or ctx.GetQ().lustGlowStyle end,
-    GetDesign = function() return ctx.GetQ().lustGlowDesign end,
+  Glow.AddDesignOptions(args, "lustGlow", 7, {
+    GetStyle = function() return GetQ().lustWidgetEnable and GetQ().lustGlowStyle or "NONE" end,
+    GetDesign = function() return GetQ().lustGlowDesign end,
     SetDesign = function(design) SetGlowValue("lustGlowDesign", design) end,
-    GetColor = function() return ctx.GetQ().lustGlowColor end,
+    GetColor = function() return GetQ().lustGlowColor end,
     SetColor = function(color) SetGlowValue("lustGlowColor", color) end,
   })
-  return options
+  return ns.OptionsUtil.InlineGroup("Battle resurrection and Bloodlust", 20, args)
 end
 
-function Module.BuildRaidUtilityOptions(ctx)
-  local function SetRaidUtilityOption(key, value)
-    local q = ctx.GetQ()
-    q[key] = value
-    ctx.RequestApply({ raidUtility = true })
-  end
-
-  local function BuildWindowOptions(kind, order)
+function Module.BuildRaidUtilityOptions(options)
+  local function BuildWindowOptions(kind, name, order)
     local spec = RAID_UTILITY_WINDOW_SPECS[kind]
+    local function MouseoverOff(q) return not q[spec.mouseoverKey] end
     local args = {
-      enabled = {
-        type = "toggle",
-        name = "Enable",
-        order = 0,
-        get = function() return ctx.GetQ()[spec.enabledKey] == true end,
-        set = function(_, value)
-          SetRaidUtilityOption(spec.enabledKey, value == true)
-        end,
-      },
-      hideInCombat = {
-        type = "toggle",
-        name = "Hide in combat",
+      enabled = options:Toggle(spec.enabledKey, { name = "Enable", order = 0 }),
+      hideInCombat = options:Toggle(spec.hideInCombatKey, {
+        name = "Hide in combat", order = 1,
         desc = "Hides the window during combat. If Show on mouseover is enabled, moving over its position still reveals it.",
-        order = 1,
-        get = function() return ctx.GetQ()[spec.hideInCombatKey] == true end,
-        set = function(_, value)
-          SetRaidUtilityOption(spec.hideInCombatKey, value == true)
-        end,
-      },
-      mouseover = {
-        type = "toggle",
-        name = "Show on mouseover",
+      }),
+      mouseover = options:Toggle(spec.mouseoverKey, {
+        name = "Show on mouseover", order = 2,
         desc = "Shows the window at its configured opacity while hovered. This can be combined with Hide in combat.",
-        order = 2,
-        get = function() return ctx.GetQ()[spec.mouseoverKey] == true end,
-        set = function(_, value)
-          SetRaidUtilityOption(spec.mouseoverKey, value == true)
-        end,
-      },
-      alpha = {
-        type = "range",
-        name = "Opacity",
+      }),
+      alpha = options:Range(spec.alphaKey, {
+        name = "Opacity", order = 3, min = 0, max = 1, step = 0.05,
         desc = "Opacity while the window is shown or hovered.",
-        order = 3,
-        min = 0,
-        max = 1,
-        step = 0.05,
-        get = function()
-          return ctx.GetQ()[spec.alphaKey]
-        end,
-        set = function(_, value)
-          SetRaidUtilityOption(spec.alphaKey, Clamp(value, 0, 1))
-        end,
-      },
-      fadeOutAlpha = {
-        type = "range",
-        name = "Hidden opacity",
+      }),
+      fadeOutAlpha = options:Range(spec.fadeOutAlphaKey, {
+        name = "Hidden opacity", order = 4, min = 0, max = 1, step = 0.05, disabled = MouseoverOff,
         desc = "Opacity while Show on mouseover is enabled and the window is not hovered.",
-        order = 4,
-        min = 0,
-        max = 1,
-        step = 0.05,
-        disabled = function() return ctx.GetQ()[spec.mouseoverKey] ~= true end,
-        get = function()
-          return ctx.GetQ()[spec.fadeOutAlphaKey]
-        end,
-        set = function(_, value)
-          SetRaidUtilityOption(spec.fadeOutAlphaKey, Clamp(value, 0, 1))
-        end,
-      },
-      fadeOutDuration = {
-        type = "range",
-        name = "Fade-out time",
+      }),
+      fadeOutDuration = options:Range(spec.fadeOutDurationKey, {
+        name = "Fade-out time (seconds)", order = 5, min = 0, max = 10, step = 0.5, disabled = MouseoverOff,
         desc = "How long the window takes to return to its hidden opacity.",
-        order = 5,
-        min = 0,
-        max = 10,
-        step = 0.5,
-        disabled = function() return ctx.GetQ()[spec.mouseoverKey] ~= true end,
-        get = function()
-          return ctx.GetQ()[spec.fadeOutDurationKey]
-        end,
-        set = function(_, value)
-          SetRaidUtilityOption(spec.fadeOutDurationKey, Clamp(value, 0, 10))
-        end,
-      },
-      freeMove = {
-        type = "toggle",
-        name = "Enable free moving",
-        order = 6,
-        get = function() return ctx.GetQ()[spec.freeMoveKey] == true end,
-        set = function(_, value)
-          SetRaidUtilityOption(spec.freeMoveKey, value == true)
-        end,
-      },
+      }),
+      freeMove = options:Toggle(spec.freeMoveKey, { name = "Allow dragging", order = 6 }),
     }
-
     if spec.buttonSizeKey then
-      args.buttonSize = {
-        type = "range",
-        name = "Button size",
-        order = 7,
-        min = 18,
-        max = 40,
-        step = 1,
-        bigStep = 1,
-        get = function()
-          return ctx.GetQ()[spec.buttonSizeKey]
-        end,
-        set = function(_, value)
-          SetRaidUtilityOption(spec.buttonSizeKey, Clamp(value, 18, 40))
-        end,
-      }
+      args.buttonSize = options:Range(spec.buttonSizeKey, { name = "Button size", order = 7, min = 18, max = 40 })
     end
-
-    return {
-      type = "group",
-      name = spec.title,
-      order = order,
-      inline = true,
-      args = args,
-    }
+    return ns.OptionsUtil.InlineGroup(name, order, args)
   end
 
   return {
-    type = "group",
-    name = "Raid utility",
-    order = 50,
-    inline = true,
-    args = {
-      general = {
-        type = "group",
-        name = "General",
-        order = 10,
-        inline = true,
-        args = {
-          raidUtilityPvPHelp = ctx.DescriptionOption("Ready check, pull timer and marker windows are always hidden in battlegrounds and arenas.", 2),
-          raidUtilityShowOnlyInGroup = {
-            type = "toggle",
-            name = "Show only in group",
-            order = 1,
-            get = function()
-              return ctx.GetQ().raidUtilityShowOnlyInGroup == true
-            end,
-            set = function(_, value)
-              SetRaidUtilityOption("raidUtilityShowOnlyInGroup", value == true)
-            end,
-          },
-        },
+    general = ns.OptionsUtil.InlineGroup("Group visibility", 10, {
+      raidUtilityShowOnlyInGroup = options:Toggle("raidUtilityShowOnlyInGroup", { name = "Show only in group", order = 1 }),
+      raidUtilityPvPHelp = {
+        type = "description", order = 2,
+        name = "Ready check, pull timer and marker windows are always hidden in battlegrounds and arenas.",
       },
-      buttons = BuildWindowOptions("buttons", 20),
-      raidMarkers = BuildWindowOptions("raidMarkers", 30),
-      worldMarkers = BuildWindowOptions("worldMarkers", 40),
-    },
+    }),
+    buttons = BuildWindowOptions("buttons", "Ready check and pull timer", 30),
+    raidMarkers = BuildWindowOptions("raidMarkers", "Target markers", 40),
+    worldMarkers = BuildWindowOptions("worldMarkers", "World markers", 50),
   }
 end
 

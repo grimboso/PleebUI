@@ -13,7 +13,6 @@ local C_SpellBook = _G.C_SpellBook
 local CreateFrame = _G.CreateFrame
 local Enum = _G.Enum
 local InCombatLockdown = _G.InCombatLockdown
-local STANDARD_TEXT_FONT = _G.STANDARD_TEXT_FONT
 local UIParent = _G.UIParent
 local UnitClass = _G.UnitClass
 local math_floor = _G.math.floor
@@ -37,6 +36,7 @@ local SALVE_TEMPLATE_NAMES = { "PUI_AuraApplicationDurationTemplate" }
 
 local PET_HAPPINESS_MOVER = "hunter_pet_happiness"
 local PET_HAPPINESS_DEFAULT_Y = -145
+local PET_HAPPINESS_WARNING_SIZE = 20
 local PET_HAPPINESS_ATLASES = { "UI-PetMad", "UI-PetNeutral", "UI-PetHappiness" }
 local PetHappinessFrame
 
@@ -155,11 +155,6 @@ local function LayoutPetHappiness(frame)
   end
 end
 
-local function ApplyPetHappinessWarningFont(warning)
-  local path = _G.GameFontHighlightLarge:GetFont()
-  ns.Theme.SetRuntimeFont(warning, path, ns.Theme.ResolveFontSize(20, "qualityOfLife"), "OUTLINE")
-end
-
 local function EnsurePetHappinessFrame()
   if PetHappinessFrame then return end
 
@@ -173,7 +168,7 @@ local function EnsurePetHappinessFrame()
 
   local warning = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
   frame.warning = warning
-  ApplyPetHappinessWarningFont(warning)
+  ns.CombatText.SetFont(warning, PET_HAPPINESS_WARNING_SIZE)
   warning:SetText("Feed Pet")
   warning:SetTextColor(1, 0.82, 0)
   warning:Hide()
@@ -329,12 +324,7 @@ local function ApplySalveVisual(frame, text, icon)
 
   text:ClearAllPoints()
   text:SetPoint("CENTER", frame, "CENTER", 18, 0)
-  ns.Theme.SetRuntimeFont(
-    text,
-    STANDARD_TEXT_FONT,
-    ns.Theme.ResolveFontSize(size, "qualityOfLife"),
-    "OUTLINE"
-  )
+  ns.CombatText.SetFont(text, size)
   text:SetTextColor(color.r, color.g, color.b, color.a)
 
   icon:SetTexture(C_Spell.GetSpellTexture(FEIGN_DEATH_SPELL_ID))
@@ -483,7 +473,8 @@ local function RefreshEmergencySalve()
     and IsHunter()
     and EmergencySalveKnown == true
 
-  if C_Secrets.ShouldAurasBeSecret() == true then
+  -- Existing aura buttons deny addon access while auras are secret. A new container is still allowed.
+  if SalveContainer and C_Secrets.ShouldAurasBeSecret() == true then
     SalveDirty = true
     return
   end
@@ -506,12 +497,15 @@ local function RefreshEmergencySalve()
 
   SalveDirty = false
 
+  local created = not SalveContainer
   local container = EnsureSalveContainer()
   container:SetEnabled(true)
   container:Show()
 
-  StyleEmergencySalveButton()
-  container:UpdateAllAuras()
+  if not created then
+    StyleEmergencySalveButton()
+    container:UpdateAllAuras()
+  end
 end
 
 local function RefreshEventRegistration()
@@ -584,7 +578,7 @@ end
 function HunterTools:RefreshFonts()
   StyleEmergencySalveButton()
   if PetHappinessFrame then
-    ApplyPetHappinessWarningFont(PetHappinessFrame.warning)
+    ns.CombatText.SetFont(PetHappinessFrame.warning, PET_HAPPINESS_WARNING_SIZE)
   end
 
   if SalvePreview then
@@ -646,6 +640,7 @@ function HunterTools:OnHunterEvent(event)
   if event == "PLAYER_ENTERING_WORLD" then
     RefreshEmergencySalveKnown()
     RefreshEmergencySalve()
+    RefreshEventRegistration()
     return
   end
 
@@ -657,148 +652,53 @@ function HunterTools:OnHunterEvent(event)
   then
     RefreshEmergencySalveKnown()
     RefreshEmergencySalve()
+    RefreshEventRegistration()
   end
 end
 
 function HunterTools:GetOptions()
-  local function ToggleOption(name, key, order)
-    return {
-      type = "toggle",
-      name = name,
-      order = order,
-
-      get = function()
-        return NormalizeDB()[key] == true
-      end,
-
-      set = function(_, value)
-        NormalizeDB()[key] = value == true
-        HunterTools:ApplySettings()
-      end,
-    }
-  end
-
-  local function RangeOption(
-    name,
-    key,
-    minimum,
-    maximum,
-    order
-  )
-    return {
-      type = "range",
-      name = name,
-      order = order,
-      min = minimum,
-      max = maximum,
-      step = 1,
-
-      get = function()
-        return NormalizeDB()[key]
-      end,
-
-      set = function(_, value)
-        NormalizeDB()[key] = Clamp(
-          value,
-          minimum,
-          maximum
-        )
-
-        HunterTools:ApplySettings()
-      end,
-    }
-  end
-
-  local function ColorOption(name, key, order)
-    return {
-      type = "color",
-      name = name,
-      order = order,
-      hasAlpha = true,
-
-      get = function()
-        local color = NormalizeDB()[key]
-        return color.r, color.g, color.b, color.a
-      end,
-
-      set = function(_, r, g, b, a)
-        NormalizeDB()[key] = NormalizeColor(
-          {
-            r = r,
-            g = g,
-            b = b,
-            a = a,
-          },
-          1,
-          1,
-          1,
-          1
-        )
-
-        HunterTools:ApplySettings()
-      end,
-    }
-  end
-
-  local function MasterDisabled()
-    return NormalizeDB().enabled ~= true
-  end
-  local showWarning = ToggleOption("Show Feign warning", "emergencySalveEnabled", 20)
-  showWarning.disabled = MasterDisabled
-  local warning = ns.OptionsSchema.BuildTextGroup("Warning", 20, {
-    fontSize = RangeOption("Font size", "emergencySalveFontSize", 16, 80, 50),
-    textColor = ColorOption("Text color", "emergencySalveColor", 70),
+  local builder = ns.OptionsUtil.NewBuilder({
+    Get = NormalizeDB,
+    Changed = function() HunterTools:ApplySettings() end,
   })
-  warning.disabled = MasterDisabled
+  local function Off(db) return not db.enabled end
 
-  local options = {
-    type = "group", name = GetPetHappiness and "Hunter Tools" or "Emergency Salve",
-    inline = true, order = 40, arg = { puiExplicit = true },
-    args = {
-      feature = {
-        type = "group", name = "Feature", inline = true, order = 10,
-        args = {
-          enabled = ToggleOption("Enable", "enabled", 10),
-          showWarning = showWarning,
-        },
-      },
-      warning = warning,
-    },
-  }
+  local warning = ns.OptionsSchema.BuildTextGroup("Warning", 20, {
+    fontSize = builder:Range("emergencySalveFontSize", { min = 16, max = 80 }),
+    textColor = builder:NamedColor("emergencySalveColor", {}),
+  })
+  warning.disabled = builder:Condition(Off)
+
+  local options = ns.OptionsUtil.InlineGroup(GetPetHappiness and "Hunter Tools" or "Emergency Salve", 40, {
+    feature = ns.OptionsUtil.InlineGroup("Feature", 10, {
+      enabled = builder:Toggle("enabled", { name = "Enable", order = 10 }),
+      showWarning = builder:Toggle("emergencySalveEnabled", {
+        name = "Show Feign warning", order = 20, disabled = Off,
+      }),
+    }),
+    warning = warning,
+  })
+  options.arg = { puiExplicit = true }
+
   if GetPetHappiness then
-    options.args.warning.name = "Emergency Salve warning"
-    local showHappiness = ToggleOption("Show pet happiness", "petHappinessEnabled", 10)
-    local iconSize = RangeOption("Icon size", "petHappinessSize", 12, 64, 20)
-    iconSize.disabled = function()
-      local db = NormalizeDB()
-      return db.enabled ~= true or db.petHappinessEnabled ~= true
-    end
-    options.args.petHappiness = {
-      type = "group", name = "Pet happiness", inline = true, order = 30,
-      disabled = MasterDisabled,
-      args = {
-        showHappiness = showHappiness,
-        iconSize = iconSize,
-        showWarning = ToggleOption("Show Feed Pet warning", "petHappinessWarningEnabled", 30),
-        warningThreshold = {
-          type = "select",
-          name = "Warn when",
-          order = 40,
-          values = { [1] = "Unhappy only", [2] = "Content or unhappy" },
-          disabled = function()
-            local db = NormalizeDB()
-            return db.enabled ~= true or db.petHappinessWarningEnabled ~= true
-          end,
-          get = function()
-            return NormalizeDB().petHappinessWarningThreshold
-          end,
-          set = function(_, value)
-            NormalizeDB().petHappinessWarningThreshold = value
-            HunterTools:ApplySettings()
-          end,
-        },
-      },
-    }
+    warning.name = "Emergency Salve warning"
+    options.args.petHappiness = ns.OptionsUtil.InlineGroup("Pet happiness", 30, {
+      showHappiness = builder:Toggle("petHappinessEnabled", {
+        name = "Show pet happiness", order = 10, disabled = Off,
+      }),
+      iconSize = builder:Range("petHappinessSize", {
+        name = "Icon size", order = 20, min = 12, max = 64,
+        disabled = function(db) return Off(db) or not db.petHappinessEnabled end,
+      }),
+      showWarning = builder:Toggle("petHappinessWarningEnabled", {
+        name = "Show Feed Pet warning", order = 30, disabled = Off,
+      }),
+      warningThreshold = builder:Select("petHappinessWarningThreshold", {
+        name = "Warn when", order = 40,
+        values = { [1] = "Unhappy only", [2] = "Content or unhappy" },
+        disabled = function(db) return Off(db) or not db.petHappinessWarningEnabled end,
+      }),
+    })
   end
   return options
 end

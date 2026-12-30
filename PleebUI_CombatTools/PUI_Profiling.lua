@@ -5,4 +5,6 @@ pleebug:RegisterAddon(addonName, "Combat Tools", {
   PUI_HunterTools = "Hunter Tools",
   PUI_MovementWarning = "Movement Warnings",
   PUI_RaidUtility = "Group Utility",
+  PUI_WeaponWarnings = "Weapon Buff Warnings",
+  PUI_ConsumableReminder = "Consumable Reminders",
 }, 6)

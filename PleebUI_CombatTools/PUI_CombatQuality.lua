@@ -2,217 +2,83 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 local Addon = ns.Addon
 local CombatQuality = {}
 ns.Modules.CombatQuality = CombatQuality
-local Quality = CombatQuality
 local P = ns.Pleebug:DropIn(CombatQuality)
-local NormalizeDB = ns.QualityAPI.NormalizeDB
-local Clamp = ns.Util.Clamp
-local SeedAnchorDefaults = ns.QualityAPI.SeedAnchorDefaults
-local QUALITY_POSITION_DEFAULTS = ns.QualityAPI.PositionDefaults
+local GetQ = ns.QualityAPI.GetDB
+local POSITION_DEFAULTS = ns.QualityAPI.PositionDefaults
+local CombatText = ns.CombatText
 local Round = ns.Pixel.Round
-local RuntimeFrames = {}
-RuntimeFrames["PleebUI_QualityCombatMsg"] = CreateFrame("Frame", "PleebUI_QualityCombatMsg", UIParent)
-RuntimeFrames["PleebUI_QualityCombatMsg"]:Hide()
-RuntimeFrames["PleebUI_CombatTimer"] = CreateFrame("Frame", "PleebUI_CombatTimer", UIParent, "BackdropTemplate")
-RuntimeFrames["PleebUI_CombatTimer"]:Hide()
-RuntimeFrames["PleebUI_QualityCombatTimerEvents"] = CreateFrame("Frame", "PleebUI_QualityCombatTimerEvents")
-RuntimeFrames["PleebUI_QualityCombatTimerEvents"]:Hide()
-RuntimeFrames["PleebUI_CombatWarning"] = CreateFrame("Frame", "PleebUI_CombatWarning", UIParent)
-RuntimeFrames["PleebUI_CombatWarning"]:Hide()
-RuntimeFrames["PleebUI_QualityCombatWarningEvents"] = CreateFrame("Frame", "PleebUI_QualityCombatWarningEvents")
-RuntimeFrames["PleebUI_QualityCombatWarningEvents"]:Hide()
-RuntimeFrames["PleebUI_CursorRing"] = CreateFrame("Frame", "PleebUI_CursorRing", UIParent)
-RuntimeFrames["PleebUI_CursorRing"]:Hide()
-RuntimeFrames["PleebUI_Crosshair"] = CreateFrame("Frame", "PleebUI_Crosshair", UIParent)
-RuntimeFrames["PleebUI_Crosshair"]:Hide()
-RuntimeFrames["PleebUI_PetWarning"] = CreateFrame("Frame", "PleebUI_PetWarning", UIParent)
-RuntimeFrames["PleebUI_PetWarning"]:Hide()
-RuntimeFrames["PleebUI_QualityPetWarnEvents"] = CreateFrame("Frame", "PleebUI_QualityPetWarnEvents")
-RuntimeFrames["PleebUI_QualityPetWarnEvents"]:Hide()
-local function ActivateRuntimeFrame(key)
-  local frame = RuntimeFrames[key]
-  frame:Show()
+
+local CombatMessage
+
+local function StopCombatMessage()
+  CombatMessage.fadeIn:Stop()
+  CombatMessage.fadeOut:Stop()
+  CombatMessage:SetAlpha(0)
+end
+
+local function CreateCombatMessage()
+  local frame = CombatText.Create({
+    name = "PleebUI_QualityCombatMsg",
+    width = 360,
+    height = 44,
+    moverKey = "quality_combat_message",
+    label = "Combat Message",
+    description = "Live combat message settings.",
+    optionsTab = "statusTab",
+    anchorKey = "combatMessageAnchor",
+    defaults = POSITION_DEFAULTS.combatMessage,
+    sizeKey = "combatMessageFontSize",
+    minSize = 10,
+    maxSize = 40,
+    defaultVisibility = { Solo = false },
+    isAvailable = function() return GetQ().combatMessage end,
+  })
+  frame:SetAlpha(0)
+
+  local fadeIn = frame:CreateAnimationGroup()
+  frame.fadeIn = fadeIn
+  local showAlpha = fadeIn:CreateAnimation("Alpha")
+  showAlpha:SetFromAlpha(0)
+  showAlpha:SetToAlpha(1)
+  showAlpha:SetDuration(1)
+  showAlpha:SetSmoothing("IN_OUT")
+
+  local fadeOut = frame:CreateAnimationGroup()
+  frame.fadeOut = fadeOut
+  local hideAlpha = fadeOut:CreateAnimation("Alpha")
+  hideAlpha:SetFromAlpha(1)
+  hideAlpha:SetToAlpha(0)
+  hideAlpha:SetDuration(2)
+  hideAlpha:SetSmoothing("IN_OUT")
+
+  fadeIn:SetScript("OnFinished", function() fadeOut:Play() end)
+  fadeOut:SetScript("OnFinished", function() frame:SetAlpha(0) end)
+
+  frame:SetScript("OnEvent", P:Def("CombatMessage_OnEvent", function(self, event)
+    StopCombatMessage()
+    self.text:SetText(event == "PLAYER_REGEN_DISABLED" and "Entering Combat" or "Leaving Combat")
+    fadeIn:Play()
+  end))
   return frame
 end
-local QualityQ
-local function RefreshQ()
-  QualityQ = NormalizeDB()
-  return QualityQ
+
+local function ApplyCombatMessage(q)
+  if q.combatMessage then
+    CombatMessage = CombatMessage or CreateCombatMessage()
+    CombatMessage:ApplyAnchor()
+    CombatMessage:SetFontSize(q.combatMessageFontSize)
+    CombatMessage:RegisterEvent("PLAYER_REGEN_DISABLED")
+    CombatMessage:RegisterEvent("PLAYER_REGEN_ENABLED")
+  elseif CombatMessage then
+    CombatMessage:UnregisterAllEvents()
+    StopCombatMessage()
+  end
 end
 
-local function GetQ()
-  if not QualityQ then
-    QualityQ = NormalizeDB()
-  end
-
-  return QualityQ
-end
-
-local function SaveMoverPosition(frame, anchorKey)
-  local q = NormalizeDB()
-  local x, y = ns.FrameUtil.GetMoverOffsets(frame)
-
-  q[anchorKey].x = math.floor(x + 0.5)
-  q[anchorKey].y = math.floor(y + 0.5)
-end
-
-local CombatMsgFrame
-local CombatMsgText
-local CombatMsgAnimIn
-local CombatMsgAnimOut
-
-local function EnsureCombatMsgFrame()
-  local d = QUALITY_POSITION_DEFAULTS.combatMessage
-
-  if CombatMsgFrame then
-    CombatMsgFrame:__puiApplyAnchor()
-    return CombatMsgFrame
-  end
-
-  local q = GetQ()
-
-  local f = ActivateRuntimeFrame("PleebUI_QualityCombatMsg")
-  CombatMsgFrame = f
-  f:SetSize(360, 44)
-  f:SetFrameStrata("LOW")
-  f:SetFrameLevel(1)
-  f:EnableMouse(false)
-  f:SetAlpha(0)
-  f:Show()
-
-  local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-  CombatMsgText = fs
-  fs:SetPoint("CENTER", f, "CENTER", 0, 0)
-  ns.Theme.ApplyFont(fs, "header", q.combatMessageFontSize, nil, "qualityOfLife")
-  fs:SetJustifyH("CENTER")
-  fs:SetJustifyV("MIDDLE")
-  fs:SetText("")
-
-  local function ApplyAnchor()
-    local qq = GetQ()
-    local a = qq.combatMessageAnchor
-    f:ClearAllPoints()
-    f:SetPoint("CENTER", UIParent, "CENTER", a.x, a.y)
-  end
-
-  f.__puiApplyAnchor = ApplyAnchor
-  ApplyAnchor()
-
-  local agIn = f:CreateAnimationGroup()
-  CombatMsgAnimIn = agIn
-  local aIn = agIn:CreateAnimation("Alpha")
-  aIn:SetFromAlpha(0)
-  aIn:SetToAlpha(1)
-  aIn:SetDuration(1.0)
-  aIn:SetSmoothing("IN_OUT")
-
-  local agOut = f:CreateAnimationGroup()
-  CombatMsgAnimOut = agOut
-  local aOut = agOut:CreateAnimation("Alpha")
-  aOut:SetFromAlpha(1)
-  aOut:SetToAlpha(0)
-  aOut:SetDuration(2.0)
-  aOut:SetSmoothing("IN_OUT")
-
-  agOut:SetScript("OnFinished", function()
-    f:SetAlpha(0)
-  end)
-
-  agIn:SetScript("OnFinished", function()
-    CombatMsgAnimOut:Play()
-  end)
-
-  local function ShowMessage(text)
-    local qq = GetQ()
-    if not qq.combatMessage then
-      f:SetAlpha(0)
-      return
-    end
-
-    ApplyAnchor()
-    CombatMsgText:SetText(text)
-
-    if CombatMsgAnimOut:IsPlaying() then
-      CombatMsgAnimOut:Stop()
-    end
-    if CombatMsgAnimIn:IsPlaying() then
-      CombatMsgAnimIn:Stop()
-    end
-
-    f:SetAlpha(0)
-    CombatMsgAnimIn:Play()
-  end
-
-  ns.FrameUtil:RegisterMover("quality_combat_message", f, {
-    label = "Combat Message",
-    defaultVisibility = { Solo = false },
-    moduleKey = "quality",
-    moduleLabel = "Combat Tools",
-    optionsString = "CombatTools,statusTab",
-    savePosition = function()
-      SaveMoverPosition(f, "combatMessageAnchor")
-    end,
-    resetPosition = function()
-      local qq = GetQ()
-      qq.combatMessageAnchor = SeedAnchorDefaults(nil, d)
-      ApplyAnchor()
-    end,
-    quickSettings = function()
-      local qq = GetQ()
-      return {
-        ownerKey = "quality_combat_message",
-        title = "Combat Message",
-        description = "Live combat message settings.",
-        controls = {
-          {
-            type = "slider",
-            label = "Font size",
-            min = 10,
-            max = 40,
-            step = 1,
-            get = function() return qq.combatMessageFontSize end,
-            set = function(value)
-              qq.combatMessageFontSize = Clamp(value, 10, 40)
-              ns.Theme.ApplyFont(fs, "header", qq.combatMessageFontSize, nil, "qualityOfLife")
-            end,
-          },
-        },
-      }
-    end,
-  })
-
-  f:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_REGEN_DISABLED" then
-      ShowMessage("Entering Combat")
-    elseif event == "PLAYER_REGEN_ENABLED" then
-      ShowMessage("Leaving Combat")
-    end
-  end)
-
-  function f:RefreshState()
-    local qq = GetQ()
-    self:UnregisterAllEvents()
-
-    if qq.combatMessage then
-      self:RegisterEvent("PLAYER_REGEN_DISABLED")
-      self:RegisterEvent("PLAYER_REGEN_ENABLED")
-    else
-      if CombatMsgAnimIn:IsPlaying() then
-        CombatMsgAnimIn:Stop()
-      end
-      if CombatMsgAnimOut:IsPlaying() then
-        CombatMsgAnimOut:Stop()
-      end
-      self:SetAlpha(0)
-    end
-  end
-
-  return f
-end
-
-local CombatTimerFrame
-local CombatTimerText
+local CombatTimer
 local CombatTimerStart
 local CombatTimerTicker
+local CombatTimerLastSecond
 
 local function ApplyCombatTimerAppearance(frame, q)
   local background = q.combatTimerBackgroundColor
@@ -224,7 +90,8 @@ local function ApplyCombatTimerAppearance(frame, q)
   }, q.combatTimerBackground and q.combatTimerBorder and q.combatTimerBorderSize or 0)
 end
 
-local function StopCombatTimerTicker()
+local function StopCombatTimer()
+  CombatTimerStart = nil
   if CombatTimerTicker then
     CombatTimerTicker:Cancel()
     CombatTimerTicker = nil
@@ -235,179 +102,73 @@ local function RefreshCombatTimerVisibility()
   if ns.Flags.IsEditing then
     local previewVisible = ns.FrameUtil.IsMoverPreviewVisible("quality_combat_timer")
     if previewVisible and not CombatTimerStart then
-      CombatTimerText:SetText("01:23")
+      CombatTimer.text:SetText("01:23")
     end
-    CombatTimerFrame:SetAlpha(previewVisible and 1 or 0)
+    CombatTimer:SetAlpha(previewVisible and 1 or 0)
   else
-    CombatTimerFrame:SetAlpha(GetQ().combatTimer and CombatTimerStart and 1 or 0)
+    CombatTimer:SetAlpha(CombatTimerStart and 1 or 0)
   end
 end
 
-local function EnsureCombatTimer()
-  if CombatTimerFrame then return CombatTimerFrame end
+local function CombatTimer_Update()
+  local seconds = math.floor(math.max(0, GetTime() - CombatTimerStart))
+  if seconds == CombatTimerLastSecond then return end
+  CombatTimerLastSecond = seconds
+  CombatTimer.text:SetFormattedText("%02d:%02d", math.floor(seconds / 60), seconds % 60)
+end
+CombatTimer_Update = P:DefCallback("CombatTimer_Update", CombatTimer_Update)
 
-  local q = GetQ()
-  local d = QUALITY_POSITION_DEFAULTS.combatTimer
-
-  local f = ActivateRuntimeFrame("PleebUI_CombatTimer")
-  CombatTimerFrame = f
-  ApplyCombatTimerAppearance(f, q)
-  f:SetFrameStrata("LOW")
-  f:SetFrameLevel(1)
-  f:EnableMouse(false)
-  f:SetAlpha(0)
-  f:Show()
-
-  local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  fs:SetPoint("CENTER", f, "CENTER", 0, 0)
-  fs:SetText("00:00")
-  CombatTimerText = fs
-
-  ns.Theme.ApplyFont(fs, "body", q.combatTimerFontSize, nil, "qualityOfLife")
-
-  local function ApplyAnchor()
-    local qq = GetQ()
-    local a = qq.combatTimerAnchor
-    f:ClearAllPoints()
-    f:SetPoint("CENTER", UIParent, "CENTER", a.x, a.y)
-  end
-
-  f.__puiApplyAnchor = ApplyAnchor
-  ApplyAnchor()
-
-  ns.FrameUtil:RegisterMover("quality_combat_timer", f, {
+local function CreateCombatTimer()
+  local frame = CombatText.Create({
+    name = "PleebUI_CombatTimer",
+    template = "BackdropTemplate",
+    width = GetQ().combatTimerWidth,
+    height = GetQ().combatTimerHeight,
+    moverKey = "quality_combat_timer",
     label = "Combat Timer",
+    description = "Live combat timer settings.",
+    optionsTab = "statusTab",
+    anchorKey = "combatTimerAnchor",
+    defaults = POSITION_DEFAULTS.combatTimer,
+    sizeKey = "combatTimerFontSize",
+    minSize = 10,
+    maxSize = 72,
+    isAvailable = function() return GetQ().combatTimer end,
+    smartSnap = { family = "positionOnly" },
     onPreviewVisibilityChanged = RefreshCombatTimerVisibility,
-    moduleKey = "quality",
-    moduleLabel = "Combat Tools",
-    optionsString = "CombatTools,statusTab",
-    smartSnap = {
-      family = "positionOnly",
-    },
-    savePosition = function()
-      SaveMoverPosition(f, "combatTimerAnchor")
-    end,
-    resetPosition = function()
-      local qq = GetQ()
-      qq.combatTimerAnchor = SeedAnchorDefaults(nil, d)
-      ApplyAnchor()
-    end,
-    quickSettings = function()
-      local qq = GetQ()
-      return {
-        ownerKey = "quality_combat_timer",
-        title = "Combat Timer",
-        description = "Live combat timer settings.",
-        controls = {
-          {
-            type = "slider",
-            label = "Font size",
-            min = 10,
-            max = 72,
-            step = 1,
-            get = function() return qq.combatTimerFontSize end,
-            set = function(value)
-              qq.combatTimerFontSize = Clamp(value, 10, 72)
-              ns.Theme.ApplyFont(fs, "body", qq.combatTimerFontSize, nil, "qualityOfLife")
-            end,
-          },
-        },
-      }
-    end,
   })
-
-  local function CombatTimer_Update()
-    if not CombatTimerStart then return end
-
-    local elapsed = GetTime() - CombatTimerStart
-    if elapsed < 0 then elapsed = 0 end
-
-    local total = math.floor(elapsed)
-    if total == f.__puiCombatTimerLastSecond then
-      return
-    end
-    f.__puiCombatTimerLastSecond = total
-
-    local m = math.floor(total / 60)
-    local s = total - (m * 60)
-    local mm = (m < 10) and ("0" .. m) or tostring(m)
-    local ss = (s < 10) and ("0" .. s) or tostring(s)
-    CombatTimerText:SetText(mm .. ":" .. ss)
-  end
-
-  f.__puiCombatTimerUpdate = P:DefCallback("CombatTimer_Update", CombatTimer_Update)
-
-  return f
-end
-
-local CombatTimerEventFrame
-
-local function EnsureCombatTimerEvents()
-  if CombatTimerEventFrame then return CombatTimerEventFrame end
-  local f = ActivateRuntimeFrame("PleebUI_QualityCombatTimerEvents")
-  CombatTimerEventFrame = f
-  f:SetScript("OnEvent", function(_, event)
-    local q = GetQ()
-    local ct = EnsureCombatTimer()
-
-    if not q.combatTimer then
-      CombatTimerStart = nil
-      StopCombatTimerTicker()
-      RefreshCombatTimerVisibility()
-      return
-    end
-
+  frame:SetScript("OnEvent", function(_, event)
+    StopCombatTimer()
     if event == "PLAYER_REGEN_DISABLED" then
       CombatTimerStart = GetTime()
-      ct.__puiCombatTimerLastSecond = -1
-      StopCombatTimerTicker()
-
-      ct:__puiApplyAnchor()
-
-      local fontPath, _, flags = ns.Theme.GetRuntimeFont(CombatTimerText)
-      ns.Theme.SetRuntimeFont(
-        CombatTimerText,
-        fontPath,
-        ns.Theme.ResolveFontSize(q.combatTimerFontSize, "qualityOfLife"),
-        flags
-      )
-      ct.__puiCombatTimerUpdate()
-      RefreshCombatTimerVisibility()
-      CombatTimerTicker = C_Timer.NewTicker(1, ct.__puiCombatTimerUpdate)
-    elseif event == "PLAYER_REGEN_ENABLED" then
-      CombatTimerStart = nil
-      StopCombatTimerTicker()
-      RefreshCombatTimerVisibility()
-    end
-  end)
-
-  function f:RefreshState()
-    local q = GetQ()
-    EnsureCombatTimer()
-
-    self:UnregisterAllEvents()
-
-    if q.combatTimer then
-      self:RegisterEvent("PLAYER_REGEN_DISABLED")
-      self:RegisterEvent("PLAYER_REGEN_ENABLED")
-    else
-      CombatTimerStart = nil
-      StopCombatTimerTicker()
+      CombatTimerLastSecond = nil
+      CombatTimer_Update()
+      CombatTimerTicker = C_Timer.NewTicker(1, CombatTimer_Update)
     end
     RefreshCombatTimerVisibility()
-  end
+  end)
+  return frame
+end
 
-  return f
+local function ApplyCombatTimer(q)
+  if q.combatTimer then
+    CombatTimer = CombatTimer or CreateCombatTimer()
+    CombatTimer:ApplyAnchor()
+    CombatTimer:SetFontSize(q.combatTimerFontSize)
+    ApplyCombatTimerAppearance(CombatTimer, q)
+    CombatTimer:RegisterEvent("PLAYER_REGEN_DISABLED")
+    CombatTimer:RegisterEvent("PLAYER_REGEN_ENABLED")
+  elseif CombatTimer then
+    CombatTimer:UnregisterAllEvents()
+    StopCombatTimer()
+  end
+  if CombatTimer then RefreshCombatTimerVisibility() end
 end
 
 local COMBAT_WARNING_MELEE_RANGE_ITEM = 8149
 local COMBAT_WARNING_RANGE_INTERVAL = 0.15
 
-local CombatWarningFrame
-local CombatWarningNoTargetText
-local CombatWarningNotAttackingFrame
-local CombatWarningNotAttackingText
-local CombatWarningEventFrame
+local CombatWarning
 local CombatWarningRangeTicker
 local CombatWarningPlayerInCombat = false
 local CombatWarningRelevantContent = false
@@ -462,220 +223,127 @@ local function CombatWarning_StopRangeTicker()
   end
 end
 
-local function EnsureCombatWarningFrame()
-  if CombatWarningFrame then
-    return CombatWarningFrame
-  end
-
-  local d = QUALITY_POSITION_DEFAULTS.combatWarning
-
-  local f = ActivateRuntimeFrame("PleebUI_CombatWarning")
-  CombatWarningFrame = f
-  f:SetSize(600, 80)
-  f:SetFrameStrata("LOW")
-  f:SetFrameLevel(1)
-  f:EnableMouse(false)
-  f:Show()
-
-  local noTargetText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-  CombatWarningNoTargetText = noTargetText
-  noTargetText:SetPoint("CENTER", f, "CENTER", 0, 0)
-  noTargetText:SetJustifyH("CENTER")
-  noTargetText:SetJustifyV("MIDDLE")
-  noTargetText:SetTextColor(1, 0, 0, 1)
-  noTargetText:SetText("NO TARGET")
-  noTargetText:Hide()
-
-  local notAttackingFrame = CreateFrame("Frame", nil, f)
-  CombatWarningNotAttackingFrame = notAttackingFrame
-  notAttackingFrame:SetAllPoints(f)
-  notAttackingFrame:EnableMouse(false)
-  notAttackingFrame:Hide()
-
-  local notAttackingText = notAttackingFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-  CombatWarningNotAttackingText = notAttackingText
-  notAttackingText:SetPoint("CENTER", notAttackingFrame, "CENTER", 0, 0)
-  notAttackingText:SetJustifyH("CENTER")
-  notAttackingText:SetJustifyV("MIDDLE")
-  notAttackingText:SetTextColor(1, 0, 0, 1)
-  notAttackingText:SetText("OUT OF MELEE RANGE")
-  notAttackingText:Show()
-
-  local function ApplyAnchor()
-    local qq = GetQ()
-    local a = qq.combatWarningAnchor
-    f:ClearAllPoints()
-    f:SetPoint("CENTER", UIParent, "CENTER", a.x, a.y)
-  end
-
-  function f:RefreshVisuals()
-    local qq = GetQ()
-    ApplyAnchor()
-    ns.Theme.ApplyFont(noTargetText, "header", qq.combatWarningFontSize, nil, "qualityOfLife")
-    ns.Theme.ApplyFont(notAttackingText, "header", qq.combatWarningFontSize, nil, "qualityOfLife")
-  end
-
-  f:RefreshVisuals()
-
-  ns.FrameUtil:RegisterMover("quality_combat_warning", f, {
+local function CreateCombatWarning()
+  local frame = CombatText.Create({
+    name = "PleebUI_CombatWarning",
+    width = 600,
+    height = 80,
+    moverKey = "quality_combat_warning",
     label = "Combat Warning",
+    description = "No target and melee range warnings.",
+    optionsTab = "combatTab",
+    anchorKey = "combatWarningAnchor",
+    defaults = POSITION_DEFAULTS.combatWarning,
+    sizeKey = "combatWarningFontSize",
+    minSize = 16,
+    maxSize = 60,
     defaultVisibility = { Solo = false },
-    moduleKey = "quality",
-    moduleLabel = "Combat Tools",
-    optionsString = "CombatTools,combatTab",
-    smartSnap = {
-      family = "positionOnly",
-    },
-    savePosition = function()
-      SaveMoverPosition(f, "combatWarningAnchor")
-    end,
-    resetPosition = function()
-      local qq = GetQ()
-      qq.combatWarningAnchor = SeedAnchorDefaults(nil, d)
-      ApplyAnchor()
-    end,
-    quickSettings = function()
-      local qq = GetQ()
-      return {
-        ownerKey = "quality_combat_warning",
-        title = "Combat Warning",
-        description = "No target and melee range warnings.",
-        controls = {
-          {
-            type = "slider",
-            label = "Font size",
-            min = 16,
-            max = 60,
-            step = 1,
-            get = function() return qq.combatWarningFontSize end,
-            set = function(value)
-              qq.combatWarningFontSize = Clamp(value, 16, 60)
-              ns.Theme.ApplyFont(noTargetText, "header", qq.combatWarningFontSize, nil, "qualityOfLife")
-              ns.Theme.ApplyFont(notAttackingText, "header", qq.combatWarningFontSize, nil, "qualityOfLife")
-            end,
-          },
-        },
-      }
+    isAvailable = function()
+      local q = GetQ()
+      return q.noTargetWarning or q.notAttackingWarning
     end,
   })
 
-  return f
+  frame.text:SetTextColor(1, 0, 0, 1)
+  frame.text:SetText("NO TARGET")
+  frame.text:Hide()
+  frame.rangeText = CombatText.AddLine(frame)
+  frame.rangeText:SetTextColor(1, 0, 0, 1)
+  frame.rangeText:SetText("OUT OF MELEE RANGE")
+  frame.rangeText:Hide()
+  return frame
 end
 
 local function CombatWarning_UpdateRange()
   local inRange = C_Item.IsItemInRange(COMBAT_WARNING_MELEE_RANGE_ITEM, "target")
   if canaccessvalue(inRange) and inRange == nil then
-    CombatWarningNotAttackingText:SetAlpha(0)
+    CombatWarning.rangeText:SetAlpha(0)
   else
-    CombatWarningNotAttackingText:SetAlphaFromBoolean(inRange, 0, 1)
+    CombatWarning.rangeText:SetAlphaFromBoolean(inRange, 0, 1)
   end
 end
 CombatWarning_UpdateRange = P:Def("CombatWarning_UpdateRange", CombatWarning_UpdateRange)
 
 local function CombatWarning_Update()
   local q = GetQ()
+  local active = CombatWarningPlayerInCombat and CombatWarningRelevantContent
+  local hasTarget = UnitExists("target")
+  local checkRange = active and hasTarget and q.notAttackingWarning
+    and CombatWarningMeleeSpec and UnitCanAttack("player", "target")
 
-  if not CombatWarningPlayerInCombat or not CombatWarningRelevantContent then
-    CombatWarning_StopRangeTicker()
-    CombatWarningNoTargetText:Hide()
-    CombatWarningNotAttackingFrame:Hide()
-    return
-  end
-
-  if not UnitExists("target") then
-    CombatWarning_StopRangeTicker()
-    CombatWarningNotAttackingFrame:Hide()
-
-    if q.noTargetWarning then
-      CombatWarningNoTargetText:Show()
-    else
-      CombatWarningNoTargetText:Hide()
+  CombatWarning.text:SetShown(active and not hasTarget and q.noTargetWarning)
+  if checkRange then
+    if not CombatWarningRangeTicker then
+      CombatWarningRangeTicker = C_Timer.NewTicker(COMBAT_WARNING_RANGE_INTERVAL, CombatWarning_UpdateRange)
     end
-    return
-  end
-
-  CombatWarningNoTargetText:Hide()
-
-  if not q.notAttackingWarning
-    or not CombatWarningMeleeSpec
-    or not UnitCanAttack("player", "target") then
+    CombatWarning.rangeText:Show()
+    CombatWarning_UpdateRange()
+  else
     CombatWarning_StopRangeTicker()
-    CombatWarningNotAttackingFrame:Hide()
-    return
+    CombatWarning.rangeText:Hide()
   end
-
-  if not CombatWarningRangeTicker then
-    CombatWarningRangeTicker = C_Timer.NewTicker(COMBAT_WARNING_RANGE_INTERVAL, CombatWarning_UpdateRange)
-  end
-
-  CombatWarningNotAttackingFrame:Show()
-  CombatWarning_UpdateRange()
 end
-
 CombatWarning_Update = P:Def("CombatWarning_Update", CombatWarning_Update)
 
-local function EnsureCombatWarningEvents()
-  if CombatWarningEventFrame then
-    return CombatWarningEventFrame
-  end
-
-  local f = ActivateRuntimeFrame("PleebUI_QualityCombatWarningEvents")
-  CombatWarningEventFrame = f
-  f:SetScript("OnEvent", P:Def("CombatWarning_OnEvent", function(_, event, unit)
-    if event == "PLAYER_REGEN_DISABLED" then
-      CombatWarningPlayerInCombat = true
-    elseif event == "PLAYER_REGEN_ENABLED" then
-      CombatWarningPlayerInCombat = false
-    elseif event == "PLAYER_SPECIALIZATION_CHANGED" then
-      if unit and unit ~= "player" then
-        return
-      end
-      CombatWarning_RefreshMeleeSpec()
-    elseif event == "CHALLENGE_MODE_START" then
-      CombatWarningRelevantContent = true
-    elseif event == "CHALLENGE_MODE_COMPLETED" or event == "CHALLENGE_MODE_RESET" then
-      CombatWarningRelevantContent = false
-    elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
-      CombatWarningPlayerInCombat = UnitAffectingCombat("player")
-      CombatWarning_RefreshContent()
+local CombatWarning_OnEvent = P:Def("CombatWarning_OnEvent", function(_, event, unit)
+  if event == "PLAYER_REGEN_DISABLED" then
+    CombatWarningPlayerInCombat = true
+  elseif event == "PLAYER_REGEN_ENABLED" then
+    CombatWarningPlayerInCombat = false
+  elseif event == "PLAYER_SPECIALIZATION_CHANGED" then
+    if unit and unit ~= "player" then
+      return
     end
-
-    CombatWarning_Update()
-  end))
-
-  function f:RefreshState()
-    local q = GetQ()
-    local warningFrame = EnsureCombatWarningFrame()
-    warningFrame:RefreshVisuals()
-
-    self:UnregisterAllEvents()
-    CombatWarning_StopRangeTicker()
+    CombatWarning_RefreshMeleeSpec()
+  elseif event == "CHALLENGE_MODE_START" then
+    CombatWarningRelevantContent = true
+  elseif event == "CHALLENGE_MODE_COMPLETED" or event == "CHALLENGE_MODE_RESET" then
+    CombatWarningRelevantContent = false
+  elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
     CombatWarningPlayerInCombat = UnitAffectingCombat("player")
     CombatWarning_RefreshContent()
-    CombatWarning_RefreshMeleeSpec()
-
-    if q.noTargetWarning or q.notAttackingWarning then
-      self:RegisterEvent("PLAYER_ENTERING_WORLD")
-      self:RegisterEvent("PLAYER_REGEN_DISABLED")
-      self:RegisterEvent("PLAYER_REGEN_ENABLED")
-      self:RegisterEvent("PLAYER_TARGET_CHANGED")
-      if q.notAttackingWarning then
-        self:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
-        self:RegisterUnitEvent("UNIT_FACTION", "target")
-        self:RegisterUnitEvent("UNIT_TARGETABLE_CHANGED", "target")
-      end
-      self:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-      self:RegisterEvent("CHALLENGE_MODE_START")
-      self:RegisterEvent("CHALLENGE_MODE_COMPLETED")
-      self:RegisterEvent("CHALLENGE_MODE_RESET")
-      CombatWarning_Update()
-    else
-      CombatWarningNoTargetText:Hide()
-      CombatWarningNotAttackingFrame:Hide()
-    end
   end
 
-  return f
+  CombatWarning_Update()
+end)
+
+local function ApplyCombatWarnings(q)
+  if CombatWarning then
+    CombatWarning:UnregisterAllEvents()
+    CombatWarning_StopRangeTicker()
+  end
+  if not q.noTargetWarning and not q.notAttackingWarning then
+    if CombatWarning then
+      CombatWarning.text:Hide()
+      CombatWarning.rangeText:Hide()
+    end
+    return
+  end
+
+  if not CombatWarning then
+    CombatWarning = CreateCombatWarning()
+    CombatWarning:SetScript("OnEvent", CombatWarning_OnEvent)
+  end
+  CombatWarning:ApplyAnchor()
+  CombatWarning:SetFontSize(q.combatWarningFontSize)
+  CombatWarningPlayerInCombat = UnitAffectingCombat("player")
+  CombatWarning_RefreshContent()
+  CombatWarning_RefreshMeleeSpec()
+
+  CombatWarning:RegisterEvent("PLAYER_ENTERING_WORLD")
+  CombatWarning:RegisterEvent("PLAYER_REGEN_DISABLED")
+  CombatWarning:RegisterEvent("PLAYER_REGEN_ENABLED")
+  CombatWarning:RegisterEvent("PLAYER_TARGET_CHANGED")
+  CombatWarning:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+  CombatWarning:RegisterEvent("CHALLENGE_MODE_START")
+  CombatWarning:RegisterEvent("CHALLENGE_MODE_COMPLETED")
+  CombatWarning:RegisterEvent("CHALLENGE_MODE_RESET")
+  if q.notAttackingWarning then
+    CombatWarning:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
+    CombatWarning:RegisterUnitEvent("UNIT_FACTION", "target")
+    CombatWarning:RegisterUnitEvent("UNIT_TARGETABLE_CHANGED", "target")
+  end
+  CombatWarning_Update()
 end
 
 local CursorRing
@@ -708,7 +376,7 @@ end
 local function EnsureCursorRing()
   if CursorRing then return CursorRing end
 
-  local f = ActivateRuntimeFrame("PleebUI_CursorRing")
+  local f = CreateFrame("Frame", "PleebUI_CursorRing", UIParent)
   f:SetFrameStrata("LOW")
   f:SetFrameLevel(1)
   f:SetSize(1, 1)
@@ -746,23 +414,20 @@ local function EnsureCursorRing()
 end
 
 local function CursorRing_Apply()
-  local q = NormalizeDB()
-  local f = EnsureCursorRing()
-
-  if q.cursorRingShowOutline == nil then q.cursorRingShowOutline = true end
-  if q.cursorRingShowInner == nil then q.cursorRingShowInner = true end
+  local q = GetQ()
+  local f = CursorRing
 
   local ringSize = Round(q.cursorRingSize)
   f:SetSize(ringSize, ringSize)
   f.Ring:SetSize(ringSize, ringSize)
   f.Ring:SetVertexColor(q.cursorRingColor.r, q.cursorRingColor.g, q.cursorRingColor.b, q.cursorRingColor.a)
-  f.Ring:SetShown(not not q.cursorRingShowInner)
+  f.Ring:SetShown(q.cursorRingShowInner)
 
   local outSz = Round(q.cursorRingSize + q.cursorRingOutlineSize)
   f.Outline:SetSize(outSz, outSz)
   f.Outline:SetVertexColor(q.cursorRingOutlineColor.r, q.cursorRingOutlineColor.g, q.cursorRingOutlineColor.b, q.cursorRingOutlineColor.a)
 
-  CursorRingCachedShowOutline = not not q.cursorRingShowOutline
+  CursorRingCachedShowOutline = q.cursorRingShowOutline
 end
 
 local function CursorRing_OnUpdate()
@@ -780,6 +445,7 @@ end
 CursorRing_OnUpdate = P:Def("CursorRing_OnUpdate", CursorRing_OnUpdate)
 
 local function ApplyCursorRing(enabled)
+  if not enabled and not CursorRing then return end
   local f = EnsureCursorRing()
 
   f:UnregisterAllEvents()
@@ -813,7 +479,7 @@ local Crosshair
 local function EnsureCrosshair()
   if Crosshair then return Crosshair end
 
-  local f = ActivateRuntimeFrame("PleebUI_Crosshair")
+  local f = CreateFrame("Frame", "PleebUI_Crosshair", UIParent)
   f:SetFrameStrata("LOW")
   f:SetFrameLevel(1)
   f:SetAllPoints(UIParent)
@@ -839,8 +505,8 @@ local function EnsureCrosshair()
 end
 
 local function Crosshair_Apply()
-  local q = NormalizeDB()
-  local f = EnsureCrosshair()
+  local q = GetQ()
+  local f = Crosshair
 
   local lineLength = Round(q.crosshairLength * 2)
   local lineThickness = Round(q.crosshairThickness)
@@ -858,12 +524,11 @@ local function Crosshair_Apply()
 end
 
 local function ApplyCrosshair(enabled)
-  local f = EnsureCrosshair()
   if enabled then
+    EnsureCrosshair():Show()
     Crosshair_Apply()
-    f:Show()
-  else
-    f:Hide()
+  elseif Crosshair then
+    Crosshair:Hide()
   end
 end
 
@@ -913,8 +578,7 @@ local function BuildPetHealWarnCurve()
 end
 
 -- Missing Pet warning (pet dead / missing + pet not attacking)
-local PetWarnFrame
-local PetWarnText
+local PetWarning
 local PetWarnReadyCheckActive = false
 
 local PetWarnClasses = {
@@ -951,86 +615,28 @@ local function IsPetClass()
   return true
 end
 
-function Quality:IsPetWarningAvailable()
-  return IsPetClass()
-end
-
-local function EnsurePetWarnFrame()
-  if PetWarnFrame then return PetWarnFrame end
-
-  local f = ActivateRuntimeFrame("PleebUI_PetWarning")
-  PetWarnFrame = f
-  f:SetSize(350, 50)
-  f:SetFrameStrata("LOW")
-  f:SetFrameLevel(1)
-  f:EnableMouse(false)
-  f:Hide()
-
-  local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-  PetWarnText = fs
-  fs:SetPoint("CENTER", f, "CENTER", 0, 0)
-  fs:SetJustifyH("CENTER")
-  fs:SetText("")
-
-  local q = NormalizeDB()
-  f:SetPoint("CENTER", UIParent, "CENTER", q.petWarningAnchor.x, q.petWarningAnchor.y)
-
-  ns.FrameUtil:RegisterMover("quality_pet_warning", f, {
+local function CreatePetWarning()
+  local frame = CombatText.Create({
+    name = "PleebUI_PetWarning",
+    width = 350,
+    height = 50,
+    moverKey = "quality_pet_warning",
     label = "Pet Warning",
-    isAvailable = function() return Quality:IsPetWarningAvailable() end,
-    moduleKey = "quality",
-    moduleLabel = "Combat Tools",
-    optionsString = "CombatTools,combatTab",
-    savePosition = function()
-      SaveMoverPosition(f, "petWarningAnchor")
-    end,
-    resetPosition = function()
-      local qq = NormalizeDB()
-      local d = QUALITY_POSITION_DEFAULTS.petWarning
-      qq.petWarningAnchor = SeedAnchorDefaults(nil, d)
-      f:ClearAllPoints()
-      f:SetPoint("CENTER", UIParent, "CENTER", d.x, d.y)
-    end,
-    quickSettings = function()
-      local qq = NormalizeDB()
-      return {
-        ownerKey = "quality_pet_warning",
-        title = "Pet Warning",
-        description = "Live pet warning settings.",
-        controls = {
-          {
-            type = "slider",
-            label = "Font size",
-            min = 5,
-            max = 100,
-            step = 1,
-            get = function() return qq.petHealWarningFontSize end,
-            set = function(value)
-              qq.petHealWarningFontSize = Clamp(value, 5, 100)
-
-              PetWarnFrame.__puiPetWarnBaseFontSize = qq.petHealWarningFontSize
-
-              ns.Theme.SetRuntimeFont(
-                PetWarnText,
-                STANDARD_TEXT_FONT,
-                ns.Theme.ResolveFontSize(qq.petHealWarningFontSize, "qualityOfLife"),
-                "OUTLINE"
-              )
-            end,
-          },
-        },
-      }
-    end,
+    description = "Live pet warning settings.",
+    optionsTab = "combatTab",
+    anchorKey = "petWarningAnchor",
+    defaults = POSITION_DEFAULTS.petWarning,
+    sizeKey = "petHealWarningFontSize",
+    minSize = 5,
+    maxSize = 100,
+    isAvailable = function() return GetQ().petWarningsEnabled and IsPetClass() end,
   })
-
-  return f
+  frame:Hide()
+  return frame
 end
 
 local function PetWarn_Hide()
-  if PetWarnFrame and PetWarnFrame:IsShown() then
-    PetWarnFrame:SetAlpha(0)
-    PetWarnFrame:Hide()
-  end
+  if PetWarning then PetWarning:Hide() end
 end
 
 local function FormatPetWarningText(message, size, iconOnly, showIcon, icon)
@@ -1044,7 +650,7 @@ local function FormatPetWarningText(message, size, iconOnly, showIcon, icon)
 end
 
 local function PetWarn_Show(message, opts)
-  local f = EnsurePetWarnFrame()
+  local f = PetWarning
   local size = opts.fontSize
   local color = opts.color
   local r = color and color.r or 1
@@ -1071,7 +677,6 @@ local function PetWarn_Show(message, opts)
 
   f.__puiPetWarnMessage = message
   f.__puiPetWarnFontSize = size
-  f.__puiPetWarnBaseFontSize = size
   f.__puiPetWarnColorR = r
   f.__puiPetWarnColorG = g
   f.__puiPetWarnColorB = b
@@ -1080,22 +685,10 @@ local function PetWarn_Show(message, opts)
   f.__puiPetWarnShowIcon = showIcon
   f.__puiPetWarnIcon = icon
 
-  ns.Theme.SetRuntimeFont(
-    PetWarnText,
-    STANDARD_TEXT_FONT,
-    ns.Theme.ResolveFontSize(size, "qualityOfLife"),
-    "OUTLINE"
-  )
-  PetWarnText:SetTextColor(r, g, b, a)
-
-  PetWarnText:SetText(FormatPetWarningText(message, size, iconOnly, showIcon, icon))
-
-  f:SetSize(PetWarnText:GetStringWidth() + 40, PetWarnText:GetStringHeight() + 20)
-
-  local q = GetQ()
-  f:ClearAllPoints()
-  f:SetPoint("CENTER", UIParent, "CENTER", q.petWarningAnchor.x, q.petWarningAnchor.y)
-
+  f:SetFontSize(size)
+  f.text:SetTextColor(r, g, b, a)
+  f.text:SetText(FormatPetWarningText(message, size, iconOnly, showIcon, icon))
+  f:SetSize(f.text:GetStringWidth() + 40, f.text:GetStringHeight() + 20)
   f:SetAlpha(1)
   f:Show()
 end
@@ -1214,12 +807,12 @@ local function PetWarn_CheckHealPet(q, hasPet, petDead)
   PetWarn_Show(q.petHealWarningText, {
     fontSize = q.petHealWarningFontSize,
     color = class == "HUNTER" and q.petLowHealthWarningColor or nil,
-    showIcon = not not q.petHealWarningShowIcon,
-    iconOnly = not not q.petHealWarningIconOnly,
+    showIcon = q.petHealWarningShowIcon,
+    iconOnly = q.petHealWarningIconOnly,
     icon = icon,
   })
 
-  PetWarnFrame:SetAlpha(hpColor.a)
+  PetWarning:SetAlpha(hpColor.a)
 
   return true
 end
@@ -1259,26 +852,10 @@ local ApplyPetWarnings
 local function EnsurePetWarnEvents()
   if PetWarnEvents then return PetWarnEvents end
 
-  local f = ActivateRuntimeFrame("PleebUI_QualityPetWarnEvents")
+  local f = CreateFrame("Frame")
   PetWarnEvents = f
 
-  f:SetScript("OnEvent", function(_, event, unit)
-    if event == "UNIT_PET"
-      and unit
-      and unit ~= "player"
-    then
-      return
-    end
-
-    if (
-      event == "UNIT_FLAGS"
-      or event == "UNIT_TARGET"
-      or event == "UNIT_HEALTH"
-    ) and unit ~= "pet"
-    then
-      return
-    end
-
+  f:SetScript("OnEvent", P:Def("PetWarning_OnEvent", function(_, event)
     if event == "READY_CHECK" then
       PetWarnReadyCheckActive = true
     elseif event == "READY_CHECK_FINISHED" then
@@ -1307,8 +884,14 @@ local function EnsurePetWarnEvents()
       return
     end
 
+    -- The flying state can still be the old one while these events run.
+    if event == "PLAYER_IS_GLIDING_CHANGED" or event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
+      C_Timer.After(0, PetWarn_Check)
+      return
+    end
+
     PetWarn_Check()
-  end)
+  end))
 
   function f:RefreshState()
     local q = GetQ()
@@ -1332,8 +915,12 @@ local function EnsurePetWarnEvents()
       self:RegisterEvent("PLAYER_ENTERING_WORLD")
       self:RegisterEvent("PLAYER_REGEN_DISABLED")
       self:RegisterEvent("PLAYER_REGEN_ENABLED")
-      self:RegisterEvent("UNIT_PET")
+      self:RegisterUnitEvent("UNIT_PET", "player")
       self:RegisterEvent("PET_BAR_UPDATE")
+      if q.hidePetWarningWhileDragonriding then
+        self:RegisterEvent("PLAYER_IS_GLIDING_CHANGED")
+        self:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
+      end
 
       if needsMissing then
         self:RegisterEvent("READY_CHECK")
@@ -1363,8 +950,12 @@ end
 ApplyPetWarnings = function()
   local q = GetQ()
 
-  if q.petWarningsEnabled and q.lowHealthPetWarning and IsHealPetClass() then
-    BuildPetHealWarnCurve()
+  if q.petWarningsEnabled and (IsPetClass() or IsHealPetClass()) then
+    PetWarning = PetWarning or CreatePetWarning()
+    PetWarning:ApplyAnchor()
+    if q.lowHealthPetWarning and IsHealPetClass() then BuildPetHealWarnCurve() end
+  elseif not PetWarnEvents and not q.petWarningsEnabled then
+    return
   end
 
   local f = EnsurePetWarnEvents()
@@ -1373,45 +964,29 @@ ApplyPetWarnings = function()
   PetWarn_Check()
 end
 
-function Quality:RefreshFonts()
-  if ns.Client.IsForever then ns.WeaponWarnings.RefreshFont() end
-  if not PetWarnText then
-    return
-  end
-
-  local q = GetQ()
-  local baseSize = PetWarnFrame.__puiPetWarnBaseFontSize or q.petHealWarningFontSize
-
-  ns.Theme.SetRuntimeFont(
-    PetWarnText,
-    STANDARD_TEXT_FONT,
-    ns.Theme.ResolveFontSize(baseSize, "qualityOfLife"),
-    "OUTLINE"
-  )
+function CombatQuality:RefreshFonts()
+  CombatText.RefreshFonts()
 end
-
 
 function CombatQuality:IsEnabled()
   return true
 end
 
 function CombatQuality:ApplyRuntimeSettings()
-  local q = RefreshQ()
-  EnsureCombatMsgFrame():RefreshState()
-  EnsureCombatTimerEvents():RefreshState()
-  EnsureCombatWarningEvents():RefreshState()
-  ns.Theme.ApplyFont(CombatMsgText, "header", q.combatMessageFontSize, nil, "qualityOfLife")
-  ns.Theme.ApplyFont(CombatTimerText, "body", q.combatTimerFontSize, nil, "qualityOfLife")
-  ApplyCombatTimerAppearance(CombatTimerFrame, q)
+  local q = GetQ()
+  ApplyCombatMessage(q)
+  ApplyCombatTimer(q)
+  ApplyCombatWarnings(q)
   ApplyPetWarnings()
   if ns.Client.IsForever then
     ns.WeaponWarnings.Apply(q)
     ns.ConsumableReminder.Apply(q)
   end
   ns.RaidUtilityModule.ApplyAll()
-  ApplyCrosshair(not not q.crosshair)
-  ApplyCursorRing((not not q.cursorRingShowInner) or (not not q.cursorRingShowOutline))
+  ApplyCrosshair(q.crosshair)
+  ApplyCursorRing(q.cursorRingShowInner or q.cursorRingShowOutline)
 end
+CombatQuality.ApplyRuntimeSettings = P:Def("CombatQuality.ApplyRuntimeSettings", CombatQuality.ApplyRuntimeSettings)
 
 local QualityPreviewRoot
 
@@ -1569,11 +1144,7 @@ local function Quality_RefreshPreview(root)
       size = q.combatTimerFontSize
     end
 
-    if kind == "Missing pet" or kind == "Dead pet" or kind == "Idle pet" or kind == "Low pet health" then
-      ns.Theme.SetRuntimeFont(sample.text, STANDARD_TEXT_FONT, ns.Theme.ResolveFontSize(size, "qualityOfLife"), "OUTLINE")
-    else
-      ns.Theme.ApplyFont(sample.text, kind == "Combat timer" and "body" or "header", size, nil, "qualityOfLife")
-    end
+    CombatText.SetFont(sample.text, size)
     if kind == "Combat message" or kind == "Combat timer" then
       local themeColor = ns.Theme.GetColors().text
       color = { r = themeColor[1], g = themeColor[2], b = themeColor[3], a = themeColor[4] }
@@ -1709,484 +1280,293 @@ local function Quality_BuildPreview(_, _, shell, path)
   return true
 end
 
-function CombatQuality.BuildOptions(context)
-    local GetQ = context.GetQ
-    local RequestApply = context.RequestApply
-    local ToggleOption = context.ToggleOption
-    local DisabledWhenOff = context.DisabledWhenOff
-    local DisabledWhenPetFeatureOff = context.DisabledWhenPetFeatureOff
-    local DescriptionOption = context.DescriptionOption
-    local RangeOption = context.RangeOption
-    local InputOption = context.InputOption
-    local ColorOption = context.ColorOption
-    local raidUtilityModule = ns.RaidUtilityModule
-    local options = { args = { qualityTab = {
-          type = "group",
-          name = "Visual helpers",
-          order = 1,
-          args = {
-            combatWarnings = {
-              type = "group",
-              name = "Combat warnings",
-              order = 5,
-              inline = true,
-              args = {
-                combatWarningsHelp = DescriptionOption("Only shown during combat in a raid instance or active Mythic+ key.", 1),
-                noTargetWarning = ToggleOption("No target", "noTargetWarning", 2),
-                notAttackingWarning = ToggleOption("Not attacking (melee)", "notAttackingWarning", 3),
-                combatWarningFontSize = RangeOption("Warning size", "combatWarningFontSize", 16, 60, 1, 4),
-              },
-            },
-            petWarnings = {
-              type = "group",
-              name = "Pet warnings",
-              order = 10,
-              inline = true,
-              hidden = function()
-                return not Quality:IsPetWarningAvailable()
-              end,
-              args = {
-                petWarningsEnabled = ToggleOption("Show pet warnings", "petWarningsEnabled", 1),
-                hidePetWarningWhileDragonriding = ToggleOption(
-                  "Hide while skyriding",
-                  "hidePetWarningWhileDragonriding",
-                  2, nil, DisabledWhenOff("petWarningsEnabled")
-                ),
-                missingPet = {
-                  type = "group",
-                  name = "Missing or dead pet",
-                  order = 10,
-                  inline = true,
-                  hidden = function() return not IsPetClass() end,
-                  args = {
-                    enabled = ToggleOption("Show missing or dead pet", "missingPetWarning", 1,
-                      nil, DisabledWhenOff("petWarningsEnabled")),
-                    missingSize = RangeOption("Missing pet size", "petMissingWarningFontSize",
-                      10, 100, 1, 2, DisabledWhenPetFeatureOff("missingPetWarning")),
-                    missingColor = ColorOption("Missing pet color", "petMissingWarningColor",
-                      3, DisabledWhenPetFeatureOff("missingPetWarning")),
-                    deadSize = RangeOption("Dead pet size", "petDeadWarningFontSize",
-                      10, 100, 1, 4, DisabledWhenPetFeatureOff("missingPetWarning")),
-                    deadColor = ColorOption("Dead pet color", "petDeadWarningColor",
-                      5, DisabledWhenPetFeatureOff("missingPetWarning")),
-                  },
-                },
-                idlePet = {
-                  type = "group",
-                  name = "Idle pet",
-                  order = 20,
-                  inline = true,
-                  hidden = function()
-                    return not IsPetClass() or IsHealPetClass()
-                  end,
-                  args = {
-                    enabled = ToggleOption("Show idle pet warning", "idlePetWarning", 1,
-                      nil, DisabledWhenOff("petWarningsEnabled")),
-                    size = RangeOption("Idle warning size", "petIdleWarningFontSize",
-                      5, 100, 1, 2, DisabledWhenPetFeatureOff("idlePetWarning")),
-                    color = ColorOption("Idle warning color", "petIdleWarningColor",
-                      3, DisabledWhenPetFeatureOff("idlePetWarning")),
-                  },
-                },
-                lowHealth = {
-                  type = "group",
-                  name = "Low health",
-                  order = 30,
-                  inline = true,
-                  hidden = function() return not IsHealPetClass() end,
-                  args = {
-                    enabled = ToggleOption("Show low health warning", "lowHealthPetWarning",
-                      1, nil, DisabledWhenOff("petWarningsEnabled")),
-                    threshold = RangeOption("Health threshold", "petHealWarningThreshold",
-                      10, 50, 1, 2, DisabledWhenPetFeatureOff("lowHealthPetWarning")),
-                    size = RangeOption("Warning size", "petHealWarningFontSize",
-                      5, 100, 1, 3, DisabledWhenPetFeatureOff("lowHealthPetWarning")),
-                    color = ColorOption(
-                      "Warning color",
-                      "petLowHealthWarningColor",
-                      4,
-                      DisabledWhenPetFeatureOff("lowHealthPetWarning"),
-                      function()
-                        local _, class = IsHealPetClass()
-                        return class ~= "HUNTER"
-                      end
-                    ),
-                    showIcon = ToggleOption("Show heal icon", "petHealWarningShowIcon",
-                      5, nil, DisabledWhenPetFeatureOff("lowHealthPetWarning")),
-                    iconOnly = ToggleOption("Icon only", "petHealWarningIconOnly",
-                      6, nil, DisabledWhenPetFeatureOff("lowHealthPetWarning")),
-                    text = InputOption("Warning text", "petHealWarningText",
-                      7, DisabledWhenPetFeatureOff("lowHealthPetWarning")),
-                  },
-                },
-              },
-            },
-            cursorRing = {
-              type = "group",
-              name = "Cursor ring",
-              order = 20,
-              inline = true,
-              args = {
-                cursorRingShowInner = ToggleOption("Show inner ring", "cursorRingShowInner", 1),
-                cursorRingSize = RangeOption("Inner ring size", "cursorRingSize", 8, 128, 1, 2),
-                cursorRingColor = ColorOption("Inner ring color", "cursorRingColor", 3),
-                cursorRingShowOutline = ToggleOption("Show click ring", "cursorRingShowOutline", 4),
-                cursorRingOutlineSize = RangeOption("Click ring size", "cursorRingOutlineSize", 0, 128, 1, 5),
-                cursorRingOutlineColor = ColorOption("Click ring color", "cursorRingOutlineColor", 6),
-              },
-            },
-            crosshairSettings = {
-              type = "group",
-              name = "Crosshair",
-              order = 30,
-              inline = true,
-              args = {
-                crosshairLength = RangeOption("Length", "crosshairLength", 2, 100, 1, 1),
-                crosshairThickness = RangeOption("Thickness", "crosshairThickness", 1, 10, 1, 2),
-                crosshairColor = ColorOption("Color", "crosshairColor", 3),
-              },
-            },
-            battleResLust = raidUtilityModule.BuildBresLustOptions({
-              GetQ = GetQ,
-              RequestApply = RequestApply,
-              ToggleOption = ToggleOption,
-              RangeOption = RangeOption,
-            }),
-            raidUtility = raidUtilityModule.BuildRaidUtilityOptions({
-              GetQ = GetQ,
-              RequestApply = RequestApply,
-              DescriptionOption = DescriptionOption,
-            }),
-          },
-        }, automationTab = { args = { combat = {
-              type = "group",
-              name = "Combat",
-              order = 10,
-              inline = true,
-              args = {
-                combatMessage = ToggleOption("Combat status messages", "combatMessage", 1),
-                combatTimer = ToggleOption("Combat timer", "combatTimer", 2),
-              },
-            }, uiAndCamera = { args = { crosshair = ToggleOption("Crosshair (screen center)", "crosshair", 5) } } } } } }
-    local visual = options.args.qualityTab.args
-    local automation = options.args.automationTab.args
+local options = ns.OptionsUtil.NewBuilder({
+  Get = GetQ,
+  Changed = function()
+    Addon:ApplyOptionsChange("CombatTools", {})
+    Quality_RefreshPreview()
+  end,
+})
 
-    local crosshair = visual.crosshairSettings
-    crosshair.name = "Crosshair"
-    crosshair.order = 20
-    crosshair.args.crosshair = automation.uiAndCamera.args.crosshair
-    crosshair.args.crosshair.order = 1
-    crosshair.args.crosshairLength.order = 2
-    crosshair.args.crosshairThickness.order = 3
-    crosshair.args.crosshairColor.order = 4
-
-    crosshair.args.crosshairLength.disabled = DisabledWhenOff("crosshair")
-    crosshair.args.crosshairThickness.disabled = DisabledWhenOff("crosshair")
-    crosshair.args.crosshairColor.disabled = DisabledWhenOff("crosshair")
-    automation.uiAndCamera.args.crosshair = nil
-
-    -- The click ring size is added to the inner ring size.
-    local ring = visual.cursorRing
-    ring.order = 10
-    ring.args.cursorRingSize.disabled = function()
-      local qq = GetQ()
-      return not qq.cursorRingShowInner and not qq.cursorRingShowOutline
-    end
-    ring.args.cursorRingColor.disabled = DisabledWhenOff("cursorRingShowInner")
-    ring.args.cursorRingOutlineSize.disabled = DisabledWhenOff("cursorRingShowOutline")
-    ring.args.cursorRingOutlineColor.disabled = DisabledWhenOff("cursorRingShowOutline")
-    ring.args.cursorRingSize.desc =
-      "Base size used by both rings. It still changes the click ring when the inner ring is hidden."
-    ring.args.cursorRingColor.desc = "Color of the inner ring."
-    ring.args.cursorRingOutlineSize.desc =
-      "Extra size added to the base ring size when you click."
-    ring.args.cursorRingOutlineColor.desc = "Color of the ring shown when you click."
-
-    local warnings = visual.combatWarnings
-    warnings.name = "Target and range warnings"
-    warnings.args.notAttackingWarning.name = "Out of melee range"
-    warnings.args.notAttackingWarning.hidden = function()
-      CombatWarning_RefreshMeleeSpec()
-      return not CombatWarningMeleeSpec
-    end
-    warnings.args.combatWarningFontSize.disabled = function()
-      local qq = GetQ()
-      CombatWarning_RefreshMeleeSpec()
-      return not qq.noTargetWarning and (not CombatWarningMeleeSpec or not qq.notAttackingWarning)
-    end
-
-    local combatStatus = automation.combat
-    combatStatus.name = "Combat status"
-    combatStatus.order = 10
-    combatStatus.args.combatMessageFontSize = RangeOption(
-      "Message font size", "combatMessageFontSize",
-      10, 40, 1, 3, DisabledWhenOff("combatMessage"),
-      function(qq)
-        ns.Theme.ApplyFont(
-          CombatMsgText,
-          "header",
-          qq.combatMessageFontSize,
-          nil,
-          "qualityOfLife"
-        )
-        Quality_RefreshPreview()
-      end
-    )
-
-    combatStatus.args.combatTimerFontSize = RangeOption(
-      "Timer font size", "combatTimerFontSize",
-      10, 72, 1, 4, DisabledWhenOff("combatTimer"),
-      function(qq)
-        ns.Theme.ApplyFont(
-          CombatTimerText,
-          "body",
-          qq.combatTimerFontSize,
-          nil,
-          "qualityOfLife"
-        )
-        Quality_RefreshPreview()
-      end
-    )
-    options.args.combatTab = {
-      type = "group",
-      name = "Warnings",
-      order = 1,
-      args = {
-        combatWarnings = warnings,
-        petWarnings = visual.petWarnings,
-      },
-    }
-
-    options.args.cursorTab = {
-      type = "group",
-      name = "Cursor and crosshair",
-      order = 5,
-      args = {
-        cursorRing = ring,
-        crosshairSettings = crosshair,
-      },
-    }
-
-    options.args.groupTab = {
-      type = "group",
-      name = "Group tools",
-      order = 6,
-      args = {
-        battleResLust = visual.battleResLust,
-        raidUtility = visual.raidUtility,
-      },
-    }
-
-    -- Feature groups own their behavior, appearance, visibility, and text together.
-    local message = combatStatus.args.combatMessage
-    message.name = "Show text"
-    message.desc = "Briefly shows Entering Combat or Leaving Combat when your combat status changes."
-    local timer = combatStatus.args.combatTimer
-    timer.name = "Show text"
-    timer.desc = "Shows elapsed time in minutes and seconds while you are in combat. The timer starts again when you enter combat."
-    combatStatus.args = {
-      message = ns.OptionsSchema.BuildTextGroup("Combat status messages", 10, {
-        showText = message, fontSize = combatStatus.args.combatMessageFontSize,
-      }),
-      timer = ns.OptionsSchema.BuildTextGroup("Time in combat", 20, {
-        showText = timer, fontSize = combatStatus.args.combatTimerFontSize,
-        background = ToggleOption("Show background", "combatTimerBackground", 110,
-          nil, DisabledWhenOff("combatTimer")),
-        backgroundWidth = RangeOption("Background width", "combatTimerWidth", 20, 600, 1, 120,
-          DisabledWhenOff("combatTimerBackground")),
-        backgroundHeight = RangeOption("Background height", "combatTimerHeight", 10, 200, 1, 130,
-          DisabledWhenOff("combatTimerBackground")),
-        backgroundColor = ColorOption("Background color", "combatTimerBackgroundColor", 140,
-          DisabledWhenOff("combatTimerBackground")),
-        backgroundOpacity = {
-          type = "range", name = "Background opacity", order = 145,
-          min = 0, max = 1, step = 0.01, isPercent = true,
-          disabled = DisabledWhenOff("combatTimerBackground"),
-          get = function() return GetQ().combatTimerBackgroundColor.a end,
-          set = function(_, value) GetQ().combatTimerBackgroundColor.a = value; RequestApply() end,
-        },
-        border = ToggleOption("Show border", "combatTimerBorder", 150,
-          nil, DisabledWhenOff("combatTimerBackground")),
-        borderSize = RangeOption("Border thickness", "combatTimerBorderSize", 1, 8, 1, 160,
-          function() local qq = GetQ(); return not qq.combatTimerBackground or not qq.combatTimerBorder end),
-        borderColor = ColorOption("Border color", "combatTimerBorderColor", 170,
-          function() local qq = GetQ(); return not qq.combatTimerBackground or not qq.combatTimerBorder end),
-        borderOpacity = {
-          type = "range", name = "Border opacity", order = 175,
-          min = 0, max = 1, step = 0.01, isPercent = true,
-          disabled = function() local qq = GetQ(); return not qq.combatTimerBackground or not qq.combatTimerBorder end,
-          get = function() return GetQ().combatTimerBorderColor.a end,
-          set = function(_, value) GetQ().combatTimerBorderColor.a = value; RequestApply() end,
-        },
-        backgroundHelp = DescriptionOption("Background width and height stay fixed when the digits or font size change.", 180),
-      }),
-    }
-    warnings.args.combatWarningFontSize.name = "Font size"
-    warnings.args.combatWarningFontSize.order = 50
-    options.args.statusTab = {
-      type = "group",
-      name = "Timer and messages",
-      order = 4,
-      args = {
-        combatMessages = combatStatus.args.message,
-        combatTimer = combatStatus.args.timer,
-      },
-    }
-
-    local pets = visual.petWarnings.args
-    local missingGroup = pets.missingPet
-    local missing = missingGroup.args
-    pets.missingPetWarning = missing.enabled
-    pets.missingPetWarning.order = 3
-    pets.missingPetWarning.hidden = missingGroup.hidden
-    pets.missing = ns.OptionsSchema.BuildTextGroup("Missing pet", 10, {
-      fontSize = missing.missingSize, textColor = missing.missingColor,
-    })
-    pets.dead = ns.OptionsSchema.BuildTextGroup("Dead pet", 15, {
-      fontSize = missing.deadSize, textColor = missing.deadColor,
-    })
-    pets.missing.hidden, pets.dead.hidden = missingGroup.hidden, missingGroup.hidden
-    pets.missingPet = nil
-    for _, key in ipairs({ "idlePet", "lowHealth" }) do
-      local args = pets[key].args
-      args.size.name, args.color.name = "Font size", "Text color"
-      args.size.order, args.color.order = 50, 70
-    end
-    ring.args = {
-      inner = { type = "group", name = "Inner ring", inline = true, order = 10, arg = { puiExplicit = true }, args = {
-        shown = ring.args.cursorRingShowInner, size = ring.args.cursorRingSize, color = ring.args.cursorRingColor,
-      } },
-      click = { type = "group", name = "Click ring", inline = true, order = 20, arg = { puiExplicit = true }, args = {
-        shown = ring.args.cursorRingShowOutline, size = ring.args.cursorRingOutlineSize, color = ring.args.cursorRingOutlineColor,
-      } },
-    }
-    for _, group in pairs(ring.args) do
-      group.args.shown.name, group.args.shown.order = "Show ring", 10
-      group.args.size.name, group.args.size.order = "Size", 20
-      group.args.color.name, group.args.color.order = "Color", 30
-    end
-    ring.args.click.args.size.name = "Extra size"
-    options.args.cursorTab.args.innerRing = ring.args.inner
-    options.args.cursorTab.args.clickRing = ring.args.click
-    options.args.cursorTab.args.cursorRing = nil
-    local groupTools = options.args.groupTab.args
-    local bres = groupTools.battleResLust
-    local bresArgs = bres.args.general.args
-    bresArgs.bresLustWidgetIconSize = bres.args.layout.args.bresLustWidgetIconSize
-    bresArgs.bresLustWidgetIconSize.order = 4
-    bresArgs.bresLustWidgetIconSize.disabled = function()
-      local qq = GetQ()
-      return qq.bresWidgetEnable ~= true and qq.lustWidgetEnable ~= true
-    end
-    bresArgs.bresLustWidgetShowOnlyInGroup.disabled = bresArgs.bresLustWidgetIconSize.disabled
-    bres.args = bresArgs
-    bres.order = 20
-    local utility = groupTools.raidUtility.args
-    utility.buttons.name = "Ready check and pull timer"
-    utility.raidMarkers.name = "Target markers"
-    utility.worldMarkers.name = "World markers"
-    utility.general.name = "Group visibility"
-    utility.buttons.order, utility.raidMarkers.order, utility.worldMarkers.order = 30, 40, 50
-    groupTools.raidUtility = nil
-    for key, group in pairs(utility) do
-      groupTools[key] = group
-      if group.args.freeMove then group.args.freeMove.name = "Allow dragging" end
-      if group.args.fadeOutDuration then group.args.fadeOutDuration.name = "Fade-out time (seconds)" end
-    end
-    local _, playerClass = UnitClass("player")
-    if playerClass == "HUNTER" then
-      options.args.combatTab.args.emergencySalve = ns.Modules.HunterTools:GetOptions()
-    end
-
-    if ns.Client.IsForever then
-      local buffArgs = {}
-      options.args.buffTab = { type = "group", name = "Buff reminders", order = 2, args = buffArgs }
-      buffArgs.weaponWarnings = {
-        type = "group",
-        name = "Weapon buffs",
-        order = 15,
-        inline = true,
-        args = {
-          enabled = {
-            type = "toggle",
-            name = "Track weapon buffs per hand",
-            desc = "Warns out of combat when a weapon is missing its poison, imbue, or temporary coating, or has 5 minutes or less left. A ready check shows the time left for 10 seconds.",
-            order = 1,
-            get = function() return ns.WeaponWarnings.IsEnabled(GetQ()) end,
-            set = function(_, value)
-              GetQ().weaponBuffWarnings = value
-              RequestApply()
-            end,
-          },
-        },
-      }
-      buffArgs.consumableReminder = {
-        type = "group",
-        name = "Consumables",
-        order = 16,
-        inline = true,
-        args = {
-          enabled = {
-            type = "toggle",
-            name = "Remind me on ready checks",
-            desc = "On a ready check in a raid, shows an icon for each buff you are missing or that has 5 minutes or less left. Click it to use the item. Only includes consumables you have in your bags and can use.",
-            order = 1,
-            get = function() return ns.ConsumableReminder.IsEnabled(GetQ()) end,
-            set = function(_, value)
-              GetQ().consumableReminder = value
-              RequestApply()
-            end,
-          },
-          types = {
-            type = "multiselect",
-            name = "Buff types",
-            desc = "Untick a type to stop being reminded about it.",
-            order = 2,
-            values = ns.ConsumableReminder.TypeNames,
-            disabled = function() return not ns.ConsumableReminder.IsEnabled(GetQ()) end,
-            get = function(_, key) return ns.ConsumableReminder.IsTypeEnabled(GetQ(), key) end,
-            set = function(_, key, value)
-              ns.ConsumableReminder.SetTypeEnabled(GetQ(), key, value)
-              RequestApply()
-            end,
-          },
-        },
-      }
-      if playerClass == "ROGUE" then
-        buffArgs.weaponWarnings.args.stones = {
-          type = "toggle",
-          name = "Also track stones",
-          desc = "Reminds you about a sharpening stone or weightstone as well as a poison on each weapon.",
-          order = 2,
-          disabled = function() return not ns.WeaponWarnings.IsEnabled(GetQ()) end,
-          get = function() return GetQ().weaponStoneWarnings == true end,
-          set = function(_, value)
-            GetQ().weaponStoneWarnings = value
-            RequestApply()
-          end,
-        }
-      end
-    end
-
-    options.args.qualityTab, options.args.automationTab = nil, nil
-    for _, tab in pairs(options.args) do
-      tab.arg = { puiExplicit = true }
-      tab.args.addon = Addon:GetChildAddonControl("PleebUI_CombatTools")
-    end
-    return options.args
+local function DisabledWhenOff(key)
+  return function(q) return not q[key] end
 end
 
-CombatQuality.RefreshPreview = Quality_RefreshPreview
-CombatQuality.BuildPreview = Quality_BuildPreview
+local function DisabledWhenPetFeatureOff(key)
+  return function(q) return not q.petWarningsEnabled or not q[key] end
+end
 
-Addon:RegisterOptionsSection("CombatTools", function(addon)
+local function OpacityOption(key, option)
+  option.min, option.max, option.step, option.isPercent = 0, 1, 0.01, true
+  option.read = function(q) return q[key].a end
+  option.write = function(q, value) q[key].a = value end
+  return options:Range(key, option)
+end
+
+local function BuildTargetWarningOptions()
+  local function MissingMeleeWarning()
+    CombatWarning_RefreshMeleeSpec()
+    return not CombatWarningMeleeSpec
+  end
+
+  return ns.OptionsUtil.InlineGroup("Target and range warnings", 5, {
+    help = {
+      type = "description", order = 1,
+      name = "Only shown during combat in a raid instance or active Mythic+ key.",
+    },
+    noTargetWarning = options:Toggle("noTargetWarning", { name = "No target", order = 2 }),
+    notAttackingWarning = options:Toggle("notAttackingWarning", {
+      name = "Out of melee range", order = 3, hidden = MissingMeleeWarning,
+    }),
+    fontSize = options:Range("combatWarningFontSize", {
+      name = "Font size", order = 50, min = 16, max = 60,
+      disabled = function(q)
+        return not q.noTargetWarning and (MissingMeleeWarning() or not q.notAttackingWarning)
+      end,
+    }),
+  })
+end
+
+local function BuildPetWarningOptions()
+  local InlineGroup = ns.OptionsUtil.InlineGroup
+  local BuildTextGroup = ns.OptionsSchema.BuildTextGroup
+  local missingOff = DisabledWhenPetFeatureOff("missingPetWarning")
+  local idleOff = DisabledWhenPetFeatureOff("idlePetWarning")
+  local healthOff = DisabledWhenPetFeatureOff("lowHealthPetWarning")
+  local function NotPetClass() return not IsPetClass() end
+  local function NotHealPetClass() return not IsHealPetClass() end
+
+  local missing = BuildTextGroup("Missing pet", 10, {
+    fontSize = options:Range("petMissingWarningFontSize", { min = 10, max = 100, disabled = missingOff }),
+    textColor = options:NamedColor("petMissingWarningColor", { disabled = missingOff }),
+  })
+  missing.hidden = NotPetClass
+  local dead = BuildTextGroup("Dead pet", 15, {
+    fontSize = options:Range("petDeadWarningFontSize", { min = 10, max = 100, disabled = missingOff }),
+    textColor = options:NamedColor("petDeadWarningColor", { disabled = missingOff }),
+  })
+  dead.hidden = NotPetClass
+
+  return InlineGroup("Pet warnings", 10, {
+    petWarningsEnabled = options:Toggle("petWarningsEnabled", { name = "Show pet warnings", order = 1 }),
+    hidePetWarningWhileDragonriding = options:Toggle("hidePetWarningWhileDragonriding", {
+      name = "Hide while skyriding", order = 2, disabled = DisabledWhenOff("petWarningsEnabled"),
+    }),
+    missingPetWarning = options:Toggle("missingPetWarning", {
+      name = "Show missing or dead pet", order = 3,
+      hidden = NotPetClass, disabled = DisabledWhenOff("petWarningsEnabled"),
+    }),
+    missing = missing,
+    dead = dead,
+    idlePet = InlineGroup("Idle pet", 20, {
+      enabled = options:Toggle("idlePetWarning", {
+        name = "Show idle pet warning", order = 1, disabled = DisabledWhenOff("petWarningsEnabled"),
+      }),
+      size = options:Range("petIdleWarningFontSize", {
+        name = "Font size", order = 50, min = 5, max = 100, disabled = idleOff,
+      }),
+      color = options:NamedColor("petIdleWarningColor", { name = "Text color", order = 70, disabled = idleOff }),
+    }, function() return not IsPetClass() or IsHealPetClass() end),
+    lowHealth = InlineGroup("Low health", 30, {
+      enabled = options:Toggle("lowHealthPetWarning", {
+        name = "Show low health warning", order = 1, disabled = DisabledWhenOff("petWarningsEnabled"),
+      }),
+      threshold = options:Range("petHealWarningThreshold", {
+        name = "Health threshold", order = 2, min = 10, max = 50, disabled = healthOff,
+      }),
+      showIcon = options:Toggle("petHealWarningShowIcon", { name = "Show heal icon", order = 5, disabled = healthOff }),
+      iconOnly = options:Toggle("petHealWarningIconOnly", { name = "Icon only", order = 6, disabled = healthOff }),
+      text = options:Input("petHealWarningText", { name = "Warning text", order = 7, disabled = healthOff }),
+      size = options:Range("petHealWarningFontSize", {
+        name = "Font size", order = 50, min = 5, max = 100, disabled = healthOff,
+      }),
+      color = options:NamedColor("petLowHealthWarningColor", {
+        name = "Text color", order = 70, disabled = healthOff,
+        hidden = function()
+          local _, class = UnitClass("player")
+          return class ~= "HUNTER"
+        end,
+      }),
+    }, NotHealPetClass),
+  }, NotPetClass)
+end
+
+local function BuildStatusOptions()
+  local function BorderOff(q) return not q.combatTimerBackground or not q.combatTimerBorder end
+  local backgroundOff = DisabledWhenOff("combatTimerBackground")
+
+  return {
+    combatMessages = ns.OptionsSchema.BuildTextGroup("Combat status messages", 10, {
+      showText = options:Toggle("combatMessage", {
+        desc = "Briefly shows Entering Combat or Leaving Combat when your combat status changes.",
+      }),
+      fontSize = options:Range("combatMessageFontSize", {
+        min = 10, max = 40, disabled = DisabledWhenOff("combatMessage"),
+      }),
+    }),
+    combatTimer = ns.OptionsSchema.BuildTextGroup("Time in combat", 20, {
+      showText = options:Toggle("combatTimer", {
+        desc = "Shows elapsed time in minutes and seconds while you are in combat. The timer starts again when you enter combat.",
+      }),
+      fontSize = options:Range("combatTimerFontSize", {
+        min = 10, max = 72, disabled = DisabledWhenOff("combatTimer"),
+      }),
+      background = options:Toggle("combatTimerBackground", {
+        name = "Show background", order = 110, disabled = DisabledWhenOff("combatTimer"),
+      }),
+      backgroundWidth = options:Range("combatTimerWidth", {
+        name = "Background width", order = 120, min = 20, max = 600, disabled = backgroundOff,
+      }),
+      backgroundHeight = options:Range("combatTimerHeight", {
+        name = "Background height", order = 130, min = 10, max = 200, disabled = backgroundOff,
+      }),
+      backgroundColor = options:NamedColor("combatTimerBackgroundColor", {
+        name = "Background color", order = 140, disabled = backgroundOff,
+      }),
+      backgroundOpacity = OpacityOption("combatTimerBackgroundColor", {
+        name = "Background opacity", order = 145, disabled = backgroundOff,
+      }),
+      border = options:Toggle("combatTimerBorder", { name = "Show border", order = 150, disabled = backgroundOff }),
+      borderSize = options:Range("combatTimerBorderSize", {
+        name = "Border thickness", order = 160, min = 1, max = 8, disabled = BorderOff,
+      }),
+      borderColor = options:NamedColor("combatTimerBorderColor", { name = "Border color", order = 170, disabled = BorderOff }),
+      borderOpacity = OpacityOption("combatTimerBorderColor", {
+        name = "Border opacity", order = 175, disabled = BorderOff,
+      }),
+      backgroundHelp = {
+        type = "description", order = 180,
+        name = "Background width and height stay fixed when the digits or font size change.",
+      },
+    }),
+  }
+end
+
+local function BuildCursorOptions()
+  local InlineGroup = ns.OptionsUtil.InlineGroup
+  local innerOff = DisabledWhenOff("cursorRingShowInner")
+  local clickOff = DisabledWhenOff("cursorRingShowOutline")
+  local crosshairOff = DisabledWhenOff("crosshair")
+  local inner = InlineGroup("Inner ring", 10, {
+    shown = options:Toggle("cursorRingShowInner", { name = "Show ring", order = 10 }),
+    size = options:Range("cursorRingSize", {
+      name = "Size", order = 20, min = 8, max = 128,
+      desc = "Base size used by both rings. It still changes the click ring when the inner ring is hidden.",
+      disabled = function(q) return not q.cursorRingShowInner and not q.cursorRingShowOutline end,
+    }),
+    color = options:NamedColor("cursorRingColor", {
+      name = "Color", order = 30, desc = "Color of the inner ring.", disabled = innerOff,
+    }),
+  })
+  inner.arg = { puiExplicit = true }
+  local click = InlineGroup("Click ring", 20, {
+    shown = options:Toggle("cursorRingShowOutline", { name = "Show ring", order = 10 }),
+    size = options:Range("cursorRingOutlineSize", {
+      name = "Extra size", order = 20, min = 0, max = 128,
+      desc = "Extra size added to the base ring size when you click.", disabled = clickOff,
+    }),
+    color = options:NamedColor("cursorRingOutlineColor", {
+      name = "Color", order = 30, desc = "Color of the ring shown when you click.", disabled = clickOff,
+    }),
+  })
+  click.arg = { puiExplicit = true }
+  return {
+    innerRing = inner,
+    clickRing = click,
+    crosshairSettings = InlineGroup("Crosshair", 30, {
+      crosshair = options:Toggle("crosshair", { name = "Crosshair (screen center)", order = 1 }),
+      crosshairLength = options:Range("crosshairLength", {
+        name = "Length", order = 2, min = 2, max = 100, disabled = crosshairOff,
+      }),
+      crosshairThickness = options:Range("crosshairThickness", {
+        name = "Thickness", order = 3, min = 1, max = 10, disabled = crosshairOff,
+      }),
+      crosshairColor = options:NamedColor("crosshairColor", { name = "Color", order = 4, disabled = crosshairOff }),
+    }),
+  }
+end
+
+local function BuildBuffOptions(playerClass)
+  local function WeaponWarningsOff(q) return not ns.WeaponWarnings.IsEnabled(q) end
+  local weaponBuffs = {
+    enabled = options:Toggle("weaponBuffWarnings", {
+      name = "Track weapon buffs per hand", order = 1, read = ns.WeaponWarnings.IsEnabled,
+      desc = "Warns out of combat when a weapon is missing its poison, imbue, or temporary coating, or has 5 minutes or less left. A ready check shows the time left for 10 seconds.",
+    }),
+    fontSize = options:Range("weaponWarningFontSize", {
+      name = "Font size", order = 50, min = 16, max = 72, disabled = WeaponWarningsOff,
+    }),
+  }
+  if playerClass == "ROGUE" then
+    weaponBuffs.stones = options:Toggle("weaponStoneWarnings", {
+      name = "Also track stones", order = 2, disabled = WeaponWarningsOff,
+      desc = "Reminds you about a sharpening stone or weightstone as well as a poison on each weapon.",
+    })
+  end
+
+  return {
+    weaponWarnings = ns.OptionsUtil.InlineGroup("Weapon buffs", 15, weaponBuffs),
+    consumableReminder = ns.OptionsUtil.InlineGroup("Consumables", 16, {
+      enabled = options:Toggle("consumableReminder", {
+        name = "Remind me on ready checks", order = 1,
+        desc = "On a ready check in a raid, shows an icon for each buff you are missing or that has 5 minutes or less left. Click it to use the item. Only includes consumables you have in your bags and can use.",
+      }),
+      types = {
+        type = "multiselect",
+        name = "Buff types",
+        desc = "Untick a type to stop being reminded about it.",
+        order = 2,
+        values = ns.ConsumableReminder.TypeNames,
+        disabled = options:Condition(DisabledWhenOff("consumableReminder")),
+        get = function(_, key) return ns.ConsumableReminder.IsTypeEnabled(GetQ(), key) end,
+        set = function(_, key, value)
+          ns.ConsumableReminder.SetTypeEnabled(GetQ(), key, value)
+          options.owner.Changed()
+        end,
+      },
+    }),
+  }
+end
+
+local function BuildOptions()
+  local _, playerClass = UnitClass("player")
+  local warnings = {
+    combatWarnings = BuildTargetWarningOptions(),
+    petWarnings = BuildPetWarningOptions(),
+  }
+  if playerClass == "HUNTER" then
+    warnings.emergencySalve = ns.Modules.HunterTools:GetOptions()
+  end
+
+  local groupTools = ns.RaidUtilityModule.BuildRaidUtilityOptions(options)
+  groupTools.battleResLust = ns.RaidUtilityModule.BuildBresLustOptions(options)
+
+  local tabs = {
+    combatTab = { type = "group", name = "Warnings", order = 1, args = warnings },
+    statusTab = { type = "group", name = "Timer and messages", order = 4, args = BuildStatusOptions() },
+    cursorTab = { type = "group", name = "Cursor and crosshair", order = 5, args = BuildCursorOptions() },
+    groupTab = { type = "group", name = "Group tools", order = 6, args = groupTools },
+  }
+  if ns.Client.IsForever then
+    tabs.buffTab = { type = "group", name = "Buff reminders", order = 2, args = BuildBuffOptions(playerClass) }
+  end
+  for _, tab in pairs(tabs) do
+    tab.arg = { puiExplicit = true }
+    tab.args.addon = Addon:GetChildAddonControl("PleebUI_CombatTools")
+  end
+  return tabs
+end
+
+
+
+Addon:RegisterOptionsSection("CombatTools", function()
   return {
     GetOptions = function()
       return {
         type = "group",
         name = "Combat Tools",
         childGroups = "tab",
-        args = CombatQuality.BuildOptions(ns.QualityAPI.BuildOptionsContext(addon)),
+        args = BuildOptions(),
       }
     end,
   }

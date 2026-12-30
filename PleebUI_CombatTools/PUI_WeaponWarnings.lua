@@ -22,8 +22,8 @@ local imbueSpells = {
 local expiringSeconds = 300
 local readyCheckSeconds = 10
 local events = CreateFrame("Frame")
+local P = ns.Pleebug:DropIn(WeaponWarnings)
 local warning
-local warningText
 local profile
 local pendingUpdate
 local refreshTimer
@@ -88,32 +88,11 @@ local function FormatMinutes(minutes)
   return (minutes > 0 and minutes or "<1") .. " MIN"
 end
 
-local function ApplyWarningFont(text)
-  ns.Theme.SetRuntimeFont(
-    text,
-    STANDARD_TEXT_FONT,
-    ns.Theme.ResolveFontSize(32, "qualityOfLife"),
-    "OUTLINE"
-  )
-end
-
-local function CreateWarningText(parent)
-  local text = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-  text:SetPoint("CENTER")
-  text:SetJustifyH("CENTER")
-  ApplyWarningFont(text)
-  text:SetTextColor(1, 0.1, 0.1, 1)
-  return text
-end
-
-function WeaponWarnings.RefreshFont()
-  if warningText then ApplyWarningFont(warningText) end
-end
-
 function WeaponWarnings.CreatePreview(parent)
   local preview = CreateFrame("Frame", nil, parent)
   preview:SetSize(1, 1)
-  preview.text = CreateWarningText(preview)
+  preview.text = ns.CombatText.AddLine(preview)
+  preview.text:SetTextColor(1, 0.1, 0.1, 1)
   return preview
 end
 
@@ -123,24 +102,29 @@ function WeaponWarnings.RefreshPreview(preview, db, width)
   if class == "ROGUE" and db.weaponStoneWarnings then
     message = message .. "\nMAIN-HAND STONE " .. FormatMinutes(4)
   end
-  ApplyWarningFont(preview.text)
+  ns.CombatText.SetFont(preview.text, db.weaponWarningFontSize)
   preview.text:SetText(message)
   preview:SetScale(math.min(1, width / preview.text:GetStringWidth()))
   preview:SetAlpha(WeaponWarnings.IsEnabled(db) and 1 or 0.35)
 end
 
-local function ShowWarning(message)
-  if not warning then
-    warning = CreateFrame("Frame", nil, UIParent)
-    warning:SetSize(460, 70)
-    warning:SetPoint("CENTER", UIParent, "CENTER", 0, -120)
-    warning:SetFrameStrata("LOW")
-    warning:EnableMouse(false)
-    warningText = CreateWarningText(warning)
-  end
-
-  warningText:SetText(message)
-  warning:Show()
+local function CreateWarning()
+  warning = ns.CombatText.Create({
+    width = 460,
+    height = 70,
+    moverKey = "quality_weapon_warning",
+    label = "Weapon Buff Warning",
+    description = "Missing or expiring weapon buffs.",
+    optionsTab = "buffTab",
+    anchorKey = "weaponWarningAnchor",
+    defaults = ns.QualityAPI.PositionDefaults.weaponWarning,
+    sizeKey = "weaponWarningFontSize",
+    minSize = 16,
+    maxSize = 72,
+    isAvailable = function() return WeaponWarnings.IsEnabled(profile) end,
+  })
+  warning.text:SetTextColor(1, 0.1, 0.1, 1)
+  warning:Hide()
 end
 
 local function CancelRefresh()
@@ -180,11 +164,8 @@ local function RenderWarning()
     if nextChange then delay = delay and math.min(delay, nextChange) or nextChange end
   end
 
-  if message then
-    ShowWarning(message)
-  elseif warning then
-    warning:Hide()
-  end
+  if message then warning.text:SetText(message) end
+  warning:SetShown(message ~= nil)
   if delay then
     if readyCheck then delay = math.min(delay, readyCheckEnd - now) end
     refreshTimer = C_Timer.NewTimer(delay, RenderWarning)
@@ -213,6 +194,7 @@ local function UpdateWarning()
   end
   HideWarning()
 end
+UpdateWarning = P:Def("UpdateWarning", UpdateWarning)
 
 local function FlushUpdate()
   pendingUpdate = nil
@@ -268,5 +250,10 @@ end)
 
 function WeaponWarnings.Apply(db)
   profile = db
+  if WeaponWarnings.IsEnabled(db) then
+    if not warning then CreateWarning() end
+    warning:ApplyAnchor()
+    warning:SetFontSize(db.weaponWarningFontSize)
+  end
   UpdateEvents()
 end

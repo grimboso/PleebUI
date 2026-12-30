@@ -45,6 +45,8 @@ local spellOptions = {}
 local specializationID = 0
 local spellbookDirty = true
 local optionsPreview
+-- Combat lockdown starts only after PLAYER_REGEN_DISABLED, so the reminders keep their own state.
+local inCombat = false
 
 local function NormalizeReminderColor(color, defaultGreen, defaultBlue)
   color = color or {}
@@ -323,7 +325,7 @@ end
 
 local function RefreshRowCooldown(row)
   local config = Addon.db.profile.movementWarning.reminders[row.baseSpellID]
-  if config.combatOnly and not InCombatLockdown() then
+  if config.combatOnly and not inCombat then
     row.runtime:Hide()
     row.countdown:Clear()
     return
@@ -393,7 +395,7 @@ function MovementWarning:RefreshWarning()
     row.unavailable:SetShown(iconMode)
     if not enabled
       or (ns.Flags.IsEditing and not previewVisible)
-      or (config.combatOnly and not InCombatLockdown() and not preview)
+      or (config.combatOnly and not inCombat and not preview)
     then
       row.runtime:Hide()
       row.countdown:Clear()
@@ -447,6 +449,12 @@ end
 function MovementWarning:OnMovementEvent(event, unit)
   if event == "PLAYER_SPECIALIZATION_CHANGED" and unit ~= "player" then return end
 
+  if event == "PLAYER_REGEN_DISABLED" then
+    inCombat = true
+  elseif event == "PLAYER_REGEN_ENABLED" then
+    inCombat = false
+  end
+
   local spellbookChanged = false
   if event == "PLAYER_ENTERING_WORLD" or event == "SPELLS_CHANGED"
     or event == "PLAYER_SPECIALIZATION_CHANGED" or event == "TRAIT_CONFIG_UPDATED"
@@ -476,6 +484,7 @@ function MovementWarning:ApplyRuntimeSettings()
   local db = Addon.db.profile.movementWarning
   local enabled = self:IsEnabled() and db.enabled
   if enabled then
+    inCombat = InCombatLockdown()
     EnsureDisplay()
     ApplyAnchor()
     RefreshSpellbook()
@@ -614,89 +623,62 @@ function MovementWarning:GetOptions()
   for index = 1, #knownSpells do
     local spellID = knownSpells[index]
     local config = db.reminders[spellID]
-    local function RefreshReminder()
-      self:RefreshFonts()
-      self:RefreshWarning()
-    end
-    local function ColorOption(label, field, order)
-      return {
-        type = "color", name = label, order = order, hasAlpha = true,
-        get = function() local c = config[field]; return c.r, c.g, c.b, c.a end,
-        set = function(_, r, g, b, a)
-          local c = config[field]; c.r, c.g, c.b, c.a = r, g, b, a
-          RefreshReminder()
+    local builder = ns.OptionsUtil.NewBuilder({
+      Get = function() return config end,
+      Changed = function()
+        self:RefreshFonts()
+        self:RefreshWarning()
+      end,
+    })
+    local function CountdownOff(settings) return not settings.showCountdown end
+    options.args["reminder" .. spellID] = ns.OptionsUtil.InlineGroup(spellOptions[spellID], 20 + index, {
+      enabled = {
+        type = "toggle", name = "Show reminder", order = 10,
+        desc = "Show this spell's reminder while the spell is unavailable.",
+        get = function()
+          local selected = GetSelectedSpells()
+          return not selected or selected[spellID] == true
         end,
-      }
-    end
-    options.args["reminder" .. spellID] = {
-      type = "group", name = spellOptions[spellID], inline = true, order = 20 + index,
-      args = {
-        enabled = {
-          type = "toggle", name = "Show reminder", order = 10,
-          desc = "Show this spell's reminder while the spell is unavailable.",
-          get = function()
-            local selected = GetSelectedSpells()
-            return not selected or selected[spellID] == true
-          end,
-          set = function(_, value)
-            local selected = GetSelectedSpells()
-            if not selected then
-              selected = {}
-              for spellIndex = 1, #knownSpells do selected[knownSpells[spellIndex]] = true end
-              db.spells[specializationID] = selected
-            end
-            selected[spellID] = value
-            if self:IsEnabled() and db.enabled then
-              self:ApplySettings()
-            else
-              self:RefreshOptionsPreview()
-            end
-            self:RefreshWarning()
-          end,
-        },
-        combatOnly = {
-          type = "toggle", name = "Only show in combat", order = 20,
-          get = function() return config.combatOnly end,
-          set = function(_, value) config.combatOnly = value; RefreshReminder() end,
-        },
-        displayMode = {
-          type = "select", name = "Display type", order = 30,
-          values = { text = "Text", icon = "Icon" },
-          get = function() return config.displayMode end,
-          set = function(_, value) config.displayMode = value; RefreshReminder() end,
-        },
-        fontSize = {
-          type = "range", order = 40, min = 12, max = 64, step = 1,
-          name = function() return config.displayMode == "icon" and "Icon size" or "Font size" end,
-          desc = function()
-            return config.displayMode == "icon" and "Size of this reminder's icon." or "Size of this reminder's text."
-          end,
-          get = function() return config.fontSize end,
-          set = function(_, value) config.fontSize = value; RefreshReminder() end,
-        },
-        color = ColorOption("Text color", "color", 50),
-        showCountdown = {
-          type = "toggle", name = "Show countdown", order = 60,
-          get = function() return config.showCountdown end,
-          set = function(_, value) config.showCountdown = value; RefreshReminder() end,
-        },
-        countdownFontSize = {
-          type = "range", name = "Countdown font size", order = 70, min = 12, max = 64, step = 1,
-          disabled = function() return not config.showCountdown end,
-          get = function() return config.countdownFontSize end,
-          set = function(_, value) config.countdownFontSize = value; RefreshReminder() end,
-        },
-        countdownColor = ColorOption("Countdown color", "countdownColor", 80),
-        showDecimals = {
-          type = "toggle", name = "Show decimals", order = 90,
-          disabled = function() return not config.showCountdown end,
-          get = function() return config.showDecimals end,
-          set = function(_, value) config.showDecimals = value; RefreshReminder() end,
-        },
+        set = function(_, value)
+          local selected = GetSelectedSpells()
+          if not selected then
+            selected = {}
+            for spellIndex = 1, #knownSpells do selected[knownSpells[spellIndex]] = true end
+            db.spells[specializationID] = selected
+          end
+          selected[spellID] = value
+          if self:IsEnabled() and db.enabled then
+            self:ApplySettings()
+          else
+            self:RefreshOptionsPreview()
+          end
+          self:RefreshWarning()
+        end,
       },
-    }
-    options.args["reminder" .. spellID].args.countdownColor.disabled = function() return not config.showCountdown end
-    options.args["reminder" .. spellID].args.color.disabled = function() return config.displayMode == "icon" end
+      combatOnly = builder:Toggle("combatOnly", { name = "Only show in combat", order = 20 }),
+      displayMode = builder:Select("displayMode", {
+        name = "Display type", order = 30, values = { text = "Text", icon = "Icon" },
+      }),
+      fontSize = builder:Range("fontSize", {
+        order = 40, min = 12, max = 64,
+        name = function(settings) return settings.displayMode == "icon" and "Icon size" or "Font size" end,
+        desc = function(settings)
+          return settings.displayMode == "icon" and "Size of this reminder's icon." or "Size of this reminder's text."
+        end,
+      }),
+      color = builder:NamedColor("color", {
+        name = "Text color", order = 50,
+        disabled = function(settings) return settings.displayMode == "icon" end,
+      }),
+      showCountdown = builder:Toggle("showCountdown", { name = "Show countdown", order = 60 }),
+      countdownFontSize = builder:Range("countdownFontSize", {
+        name = "Countdown font size", order = 70, min = 12, max = 64, disabled = CountdownOff,
+      }),
+      countdownColor = builder:NamedColor("countdownColor", {
+        name = "Countdown color", order = 80, disabled = CountdownOff,
+      }),
+      showDecimals = builder:Toggle("showDecimals", { name = "Show decimals", order = 90, disabled = CountdownOff }),
+    })
   end
   return options
 end
