@@ -14,6 +14,7 @@ local Engine = {
   pendingButtonRefreshes = {},
   flushingButtonRefreshes = {},
   pendingIconButtons = {},
+  pendingCooldownButtons = {},
   flushingIconButtons = {},
   flashingButtons = setmetatable({}, { __mode = "k" }),
   flashingButtonCount = 0,
@@ -28,9 +29,6 @@ local LibKeyBound = Core.LibKeyBound
 local CreateFrame = CreateFrame
 local InCombatLockdown = InCombatLockdown
 local GetActionInfo = GetActionInfo
-local GetBindingKey = GetBindingKey
-local GetBindingText = GetBindingText
-local SetBinding = SetBinding
 local issecretvalue = issecretvalue
 local C_ActionBar = C_ActionBar
 local C_Spell = C_Spell
@@ -46,7 +44,6 @@ local ActionButtonSpellAlertManager = ActionButtonSpellAlertManager
 local useOwnedProcGlow = ns.Client.IsRetail122
 local Glow = ns.Glow
 local PROC_GLOW_DESIGN = { blizzardColor = true }
-local ActionButton_UpdateRangeIndicator = ActionButton_UpdateRangeIndicator
 local ClearNewActionHighlight = ClearNewActionHighlight
 local pairs = pairs
 local select = select
@@ -72,9 +69,6 @@ local PUI_UPDATE_STATE_SNIPPET = [[
   local page
   if self:GetAttribute("pui-paged") then
     page = tonumber(state) or 0
-    if self:GetAttribute("pui-hide-zero") and page <= 0 then
-      active = false
-    end
     if self:GetAttribute("pui-normal-visible") ~= true then
       active = false
     end
@@ -117,59 +111,6 @@ local PUI_CHILD_UPDATE_STATE_SNIPPET = [[
   self:RunAttribute("PUI_UpdateState", message)
   self:CallMethod("UpdateAction")
 ]]
-
-local function GetShortBindingKey(binding)
-  local key = GetBindingKey(binding)
-  if key then
-    return LibKeyBound:ToShortKey(key)
-  end
-  return key
-end
-
-function Engine:UpdateButtonHotkey(button)
-  local hotkey = button.HotKey
-  local key = GetShortBindingKey(button.__puiBindingAction)
-
-  if key and key ~= "" then
-    hotkey:SetText(key)
-    hotkey:Show()
-  else
-    hotkey:SetText("")
-    hotkey:Hide()
-  end
-end
-
-local function GetHotkey(button)
-  return GetShortBindingKey(button.__puiBindingAction)
-end
-
-local function GetBindings(button)
-  local output = ""
-  local bindingAction = button.__puiBindingAction
-
-  for index = 1, select("#", GetBindingKey(bindingAction)) do
-    local key = select(index, GetBindingKey(bindingAction))
-    if key and key ~= "" then
-      if output ~= "" then output = output .. ", " end
-      output = output .. GetBindingText(key, "KEY_")
-    end
-  end
-
-  return output
-end
-
-local function SetKey(button, key)
-  SetBinding(key, button.__puiBindingAction)
-end
-
-local function ClearBindings(button)
-  local bindingAction = button.__puiBindingAction
-  local key = GetBindingKey(bindingAction)
-  while key do
-    SetBinding(key, nil)
-    key = GetBindingKey(bindingAction)
-  end
-end
 
 local function GetActionName(button)
   return string_format("%s Button %d", button.__puiBarLabel, button.__puiButtonIndex)
@@ -519,10 +460,18 @@ local function OnHide(button)
   Engine:UnregisterButtonTopology(button)
 end
 
+local function UpdateRangeIndicator(button, checksRange, inRange)
+  local outOfRange = checksRange and not inRange or false
+  if button.__puiOutOfRange ~= outOfRange then
+    button.__puiOutOfRange = outOfRange
+    Core:ApplyTextColor(button, button.__puiActionBarSkin, "hotkey")
+  end
+end
+
 local function OnEvent(button, event, ...)
   if event == "ACTION_RANGE_CHECK_UPDATE" then
     local _, inRange, checksRange = ...
-    ActionButton_UpdateRangeIndicator(button, checksRange, inRange)
+    UpdateRangeIndicator(button, checksRange, inRange)
   end
 end
 
@@ -662,6 +611,7 @@ function Engine:CreateButton(name, header)
   button.__puiActionBarManaged = true
   button.__puiActionBarTooltip = true
   button.__puiActionActive = false
+  button.__puiOutOfRange = false
   button.header = header
   button.flashing = 0
   button.enableLOCCooldown = true
@@ -712,22 +662,18 @@ function Engine:CreateButton(name, header)
 end
 
 function Engine:ConfigureButton(button, bindingAction, barLabel, buttonIndex)
-  button.__puiBindingAction = bindingAction
+  Core:SetButtonBindings(button, bindingAction)
   button.__puiBarLabel = barLabel
   button.__puiButtonIndex = buttonIndex
   button:SetAttribute("buttonlock", Core.lockActionBars)
   button:SetAttribute("pui-cast-on-down", Core.castOnKeyDown)
 
-  button.GetHotkey = GetHotkey
-  button.GetBindings = GetBindings
-  button.SetKey = SetKey
-  button.ClearBindings = ClearBindings
   button.GetActionName = GetActionName
   button.OnEnter = function(self)
     LibKeyBound:Set(self)
   end
 
-  self:UpdateButtonHotkey(button)
+  button:UpdateHotkeys()
 end
 
 local function RemoveIndexedButton(buttons, button, indexField)
@@ -778,6 +724,7 @@ function Engine:UnregisterButtonContent(button)
   button.__puiContentActionType = nil
   button.__puiContentActionID = nil
   button.__puiContentActionSubType = nil
+  button.__puiIgnoresPetState = nil
 end
 
 function Engine:RefreshButtonContent(button)
@@ -803,6 +750,8 @@ function Engine:RefreshButtonContent(button)
   button.__puiContentActionType = actionType
   button.__puiContentActionID = actionID
   button.__puiContentActionSubType = actionSubType
+  -- Macros can cast pet abilities, so only the player's own spells and items are independent of the pet.
+  button.__puiIgnoresPetState = actionType == "item" or (actionType == "spell" and actionSubType == "spell")
 
   if (actionType == "spell" or (actionType == "macro" and actionSubType == "spell"))
     and type(actionID) == "number"
@@ -832,6 +781,16 @@ function Engine:RefreshButtonContent(button)
   end
 end
 
+local function HasButtonContentChanged(button)
+  local actionType, actionID, actionSubType = GetActionInfo(button.action)
+  if issecretvalue(actionType) or issecretvalue(actionID) or issecretvalue(actionSubType) then
+    return false
+  end
+  return button.__puiContentActionType ~= actionType
+    or button.__puiContentActionID ~= actionID
+    or button.__puiContentActionSubType ~= actionSubType
+end
+
 -- Blizzard override buttons share these action slots, so PleebUI keeps its range subscribers addon-owned.
 function Engine:RegisterButtonRangeCheck(button)
   local action = button.action
@@ -852,7 +811,7 @@ function Engine:RegisterButtonRangeCheck(button)
 
   local inRange = C_ActionBar.IsActionInRange(action, "target")
   if not issecretvalue(inRange) then
-    ActionButton_UpdateRangeIndicator(button, inRange ~= nil, inRange)
+    UpdateRangeIndicator(button, inRange ~= nil, inRange)
   end
 end
 
@@ -870,7 +829,7 @@ function Engine:UnregisterButtonRangeCheck(button)
   else
     self.rangeActionCounts[action] = count - 1
   end
-  ActionButton_UpdateRangeIndicator(button, false, false)
+  UpdateRangeIndicator(button, false, false)
 end
 
 function Engine:ClearButton(button)
@@ -882,10 +841,12 @@ function Engine:ClearButton(button)
   button.Count:SetText("")
   button.Name:SetText("")
   button.Border:Hide()
+  button.LevelLinkLockIcon:Hide()
   button.cooldown:SetCooldownFromDurationObject(EMPTY_COOLDOWN_DURATION, true)
   button.chargeCooldown:Clear()
   button.lossOfControlCooldown:SetCooldownFromDurationObject(EMPTY_COOLDOWN_DURATION, true)
   button.__puiLossOfControlReplacesNormal = nil
+  button.__puiLossOfControlActive = nil
   button:StopFlash(true)
   SetButtonChecked(button, false)
   button:ClearFlash()
@@ -938,6 +899,7 @@ local function RefreshLossOfControlCooldown(button)
   local replacesNormal = lossOfControlInfo.shouldReplaceNormalCooldown
 
   button.__puiLossOfControlReplacesNormal = replacesNormal
+  button.__puiLossOfControlActive = lossOfControlInfo.isActive
   button.lossOfControlCooldown:SetCooldownFromDurationObject(
     GetActionLossOfControlCooldownDuration(action),
     true
@@ -953,24 +915,28 @@ UpdateButtonCooldown = function(button, refreshCharge, refreshLossOfControl)
     button.chargeCooldown:Clear()
     button.lossOfControlCooldown:SetCooldownFromDurationObject(EMPTY_COOLDOWN_DURATION, true)
     button.__puiLossOfControlReplacesNormal = nil
+    button.__puiLossOfControlActive = nil
     return
   end
 
   local replaceNormalCooldown = button.__puiLossOfControlReplacesNormal
-  local lossOfControlInitialized = replaceNormalCooldown ~= nil
-  if refreshLossOfControl or not lossOfControlInitialized then
+  -- During a lockout the longer of the two cooldowns is shown, and any cooldown change can switch them.
+  local readLossOfControl = refreshLossOfControl
+    or replaceNormalCooldown == nil
+    or button.__puiLossOfControlActive
+  if readLossOfControl then
     replaceNormalCooldown = RefreshLossOfControlCooldown(button)
   end
 
   if replaceNormalCooldown then
-    if refreshLossOfControl or not lossOfControlInitialized then
+    if readLossOfControl then
       button.cooldown:SetCooldownFromDurationObject(EMPTY_COOLDOWN_DURATION, true)
     end
   else
     button.cooldown:SetCooldownFromDurationObject(GetActionCooldownDuration(action), true)
   end
 
-  if refreshCharge or refreshLossOfControl then
+  if refreshCharge or readLossOfControl then
     RefreshButtonChargeCooldown(button)
   end
 
@@ -1095,18 +1061,12 @@ function Engine:ApplyButtonSecureState(button)
   ]])
 end
 
-function Engine:SetButtonAction(button, action, active, subsystemKey)
-  if InCombatLockdown() then
-    Core:QueueSubsystemRefresh(subsystemKey, "actionButtons")
-    return
-  end
-
+function Engine:SetButtonAction(button, action, active)
   if active ~= true then
     self:DeactivateButton(button)
     return
   end
 
-  button.__puiSubsystemKey = subsystemKey
   button.__puiActionActive = true
   button:SetAttribute("pui-active", true)
 
@@ -1229,7 +1189,8 @@ end
 
 function Engine:RefreshAllButtons()
   for button in pairs(self.buttons) do
-    if button.__puiActionActive then
+    -- Hidden buttons refresh in OnShow.
+    if button.__puiActionActive and button:IsVisible() then
       self:RefreshButton(button)
     end
   end
@@ -1246,7 +1207,7 @@ function Engine:QueueButtonRefresh(button)
   button.__puiRuntimeRefreshQueued = true
   local buttons = self.pendingButtonRefreshes
   buttons[#buttons + 1] = button
-  self.runtimeUpdateFrame:Show()
+  Core:QueueFrameUpdate(self)
 end
 
 function Engine:QueueButtonIcon(button)
@@ -1260,12 +1221,12 @@ function Engine:QueueButtonIcon(button)
   button.__puiRuntimeIconQueued = true
   local buttons = self.pendingIconButtons
   buttons[#buttons + 1] = button
-  self.runtimeUpdateFrame:Show()
+  Core:QueueFrameUpdate(self)
 end
 
 function Engine:QueueAllButtonRefresh()
   self.pendingFullRefresh = true
-  self.runtimeUpdateFrame:Show()
+  Core:QueueFrameUpdate(self)
 end
 
 function Engine:QueueActionSlotRefresh(action)
@@ -1284,7 +1245,8 @@ function Engine:QueueActionSlotRefresh(action)
   end
 end
 
-function Engine:QueueSpellIcons(spellID)
+-- An icon change can mean the spell was replaced, so its buttons refresh completely.
+function Engine:QueueSpellRefresh(spellID)
   if issecretvalue(spellID) then
     return
   end
@@ -1302,9 +1264,45 @@ function Engine:QueueSpellIcons(spellID)
     local buttons = self.actionSlotButtons[actionSlots[slotIndex]]
     if buttons then
       for buttonIndex = 1, #buttons do
-        self:QueueButtonIcon(buttons[buttonIndex])
+        self:QueueButtonRefresh(buttons[buttonIndex])
       end
     end
+  end
+end
+
+function Engine:QueueCooldownButtons(buttons)
+  local pending = self.pendingCooldownButtons
+  for index = 1, #buttons do
+    local button = buttons[index]
+    if not button.__puiRuntimeCooldownQueued then
+      button.__puiRuntimeCooldownQueued = true
+      pending[#pending + 1] = button
+      Core:QueueFrameUpdate(self)
+    end
+  end
+end
+
+-- Cooldowns that get shorter are reported per spell. No spell ID means every cooldown changed.
+function Engine:QueueSpellCooldown(spellID, baseSpellID)
+  if self.pendingFullRefresh or self.pendingCooldownRefresh then
+    return
+  end
+  if issecretvalue(spellID) or issecretvalue(baseSpellID) or spellID == nil then
+    self:QueueRuntimeUpdate("cooldown")
+    return
+  end
+
+  local buttons = self.spellEventButtons[spellID]
+  if buttons then
+    self:QueueCooldownButtons(buttons)
+  end
+  local relatedSpellID = baseSpellID or C_Spell.GetOverrideSpell(spellID)
+  if issecretvalue(relatedSpellID) or relatedSpellID == spellID then
+    return
+  end
+  local relatedButtons = self.spellEventButtons[relatedSpellID]
+  if relatedButtons then
+    self:QueueCooldownButtons(relatedButtons)
   end
 end
 
@@ -1333,8 +1331,8 @@ function Engine:QueueRuntimeUpdate(kind, value)
     self.pendingUsableRefresh = true
   elseif kind == "state" then
     self.pendingStateRefresh = true
-  elseif kind == "stateAndFlash" then
-    self.pendingStateAndFlashRefresh = true
+  elseif kind == "petState" then
+    self.pendingPetStateRefresh = true
   elseif kind == "assisted" then
     self.pendingAssistedCombatRefresh = true
   elseif kind == "combatFlash" then
@@ -1343,7 +1341,7 @@ function Engine:QueueRuntimeUpdate(kind, value)
     self.pendingAutoRepeatFlash = value
   end
 
-  self.runtimeUpdateFrame:Show()
+  Core:QueueFrameUpdate(self)
 end
 
 local function RefreshCooldownTooltip(flushID)
@@ -1406,6 +1404,22 @@ local function FlushQueuedIconRefreshes(self, iconButtons, iconRefresh, flushID)
   wipe(iconButtons)
 end
 
+local function FlushQueuedCooldowns(self, cooldownButtons, alreadyCovered, flushID)
+  for index = 1, #cooldownButtons do
+    local button = cooldownButtons[index]
+    button.__puiRuntimeCooldownQueued = nil
+
+    if not alreadyCovered and button.__puiRuntimeFlushID ~= flushID and button.__puiHasAction then
+      UpdateButtonCooldown(button, true, false)
+    end
+  end
+  wipe(cooldownButtons)
+
+  if not alreadyCovered then
+    RefreshCooldownTooltip(flushID)
+  end
+end
+
 local function FlushCooldownAndCountRefresh(self, flushID, cooldownRefresh, chargeCountRefresh)
   for index = 1, #self.activeButtons do
     local button = self.activeButtons[index]
@@ -1425,11 +1439,18 @@ local function FlushCooldownAndCountRefresh(self, flushID, cooldownRefresh, char
   end
 end
 
+local function RefreshButtonIcon(self, button)
+  button.icon:SetTexture(C_ActionBar.GetActionTexture(button.action))
+  if HasButtonContentChanged(button) then
+    self:QueueButtonRefresh(button)
+  end
+end
+
 local function FlushIconRefresh(self, flushID)
   for index = 1, #self.activeButtons do
     local button = self.activeButtons[index]
     if button.__puiRuntimeFlushID ~= flushID and button.__puiHasAction then
-      button.icon:SetTexture(C_ActionBar.GetActionTexture(button.action))
+      RefreshButtonIcon(self, button)
     end
   end
 end
@@ -1444,7 +1465,7 @@ local function FlushBroadRefresh(
   equippedRefresh,
   usableRefresh,
   stateRefresh,
-  stateAndFlashRefresh,
+  petStateRefresh,
   assistedCombatRefresh,
   combatFlash,
   autoRepeatFlash
@@ -1452,7 +1473,8 @@ local function FlushBroadRefresh(
   for index = 1, #self.activeButtons do
     local button = self.activeButtons[index]
     if button.__puiRuntimeFlushID ~= flushID and button.__puiHasAction then
-      if stateAndFlashRefresh then
+      local refreshPetState = petStateRefresh and not button.__puiIgnoresPetState
+      if refreshPetState then
         UpdateButtonStateAndFlash(button)
       elseif stateRefresh then
         button:UpdateState()
@@ -1491,7 +1513,7 @@ local function FlushBroadRefresh(
         end
       end
 
-      if refreshCheckedState and not stateAndFlashRefresh and not stateRefresh then
+      if refreshCheckedState and not refreshPetState and not stateRefresh then
         button:UpdateState()
       end
 
@@ -1500,7 +1522,7 @@ local function FlushBroadRefresh(
       end
 
       if iconRefresh then
-        button.icon:SetTexture(C_ActionBar.GetActionTexture(button.action))
+        RefreshButtonIcon(self, button)
       end
 
       if equippedRefresh then
@@ -1545,7 +1567,7 @@ function Engine:FlushRuntimeUpdate()
   local equippedRefresh = self.pendingEquippedRefresh
   local usableRefresh = self.pendingUsableRefresh
   local stateRefresh = self.pendingStateRefresh
-  local stateAndFlashRefresh = self.pendingStateAndFlashRefresh
+  local petStateRefresh = self.pendingPetStateRefresh
   local assistedCombatRefresh = self.pendingAssistedCombatRefresh
   local combatFlash = self.pendingCombatFlash
   local autoRepeatFlash = self.pendingAutoRepeatFlash
@@ -1558,7 +1580,7 @@ function Engine:FlushRuntimeUpdate()
   self.pendingEquippedRefresh = nil
   self.pendingUsableRefresh = nil
   self.pendingStateRefresh = nil
-  self.pendingStateAndFlashRefresh = nil
+  self.pendingPetStateRefresh = nil
   self.pendingAssistedCombatRefresh = nil
   self.pendingCombatFlash = nil
   self.pendingAutoRepeatFlash = nil
@@ -1566,13 +1588,22 @@ function Engine:FlushRuntimeUpdate()
   self.runtimeFlushID = self.runtimeFlushID + 1
   local flushID = self.runtimeFlushID
 
+  if not fullRefresh and #refreshButtons > 0 then
+    FlushQueuedButtonRefreshes(self, refreshButtons, flushID)
+  end
+
+  if #self.pendingCooldownButtons > 0 then
+    FlushQueuedCooldowns(
+      self,
+      self.pendingCooldownButtons,
+      fullRefresh or cooldownRefresh or chargeCountRefresh or lossOfControlRefresh,
+      flushID
+    )
+  end
+
   if fullRefresh then
     FlushFullRefresh(self, refreshButtons, iconButtons)
     return
-  end
-
-  if #refreshButtons > 0 then
-    FlushQueuedButtonRefreshes(self, refreshButtons, flushID)
   end
 
   if #iconButtons > 0 then
@@ -1586,7 +1617,7 @@ function Engine:FlushRuntimeUpdate()
     or equippedRefresh
     or usableRefresh
     or stateRefresh
-    or stateAndFlashRefresh
+    or petStateRefresh
     or assistedCombatRefresh
     or combatFlash ~= nil
     or autoRepeatFlash ~= nil
@@ -1600,7 +1631,7 @@ function Engine:FlushRuntimeUpdate()
     or equippedRefresh
     or usableRefresh
     or stateRefresh
-    or stateAndFlashRefresh
+    or petStateRefresh
     or assistedCombatRefresh
     or combatFlash ~= nil
     or autoRepeatFlash ~= nil
@@ -1616,7 +1647,7 @@ function Engine:FlushRuntimeUpdate()
     or equippedRefresh
     or usableRefresh
     or stateRefresh
-    or stateAndFlashRefresh
+    or petStateRefresh
     or assistedCombatRefresh
     or combatFlash ~= nil
     or autoRepeatFlash ~= nil
@@ -1636,22 +1667,22 @@ function Engine:FlushRuntimeUpdate()
     equippedRefresh,
     usableRefresh,
     stateRefresh,
-    stateAndFlashRefresh,
+    petStateRefresh,
     assistedCombatRefresh,
     combatFlash,
     autoRepeatFlash
   )
 end
 
-local function RuntimeUpdateOnUpdate(frame)
-  frame:Hide()
+function Engine:OnFrameUpdate()
+  if not self.enabled then
+    return
+  end
 
-  if Engine.enabled then
-    local refreshIcons = Engine.pendingIconRefresh or #Engine.pendingIconButtons > 0
-    Engine:FlushRuntimeUpdate()
-    if refreshIcons then
-      ns.ActionBarsPreview.QueueIconRefresh("standard")
-    end
+  local refreshIcons = self.pendingIconRefresh or #self.pendingIconButtons > 0
+  self:FlushRuntimeUpdate()
+  if refreshIcons then
+    ns.ActionBarsPreview.QueueIconRefresh("standard")
   end
 end
 
@@ -1771,17 +1802,23 @@ function Engine:OnEvent(event, arg1, arg2, ...)
     end
   elseif event == "ACTION_USABLE_CHANGED" then
     self:RefreshUsable(arg1)
-  elseif event == "ACTIONBAR_UPDATE_STATE" then
+  elseif event == "ACTIONBAR_UPDATE_STATE"
+    or event == "TRADE_SKILL_SHOW"
+    or event == "TRADE_SKILL_CLOSE"
+    or event == "ARCHAEOLOGY_CLOSED"
+  then
     self:QueueRuntimeUpdate("state")
   elseif event == "ACTIONBAR_UPDATE_COOLDOWN" then
     self:QueueRuntimeUpdate("cooldown")
+  elseif event == "SPELL_UPDATE_COOLDOWN" then
+    self:QueueSpellCooldown(arg1, arg2)
   elseif event == "LOADING_SCREEN_DISABLED" then
     self:QueueRuntimeUpdate("chargeCount")
     self:QueueRuntimeUpdate("lossOfControl")
   elseif event == "SPELL_UPDATE_CHARGES" then
     self:QueueRuntimeUpdate("chargeCount")
   elseif event == "SPELL_UPDATE_ICON" then
-    self:QueueSpellIcons(arg1)
+    self:QueueSpellRefresh(arg1)
   elseif event == "UPDATE_SHAPESHIFT_FORM" then
     self:QueueRuntimeUpdate("icons")
   elseif event == "PLAYER_EQUIPMENT_CHANGED" then
@@ -1812,7 +1849,7 @@ function Engine:OnEvent(event, arg1, arg2, ...)
   elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
     self:QueueRuntimeUpdate("usable")
   elseif event == "PET_BAR_UPDATE" or event == "UNIT_FLAGS" or event == "UNIT_AURA" then
-    self:QueueRuntimeUpdate("stateAndFlash")
+    self:QueueRuntimeUpdate("petState")
   elseif event == "UNIT_ENTERED_VEHICLE" or event == "UNIT_EXITED_VEHICLE" then
     self:QueueRuntimeUpdate("state")
   elseif event == "COMPANION_UPDATE" and arg1 == "MOUNT" then
@@ -1826,11 +1863,6 @@ function Engine:OnEvent(event, arg1, arg2, ...)
   end
 end
 
-GetShortBindingKey = P:Def("ActionButton:GetShortBindingKey", GetShortBindingKey)
-GetHotkey = P:Def("ActionButton:GetHotkey", GetHotkey)
-GetBindings = P:Def("ActionButton:GetBindings", GetBindings)
-SetKey = P:Def("ActionButton:SetKey", SetKey)
-ClearBindings = P:Def("ActionButton:ClearBindings", ClearBindings)
 GetActionName = P:Def("ActionButton:GetActionName", GetActionName)
 ApplyButtonCheckedState = P:Def("ActionButton:ApplyButtonCheckedState", ApplyButtonCheckedState)
 StartButtonFlash = P:Def("ActionButton:StartButtonFlash", StartButtonFlash)
@@ -1848,15 +1880,13 @@ RemoveIndexedButton = P:Def("ActionButton:RemoveIndexedButton", RemoveIndexedBut
 RefreshButtonChargeCooldown = P:Def("ActionButton:RefreshButtonChargeCooldown", RefreshButtonChargeCooldown)
 RefreshLossOfControlCooldown = P:Def("ActionButton:RefreshLossOfControlCooldown", RefreshLossOfControlCooldown)
 RefreshCooldownTooltip = P:Def("ActionButton:RefreshCooldownTooltip", RefreshCooldownTooltip)
-RuntimeUpdateOnUpdate = P:Def("ActionButton:RuntimeUpdateOnUpdate", RuntimeUpdateOnUpdate)
+Engine.OnFrameUpdate = P:Def("Engine:OnFrameUpdate", Engine.OnFrameUpdate)
 
 Engine.eventFrame = CreateFrame("Frame")
 Engine.eventFrame:SetScript("OnEvent", function(_, event, ...)
   Engine:OnEvent(event, ...)
 end)
-Engine.runtimeUpdateFrame = CreateFrame("Frame")
-Engine.runtimeUpdateFrame:Hide()
-Engine.runtimeUpdateFrame:SetScript("OnUpdate", RuntimeUpdateOnUpdate)
+Core:RegisterFrameUpdates(Engine)
 Engine.flashDriver = CreateFrame("Frame")
 Engine.flashDriver:Hide()
 Engine.flashDriver:SetScript("OnUpdate", FlashDriverOnUpdate)
@@ -1868,13 +1898,17 @@ function Engine:Enable()
   self.enabled = true
 
   local frame = self.eventFrame
-  self.runtimeUpdateFrame:Hide()
+  Core:CancelFrameUpdate(self)
 
   frame:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
   frame:RegisterEvent("ACTION_RANGE_CHECK_UPDATE")
   frame:RegisterEvent("ACTION_USABLE_CHANGED")
   frame:RegisterEvent("ACTIONBAR_UPDATE_STATE")
+  frame:RegisterEvent("TRADE_SKILL_SHOW")
+  frame:RegisterEvent("TRADE_SKILL_CLOSE")
+  frame:RegisterEvent("ARCHAEOLOGY_CLOSED")
   frame:RegisterEvent("ACTIONBAR_UPDATE_COOLDOWN")
+  frame:RegisterEvent("SPELL_UPDATE_COOLDOWN")
   if ns.Client.IsForever then
     frame:RegisterEvent("LOADING_SCREEN_DISABLED")
   end
@@ -1943,13 +1977,14 @@ function Engine:Disable()
     self:SyncActionUIButton(button, nil)
     button.__puiRuntimeRefreshQueued = nil
     button.__puiRuntimeIconQueued = nil
+    button.__puiRuntimeCooldownQueued = nil
     button:StopFlash(true)
     SetButtonProcGlow(button, false)
   end
 
   self.flashDriver:Hide()
 
-  self.runtimeUpdateFrame:Hide()
+  Core:CancelFrameUpdate(self)
 
   wipe(self.flashingButtons)
   self.flashingButtonCount = 0
@@ -1964,6 +1999,7 @@ function Engine:Disable()
   wipe(self.flushingButtonRefreshes)
   wipe(self.pendingIconButtons)
   wipe(self.flushingIconButtons)
+  wipe(self.pendingCooldownButtons)
   self.pendingFullRefresh = nil
   self.pendingCooldownRefresh = nil
   self.pendingChargeCountRefresh = nil
@@ -1972,7 +2008,7 @@ function Engine:Disable()
   self.pendingEquippedRefresh = nil
   self.pendingUsableRefresh = nil
   self.pendingStateRefresh = nil
-  self.pendingStateAndFlashRefresh = nil
+  self.pendingPetStateRefresh = nil
   self.pendingAssistedCombatRefresh = nil
   self.pendingCombatFlash = nil
   self.pendingAutoRepeatFlash = nil
@@ -1980,7 +2016,6 @@ end
 
 Engine.CreateButton = P:Def("Engine:CreateButton", Engine.CreateButton)
 Engine.ConfigureButton = P:Def("Engine:ConfigureButton", Engine.ConfigureButton)
-Engine.UpdateButtonHotkey = P:Def("Engine:UpdateButtonHotkey", Engine.UpdateButtonHotkey)
 Engine.SyncActionUIButton = P:Def("Engine:SyncActionUIButton", Engine.SyncActionUIButton)
 Engine.RefreshButton = P:Def("Engine:RefreshButton", Engine.RefreshButton)
 Engine.RefreshButtonContent = P:Def("Engine:RefreshButtonContent", Engine.RefreshButtonContent)
@@ -1995,12 +2030,14 @@ Engine.RefreshUsable = P:Def("Engine:RefreshUsable", Engine.RefreshUsable)
 Engine.RefreshAllButtons = P:Def("Engine:RefreshAllButtons", Engine.RefreshAllButtons)
 Engine.QueueButtonRefresh = P:Def("Engine:QueueButtonRefresh", Engine.QueueButtonRefresh)
 Engine.QueueButtonIcon = P:Def("Engine:QueueButtonIcon", Engine.QueueButtonIcon)
+Engine.QueueSpellCooldown = P:Def("Engine:QueueSpellCooldown", Engine.QueueSpellCooldown)
 Engine.QueueAllButtonRefresh = P:Def("Engine:QueueAllButtonRefresh", Engine.QueueAllButtonRefresh)
 Engine.QueueActionSlotRefresh = P:Def("Engine:QueueActionSlotRefresh", Engine.QueueActionSlotRefresh)
-Engine.QueueSpellIcons = P:Def("Engine:QueueSpellIcons", Engine.QueueSpellIcons)
+Engine.QueueSpellRefresh = P:Def("Engine:QueueSpellRefresh", Engine.QueueSpellRefresh)
 Engine.QueueSummonPetIcons = P:Def("Engine:QueueSummonPetIcons", Engine.QueueSummonPetIcons)
 Engine.QueueRuntimeUpdate = P:Def("Engine:QueueRuntimeUpdate", Engine.QueueRuntimeUpdate)
 FlushQueuedIconRefreshes = P:Def("Engine:FlushQueuedIconRefreshes", FlushQueuedIconRefreshes)
+FlushQueuedCooldowns = P:Def("Engine:FlushQueuedCooldowns", FlushQueuedCooldowns)
 FlushIconRefresh = P:Def("Engine:FlushIconRefresh", FlushIconRefresh)
 FlushFullRefresh = P:Def("Engine:FlushFullRefresh", FlushFullRefresh)
 FlushQueuedButtonRefreshes = P:Def("Engine:FlushQueuedButtonRefreshes", FlushQueuedButtonRefreshes)

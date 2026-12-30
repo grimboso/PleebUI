@@ -39,36 +39,9 @@ function SpecialBar:EnsureEventFrame()
   self.eventsRegistered = true
 end
 
-function SpecialBar:QueueExtraActionRefresh()
-  if self.extraActionRefreshQueued then
-    return
-  end
-
-  self.extraActionRefreshQueued = true
-  Core:QueueSubsystemRefresh("special", "extraAction")
-end
-
-function SpecialBar:QueueZoneAbilityRefresh()
-  if self.zoneAbilityRefreshQueued then
-    return
-  end
-
-  self.zoneAbilityRefreshQueued = true
-  Core:QueueSubsystemRefresh("special", "zoneAbility")
-end
-
-function SpecialBar:QueueVehicleRefresh()
-  if self.vehicleRefreshQueued then
-    return
-  end
-
-  self.vehicleRefreshQueued = true
-  Core:QueueSubsystemRefresh("special", "vehicle")
-end
-
 function SpecialBar:StyleExtraActionFrame(frame, force)
   if InCombatLockdown() then
-    self:QueueExtraActionRefresh()
+    Core:QueueSubsystemRefresh("special", "extraAction")
     return
   end
 
@@ -89,7 +62,7 @@ end
 
 function SpecialBar:StyleZoneAbilityButtons(force)
   if InCombatLockdown() then
-    self:QueueZoneAbilityRefresh()
+    Core:QueueSubsystemRefresh("special", "zoneAbility")
     return
   end
 
@@ -131,7 +104,7 @@ function SpecialBar:AnchorExtraActionFrame()
   local frame = bar.content
 
   if InCombatLockdown() then
-    self:QueueExtraActionRefresh()
+    Core:QueueSubsystemRefresh("special", "extraAction")
     return
   end
 
@@ -162,7 +135,7 @@ end
 
 function SpecialBar:EnsureExtraBar()
   if InCombatLockdown() then
-    self:QueueExtraActionRefresh()
+    Core:QueueSubsystemRefresh("special", "extraAction")
     return self.extraBar
   end
 
@@ -196,7 +169,7 @@ end
 
 function SpecialBar:UpdateZoneBarSize()
   if InCombatLockdown() then
-    self:QueueZoneAbilityRefresh()
+    Core:QueueSubsystemRefresh("special", "zoneAbility")
     return
   end
 
@@ -220,7 +193,7 @@ function SpecialBar:AnchorZoneAbilityFrame()
   local frame = bar.content
 
   if InCombatLockdown() then
-    self:QueueZoneAbilityRefresh()
+    Core:QueueSubsystemRefresh("special", "zoneAbility")
     return
   end
 
@@ -265,7 +238,7 @@ end
 
 function SpecialBar:EnsureZoneBar()
   if InCombatLockdown() then
-    self:QueueZoneAbilityRefresh()
+    Core:QueueSubsystemRefresh("special", "zoneAbility")
     return self.zoneBar
   end
 
@@ -371,7 +344,7 @@ end
 
 function SpecialBar:EnsureVehicleBar()
   if InCombatLockdown() then
-    self:QueueVehicleRefresh()
+    Core:QueueSubsystemRefresh("special", "vehicle")
     return self.vehicleBar
   end
 
@@ -398,7 +371,7 @@ function SpecialBar:EnsureVehicleBar()
     self.vehicleBar = bar
   end
 
-  local skin = Core:GetSpecialSkin("vehicleExit", 36)
+  local skin = Core:GetSpecialSkin("vehicleExit")
   local size = skin.iconSize
 
   bar.content = button
@@ -437,7 +410,7 @@ function SpecialBar:RefreshSkin()
     self:StyleZoneAbilityButtons(true)
   end
   if self.vehicleBar then
-    self:StyleVehicleButton(self.vehicleBar.content, Core:GetSpecialSkin("vehicleExit", 36))
+    self:StyleVehicleButton(self.vehicleBar.content, Core:GetSpecialSkin("vehicleExit"))
   end
 end
 
@@ -481,16 +454,6 @@ function SpecialBar:Refresh(flags)
 end
 
 function SpecialBar:RefreshDeferred(pending)
-  if pending.extraAction then
-    self.extraActionRefreshQueued = nil
-  end
-  if pending.zoneAbility then
-    self.zoneAbilityRefreshQueued = nil
-  end
-  if pending.vehicle then
-    self.vehicleRefreshQueued = nil
-  end
-
   if not self.enabled then return end
 
   if pending.extraAction then
@@ -510,7 +473,7 @@ function SpecialBar:OnEvent(event)
 
   if event == "UPDATE_EXTRA_ACTIONBAR" then
     if InCombatLockdown() then
-      self:QueueExtraActionRefresh()
+      Core:QueueSubsystemRefresh("special", "extraAction")
     else
       self:EnsureExtraBar()
     end
@@ -520,7 +483,7 @@ function SpecialBar:OnEvent(event)
     or event == "PLAYER_CONTROL_LOST"
   then
     if InCombatLockdown() then
-      self:QueueVehicleRefresh()
+      Core:QueueSubsystemRefresh("special", "vehicle")
     else
       self:EnsureVehicleBar()
       self:UpdateVehicleButton()
@@ -530,10 +493,6 @@ end
 
 function SpecialBar:Disable()
   self.enabled = false
-  self.extraActionRefreshQueued = nil
-  self.zoneAbilityRefreshQueued = nil
-  self.vehicleRefreshQueued = nil
-
   self.eventFrame:UnregisterAllEvents()
   self.eventsRegistered = nil
 
@@ -552,9 +511,6 @@ function SpecialBar:Disable()
 end
 
 SpecialBar.EnsureEventFrame = P:Def("SpecialBar:EnsureEventFrame", SpecialBar.EnsureEventFrame)
-SpecialBar.QueueExtraActionRefresh = P:Def("SpecialBar:QueueExtraActionRefresh", SpecialBar.QueueExtraActionRefresh)
-SpecialBar.QueueZoneAbilityRefresh = P:Def("SpecialBar:QueueZoneAbilityRefresh", SpecialBar.QueueZoneAbilityRefresh)
-SpecialBar.QueueVehicleRefresh = P:Def("SpecialBar:QueueVehicleRefresh", SpecialBar.QueueVehicleRefresh)
 SpecialBar.StyleExtraActionFrame = P:Def("SpecialBar:StyleExtraActionFrame", SpecialBar.StyleExtraActionFrame)
 SpecialBar.StyleZoneAbilityButtons = P:Def("SpecialBar:StyleZoneAbilityButtons", SpecialBar.StyleZoneAbilityButtons)
 SpecialBar.InstallExtraAbilityContainerHook = P:Def("SpecialBar:InstallExtraAbilityContainerHook", SpecialBar.InstallExtraAbilityContainerHook)

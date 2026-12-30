@@ -10,14 +10,14 @@ local SAMPLE_KEYS = {
   "ALT-CTRL-7", "SHIFT-ALT-CTRL-8", "9", "10", "1", "2",
 }
 
-local function StyleSampleText(text, skin, prefix)
-  ns.Theme.SetRuntimeFont(
-    text,
-    ns.OptionsUtil.FetchFontPath(skin[prefix .. "FontFace"]),
-    Theme.ResolveFontSize(skin[prefix .. "FontSize"], "actionBars"),
-    skin[prefix .. "FontOutline"]
-  )
-  text:SetTextColor(unpack(skin[prefix .. "FontColor"]))
+local function StyleSampleCooldown(cooldown, skin)
+  ns.IconSkin.StyleCooldownText(cooldown, {
+    font = skin.cooldownFontFace,
+    size = skin.cooldownFontSize,
+    flags = skin.cooldownFontOutline,
+    color = skin.cooldownFontColor,
+    scope = "actionBars",
+  })
 end
 
 function Preview.RefreshIcons()
@@ -46,7 +46,11 @@ function Preview.RefreshIcons()
     if index <= box.previewCount and key and key ~= "" then
       hasBindings = true
     end
-    if source then
+    if source and not special and source.__puiActionActive and not source:IsVisible() then
+      -- Hidden buttons only update when they are shown.
+      button.icon:SetTexture(C_ActionBar.GetActionTexture(source:GetAttribute("action")))
+      button.icon:Show()
+    elseif source then
       button.icon:SetTexture(source.icon:GetTexture())
       button.icon:SetShown(source.icon:IsShown())
     else
@@ -55,7 +59,7 @@ function Preview.RefreshIcons()
     end
     if source and not special then
       local macroName = source.Name:GetText()
-      button.macro:SetText(macroName)
+      button.Name:SetText(macroName)
       -- Restricted text is forwarded unchanged; only ordinary text can be checked for emptiness.
       if index <= box.previewCount
         and (issecretvalue(macroName) or (macroName and macroName ~= ""))
@@ -63,18 +67,18 @@ function Preview.RefreshIcons()
         hasMacros = true
       end
     else
-      button.macro:SetText("")
+      button.Name:SetText("")
     end
   end
 
   if not special and not hasMacros then
-    box.buttons[1].macro:SetText("Macro")
+    box.buttons[1].Name:SetText("Macro")
   end
 
   for index, button in ipairs(box.buttons) do
-    button.hotkey:SetText(hasBindings and (button.previewHotkey or "")
+    button.HotKey:SetText(hasBindings and (button.previewHotkey or "")
       or Core.LibKeyBound:ToShortKey(SAMPLE_KEYS[index]))
-    button.macro:SetShown(not special and box.skin.showMacroText)
+    button.Name:SetShown(not special)
   end
 end
 
@@ -107,24 +111,15 @@ function Preview.Refresh()
   local db = Core:GetDB()
   local barKey = box.barKey
   local special = barKey == "pet" or barKey == "stance"
-  local skin
-  if special then
-    skin = Core:GetSpecialSkin(barKey, barKey == "pet" and 17 or 23)
-  else
-    skin = Core:GetEffectiveSkin(barKey)
-  end
+  local skin = Core:GetBarSkin(barKey)
 
-  local count = barKey == "pet" and db.bars.pet.buttonCount
+  local buttonCount = barKey == "pet" and db.bars.pet.buttonCount
     or barKey == "stance" and math.max(1, GetNumShapeshiftForms())
     or skin.iconsPerBar
-  local columns = barKey == "stance" and count or math.min(skin.iconsPerRow, count)
-  local rows = math.ceil(count / columns)
-  local paddingX = skin.showBarBackground and ns.Pixel.Round(Core.PADDING_X) or 0
-  local paddingY = skin.showBarBackground and ns.Pixel.Round(Core.PADDING_Y) or 0
-  local width = columns * skin.iconSize + (columns - 1) * skin.iconSpacing + paddingX * 2
-  local height = rows * skin.iconSize + (rows - 1) * skin.iconSpacing + paddingY * 2
   local canvas = box:GetCanvas()
   local bar = box.sampleBar
+  local count, width, height = Core:PlaceButtons(bar, box.buttons, skin, buttonCount,
+    barKey == "stance" and buttonCount or skin.iconsPerRow)
   local host = box:GetParent()
   local strata = host:GetFrameStrata()
   box:SetFrameStrata(strata)
@@ -140,7 +135,6 @@ function Preview.Refresh()
   local fitScale = math.min(1, math.max(1, canvas:GetWidth() - 20) / (width * runtimeScale),
     math.max(1, canvas:GetHeight() - 20) / (height * runtimeScale))
 
-  bar:SetSize(width, height)
   bar:SetScale(runtimeScale * fitScale)
   Core:ApplyBackdrop(box.sample, skin)
   box.sample.backdrop:SetFrameStrata(strata)
@@ -169,22 +163,12 @@ function Preview.Refresh()
     button:SetFrameLevel(bar:GetFrameLevel() + 1)
     button:SetShown(index <= count)
     if index <= count then
-      local column = (index - 1) % columns
-      local row = math.floor((index - 1) / columns)
-      button:ClearAllPoints()
-      button:SetSize(skin.iconSize, skin.iconSize)
-      button:SetPoint("TOPLEFT", bar, "TOPLEFT",
-        paddingX + column * (skin.iconSize + skin.iconSpacing),
-        -paddingY - row * (skin.iconSize + skin.iconSpacing))
       ns.IconSkin.ApplyBorder(button, {
         thickness = skin.borderSize,
         color = skin.borderColor,
       })
-      StyleSampleText(button.hotkey, skin, "hotkey")
-      StyleSampleText(button.macro, skin, "macro")
-      StyleSampleText(button.count, skin, "charge")
-      button.hotkey:SetShown(skin.showHotkeyText)
-      button.count:SetShown(not special and skin.showChargeText and index == math.min(count, 3))
+      Core:ApplyAuxiliaryFonts(button, skin)
+      button.Count:SetShown(not special and index == math.min(count, 3))
     end
   end
 
@@ -201,13 +185,7 @@ function Preview.Refresh()
     cooldown:SetFrameStrata(strata)
     cooldown:SetFrameLevel(cooldownButton:GetFrameLevel() + 1)
     ns.IconSkin.SquareCooldown(cooldown)
-    ns.IconSkin.StyleCooldownText(cooldown, {
-      font = skin.cooldownFontFace,
-      size = skin.cooldownFontSize,
-      flags = skin.cooldownFontOutline,
-      color = skin.cooldownFontColor,
-      scope = "actionBars",
-    })
+    StyleSampleCooldown(cooldown, skin)
     cooldown:SetHideCountdownNumbers(not skin.showCooldownText)
     cooldown.previewEnabled = showCooldown and index <= box.sampleCooldownCount and (index == 1 or count > 1)
     cooldown.previewDuration = index == 1 and 5 or 8
@@ -220,38 +198,17 @@ function Preview.Refresh()
   bar:SetAlpha(skin.fadeOutEnabled and not box.hovered and skin.fadeOutAlpha or skin.alpha)
 end
 
-local PREVIEW_TEXT = {
-  hotkey = { region = "hotkey", visible = "showHotkeyText" },
-  macro = { region = "macro", visible = "showMacroText" },
-  charge = { region = "count", visible = "showChargeText" },
-}
-
 local function ApplyPreviewText(box, changes)
   local skin = box.skin
-  local special = box.barKey == "pet" or box.barKey == "stance"
-  for role, change in pairs(changes) do
-    if role == "cooldown" then
-      for _, cooldown in ipairs(box.sampleCooldowns) do
-        if change.font then
-          ns.IconSkin.StyleCooldownText(cooldown, {
-            font = skin.cooldownFontFace, size = skin.cooldownFontSize,
-            flags = skin.cooldownFontOutline, color = skin.cooldownFontColor, scope = "actionBars",
-          })
-        end
-        if change.visibility then cooldown:SetHideCountdownNumbers(not skin.showCooldownText) end
-      end
-    else
-      local definition = PREVIEW_TEXT[role]
-      for index, button in ipairs(box.buttons) do
-        local text = button[definition.region]
-        if change.font then StyleSampleText(text, skin, role) end
-        if change.visibility then
-          local visible = skin[definition.visible]
-          if role == "macro" then visible = visible and not special
-          elseif role == "charge" then visible = visible and not special and index == math.min(box.previewCount, 3) end
-          text:SetShown(visible)
-        end
-      end
+  for _, button in ipairs(box.buttons) do
+    Core:ApplyAuxiliaryFonts(button, skin, changes)
+  end
+
+  local change = changes.cooldown
+  if change then
+    for _, cooldown in ipairs(box.sampleCooldowns) do
+      if change.font then StyleSampleCooldown(cooldown, skin) end
+      if change.visibility then cooldown:SetHideCountdownNumbers(not skin.showCooldownText) end
     end
   end
 end
@@ -277,9 +234,7 @@ function Preview.ApplyOptions(flags)
     end
   end
   if flags.text or flags.alpha or selected and (selected.text or selected.alpha) then
-    local special = box.barKey == "pet" or box.barKey == "stance"
-    box.skin = special and Core:GetSpecialSkin(box.barKey, box.barKey == "pet" and 17 or 23)
-      or Core:GetEffectiveSkin(box.barKey)
+    box.skin = Core:GetBarSkin(box.barKey)
     if flags.text then ApplyPreviewText(box, flags.text) end
     if selected and selected.text then ApplyPreviewText(box, selected.text) end
     if flags.alpha or selected and selected.alpha then
@@ -345,13 +300,13 @@ function Preview.Build(addon, optionsFrame, shell, path, sampleCooldownCount)
       button.icon = icon
       icon:SetAllPoints(button)
       icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-      button.hotkey = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-      button.hotkey:SetPoint("TOPRIGHT", button, "TOPRIGHT", -2, -2)
-      button.macro = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-      button.macro:SetPoint("BOTTOM", button, "BOTTOM", 0, 2)
-      button.count = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-      button.count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
-      button.count:SetText("3")
+      button.HotKey = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+      button.HotKey:SetPoint("TOPRIGHT", button, "TOPRIGHT", -2, -2)
+      button.Name = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+      button.Name:SetPoint("BOTTOM", button, "BOTTOM", 0, 2)
+      button.Count = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+      button.Count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
+      button.Count:SetText("3")
       box.buttons[index] = button
     end
 
@@ -384,7 +339,7 @@ function Preview.Build(addon, optionsFrame, shell, path, sampleCooldownCount)
   return true
 end
 
-StyleSampleText = P:Def("StyleSampleText", StyleSampleText)
+StyleSampleCooldown = P:Def("StyleSampleCooldown", StyleSampleCooldown)
 Preview.RefreshIcons = P:Def("Preview.RefreshIcons", Preview.RefreshIcons)
 Preview.QueueIconRefresh = P:Def("Preview.QueueIconRefresh", Preview.QueueIconRefresh)
 Preview.Refresh = P:Def("Preview.Refresh", Preview.Refresh)

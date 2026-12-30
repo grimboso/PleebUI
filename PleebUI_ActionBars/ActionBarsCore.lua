@@ -24,6 +24,8 @@ Core.skinCache = {}
 Core.skinVersion = 0
 Core.pendingRefreshFlags = {}
 Core.pendingSubsystemRefreshes = {}
+Core.frameUpdateOwners = {}
+Core.pendingFrameUpdates = {}
 Core.pendingCooldownStyles = setmetatable({}, { __mode = "k" })
 Core.equippedBorderButtons = setmetatable({}, { __mode = "k" })
 
@@ -53,6 +55,7 @@ local Round = Pixel.Round
 local PADDING_X = 4
 local PADDING_Y = 4
 local CHARGE_SWIPE_COLOR = { 0, 0, 0, 0.4 }
+local OUT_OF_RANGE_COLOR = { RED_FONT_COLOR:GetRGB() }
 local EQUIPPED_BORDER_OUTER_ALPHA = 1
 local EQUIPPED_BORDER_INNER_ALPHA = 0.5
 
@@ -69,6 +72,55 @@ local STANDARD_BAR_KEYS = {
   ["10"] = true,
   ["11"] = true,
   ["12"] = true,
+}
+
+local SPECIAL_BAR_SIZES = {
+  pet = 17,
+  stance = 23,
+  vehicleExit = 36,
+}
+
+-- The settings pages and the Edit Mode quick settings build every appearance setting from this list.
+-- quickName is used in Edit Mode, where the group heading is missing.
+Core.SKIN_FIELDS = {
+  iconSize = { type = "range", name = "Button size", min = 16, specialMin = 8, max = 96, step = 1, flags = { layout = true } },
+  iconSpacing = { type = "range", name = "Button spacing", desc = "Space between buttons and rows.", min = 0, max = 16, step = 1, flags = { layout = true } },
+  iconsPerRow = { type = "range", name = "Buttons per row", min = 1, max = 12, petMax = 10, step = 1, flags = { layout = true } },
+  iconsPerBar = { type = "range", name = "Buttons per bar", min = 1, max = 12, step = 1, flags = { layout = true } },
+  borderSize = { type = "range", name = "Thickness", quickName = "Border size", min = 0, max = 10, step = 1, flags = { skin = true } },
+  borderColor = { type = "color", name = "Color", flags = { skin = true } },
+  showBarBackground = { type = "toggle", name = "Show backdrop", desc = "Adds padding around the buttons. Turn off to snap bars directly together.", flags = { backdrop = true } },
+  frameBgColor = { type = "color", name = "Backdrop color", flags = { skin = true } },
+  frameBorderSize = { type = "range", name = "Backdrop border size", min = 0, max = 10, step = 1, flags = { skin = true } },
+  frameBorderColor = { type = "color", name = "Backdrop border color", flags = { skin = true } },
+  alpha = {
+    type = "range", name = "Opacity", desc = "How visible this bar is normally.", sharedDesc = "How visible the bars are normally.",
+    min = 0, max = 1, step = 0.05, isPercent = true, flags = { alpha = true },
+  },
+  fadeOutEnabled = {
+    type = "toggle", name = "Show on mouseover", desc = "Fade this bar until you move the mouse over it.",
+    sharedDesc = "Fade the bars until you move the mouse over them.", flags = { alpha = true },
+  },
+  fadeOutAlpha = {
+    type = "range", name = "Fade-out opacity", desc = "How visible this bar is while faded.", sharedDesc = "How visible the bars are while faded.",
+    min = 0, max = 1, step = 0.05, isPercent = true, flags = { alpha = true },
+  },
+  fadeOutDuration = { type = "range", name = "Fade-out time (seconds)", desc = "How long the fade-out takes.", min = 0, max = 10, step = 0.5, flags = { alpha = true } },
+  showHotkeyText = { type = "toggle", name = "Show text", quickName = "Show keybinds", flags = { text = { hotkey = { visibility = true } } } },
+  hotkeyFontSize = { type = "range", name = "Font size", quickName = "Keybind font size", min = 6, max = 36, step = 1, flags = { text = { hotkey = { font = true } } } },
+  showMacroText = { type = "toggle", name = "Show text", quickName = "Show macro text", flags = { text = { macro = { visibility = true } } } },
+  macroFontSize = { type = "range", name = "Font size", quickName = "Macro font size", min = 6, max = 36, step = 1, flags = { text = { macro = { font = true } } } },
+  showChargeText = { type = "toggle", name = "Show text", quickName = "Show counts", flags = { text = { charge = { visibility = true } } } },
+  chargeFontSize = { type = "range", name = "Font size", quickName = "Count font size", min = 6, max = 36, step = 1, flags = { text = { charge = { font = true } } } },
+  showCooldownText = { type = "toggle", name = "Show text", quickName = "Show countdown", flags = { text = { cooldown = { visibility = true } } } },
+  cooldownFontSize = { type = "range", name = "Font size", quickName = "Countdown font size", min = 6, max = 36, step = 1, flags = { text = { cooldown = { font = true } } } },
+}
+
+Core.TEXT_VISIBILITY_FIELDS = {
+  hotkey = "showHotkeyText",
+  macro = "showMacroText",
+  charge = "showChargeText",
+  cooldown = "showCooldownText",
 }
 
 local FLYOUT_DIRECTIONS = {
@@ -280,10 +332,25 @@ function Core:GetSpecialSkin(barKey, defaultSize)
   local override = self:GetDB().overrides[barKey]
 
   if not (override and override.useCustom == true and override.skin and override.skin.iconSize) then
-    skin.iconSize = Round(defaultSize)
+    skin.iconSize = Round(defaultSize or SPECIAL_BAR_SIZES[barKey])
   end
 
   return skin
+end
+
+-- barKey may be "shared", which has no overrides and returns the shared appearance.
+function Core:GetBarSkin(barKey)
+  if SPECIAL_BAR_SIZES[barKey] then
+    return self:GetSpecialSkin(barKey)
+  end
+  return self:GetEffectiveSkin(barKey)
+end
+
+function Core:GetSkinFieldRange(field, barKey)
+  local definition = self.SKIN_FIELDS[field]
+  local minimum = SPECIAL_BAR_SIZES[barKey] and definition.specialMin or definition.min
+  local maximum = barKey == "pet" and definition.petMax or definition.max
+  return minimum, maximum
 end
 
 local function HideRegion(region)
@@ -443,10 +510,20 @@ local function StyleManagedEquippedBorder(button, icon)
 end
 
 local TEXT_REGIONS = {
-  hotkey = { region = "HotKey", visible = "showHotkeyText", point = "TOPRIGHT", x = -2, y = -2 },
-  charge = { region = "Count", visible = "showChargeText", point = "BOTTOMRIGHT", x = -2, y = 2 },
-  macro = { region = "Name", visible = "showMacroText", point = "BOTTOM", x = 0, y = 2 },
+  hotkey = { region = "HotKey", point = "TOPRIGHT", x = -2, y = -2 },
+  charge = { region = "Count", point = "BOTTOMRIGHT", x = -2, y = 2 },
+  macro = { region = "Name", point = "BOTTOM", x = 0, y = 2 },
 }
+
+function Core:ApplyTextColor(button, skin, role)
+  local text = button[TEXT_REGIONS[role].region]
+  local color = skin[role .. "FontColor"]
+  if role == "hotkey" and button.__puiOutOfRange then
+    color = OUT_OF_RANGE_COLOR
+  end
+  text:SetTextColor(unpack(color))
+  text:SetAlpha(skin[self.TEXT_VISIBILITY_FIELDS[role]] and 1 or 0)
+end
 
 function Core:ApplyAuxiliaryFonts(button, skin, changes)
   for role, definition in pairs(TEXT_REGIONS) do
@@ -456,10 +533,9 @@ function Core:ApplyAuxiliaryFonts(button, skin, changes)
       if not changes or change.font then
         Theme.SetRuntimeFont(text, ns.OptionsUtil.FetchFontPath(skin[role .. "FontFace"]),
           Theme.ResolveFontSize(Clamp(skin[role .. "FontSize"], 6, 72), "actionBars"), skin[role .. "FontOutline"])
-        text:SetTextColor(unpack(skin[role .. "FontColor"]))
-      end
-      if not changes or change.visibility then
-        text:SetAlpha(skin[definition.visible] and 1 or 0)
+        self:ApplyTextColor(button, skin, role)
+      elseif change.visibility then
+        text:SetAlpha(skin[self.TEXT_VISIBILITY_FIELDS[role]] and 1 or 0)
       end
       if not changes then
         text:ClearAllPoints()
@@ -485,8 +561,7 @@ function Core:RefreshOptionState(flags, barKey)
   for _, bar in pairs(self.bars) do
     local key = bar.dbKey
     if (not barKey or key == barKey) and (STANDARD_BAR_KEYS[key] or key == "pet" or key == "stance") then
-      local skin = STANDARD_BAR_KEYS[key] and self:GetEffectiveSkin(key)
-        or self:GetSpecialSkin(key, bar.defaultSize)
+      local skin = self:GetBarSkin(key)
       if flags.backdrop then
         if STANDARD_BAR_KEYS[key] then self.subsystems.standard:RefreshLayout(key)
         elseif key == "pet" then self.subsystems.pet:RefreshLayout()
@@ -644,9 +719,6 @@ function Core:CreateBar(key, frameName, moverKey, label, defaultPoint, dbKey, pa
   frame:SetFrameLevel(1)
   frame:SetClampedToScreen(true)
   frame.actionButtons = {}
-  frame:SetAttributeNoHandler("_onstate-pui-empower", [[
-    self:ChildUpdate("pui-empower", "")
-  ]])
 
   local bar = {
     key = key,
@@ -670,9 +742,8 @@ function Core:IsBarEnabled(bar)
   return bar.enabled ~= false
 end
 
-function Core:LayoutButtons(bar, skin, buttonCount, perRow)
-  local frame = bar.frame
-  local buttons = bar.buttons
+-- Sizes the frame and places the first buttonCount buttons, for live bars and the settings preview.
+function Core:PlaceButtons(frame, buttons, skin, buttonCount, perRow)
   local size = skin.iconSize
   local spacing = skin.iconSpacing
   local paddingX = skin.showBarBackground and Round(PADDING_X) or 0
@@ -698,6 +769,17 @@ function Core:LayoutButtons(bar, skin, buttonCount, perRow)
         paddingX + (column * (size + spacing)),
         -paddingY - (row * (size + spacing))
       )
+    end
+  end
+
+  return count, width, height
+end
+
+function Core:LayoutButtons(bar, skin, buttonCount, perRow)
+  local count = self:PlaceButtons(bar.frame, bar.buttons, skin, buttonCount, perRow)
+
+  for index, button in ipairs(bar.buttons) do
+    if index <= count then
       button:SetAttribute("statehidden", nil)
       button:Show()
     else
@@ -905,166 +987,33 @@ function Core:RegisterMover(bar)
 
   local function BuildQuickSettings()
     local db = self:GetDB()
-    local skin = self:GetEffectiveSkin(barKey)
+    local isStandard = STANDARD_BAR_KEYS[barKey]
+    local isPet = barKey == "pet"
+    local controls = {}
 
-    local controls = {
-      {
-        type = "slider",
-        label = "Button size",
-        min = 16,
-        max = 96,
-        step = 1,
-        get = function() return skin.iconSize end,
-        set = function(value)
-          GetCustomSkin().iconSize = Round(value)
-          Refresh({ layout = true, skin = true })
-        end,
-      },
-      {
-        type = "slider",
-        label = "Border size",
-        min = 0,
-        max = 10,
-        step = 1,
-        get = function() return skin.borderSize end,
-        set = function(value)
-          GetCustomSkin().borderSize = value
-          Refresh({ skin = true })
-        end,
-      },
-      {
-        type = "toggle",
-        label = "Show on mouseover",
-        get = function() return skin.fadeOutEnabled end,
-        set = function(value)
-          GetCustomSkin().fadeOutEnabled = value == true
-          Refresh({ alpha = true })
-        end,
-      },
-      {
-        type = "slider",
-        label = "Hidden opacity",
-        min = 0,
-        max = 1,
-        step = 0.05,
-        get = function() return skin.fadeOutAlpha end,
-        set = function(value)
-          GetCustomSkin().fadeOutAlpha = value
-          Refresh({ alpha = true })
-        end,
-      },
-      {
-        type = "slider",
-        label = "Fade-out time",
-        min = 0,
-        max = 10,
-        step = 0.5,
-        get = function() return skin.fadeOutDuration end,
-        set = function(value)
-          GetCustomSkin().fadeOutDuration = value
-          Refresh({ alpha = true })
-        end,
-      },
-      {
-        type = "toggle",
-        label = "Show keybinds",
-        get = function() return skin.showHotkeyText end,
-        set = function(value)
-          GetCustomSkin().showHotkeyText = value == true
-          Refresh({ text = { hotkey = { visibility = true } } })
-        end,
-      },
-      {
-        type = "slider",
-        label = "Keybind font size",
-        min = 6,
-        max = 36,
-        step = 1,
-        get = function() return skin.hotkeyFontSize end,
-        set = function(value)
-          GetCustomSkin().hotkeyFontSize = Round(value)
-          Refresh({ text = { hotkey = { font = true } } })
-        end,
-      },
-      {
-        type = "toggle",
-        label = "Show macro text",
-        get = function() return skin.showMacroText end,
-        set = function(value)
-          GetCustomSkin().showMacroText = value == true
-          Refresh({ text = { macro = { visibility = true } } })
-        end,
-      },
-      {
-        type = "slider",
-        label = "Macro font size",
-        min = 6,
-        max = 36,
-        step = 1,
-        get = function() return skin.macroFontSize end,
-        set = function(value)
-          GetCustomSkin().macroFontSize = Round(value)
-          Refresh({ text = { macro = { font = true } } })
-        end,
-      },
-      {
-        type = "slider",
-        label = "Stack font size",
-        min = 6,
-        max = 36,
-        step = 1,
-        get = function() return skin.chargeFontSize end,
-        set = function(value)
-          GetCustomSkin().chargeFontSize = Round(value)
-          Refresh({ text = { charge = { font = true } } })
-        end,
-      },
-    }
+    local function Add(control)
+      controls[#controls + 1] = control
+    end
 
-    if STANDARD_BAR_KEYS[barKey] or barKey == "pet" then
-      table.insert(controls, 2, {
-        type = "slider",
-        label = barKey == "pet" and "Number of buttons" or "Buttons per bar",
-        min = 1,
-        max = barKey == "pet" and #bar.buttons or 12,
-        step = 1,
-        get = function()
-          if barKey == "pet" then
-            return db.bars.pet.buttonCount
-          end
-          return skin.iconsPerBar
-        end,
+    local function AddField(field)
+      local definition = self.SKIN_FIELDS[field]
+      local minimum, maximum = self:GetSkinFieldRange(field, barKey)
+      Add({
+        type = definition.type == "range" and "slider" or "toggle",
+        label = definition.quickName or definition.name,
+        min = minimum,
+        max = maximum,
+        step = definition.step,
+        get = function() return self:GetBarSkin(barKey)[field] end,
         set = function(value)
-          if barKey == "pet" then
-            db.bars.pet.buttonCount = Round(value)
-            Refresh({ layout = true, visibility = true })
-            return
-          end
-
-          GetCustomSkin().iconsPerBar = value
-          Addon:ApplyOptionsChange("ActionBars", {
-            bars = {
-              [barKey] = { layout = true },
-            },
-          })
-        end,
-      })
-      table.insert(controls, 3, {
-        type = "slider",
-        label = "Buttons per row",
-        min = 1,
-        max = #bar.buttons,
-        step = 1,
-        get = function() return skin.iconsPerRow end,
-        set = function(value)
-          GetCustomSkin().iconsPerRow = Round(value)
-          Refresh({ layout = true })
+          GetCustomSkin()[field] = value
+          Refresh(CopyTable(definition.flags))
         end,
       })
     end
 
-    if STANDARD_BAR_KEYS[barKey] then
-      table.insert(controls, 1, {
+    if isStandard and barKey ~= "1" then
+      Add({
         type = "toggle",
         label = "Show bar",
         get = function() return db.bars[barKey].enabled ~= false end,
@@ -1073,6 +1022,51 @@ function Core:RegisterMover(bar)
           Refresh({ visibility = true })
         end,
       })
+    end
+
+    -- Blizzard sets the size of the extra action and zone ability buttons.
+    if isStandard or SPECIAL_BAR_SIZES[barKey] then
+      AddField("iconSize")
+    end
+
+    if isPet then
+      Add({
+        type = "slider",
+        label = "Buttons per bar",
+        min = 1,
+        max = 10,
+        step = 1,
+        get = function() return db.bars.pet.buttonCount end,
+        set = function(value)
+          value = Round(value)
+          if db.bars.pet.buttonCount ~= value then
+            db.bars.pet.buttonCount = value
+            Refresh({ full = true })
+          end
+        end,
+      })
+    elseif isStandard then
+      AddField("iconsPerBar")
+    end
+
+    if isStandard or isPet then
+      AddField("iconsPerRow")
+    end
+
+    AddField("borderSize")
+
+    if isStandard or isPet or barKey == "stance" then
+      AddField("fadeOutEnabled")
+      AddField("fadeOutAlpha")
+      AddField("fadeOutDuration")
+      AddField("showHotkeyText")
+      AddField("hotkeyFontSize")
+    end
+
+    if isStandard then
+      AddField("showMacroText")
+      AddField("macroFontSize")
+      AddField("chargeFontSize")
     end
 
     return {
@@ -1232,7 +1226,7 @@ function Core:BindButtonKeys(bar, button, bindingAction, mouseButton)
   end
 end
 
-local function GetAuxiliaryHotkey(button)
+local function GetButtonHotkey(button)
   for _, binding in ipairs(button.__puiBindings) do
     local key = GetBindingKey(binding)
     if key then
@@ -1242,13 +1236,13 @@ local function GetAuxiliaryHotkey(button)
   return nil
 end
 
-local function UpdateAuxiliaryHotkey(button)
-  local key = GetAuxiliaryHotkey(button)
+local function UpdateButtonHotkey(button)
+  local key = GetButtonHotkey(button)
   button.HotKey:SetText(key or "")
   button.HotKey:SetShown(key ~= nil and key ~= "")
 end
 
-local function GetAuxiliaryBindings(button)
+local function GetButtonBindings(button)
   local names = {}
   for _, binding in ipairs(button.__puiBindings) do
     for index = 1, select("#", GetBindingKey(binding)) do
@@ -1261,11 +1255,11 @@ local function GetAuxiliaryBindings(button)
   return table.concat(names, ", ")
 end
 
-local function SetAuxiliaryKey(button, key)
+local function SetButtonKey(button, key)
   SetBinding(key, button.__puiBindings[1])
 end
 
-local function ClearAuxiliaryBindings(button)
+local function ClearButtonBindings(button)
   for _, binding in ipairs(button.__puiBindings) do
     local key = GetBindingKey(binding)
     while key do
@@ -1286,16 +1280,21 @@ local function OnAuxiliaryButtonEnter(button, ...)
   Core.LibKeyBound:Set(button)
 end
 
+-- The first binding receives keys that are set in keybind mode.
+function Core:SetButtonBindings(button, ...)
+  button.__puiBindings = { ... }
+  button.UpdateHotkeys = UpdateButtonHotkey
+  button.GetHotkey = GetButtonHotkey
+  button.GetBindings = GetButtonBindings
+  button.SetKey = SetButtonKey
+  button.ClearBindings = ClearButtonBindings
+end
+
 -- Pet and stance buttons answer to Blizzard's own binding and to a click binding on the button itself.
 function Core:AttachAuxiliaryBindings(button, bindingAction)
-  button.__puiBindings = { bindingAction, "CLICK " .. button:GetName() .. ":LeftButton" }
+  self:SetButtonBindings(button, bindingAction, "CLICK " .. button:GetName() .. ":LeftButton")
   button.__puiOriginalOnEnter = button:GetScript("OnEnter")
   button:SetScript("OnEnter", OnAuxiliaryButtonEnter)
-  button.UpdateHotkeys = UpdateAuxiliaryHotkey
-  button.GetHotkey = GetAuxiliaryHotkey
-  button.GetBindings = GetAuxiliaryBindings
-  button.SetKey = SetAuxiliaryKey
-  button.ClearBindings = ClearAuxiliaryBindings
 end
 
 function Core:ReassignBarBindings(bar, mapping)
@@ -1308,6 +1307,90 @@ function Core:ReassignBarBindings(bar, mapping)
   for index, button in ipairs(bar.buttons) do
     self:BindButtonKeys(bar, button, mapping:format(index), "PUI_Keybind")
   end
+end
+
+-- One frame runs the queued OnFrameUpdate of every owner, in the order they were registered.
+function Core:RegisterFrameUpdates(owner)
+  self.frameUpdateOwners[#self.frameUpdateOwners + 1] = owner
+end
+
+function Core:QueueFrameUpdate(owner)
+  self.pendingFrameUpdates[owner] = true
+  self.frameUpdateFrame:Show()
+end
+
+function Core:CancelFrameUpdate(owner)
+  self.pendingFrameUpdates[owner] = nil
+end
+
+local function RunFrameUpdates(frame)
+  frame:Hide()
+
+  local pending = Core.pendingFrameUpdates
+  for _, owner in ipairs(Core.frameUpdateOwners) do
+    if pending[owner] then
+      pending[owner] = nil
+      owner:OnFrameUpdate()
+    end
+  end
+end
+
+-- Changing several keys at once sends one event per key.
+function Core:OnFrameUpdate()
+  self:UpdateBindings()
+end
+
+-- Shared by the pet and stance bars, which set barKey and create their own bar.
+local AuxiliaryBarMixin = {}
+Core.AuxiliaryBarMixin = AuxiliaryBarMixin
+
+function AuxiliaryBarMixin:RefreshFonts()
+  if not self.bar then return end
+  local skin = Core:GetSpecialSkin(self.barKey)
+  for _, button in ipairs(self.bar.buttons) do
+    Core:ApplyAuxiliaryFonts(button, skin)
+    Core:ApplyButtonCooldownAppearance(button, skin)
+  end
+end
+
+function AuxiliaryBarMixin:RefreshSkin()
+  if not self.bar then return end
+  local skin = Core:GetSpecialSkin(self.barKey)
+  for _, button in ipairs(self.bar.buttons) do
+    Core:ApplyButtonAppearance(button, skin)
+  end
+  Core:ApplyBackdrop(self.bar, skin)
+end
+
+function AuxiliaryBarMixin:RefreshAlpha()
+  if self.bar then
+    Core:RefreshBarAlpha(self.bar, false)
+  end
+end
+
+function AuxiliaryBarMixin:Refresh(flags)
+  if InCombatLockdown() then
+    Core:QueueRefresh(flags)
+    return
+  end
+
+  if flags.full then self:RefreshFull(); return end
+  if flags.cvars and self.RefreshRuntimeConfig then self:RefreshRuntimeConfig() end
+  if flags.fonts then self:RefreshFonts() end
+  if flags.skin then self:RefreshSkin() end
+  if flags.layout then self:RefreshLayout() end
+  if flags.visibility then self:RefreshVisibility() end
+  if flags.alpha then self:RefreshAlpha() end
+  if flags.bindings then self:UpdateBindings() end
+end
+
+function AuxiliaryBarMixin:HideBar()
+  local bar = self.bar
+  if not bar then return end
+  ClearOverrideBindings(bar.frame)
+  UnregisterStateDriver(bar.frame, "visibility")
+  bar.visibilityDriver = nil
+  bar.frame:Hide()
 end
 
 function Core:RegisterSubsystem(key, subsystem)
@@ -1873,7 +1956,7 @@ function Core:DispatchEvent(event)
   end
 
   if event == "UPDATE_BINDINGS" or event == "GAME_PAD_ACTIVE_CHANGED" then
-    self:UpdateBindings()
+    self:QueueFrameUpdate(self)
     return
   end
 
@@ -1936,6 +2019,7 @@ function ActionBar:OnDisable()
   self:UnregisterAllEvents()
   FrameScale:UnregisterScaleListener(ActionBarScaleChanged)
 
+  Core:CancelFrameUpdate(Core)
   Core:DisableAll()
   ns.ActionButtonEngine:Disable()
 
@@ -1954,6 +2038,13 @@ function ActionBar:OnDisable()
   end
 end
 
+RunFrameUpdates = P:Def("Core:RunFrameUpdates", RunFrameUpdates)
+
+Core.frameUpdateFrame = CreateFrame("Frame")
+Core.frameUpdateFrame:Hide()
+Core.frameUpdateFrame:SetScript("OnUpdate", RunFrameUpdates)
+Core:RegisterFrameUpdates(Core)
+
 Core.GetDB = P:Def("Core:GetDB", Core.GetDB)
 Core.ShouldShowActionTooltip = P:Def("Core:ShouldShowActionTooltip", Core.ShouldShowActionTooltip)
 Core.PrepareProfile = P:Def("Core:PrepareProfile", Core.PrepareProfile)
@@ -1962,6 +2053,8 @@ Core.InvalidateCaches = P:Def("Core:InvalidateCaches", Core.InvalidateCaches)
 Core.InvalidateBarCache = P:Def("Core:InvalidateBarCache", Core.InvalidateBarCache)
 Core.GetEffectiveSkin = P:Def("Core:GetEffectiveSkin", Core.GetEffectiveSkin)
 Core.GetSpecialSkin = P:Def("Core:GetSpecialSkin", Core.GetSpecialSkin)
+Core.GetBarSkin = P:Def("Core:GetBarSkin", Core.GetBarSkin)
+Core.ApplyTextColor = P:Def("Core:ApplyTextColor", Core.ApplyTextColor)
 Core.ApplyAuxiliaryFonts = P:Def("Core:ApplyAuxiliaryFonts", Core.ApplyAuxiliaryFonts)
 Core.QueueCooldownFont = P:Def("Core:QueueCooldownFont", Core.QueueCooldownFont)
 Core.RefreshOptionState = P:Def("Core:RefreshOptionState", Core.RefreshOptionState)
@@ -1970,6 +2063,7 @@ Core.ApplyButtonCooldownAppearance = P:Def("Core:ApplyButtonCooldownAppearance",
 Core.ApplyButtonAppearance = P:Def("Core:ApplyButtonAppearance", Core.ApplyButtonAppearance)
 Core.CreateBar = P:Def("Core:CreateBar", Core.CreateBar)
 Core.IsBarEnabled = P:Def("Core:IsBarEnabled", Core.IsBarEnabled)
+Core.PlaceButtons = P:Def("Core:PlaceButtons", Core.PlaceButtons)
 Core.LayoutButtons = P:Def("Core:LayoutButtons", Core.LayoutButtons)
 Core.ApplyBackdrop = P:Def("Core:ApplyBackdrop", Core.ApplyBackdrop)
 Core.GetMoverOptionsString = P:Def("Core:GetMoverOptionsString", Core.GetMoverOptionsString)
@@ -1981,12 +2075,13 @@ Core.SaveMoverPosition = P:Def("Core:SaveMoverPosition", Core.SaveMoverPosition)
 Core.RegisterMover = P:Def("Core:RegisterMover", Core.RegisterMover)
 Core.SetBarVisibilityDriver = P:Def("Core:SetBarVisibilityDriver", Core.SetBarVisibilityDriver)
 Core.BindButtonKeys = P:Def("Core:BindButtonKeys", Core.BindButtonKeys)
+Core.SetButtonBindings = P:Def("Core:SetButtonBindings", Core.SetButtonBindings)
 Core.AttachAuxiliaryBindings = P:Def("Core:AttachAuxiliaryBindings", Core.AttachAuxiliaryBindings)
-GetAuxiliaryHotkey = P:Def("GetAuxiliaryHotkey", GetAuxiliaryHotkey)
-UpdateAuxiliaryHotkey = P:Def("UpdateAuxiliaryHotkey", UpdateAuxiliaryHotkey)
-GetAuxiliaryBindings = P:Def("GetAuxiliaryBindings", GetAuxiliaryBindings)
-SetAuxiliaryKey = P:Def("SetAuxiliaryKey", SetAuxiliaryKey)
-ClearAuxiliaryBindings = P:Def("ClearAuxiliaryBindings", ClearAuxiliaryBindings)
+GetButtonHotkey = P:Def("GetButtonHotkey", GetButtonHotkey)
+UpdateButtonHotkey = P:Def("UpdateButtonHotkey", UpdateButtonHotkey)
+GetButtonBindings = P:Def("GetButtonBindings", GetButtonBindings)
+SetButtonKey = P:Def("SetButtonKey", SetButtonKey)
+ClearButtonBindings = P:Def("ClearButtonBindings", ClearButtonBindings)
 OnAuxiliaryButtonEnter = P:Def("OnAuxiliaryButtonEnter", OnAuxiliaryButtonEnter)
 Core.ReassignBarBindings = P:Def("Core:ReassignBarBindings", Core.ReassignBarBindings)
 Core.RegisterSubsystem = P:Def("Core:RegisterSubsystem", Core.RegisterSubsystem)
@@ -2038,5 +2133,3 @@ SnapActionBarAnchorOffset = P:Def("SnapActionBarAnchorOffset", SnapActionBarAnch
 SnapActionBarPoint = P:Def("SnapActionBarPoint", SnapActionBarPoint)
 ActionBarScaleChanged = P:Def("ActionBarScaleChanged", ActionBarScaleChanged)
 
-Core.PADDING_X = PADDING_X
-Core.PADDING_Y = PADDING_Y

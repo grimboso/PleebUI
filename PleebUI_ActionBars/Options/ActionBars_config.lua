@@ -23,202 +23,31 @@ local TOOLTIP_MODE_VALUES = {
   disabled = "Never",
 }
 
-local function _GetBarConfig(db, key)
-  db.overrides[key] = db.overrides[key] or {}
-  db.overrides[key].skin = db.overrides[key].skin or {}
-
-  return db.bars[key], db.overrides[key]
-end
-
 local function ActionBarsOptionsProvider(Addon)
   local provider = {}
 
-  local function _AB_MakeOutlineValues()
-    local STANDARD_OUTLINE_KEY = ns.Theme.STANDARD_OUTLINE_KEY
-    return OptionsUtil.BuildOutlineValues(true, "Use global outline", STANDARD_OUTLINE_KEY), STANDARD_OUTLINE_KEY
-  end
-
-  local MarkDirtyFromOptions
-  local MarkBarDirtyFromOptions
-
-  local function _AB_MakeFontGroup(name, skinTable, baseSkin, prefix, orderBase, disabledFn, barKey)
-    local ThemeObj = ns.Theme
-    local outlineValues, STANDARD_OUTLINE_KEY = _AB_MakeOutlineValues()
-    local fontValues = OptionsUtil.BuildFontValues()
-
-    local faceKey      = prefix .. "FontFace"
-    local useGlobalKey = prefix .. "UseGlobalFont"
-    local sizeKey      = prefix .. "FontSize"
-    local outlineKey   = prefix .. "FontOutline"
-    local colorKey     = prefix .. "FontColor"
-
-    local visibilityKeys = {
-      hotkey = "showHotkeyText",
-      macro = "showMacroText",
-      charge = "showChargeText",
-      cooldown = "showCooldownText",
-    }
-    local visibilityKey = visibilityKeys[prefix]
-
-    local function GetDisplayField(field)
-      if barKey then
-        local _, override = _GetBarConfig(Core:GetDB(), barKey)
-        if override.useCustom ~= true then
-          return baseSkin[field]
-        end
-      end
-
-      local value = skinTable[field]
-      if value ~= nil then
-        return value
-      end
-
-      return baseSkin[field]
+  -- A scope is the shared page or one bar. Every appearance setting on its pages is built from Core.SKIN_FIELDS.
+  local function CreateScope(db, barKey)
+    if not barKey then
+      return { skin = db.skin, skinKey = "shared" }
     end
 
-    local function TextStyleDisabled()
-      return (disabledFn and disabledFn()) or GetDisplayField(visibilityKey) == false
-    end
-
-    local function MarkTextDirty(property)
-      local flags = { text = { [prefix] = { [property] = true } } }
-      if barKey then
-        MarkBarDirtyFromOptions(barKey, flags)
-      else
-        if prefix == "cooldown" and property == "visibility" then flags.countdown = true end
-        MarkDirtyFromOptions(flags)
-      end
-    end
-
-    MarkTextDirty = P:Def("MarkTextDirty", MarkTextDirty)
-
+    db.overrides[barKey] = db.overrides[barKey] or {}
+    local override = db.overrides[barKey]
+    override.skin = override.skin or {}
     return {
-      type = "group",
-      name = name,
-      inline = true,
-      order = orderBase,
-      disabled = disabledFn,
-      args = {
-        showText = {
-          type = "toggle",
-          name = "Show text",
-          desc = not barKey and prefix == "cooldown"
-            and "Show cooldown numbers on action buttons and turn on WoW's cooldown numbers."
-            or nil,
-          order = 5,
-          get = function()
-            return GetDisplayField(visibilityKey) ~= false
-          end,
-          set = function(_, value)
-            skinTable[visibilityKey] = value == true
-            if not barKey and prefix == "cooldown" then
-              Core:GetDB().countdownForCooldowns = value == true
-            end
-            MarkTextDirty("visibility")
-          end,
-        },
-        useGlobalFont = {
-          type = "toggle",
-          name = "Use global font",
-          order = 10,
-          disabled = TextStyleDisabled,
-          get = function()
-            local flag = GetDisplayField(useGlobalKey)
-            if flag ~= nil then
-              return flag == true
-            end
-            local v = GetDisplayField(faceKey)
-            return not (type(v) == "string" and v ~= "")
-          end,
-          set = function(_, v)
-            skinTable[useGlobalKey] = v
-            MarkTextDirty("font")
-          end,
-        },
-        fontFace = {
-          type = "select",
-          dialogControl = "LSM30_Font",
-          name = "Font",
-          values = fontValues,
-          order = 11,
-          disabled = function()
-            if TextStyleDisabled() then return true end
-            local flag = GetDisplayField(useGlobalKey)
-            if flag ~= nil then
-              return flag == true
-            end
-            local v = GetDisplayField(faceKey)
-            return not (type(v) == "string" and v ~= "")
-          end,
-          get = function()
-            return OptionsUtil.ResolveFontKey(
-              GetDisplayField(faceKey),
-              GetDisplayField(useGlobalKey)
-            )
-          end,
-          set = function(_, v)
-            skinTable[faceKey] = v
-            skinTable[useGlobalKey] = false
-            MarkTextDirty("font")
-          end,
-        },
-        fontSize = {
-          type = "range",
-          name = "Font size",
-          min = 6,
-          max = 36,
-          step = 1,
-          order = 20,
-          disabled = TextStyleDisabled,
-          get = function()
-            return GetDisplayField(sizeKey)
-          end,
-          set = function(_, v)
-            skinTable[sizeKey] = v
-            MarkTextDirty("font")
-          end,
-        },
-        fontOutline = {
-          type = "select",
-          name = "Font outline",
-          values = outlineValues,
-          order = 30,
-          disabled = TextStyleDisabled,
-          get = function()
-            local cur = ThemeObj.NormalizeOutlineFlags(GetDisplayField(outlineKey))
-            if cur == nil then
-              return STANDARD_OUTLINE_KEY
-            end
-            return cur
-          end,
-          set = function(_, key)
-            if key == STANDARD_OUTLINE_KEY then
-              skinTable[outlineKey] = nil
-            else
-              skinTable[outlineKey] = ThemeObj.NormalizeOutlineFlags(key)
-            end
-            MarkTextDirty("font")
-          end,
-        },
-        fontColor = {
-          type = "color",
-          name = "Font color",
-          hasAlpha = true,
-          order = 40,
-          disabled = TextStyleDisabled,
-          get = function()
-            return unpack(GetDisplayField(colorKey) or baseSkin.fontColor)
-          end,
-          set = function(_, r, g, b, a)
-            skinTable[colorKey] = { r, g, b, a }
-            MarkTextDirty("font")
-          end,
-        },
-      },
+      barKey = barKey,
+      skinKey = barKey,
+      skin = override.skin,
+      override = override,
+      disabled = function() return override.useCustom ~= true end,
     }
   end
 
-  MarkDirtyFromOptions = function(flags)
+  local function MarkDirty(scope, flags)
+    if scope.barKey then
+      flags = { bars = { [scope.barKey] = flags } }
+    end
     Core:InvalidateCaches(flags)
     if flags.bars then
       for barKey, barFlags in pairs(flags.bars) do
@@ -228,962 +57,324 @@ local function ActionBarsOptionsProvider(Addon)
     Addon:ApplyOptionsChange("ActionBars", flags)
   end
 
-  MarkBarDirtyFromOptions = function(barKey, flags)
-    MarkDirtyFromOptions({
-      bars = {
-        [barKey] = flags,
+  local function BuildSkinOption(scope, field, order, disabled)
+    local definition = Core.SKIN_FIELDS[field]
+    local isColor = definition.type == "color"
+    local minimum, maximum = Core:GetSkinFieldRange(field, scope.barKey)
+
+    return {
+      type = definition.type,
+      name = definition.name,
+      desc = not scope.barKey and definition.sharedDesc or definition.desc,
+      min = minimum,
+      max = maximum,
+      step = definition.step,
+      isPercent = definition.isPercent,
+      hasAlpha = isColor or nil,
+      order = order,
+      disabled = disabled or scope.disabled,
+      get = function()
+        local value = Core:GetBarSkin(scope.skinKey)[field]
+        if isColor then
+          return unpack(value)
+        end
+        return maximum and math.min(maximum, value) or value
+      end,
+      set = function(_, value, g, b, a)
+        scope.skin[field] = isColor and { value, g, b, a } or value
+        local flags = CopyTable(definition.flags)
+        if field == "showCooldownText" and not scope.barKey then
+          Core:GetDB().countdownForCooldowns = value
+          flags.countdown = true
+        end
+        MarkDirty(scope, flags)
+      end,
+    }
+  end
+
+  local function BuildTextGroup(scope, role, name, order)
+    local outlineKey = ns.Theme.STANDARD_OUTLINE_KEY
+    local faceField = role .. "FontFace"
+    local globalField = role .. "UseGlobalFont"
+    local outlineField = role .. "FontOutline"
+    local colorField = role .. "FontColor"
+    local visibleField = Core.TEXT_VISIBILITY_FIELDS[role]
+    local skin = scope.skin
+    local base = Core:GetDB().skin
+
+    -- Unset fonts, outlines and colors have a meaning of their own, so these read the saved values.
+    local function GetSaved(field)
+      if not scope.override or scope.override.useCustom == true then
+        local value = skin[field]
+        if value ~= nil then
+          return value
+        end
+      end
+      return base[field]
+    end
+
+    local function UsesGlobalFont()
+      local useGlobal = GetSaved(globalField)
+      if useGlobal ~= nil then
+        return useGlobal == true
+      end
+      local face = GetSaved(faceField)
+      return not (type(face) == "string" and face ~= "")
+    end
+
+    local function StyleDisabled()
+      return scope.disabled and scope.disabled() or GetSaved(visibleField) == false
+    end
+
+    local function MarkFontDirty()
+      MarkDirty(scope, { text = { [role] = { font = true } } })
+    end
+
+    local showText = BuildSkinOption(scope, visibleField, 5)
+    if role == "cooldown" and not scope.barKey then
+      showText.desc = "Show cooldown numbers on action buttons and turn on WoW's cooldown numbers."
+    end
+
+    return {
+      type = "group",
+      name = name,
+      inline = true,
+      order = order,
+      disabled = scope.disabled,
+      args = {
+        showText = showText,
+        useGlobalFont = {
+          type = "toggle",
+          name = "Use global font",
+          order = 10,
+          disabled = StyleDisabled,
+          get = UsesGlobalFont,
+          set = function(_, value)
+            skin[globalField] = value
+            MarkFontDirty()
+          end,
+        },
+        fontFace = {
+          type = "select",
+          dialogControl = "LSM30_Font",
+          name = "Font",
+          values = OptionsUtil.BuildFontValues(),
+          order = 11,
+          disabled = function() return StyleDisabled() or UsesGlobalFont() end,
+          get = function()
+            return OptionsUtil.ResolveFontKey(GetSaved(faceField), GetSaved(globalField))
+          end,
+          set = function(_, value)
+            skin[faceField] = value
+            skin[globalField] = false
+            MarkFontDirty()
+          end,
+        },
+        fontSize = BuildSkinOption(scope, role .. "FontSize", 20, StyleDisabled),
+        fontOutline = {
+          type = "select",
+          name = "Font outline",
+          values = OptionsUtil.BuildOutlineValues(true, "Use global outline", outlineKey),
+          order = 30,
+          disabled = StyleDisabled,
+          get = function()
+            return ns.Theme.NormalizeOutlineFlags(GetSaved(outlineField)) or outlineKey
+          end,
+          set = function(_, key)
+            if key == outlineKey then
+              skin[outlineField] = nil
+            else
+              skin[outlineField] = ns.Theme.NormalizeOutlineFlags(key)
+            end
+            MarkFontDirty()
+          end,
+        },
+        fontColor = {
+          type = "color",
+          name = "Font color",
+          hasAlpha = true,
+          order = 40,
+          disabled = StyleDisabled,
+          get = function()
+            return unpack(GetSaved(colorField) or base.fontColor)
+          end,
+          set = function(_, r, g, b, a)
+            skin[colorField] = { r, g, b, a }
+            MarkFontDirty()
+          end,
+        },
       },
+    }
+  end
+
+  local function BuildPendingCombatStatus()
+    return {
+      type = "description",
+      name = "Applies after combat — action-bar changes are waiting for combat to end.",
+      order = 1,
+      hidden = function()
+        return not (
+          InCombatLockdown()
+          and Core.combatFlushRegistered == true
+          and next(Core.pendingRefreshFlags) ~= nil
+        )
+      end,
+    }
+  end
+
+  local function BuildLayoutPage(scope)
+    local isStandard = scope.barKey ~= "pet" and scope.barKey ~= "stance"
+    local buttons = {
+      pendingCombatStatus = BuildPendingCombatStatus(),
+      iconSize = BuildSkinOption(scope, "iconSize", 10),
+      iconSpacing = BuildSkinOption(scope, "iconSpacing", 20),
+    }
+    if scope.barKey ~= "stance" then
+      buttons.iconsPerRow = BuildSkinOption(scope, "iconsPerRow", 30)
+    end
+    if isStandard then
+      buttons.iconsPerBar = BuildSkinOption(scope, "iconsPerBar", 40)
+    end
+
+    local function BackdropDisabled()
+      return scope.disabled and scope.disabled()
+        or not Core:GetBarSkin(scope.skinKey).showBarBackground
+    end
+
+    return {
+      type = "group",
+      name = "Layout and appearance",
+      order = 20,
+      arg = { puiExplicit = true },
+      args = {
+        arrangement = {
+          type = "group",
+          name = "Buttons",
+          inline = true,
+          order = 10,
+          args = buttons,
+        },
+        buttonAppearance = {
+          type = "group",
+          name = "Button border",
+          inline = true,
+          order = 20,
+          args = {
+            borderSize = BuildSkinOption(scope, "borderSize", 10),
+            borderColor = BuildSkinOption(scope, "borderColor", 20),
+          },
+        },
+        barBackdrop = {
+          type = "group",
+          name = "Bar backdrop",
+          inline = true,
+          order = 30,
+          args = {
+            showBarBackground = BuildSkinOption(scope, "showBarBackground", 10),
+            frameBgColor = BuildSkinOption(scope, "frameBgColor", 20, BackdropDisabled),
+            frameBorderSize = BuildSkinOption(scope, "frameBorderSize", 30, BackdropDisabled),
+            frameBorderColor = BuildSkinOption(scope, "frameBorderColor", 40, BackdropDisabled),
+          },
+        },
+      },
+    }
+  end
+
+  local function BuildFadeArgs(scope)
+    local function FadeDisabled()
+      return scope.disabled and scope.disabled()
+        or not Core:GetBarSkin(scope.skinKey).fadeOutEnabled
+    end
+
+    return {
+      alpha = BuildSkinOption(scope, "alpha", 10),
+      fadeOutEnabled = BuildSkinOption(scope, "fadeOutEnabled", 20),
+      fadeOutAlpha = BuildSkinOption(scope, "fadeOutAlpha", 30, FadeDisabled),
+      fadeOutDuration = BuildSkinOption(scope, "fadeOutDuration", 40, FadeDisabled),
+    }
+  end
+
+  local function BuildTextPage(scope, order)
+    local args = {
+      pendingCombatStatus = BuildPendingCombatStatus(),
+      hotkey = BuildTextGroup(scope, "hotkey", "Keybinds", 10),
+      cooldown = BuildTextGroup(scope, "cooldown", "Countdown", 40),
+    }
+    if scope.barKey ~= "pet" and scope.barKey ~= "stance" then
+      args.macro = BuildTextGroup(scope, "macro", "Macro name", 20)
+      args.charge = BuildTextGroup(scope, "charge", "Counts", 30)
+    end
+    return { type = "group", name = "Text", order = order, args = args }
+  end
+
+  local function BuildCommonSettings(layoutPage)
+    return ns.OptionsSchema.BuildCommonSettings(layoutPage, {
+      { path = { "arrangement", "iconSize" }, label = "Button size" },
+      { path = { "arrangement", "iconSpacing" }, label = "Button spacing" },
     })
   end
 
-  _AB_MakeOutlineValues = P:Def("_AB_MakeOutlineValues", _AB_MakeOutlineValues)
-  _AB_MakeFontGroup = P:Def("_AB_MakeFontGroup", _AB_MakeFontGroup)
-  MarkDirtyFromOptions = P:Def("MarkDirtyFromOptions", MarkDirtyFromOptions)
-  MarkBarDirtyFromOptions = P:Def("MarkBarDirtyFromOptions", MarkBarDirtyFromOptions)
+  local function AddCustomizationControls(args, scope)
+    local override = scope.override
 
-  function provider:GetOptions()
-    local db = Core:GetDB()
-    local skin = db.skin
-
-
-    local tabs = {
-      general = {
-        type = "group",
-        name = "Shared settings",
-        order = 10,
-        childGroups = "tree",
-        args = {
-          behavior = {
-            type = "group",
-            name = "Behaviour",
-            order = 10,
-            args = {
-              globalBehavior = {
-                type = "group",
-                name = "Button behaviour",
-                inline = true,
-                order = 10,
-                args = {
-                  lockActionBars = {
-                    type = "toggle",
-                    name = "Lock action bars",
-                    order = 10,
-                    get = function() return db.lockActionBars ~= false end,
-                    set = function(_, v) db.lockActionBars = v; MarkDirtyFromOptions({ buttonLock = true }) end,
-                  },
-                  castOnKeyDown = {
-                    type = "toggle",
-                    name = "Cast on key down",
-                    order = 20,
-                    get = function() return db.castOnKeyDown ~= false end,
-                    set = function(_, v) db.castOnKeyDown = v; MarkDirtyFromOptions({ keyDown = true }) end,
-                  },
-                  hideUnusedButtons = {
-                    type = "toggle",
-                    name = "Hide unused action buttons",
-                    desc = "Makes empty action-button slots invisible without changing bar layout.",
-                    order = 30,
-                    get = function() return db.alwaysShowGrid == false end,
-                    set = function(_, v) db.alwaysShowGrid = v ~= true; MarkDirtyFromOptions({ grid = true }) end,
-                  },
-                  procGlowOnCooldown = {
-                    type = "toggle",
-                    name = "Allow proc glow while spell is on cooldown",
-                    desc = "When off, the glow stays hidden until the spell is ready. The global cooldown does not count.",
-                    order = 40,
-                    get = function() return db.procGlowOnCooldown == true end,
-                    set = function(_, v) db.procGlowOnCooldown = v == true; MarkDirtyFromOptions({ procGlow = true }) end,
-                  },
-                  tooltipMode = {
-                    type = "select",
-                    name = "Action button tooltips",
-                    values = TOOLTIP_MODE_VALUES,
-                    order = 50,
-                    get = function() return db.tooltipMode end,
-                    set = function(_, value)
-                      db.tooltipMode = value
-                      MarkDirtyFromOptions({ tooltips = true })
-                    end,
-                  },
-                  useBlizzardVehicleUI = {
-                    type = "toggle",
-                    name = "Use Blizzard Vehicle UI",
-                    desc = "Use Blizzard's vehicle and override bar instead of showing those actions on the primary PleebUI bar. This cannot be changed during combat or while a vehicle UI is active.",
-                    order = 60,
-                    disabled = function()
-                      return InCombatLockdown() or UnitHasVehicleUI("player")
-                    end,
-                    get = function()
-                      return db.useBlizzardVehicleUI == true
-                    end,
-                    set = function(_, value)
-                      if InCombatLockdown() or UnitHasVehicleUI("player") then
-                        return
-                      end
-                      db.useBlizzardVehicleUI = value
-                      MarkDirtyFromOptions({ full = true })
-                    end,
-                  },
-                },
-              },
-            },
-          },
-          size = {
-            type = "group",
-            name = "Bars",
-            order = 20,
-            args = {
-              layout = {
-                type = "group",
-                name = "Layout",
-                inline = true,
-                order = 30,
-                args = {
-                  iconSize = {
-                    type = "range",
-                    name = "Button size",
-                    min = 16, max = 96, step = 1,
-                    order = 10,
-                    get = function() return skin.iconSize end,
-                    set = function(_, v) skin.iconSize = v; MarkDirtyFromOptions({ layout = true }) end,
-                  },
-                  iconSpacing = {
-                    type = "range",
-                    name = "Button spacing",
-                    desc = "Space between buttons and rows.",
-                    min = 0, max = 16, step = 1,
-                    order = 20,
-                    get = function() return skin.iconSpacing end,
-                    set = function(_, v) skin.iconSpacing = v; MarkDirtyFromOptions({ layout = true }) end,
-                  },
-                  iconsPerRow = {
-                    type = "range",
-                    name = "Buttons per row",
-                    min = 1, max = 12, step = 1,
-                    order = 30,
-                    get = function() return skin.iconsPerRow end,
-                    set = function(_, v) skin.iconsPerRow = v; MarkDirtyFromOptions({ layout = true }) end,
-                  },
-                  iconsPerBar = {
-                    type = "range",
-                    name = "Buttons per bar",
-                    min = 1, max = 12, step = 1,
-                    order = 40,
-                    get = function()
-                      return skin.iconsPerBar
-                    end,
-                    set = function(_, v)
-                      skin.iconsPerBar = v
-                      MarkDirtyFromOptions({ layout = true })
-                    end,
-                  },
-                },
-              },
-            },
-          },
-          appearance = {
-            type = "group",
-            name = "Appearance",
-            order = 30,
-            args = {
-              buttonAppearance = {
-                type = "group",
-                name = "Button appearance",
-                inline = true,
-                order = 10,
-                args = {
-                  borderSize = {
-                    type = "range",
-                    name = "Icon border size",
-                    min = 0, max = 10, step = 1,
-                    order = 50,
-                    get = function() return skin.borderSize end,
-                    set = function(_, v) skin.borderSize = v; MarkDirtyFromOptions({ skin = true }) end,
-                  },
-                  borderColor = {
-                    type = "color",
-                    name = "Border color",
-                    hasAlpha = true,
-                    order = 60,
-                    get = function()
-                      return unpack(skin.borderColor)
-                    end,
-                    set = function(_, r, g, b, a)
-                      skin.borderColor = { r, g, b, a }
-                      MarkDirtyFromOptions({ skin = true })
-                    end,
-                  },
-                },
-              },
-              barBackdrop = {
-                type = "group",
-                name = "Bar backdrop",
-                inline = true,
-                order = 20,
-                args = {
-                  frameBgColor = {
-                    type = "color",
-                    name = "Backdrop color",
-                    hasAlpha = true,
-                    order = 70,
-                    get = function()
-                      return unpack(skin.frameBgColor)
-                    end,
-                    set = function(_, r, g, b, a)
-                      skin.frameBgColor = { r, g, b, a }
-                      MarkDirtyFromOptions({ skin = true })
-                    end,
-                  },
-                  showBarBackground = {
-                    type = "toggle",
-                    name = "Show backdrop",
-                    desc = "Adds padding around the buttons. Turn off to snap bars directly together.",
-                    order = 80,
-                    get = function() return skin.showBarBackground ~= false end,
-                    set = function(_, v) skin.showBarBackground = v; MarkDirtyFromOptions({ backdrop = true }) end,
-                  },
-                  frameBorderSize = {
-                    type = "range",
-                    name = "Backdrop border size",
-                    min = 0, max = 10, step = 1,
-                    order = 90,
-                    get = function() return skin.frameBorderSize end,
-                    set = function(_, v) skin.frameBorderSize = v; MarkDirtyFromOptions({ skin = true }) end,
-                  },
-                  frameBorderColor = {
-                    type = "color",
-                    name = "Backdrop border color",
-                    hasAlpha = true,
-                    order = 100,
-                    get = function()
-                      return unpack(skin.frameBorderColor)
-                    end,
-                    set = function(_, r, g, b, a)
-                      skin.frameBorderColor = { r, g, b, a }
-                      MarkDirtyFromOptions({ skin = true })
-                    end,
-                  },
-                },
-              },
-            },
-          },
-          visibility = {
-            type = "group",
-            name = "Visibility",
-            order = 40,
-            args = {
-              visibilityGroup = {
-                type = "group",
-                name = "Shared visibility",
-                inline = true,
-                order = 10,
-                args = {
-                  alpha = {
-                    type = "range",
-                    name = "Opacity",
-                    desc = "How visible the bars are normally.",
-                    min = 0, max = 1, step = 0.05, isPercent = true,
-                    order = 10,
-                    get = function()
-                      return skin.alpha
-                    end,
-                    set = function(_, v)
-                      skin.alpha = v
-                      MarkDirtyFromOptions({ alpha = true })
-                    end,
-                  },
-                  fadeOutEnabled = {
-                    type = "toggle",
-                    name = "Show on mouseover",
-                    desc = "Fade the bars until you move the mouse over them.",
-                    order = 20,
-                    get = function() return skin.fadeOutEnabled end,
-                    set = function(_, v) skin.fadeOutEnabled = v; MarkDirtyFromOptions({ alpha = true }) end,
-                  },
-                  fadeOutAlpha = {
-                    type = "range",
-                    name = "Fade-out opacity",
-                    desc = "How visible the bars are while faded.",
-                    min = 0, max = 1, step = 0.05, isPercent = true,
-                    order = 30,
-                    disabled = function() return skin.fadeOutEnabled ~= true end,
-                    get = function()
-                      return skin.fadeOutAlpha
-                    end,
-                    set = function(_, v)
-                      skin.fadeOutAlpha = v
-                      MarkDirtyFromOptions({ alpha = true })
-                    end,
-                  },
-                  fadeOutDuration = {
-                    type = "range",
-                    name = "Fade-out time (seconds)",
-                    desc = "How long the fade-out takes.",
-                    min = 0, max = 10, step = 0.5,
-                    order = 40,
-                    disabled = function() return skin.fadeOutEnabled ~= true end,
-                    get = function() return skin.fadeOutDuration end,
-                    set = function(_, v) skin.fadeOutDuration = v; MarkDirtyFromOptions({ alpha = true }) end,
-                  },
-                  spellUIForceAlpha = {
-                    type = "toggle",
-                    name = "Keep visible in Spellbook and talents",
-                    desc = "Show the bars at full alpha while the Spellbook or talents are open.",
-                    order = 50,
-                    get = function() return db.spellUIForceAlpha end,
-                    set = function(_, v) db.spellUIForceAlpha = v; MarkDirtyFromOptions({ spellUI = true }) end,
-                  },
-                },
-              },
-            },
-          },
-          fonts = {
-            type = "group",
-            name = "Text",
-            order = 50,
-            args = {
-              hotkey = _AB_MakeFontGroup("Keybind text", skin, skin, "hotkey", 10),
-              macro = _AB_MakeFontGroup("Macro text", skin, skin, "macro", 20),
-              charge = _AB_MakeFontGroup("Charge and count", skin, skin, "charge", 30),
-              cooldown = _AB_MakeFontGroup("Cooldown text", skin, skin, "cooldown", 40),
-            },
-          },
-        },
-      },
+    args.useCustom = {
+      type = "toggle",
+      name = "Customize this bar",
+      order = 10,
+      get = function() return override.useCustom == true end,
+      set = function(_, value)
+        override.useCustom = value
+        MarkDirty(scope, { skin = true, layout = true, alpha = true })
+      end,
     }
 
-    for i = 1, 12 do
-      local barKey = tostring(i)
-      local barDB, override = _GetBarConfig(db, barKey)
-      local visibility = barDB.visibility
-      local s = override.skin
-      local base = db.skin
-
-      local function MarkBarDirty(flags)
-        MarkBarDirtyFromOptions(barKey, flags)
-      end
-
-      MarkBarDirty = P:Def("MarkBarDirty", MarkBarDirty)
-
-      tabs[barKey] = {
-        type = "group",
-        name = "Bar " .. barKey,
-        order = 10 + i,
-        childGroups = "tree",
-        args = {
-          general = {
-            type = "group",
-            name = "General",
-            order = 10,
-            args = {
-              group = {
-                type = "group",
-                name = "Bar settings",
-                inline = true,
-                order = 10,
-                args = {
-                  useCustom = {
-                    type = "toggle",
-                    name = "Use custom settings",
-                    order = 10,
-                    get = function() return override.useCustom == true end,
-                    set = function(_, v) override.useCustom = v; MarkBarDirty({ skin = true, layout = true, alpha = true }) end,
-                  },
-                  flyoutDirection = {
-                    type = "select",
-                    name = "Flyout direction",
-                    values = FLYOUT_DIRECTION_VALUES,
-                    order = 50,
-                    get = function() return barDB.flyoutDirection end,
-                    set = function(_, value)
-                      barDB.flyoutDirection = value
-                      MarkBarDirty({ flyouts = true })
-                    end,
-                  },
-                  buttonOffset = {
-                    type = "range",
-                    name = "Slot offset",
-                    desc = "Shift the action slots shown by this bar. An offset of 0 starts with slot 1; an offset of 6 starts with slot 7.",
-                    min = 0, max = 11, step = 1,
-                    order = 60,
-                    get = function() return barDB.buttonOffset end,
-                    set = function(_, value)
-                      barDB.buttonOffset = value
-                      MarkBarDirty({ actions = true })
-                    end,
-                  },
-                },
-              },
-            },
-          },
-          size = {
-            type = "group",
-            name = "Layout and appearance",
-            order = 20,
-            args = {
-              layout = {
-                type = "group",
-                name = "Layout",
-                inline = true,
-                order = 10,
-                disabled = function() return override.useCustom ~= true end,
-                args = {
-                  iconSize = {
-                    type = "range",
-                    name = "Button size",
-                    min = 16, max = 96, step = 1,
-                    order = 10,
-                    set = function(_, v) s.iconSize = v; MarkBarDirty({ layout = true }) end,
-                  },
-                  iconSpacing = {
-                    type = "range",
-                    name = "Button spacing",
-                    desc = "Space between buttons and rows.",
-                    min = 0, max = 16, step = 1,
-                    order = 20,
-                    set = function(_, v) s.iconSpacing = v; MarkBarDirty({ layout = true }) end,
-                  },
-                  iconsPerRow = {
-                    type = "range",
-                    name = "Buttons per row",
-                    min = 1, max = 12, step = 1,
-                    order = 30,
-                    set = function(_, v) s.iconsPerRow = v; MarkBarDirty({ layout = true }) end,
-                  },
-                  iconsPerBar = {
-                    type = "range",
-                    name = "Buttons per bar",
-                    min = 1, max = 12, step = 1,
-                    order = 40,
-                    set = function(_, v)
-                      s.iconsPerBar = v
-                      MarkBarDirty({ layout = true })
-                    end,
-                  },
-                },
-              },
-              buttonAppearance = {
-                type = "group",
-                name = "Button appearance",
-                inline = true,
-                order = 20,
-                disabled = function() return override.useCustom ~= true end,
-                args = {
-                  borderSize = {
-                    type = "range",
-                    name = "Icon border size",
-                    min = 0, max = 10, step = 1,
-                    order = 50,
-                    set = function(_, v) s.borderSize = v; MarkBarDirty({ skin = true }) end,
-                  },
-                  borderColor = {
-                    type = "color",
-                    name = "Border color",
-                    hasAlpha = true,
-                    order = 60,
-                    set = function(_, r, g, b, a) s.borderColor = { r, g, b, a }; MarkBarDirty({ skin = true }) end,
-                  },
-                },
-              },
-              barBackdrop = {
-                type = "group",
-                name = "Bar backdrop",
-                inline = true,
-                order = 30,
-                disabled = function() return override.useCustom ~= true end,
-                args = {
-                  frameBgColor = {
-                    type = "color",
-                    name = "Backdrop color",
-                    hasAlpha = true,
-                    order = 70,
-                    set = function(_, r, g, b, a) s.frameBgColor = { r, g, b, a }; MarkBarDirty({ skin = true }) end,
-                  },
-                  frameBorderSize = {
-                    type = "range",
-                    name = "Backdrop border size",
-                    min = 0, max = 10, step = 1,
-                    order = 80,
-                    set = function(_, v) s.frameBorderSize = v; MarkBarDirty({ skin = true }) end,
-                  },
-                  frameBorderColor = {
-                    type = "color",
-                    name = "Backdrop border color",
-                    hasAlpha = true,
-                    order = 90,
-                    set = function(_, r, g, b, a) s.frameBorderColor = { r, g, b, a }; MarkBarDirty({ skin = true }) end,
-                  },
-                },
-              },
-            },
-          },
-          visibility = {
-            type = "group",
-            name = "Visibility",
-            order = 30,
-            args = {
-              conditions = {
-                type = "group",
-                name = "Show and hide conditions",
-                inline = true,
-                order = 10,
-                args = {
-                  combatVisibility = {
-                    type = "select",
-                    name = "Show bar",
-                    desc = "Choose when this bar appears. Hidden bars retain active keybinds.",
-                    order = 10,
-                    values = {
-                      always = "Always",
-                      combat = "In combat",
-                      nocombat = "Out of combat",
-                      never = "Never",
-                    },
-                    sorting = { "always", "combat", "nocombat", "never" },
-                    get = function()
-                      if visibility.alwaysHidden
-                        or (visibility.hideInCombat and visibility.hideOutOfCombat)
-                      then
-                        return "never"
-                      end
-
-                      if visibility.hideOutOfCombat then
-                        return "combat"
-                      end
-
-                      if visibility.hideInCombat then
-                        return "nocombat"
-                      end
-
-                      return "always"
-                    end,
-                    set = function(_, value)
-                      visibility.alwaysHidden = value == "never"
-                      visibility.hideInCombat = value == "nocombat"
-                      visibility.hideOutOfCombat = value == "combat"
-                      MarkBarDirty({ visibilityDriver = true })
-                    end,
-                  },
-                  hideWithPet = {
-                    type = "toggle",
-                    name = "Hide with pet",
-                    order = 40,
-                    disabled = function() return visibility.alwaysHidden == true end,
-                    get = function() return visibility.hideWithPet == true end,
-                    set = function(_, value)
-                      visibility.hideWithPet = value
-                      MarkBarDirty({ visibilityDriver = true })
-                    end,
-                  },
-                  hideWithoutPet = {
-                    type = "toggle",
-                    name = "Hide without pet",
-                    order = 50,
-                    disabled = function() return visibility.alwaysHidden == true end,
-                    get = function() return visibility.hideWithoutPet == true end,
-                    set = function(_, value)
-                      visibility.hideWithoutPet = value
-                      MarkBarDirty({ visibilityDriver = true })
-                    end,
-                  },
-                  hideWithVehicle = {
-                    type = "toggle",
-                    name = "Hide with vehicle",
-                    desc = "Hide while a vehicle unit exists. This is separate from the vehicle action UI.",
-                    order = 60,
-                    disabled = function() return visibility.alwaysHidden == true end,
-                    get = function() return visibility.hideWithVehicle == true end,
-                    set = function(_, value)
-                      visibility.hideWithVehicle = value
-                      MarkBarDirty({ visibilityDriver = true })
-                    end,
-                  },
-                  hideWithVehicleUI = {
-                    type = "toggle",
-                    name = "Hide with vehicle UI",
-                    desc = "Hide when the vehicle action interface is active.",
-                    order = 70,
-                    disabled = function() return visibility.alwaysHidden == true end,
-                    get = function() return visibility.hideWithVehicleUI == true end,
-                    set = function(_, value)
-                      visibility.hideWithVehicleUI = value
-                      MarkBarDirty({ visibilityDriver = true })
-                    end,
-                  },
-                  hideWithOverride = {
-                    type = "toggle",
-                    name = "Hide with override bar",
-                    desc = "Hide when a temporary override action bar is active.",
-                    order = 80,
-                    disabled = function() return visibility.alwaysHidden == true end,
-                    get = function() return visibility.hideWithOverride == true end,
-                    set = function(_, value)
-                      visibility.hideWithOverride = value
-                      MarkBarDirty({ visibilityDriver = true })
-                    end,
-                  },
-                  hideWithPossess = {
-                    type = "toggle",
-                    name = "Hide while possessing",
-                    desc = barKey == "1"
-                      and "The primary bar always switches to possess and temporary shapeshift actions."
-                      or nil,
-                    order = 90,
-                    disabled = function()
-                      return barKey == "1" or visibility.alwaysHidden == true
-                    end,
-                    get = function()
-                      return barKey ~= "1" and visibility.hideWithPossess == true
-                    end,
-                    set = function(_, value)
-                      visibility.hideWithPossess = value
-                      MarkBarDirty({ visibilityDriver = true })
-                    end,
-                  },
-                },
-              },
-              group = {
-                type = "group",
-                name = "Opacity and fade",
-                inline = true,
-                order = 20,
-                disabled = function() return override.useCustom ~= true end,
-                args = {
-                  alpha = {
-                    type = "range",
-                    name = "Opacity (%)",
-                    desc = "How visible this bar is normally.",
-                    min = 0, max = 1, step = 0.05, isPercent = true,
-                    order = 10,
-                    set = function(_, v)
-                      s.alpha = v
-                      MarkBarDirty({ alpha = true })
-                    end,
-                  },
-                  fadeOutEnabled = {
-                    type = "toggle",
-                    name = "Show on mouseover",
-                    desc = "Fade this bar until you move the mouse over it.",
-                    order = 20,
-                    set = function(_, v) s.fadeOutEnabled = v; MarkBarDirty({ alpha = true }) end,
-                  },
-                  fadeOutAlpha = {
-                    type = "range",
-                    name = "Fade-out opacity",
-                    desc = "How visible this bar is while faded.",
-                    min = 0, max = 1, step = 0.05, isPercent = true,
-                    order = 30,
-                    disabled = function()
-                      if override.useCustom ~= true then return true end
-                      local enabled = s.fadeOutEnabled
-                      if enabled == nil then enabled = base.fadeOutEnabled == true end
-                      return enabled ~= true
-                    end,
-                    set = function(_, v)
-                      s.fadeOutAlpha = v
-                      MarkBarDirty({ alpha = true })
-                    end,
-                  },
-                  fadeOutDuration = {
-                    type = "range",
-                    name = "Fade-out time (seconds)",
-                    desc = "How long the fade-out takes.",
-                    min = 0, max = 10, step = 0.5,
-                    order = 40,
-                    disabled = function()
-                      if override.useCustom ~= true then return true end
-                      local enabled = s.fadeOutEnabled
-                      if enabled == nil then enabled = base.fadeOutEnabled == true end
-                      return enabled ~= true
-                    end,
-                    set = function(_, v) s.fadeOutDuration = v; MarkBarDirty({ alpha = true }) end,
-                  },
-                },
-              },
-            },
-          },
-          fonts = {
-            type = "group",
-            name = "Text",
-            order = 40,
-            args = {
-              hotkey = _AB_MakeFontGroup("Keybind text", s, base, "hotkey", 10, function() return override.useCustom ~= true end, barKey),
-              macro = _AB_MakeFontGroup("Macro text", s, base, "macro", 20, function() return override.useCustom ~= true end, barKey),
-              charge = _AB_MakeFontGroup("Charge and count", s, base, "charge", 30, function() return override.useCustom ~= true end, barKey),
-              cooldown = _AB_MakeFontGroup("Cooldown text", s, base, "cooldown", 40, function() return override.useCustom ~= true end, barKey),
-            },
-          },
-        },
-      }
-    end
-
-    tabs.special = {
-      type = "group",
-      name = "Special bars",
-      order = 99,
-      childGroups = "tree",
-      args = {
-        pet = {
-          type = "group",
-          name = "Pet bar",
-          order = 10,
-          args = {},
-        },
-        stance = {
-          type = "group",
-          name = "Stance bar",
-          order = 20,
-          args = {},
-        },
-      },
+    args.sharedStatus = {
+      type = "description",
+      name = function()
+        if override.useCustom == true then
+          return "Using custom settings for this bar."
+        end
+        return "Using Action Bars / Shared settings. Enable Customize this bar to change this bar separately."
+      end,
+      order = 15,
     }
 
-    local function AddSpecialArgs(node, specialKey)
-      local barConfig, override = _GetBarConfig(db, specialKey)
-      local s = override.skin
-      local base = db.skin
+    args.resetShared = {
+      type = "execute",
+      name = "Reset bar overrides",
+      confirm = true,
+      confirmText = "Clear this bar's layout, appearance, text, opacity and fade overrides and use Shared settings? Actions, keybinds, position and show/hide conditions stay unchanged.",
+      desc = "Clears this bar's layout, appearance, text, opacity and fade overrides and uses Shared settings. Actions, keybinds, position and show/hide conditions stay unchanged.",
+      order = 16,
+      disabled = function()
+        return override.useCustom ~= true and next(scope.skin) == nil
+      end,
+      func = function()
+        wipe(scope.skin)
+        override.useCustom = false
+        MarkDirty(scope, { skin = true, layout = true, alpha = true })
+      end,
+    }
+  end
 
-      local function MarkSpecialDirty(flags)
-        MarkBarDirtyFromOptions(specialKey, flags)
-      end
+  local function BuildSharedPage(db)
+    local scope = CreateScope(db)
+    local layout = BuildLayoutPage(scope)
 
-      MarkSpecialDirty = P:Def("MarkSpecialDirty", MarkSpecialDirty)
+    local visibility = BuildFadeArgs(scope)
+    visibility.spellUIForceAlpha = {
+      type = "toggle",
+      name = "Keep visible in Spellbook and talents",
+      desc = "Show the bars at full alpha while the Spellbook or talents are open.",
+      order = 50,
+      get = function() return db.spellUIForceAlpha end,
+      set = function(_, value) db.spellUIForceAlpha = value; MarkDirty(scope, { spellUI = true }) end,
+    }
 
-      node.args.general = {
-        type = "group",
-        name = "General",
-        inline = true,
-        order = 10,
-        args = {
-          useCustom = {
-            type = "toggle",
-            name = "Use custom settings",
-            order = 10,
-            get = function() return override.useCustom == true end,
-            set = function(_, v) override.useCustom = v; MarkSpecialDirty({ skin = true, layout = true, alpha = true }) end,
-          },
-          buttonCount = {
-            type = "range",
-            name = "Buttons per bar",
-            desc = "Number of pet actions shown.",
-            min = 1,
-            max = 10,
-            step = 1,
-            order = 20,
-            hidden = specialKey ~= "pet",
-            get = function()
-              return barConfig.buttonCount
-            end,
-            set = function(_, value)
-              barConfig.buttonCount = value
-              MarkSpecialDirty({ full = true })
-            end,
-          },
-          showCooldowns = {
-            type = "toggle",
-            name = "Show cooldown swipes",
-            order = 30,
-            hidden = specialKey ~= "pet",
-            get = function()
-              return barConfig.showCooldowns ~= false
-            end,
-            set = function(_, value)
-              barConfig.showCooldowns = value
-              MarkSpecialDirty({ petCooldowns = true })
-            end,
-          },
-        },
-      }
-
-      node.args.layout = {
-        type = "group",
-        name = "Layout",
-        inline = true,
-        order = 20,
-        disabled = function() return override.useCustom ~= true end,
-        args = {
-          iconSize = {
-            type = "range",
-            name = "Button size",
-            min = 8, max = 96, step = 1,
-            order = 10,
-            set = function(_, v) s.iconSize = v; MarkSpecialDirty({ layout = true }) end,
-          },
-          iconSpacing = {
-            type = "range",
-            name = "Button spacing",
-            desc = "Space between buttons and rows.",
-            min = 0, max = 16, step = 1,
-            order = 20,
-            set = function(_, v) s.iconSpacing = v; MarkSpecialDirty({ layout = true }) end,
-          },
-          iconsPerRow = {
-            type = "range",
-            name = "Buttons per row",
-            min = 1, max = 10, step = 1,
-            order = 30,
-            hidden = specialKey ~= "pet",
-            set = function(_, v) s.iconsPerRow = v; MarkSpecialDirty({ layout = true }) end,
-          },
-        },
-      }
-
-      node.args.buttonAppearance = {
-        type = "group",
-        name = "Button appearance",
-        inline = true,
-        order = 30,
-        disabled = function() return override.useCustom ~= true end,
-        args = {
-          borderSize = {
-            type = "range",
-            name = "Icon border size",
-            min = 0, max = 10, step = 1,
-            order = 10,
-            set = function(_, v) s.borderSize = v; MarkSpecialDirty({ skin = true }) end,
-          },
-          borderColor = {
-            type = "color",
-            name = "Border color",
-            hasAlpha = true,
-            order = 20,
-            set = function(_, r, g, b, a)
-              s.borderColor = { r, g, b, a }
-              MarkSpecialDirty({ skin = true })
-            end,
-          },
-        },
-      }
-
-      node.args.barBackdrop = {
-        type = "group",
-        name = "Bar backdrop",
-        inline = true,
-        order = 40,
-        disabled = function() return override.useCustom ~= true end,
-        args = {
-          showBarBackground = {
-            type = "toggle",
-            name = "Show backdrop",
-            desc = "Adds padding around the buttons. Turn off to snap bars directly together.",
-            order = 10,
-            set = function(_, value)
-              s.showBarBackground = value
-              MarkSpecialDirty({ backdrop = true })
-            end,
-          },
-          frameBgColor = {
-            type = "color",
-            name = "Backdrop color",
-            hasAlpha = true,
-            order = 20,
-            set = function(_, r, g, b, a)
-              s.frameBgColor = { r, g, b, a }
-              MarkSpecialDirty({ skin = true })
-            end,
-          },
-          frameBorderSize = {
-            type = "range",
-            name = "Backdrop border size",
-            min = 0, max = 10, step = 1,
-            order = 30,
-            set = function(_, v) s.frameBorderSize = v; MarkSpecialDirty({ skin = true }) end,
-          },
-          frameBorderColor = {
-            type = "color",
-            name = "Backdrop border color",
-            hasAlpha = true,
-            order = 40,
-            set = function(_, r, g, b, a)
-              s.frameBorderColor = { r, g, b, a }
-              MarkSpecialDirty({ skin = true })
-            end,
-          },
-        },
-      }
-
-      node.args.visibility = {
-        type = "group",
-        name = "Visibility",
-        inline = true,
-        order = 50,
-        disabled = function() return override.useCustom ~= true end,
-        args = {
-          alpha = {
-            type = "range",
-            name = "Opacity (%)",
-            desc = "How visible this bar is normally.",
-            min = 0, max = 1, step = 0.05, isPercent = true,
-            order = 10,
-            set = function(_, value)
-              s.alpha = value
-              MarkSpecialDirty({ alpha = true })
-            end,
-          },
-          fadeOutEnabled = {
-            type = "toggle",
-            name = "Show on mouseover",
-            desc = "Fade this bar until you move the mouse over it.",
-            order = 20,
-            set = function(_, value)
-              s.fadeOutEnabled = value
-              MarkSpecialDirty({ alpha = true })
-            end,
-          },
-          fadeOutAlpha = {
-            type = "range",
-            name = "Fade-out opacity",
-            desc = "How visible this bar is while faded.",
-            min = 0, max = 1, step = 0.05, isPercent = true,
-            order = 30,
-            disabled = function()
-              if override.useCustom ~= true then return true end
-              local enabled = s.fadeOutEnabled
-              if enabled == nil then enabled = base.fadeOutEnabled == true end
-              return enabled ~= true
-            end,
-            set = function(_, value)
-              s.fadeOutAlpha = value
-              MarkSpecialDirty({ alpha = true })
-            end,
-          },
-          fadeOutDuration = {
-            type = "range",
-            name = "Fade-out time (seconds)",
-            desc = "How long the fade-out takes.",
-            min = 0, max = 10, step = 0.5,
-            order = 40,
-            disabled = function()
-              if override.useCustom ~= true then return true end
-              local enabled = s.fadeOutEnabled
-              if enabled == nil then enabled = base.fadeOutEnabled == true end
-              return enabled ~= true
-            end,
-            set = function(_, value)
-              s.fadeOutDuration = value
-              MarkSpecialDirty({ alpha = true })
-            end,
-          },
-        },
-      }
-    end
-
-    AddSpecialArgs = P:Def("AddSpecialArgs", AddSpecialArgs)
-
-    AddSpecialArgs(tabs.special.args.pet, "pet")
-    AddSpecialArgs(tabs.special.args.stance, "stance")
-
-    local shared = tabs.general.args
-    shared.layout = shared.size.args.layout
-    shared.layout.inline = nil
-    shared.layout.order = 20
-    shared.size = nil
-
-    shared.behavior.args.addon = Addon:GetChildAddonControl("PleebUI_ActionBars")
-    shared.behavior.args.addon.order = 0
-
+    local addonControl = Addon:GetChildAddonControl("PleebUI_ActionBars")
+    addonControl.order = 0
     if ns.Client.IsForever then
-      shared.behavior.args.addon.args.upgradeSpellRanks = {
+      addonControl.args.upgradeSpellRanks = {
         type = "toggle",
         name = "Upgrade spell ranks",
         desc = "Replace lower-rank spells on your action bars when a higher rank is learned.",
@@ -1196,46 +387,135 @@ local function ActionBarsOptionsProvider(Addon)
       }
     end
 
-    local function AddCustomizationControls(args, override, customSkin, barKey)
-      args.sharedStatus = {
-        type = "description",
-        name = function()
-          if override.useCustom == true then
-            return "Using custom settings for this bar."
-          end
-          return "Using Action Bars / Shared settings. Enable Customize this bar to change this bar separately."
-        end,
-        order = 15,
-      }
+    return {
+      type = "group",
+      name = "Shared settings",
+      order = 10,
+      childGroups = "tree",
+      args = {
+        general = {
+          type = "group",
+          name = "General",
+          order = 10,
+          args = {
+            pendingCombatStatus = BuildPendingCombatStatus(),
+            addon = addonControl,
+            commonSettings = BuildCommonSettings(layout),
+            globalBehavior = {
+              type = "group",
+              name = "Button behaviour",
+              inline = true,
+              order = 10,
+              args = {
+                lockActionBars = {
+                  type = "toggle",
+                  name = "Lock action bars",
+                  order = 10,
+                  get = function() return db.lockActionBars ~= false end,
+                  set = function(_, v) db.lockActionBars = v; MarkDirty(scope, { buttonLock = true }) end,
+                },
+                castOnKeyDown = {
+                  type = "toggle",
+                  name = "Cast on key down",
+                  order = 20,
+                  get = function() return db.castOnKeyDown ~= false end,
+                  set = function(_, v) db.castOnKeyDown = v; MarkDirty(scope, { keyDown = true }) end,
+                },
+                hideUnusedButtons = {
+                  type = "toggle",
+                  name = "Hide unused action buttons",
+                  desc = "Makes empty action-button slots invisible without changing bar layout.",
+                  order = 30,
+                  get = function() return db.alwaysShowGrid == false end,
+                  set = function(_, v) db.alwaysShowGrid = v ~= true; MarkDirty(scope, { grid = true }) end,
+                },
+                procGlowOnCooldown = {
+                  type = "toggle",
+                  name = "Allow proc glow while spell is on cooldown",
+                  desc = "When off, the glow stays hidden until the spell is ready. The global cooldown does not count.",
+                  order = 40,
+                  get = function() return db.procGlowOnCooldown == true end,
+                  set = function(_, v) db.procGlowOnCooldown = v == true; MarkDirty(scope, { procGlow = true }) end,
+                },
+                tooltipMode = {
+                  type = "select",
+                  name = "Action button tooltips",
+                  values = TOOLTIP_MODE_VALUES,
+                  order = 50,
+                  get = function() return db.tooltipMode end,
+                  set = function(_, value)
+                    db.tooltipMode = value
+                    MarkDirty(scope, { tooltips = true })
+                  end,
+                },
+                useBlizzardVehicleUI = {
+                  type = "toggle",
+                  name = "Use Blizzard Vehicle UI",
+                  desc = "Use Blizzard's vehicle and override bar instead of showing those actions on the primary PleebUI bar. This cannot be changed during combat or while a vehicle UI is active.",
+                  order = 60,
+                  disabled = function()
+                    return InCombatLockdown() or UnitHasVehicleUI("player")
+                  end,
+                  get = function()
+                    return db.useBlizzardVehicleUI == true
+                  end,
+                  set = function(_, value)
+                    if InCombatLockdown() or UnitHasVehicleUI("player") then
+                      return
+                    end
+                    db.useBlizzardVehicleUI = value
+                    MarkDirty(scope, { full = true })
+                  end,
+                },
+              },
+            },
+          },
+        },
+        layout = layout,
+        visibility = {
+          type = "group",
+          name = "Visibility",
+          order = 40,
+          args = {
+            pendingCombatStatus = BuildPendingCombatStatus(),
+            visibilityGroup = {
+              type = "group",
+              name = "Shared visibility",
+              inline = true,
+              order = 10,
+              args = visibility,
+            },
+          },
+        },
+        fonts = BuildTextPage(scope, 50),
+      },
+    }
+  end
 
-      args.resetShared = {
-        type = "execute",
-        name = "Reset bar overrides",
-        confirm = true,
-        confirmText = "Clear this bar's layout, appearance, text, opacity and fade overrides and use Shared settings? Actions, keybinds, position and show/hide conditions stay unchanged.",
-        desc = "Clears this bar's layout, appearance, text, opacity and fade overrides and uses Shared settings. Actions, keybinds, position and show/hide conditions stay unchanged.",
-        order = 16,
-        disabled = function()
-          return override.useCustom ~= true and next(customSkin) == nil
-        end,
-        func = function()
-          for key in pairs(customSkin) do
-            customSkin[key] = nil
-          end
-          override.useCustom = false
-          MarkBarDirtyFromOptions(barKey, { skin = true, layout = true, alpha = true })
-        end,
-      }
-    end
+  local function BuildHideCondition(scope, visibility, field, name, desc, order)
+    return {
+      type = "toggle",
+      name = name,
+      desc = desc,
+      order = order,
+      disabled = function() return visibility.alwaysHidden == true end,
+      get = function() return visibility[field] == true end,
+      set = function(_, value)
+        visibility[field] = value
+        MarkDirty(scope, { visibilityDriver = true })
+      end,
+    }
+  end
 
-    for index = 1, 12 do
-      local barKey = tostring(index)
-      local barDB, override = _GetBarConfig(db, barKey)
-      local page = tabs[barKey].args
-      local behavior = page.general
-      local settings = behavior.args.group.args
+  local function BuildStandardBarPage(db, index)
+    local barKey = tostring(index)
+    local barDB = db.bars[barKey]
+    local visibility = barDB.visibility
+    local scope = CreateScope(db, barKey)
+    local layout = BuildLayoutPage(scope)
 
-      settings.enableBar = {
+    local settings = {
+      enableBar = {
         type = "toggle",
         name = "Enable bar",
         desc = index == 1
@@ -1244,343 +524,250 @@ local function ActionBarsOptionsProvider(Addon)
         order = 5,
         disabled = index == 1,
         get = function()
-          return barKey == "1" or barDB.enabled ~= false
+          return index == 1 or barDB.enabled ~= false
         end,
         set = function(_, enabled)
-          if barKey == "1" then
+          if index == 1 then
             return
           end
           barDB.enabled = enabled == true
-          MarkBarDirtyFromOptions(barKey, { visibility = true })
+          MarkDirty(scope, { visibility = true })
         end,
-      }
-
-      settings.useCustom.name = "Customize this bar"
-      AddCustomizationControls(settings, override, override.skin, barKey)
-
-      page.behavior = behavior
-      page.behavior.name = "Behaviour"
-      page.behavior.order = 10
-
-      page.layout = page.size.args.layout
-      page.layout.inline = nil
-      page.layout.order = 20
-
-      page.appearance = page.size
-      page.appearance.name = "Appearance"
-      page.appearance.order = 30
-      page.appearance.args.layout = nil
-      page.appearance.args.buttonAppearance.order = 10
-      page.appearance.args.barBackdrop.order = 20
-
-      local backdrop = page.appearance.args.barBackdrop.args
-
-      backdrop.showBarBackground = {
-        type = "toggle",
-        name = "Show backdrop",
-        desc = "Adds padding around the buttons. Turn off to snap bars directly together.",
-        order = 10,
-        set = function(_, enabled)
-          override.skin.showBarBackground = enabled == true
-          MarkBarDirtyFromOptions(barKey, { backdrop = true })
-        end,
-      }
-
-      backdrop.frameBgColor.order = 20
-      backdrop.frameBorderSize.order = 30
-      backdrop.frameBorderColor.order = 40
-
-      local function BackdropControlsDisabled()
-        if override.useCustom ~= true then
-          return true
-        end
-
-        local enabled = override.skin.showBarBackground
-        if enabled == nil then
-          enabled = db.skin.showBarBackground
-        end
-        return enabled == false
-      end
-
-      backdrop.frameBgColor.disabled = BackdropControlsDisabled
-      backdrop.frameBorderSize.disabled = BackdropControlsDisabled
-      backdrop.frameBorderColor.disabled = BackdropControlsDisabled
-
-      page.visibility.order = 40
-
-      page.text = page.fonts
-      page.text.order = 50
-
-      local offset = settings.buttonOffset
-      settings.buttonOffset = nil
-
-      page.behavior.args.actionSlots = {
-        type = "group",
-        name = "Action slots",
-        inline = true,
-        order = 100,
-        args = {
-          explanation = {
-            type = "description",
-            name = "Slot offset changes which action slots each button uses. This changes actions, not just their appearance.",
-            order = 5,
-          },
-          buttonOffset = offset,
-          slotOrder = {
-            type = "description",
-            name = function()
-              local offsetValue = barDB.buttonOffset
-              local slots = {}
-
-              for buttonIndex = 1, 12 do
-                slots[buttonIndex] = tostring(((buttonIndex + offsetValue - 1) % 12) + 1)
-              end
-
-              return "Button 1 to 12 use slots:\n" .. table.concat(slots, "  →  ")
-            end,
-            order = 70,
-          },
-        },
-      }
-
-      page.general = nil
-      page.size = nil
-      page.fonts = nil
-    end
-
-    for _, specialKey in ipairs({ "pet", "stance" }) do
-      local node = tabs.special.args[specialKey]
-      local _, override = _GetBarConfig(db, specialKey)
-      local s = override.skin
-      local base = db.skin
-      local page = node.args
-
-      page.behavior = page.general
-      page.behavior.name = "Behaviour"
-      page.behavior.inline = nil
-      page.behavior.order = 10
-      page.behavior.args.useCustom.name = "Customize this bar"
-
-      AddCustomizationControls(page.behavior.args, override, s, specialKey)
-
-      page.layout.inline = nil
-      page.layout.order = 20
-      page.layout.disabled = nil
-      for _, field in ipairs({ "iconSize", "iconSpacing", "iconsPerRow" }) do
-        page.layout.args[field].disabled = function() return override.useCustom ~= true end
-      end
-      if specialKey == "pet" then
-        page.layout.args.buttonCount = page.behavior.args.buttonCount
-        page.layout.args.buttonCount.disabled = false
-        page.layout.args.buttonCount.order = 40
-      end
-      page.behavior.args.buttonCount = nil
-
-      page.appearance = {
-        type = "group",
-        name = "Appearance",
-        order = 30,
-        args = {
-          buttonAppearance = page.buttonAppearance,
-          barBackdrop = page.barBackdrop,
-        },
-      }
-
-      page.appearance.args.buttonAppearance.order = 10
-      page.appearance.args.barBackdrop.order = 20
-
-      page.visibility.inline = nil
-      page.visibility.order = 40
-      page.visibility.disabled = nil
-      page.visibility.args.alpha.disabled = function() return override.useCustom ~= true end
-      page.visibility.args.fadeOutEnabled.disabled = function() return override.useCustom ~= true end
-
-      page.text = {
-        type = "group",
-        name = "Text",
+      },
+      flyoutDirection = {
+        type = "select",
+        name = "Flyout direction",
+        values = FLYOUT_DIRECTION_VALUES,
         order = 50,
-        args = {
-          hotkey = _AB_MakeFontGroup(
-            "Keybind text", s, base, "hotkey", 10,
-            function() return override.useCustom ~= true end,
-            specialKey
-          ),
-          cooldown = _AB_MakeFontGroup(
-            "Cooldown text", s, base, "cooldown", 20,
-            function() return override.useCustom ~= true end,
-            specialKey
-          ),
-        },
-      }
-
-      page.general = nil
-      page.buttonAppearance = nil
-      page.barBackdrop = nil
-    end
-
-    local effectiveFields = {
-      iconSize = true,
-      iconSpacing = true,
-      iconsPerRow = true,
-      iconsPerBar = true,
-      borderSize = true,
-      borderColor = true,
-      frameBgColor = true,
-      frameBorderSize = true,
-      frameBorderColor = true,
-      showBarBackground = true,
-      alpha = true,
-      fadeOutEnabled = true,
-      fadeOutAlpha = true,
-      fadeOutDuration = true,
+        get = function() return barDB.flyoutDirection end,
+        set = function(_, value)
+          barDB.flyoutDirection = value
+          MarkDirty(scope, { flyouts = true })
+        end,
+      },
     }
+    AddCustomizationControls(settings, scope)
 
-    local function BindEffectiveGetters(args, barKey, specialSize)
-      local function Visit(children)
-        for key, option in pairs(children) do
-          if option.type == "group" then
-            Visit(option.args)
-          elseif effectiveFields[key] then
-            local field = key
-            local controlType = option.type
-            option.get = function()
-              local effective
-              if barKey == "pet" or barKey == "stance" then
-                effective = Core:GetSpecialSkin(barKey, specialSize)
-              else
-                effective = Core:GetEffectiveSkin(barKey)
-              end
-
-              local value = effective[field]
-
-              if controlType == "color" then
-                return value[1], value[2], value[3], value[4]
-              end
-
-              if field == "iconsPerRow" and barKey == "pet" then
-                return math.min(10, value)
-              end
-
-              return value
-            end
-          end
-        end
-      end
-
-      Visit(args)
+    local hideWithPossess = BuildHideCondition(scope, visibility, "hideWithPossess", "Hide while possessing",
+      index == 1 and "The primary bar always switches to possess and temporary shapeshift actions." or nil, 90)
+    if index == 1 then
+      hideWithPossess.disabled = true
+      hideWithPossess.get = function() return false end
     end
 
-    for index = 1, 12 do
-      local barKey = tostring(index)
-      BindEffectiveGetters(tabs[barKey].args, barKey)
-    end
+    return {
+      type = "group",
+      name = "Bar " .. barKey,
+      order = 10 + index,
+      childGroups = "tree",
+      args = {
+        general = {
+          type = "group",
+          name = "General",
+          order = 10,
+          args = {
+            pendingCombatStatus = BuildPendingCombatStatus(),
+            group = {
+              type = "group",
+              name = "Bar settings",
+              inline = true,
+              order = 10,
+              args = settings,
+            },
+            commonSettings = BuildCommonSettings(layout),
+            actionSlots = {
+              type = "group",
+              name = "Action slots",
+              inline = true,
+              order = 100,
+              args = {
+                explanation = {
+                  type = "description",
+                  name = "Slot offset changes which action slots each button uses. This changes actions, not just their appearance.",
+                  order = 5,
+                },
+                buttonOffset = {
+                  type = "range",
+                  name = "Slot offset",
+                  desc = "Shift the action slots shown by this bar. An offset of 0 starts with slot 1; an offset of 6 starts with slot 7.",
+                  min = 0, max = 11, step = 1,
+                  order = 60,
+                  get = function() return barDB.buttonOffset end,
+                  set = function(_, value)
+                    barDB.buttonOffset = value
+                    MarkDirty(scope, { actions = true })
+                  end,
+                },
+                slotOrder = {
+                  type = "description",
+                  name = function()
+                    local offsetValue = barDB.buttonOffset
+                    local slots = {}
 
-    BindEffectiveGetters(tabs.special.args.pet.args, "pet", 17)
-    BindEffectiveGetters(tabs.special.args.stance.args, "stance", 23)
+                    for buttonIndex = 1, 12 do
+                      slots[buttonIndex] = tostring(((buttonIndex + offsetValue - 1) % 12) + 1)
+                    end
 
-    local function AddPendingCombatStatus(sections)
-      for _, section in pairs(sections) do
-        if section.type == "group" then
-          section.args.pendingCombatStatus = {
-            type = "description",
-            name = "Applies after combat — action-bar changes are waiting for combat to end.",
-            order = 1,
-            hidden = function()
-              return not (
-                InCombatLockdown()
-                and Core.combatFlushRegistered == true
-                and next(Core.pendingRefreshFlags) ~= nil
-              )
-            end,
-          }
-        end
-      end
-    end
+                    return "Button 1 to 12 use slots:\n" .. table.concat(slots, "  →  ")
+                  end,
+                  order = 70,
+                },
+              },
+            },
+          },
+        },
+        layout = layout,
+        text = BuildTextPage(scope, 30),
+        visibility = {
+          type = "group",
+          name = "Visibility",
+          order = 40,
+          args = {
+            pendingCombatStatus = BuildPendingCombatStatus(),
+            conditions = {
+              type = "group",
+              name = "Show and hide conditions",
+              inline = true,
+              order = 10,
+              args = {
+                combatVisibility = {
+                  type = "select",
+                  name = "Show bar",
+                  desc = "Choose when this bar appears. Hidden bars retain active keybinds.",
+                  order = 10,
+                  values = {
+                    always = "Always",
+                    combat = "In combat",
+                    nocombat = "Out of combat",
+                    never = "Never",
+                  },
+                  sorting = { "always", "combat", "nocombat", "never" },
+                  get = function()
+                    if visibility.alwaysHidden
+                      or (visibility.hideInCombat and visibility.hideOutOfCombat)
+                    then
+                      return "never"
+                    end
 
-    AddPendingCombatStatus(tabs.general.args)
+                    if visibility.hideOutOfCombat then
+                      return "combat"
+                    end
 
-    for index = 1, 12 do
-      AddPendingCombatStatus(tabs[tostring(index)].args)
-    end
+                    if visibility.hideInCombat then
+                      return "nocombat"
+                    end
 
-    AddPendingCombatStatus(tabs.special.args.pet.args)
-    AddPendingCombatStatus(tabs.special.args.stance.args)
+                    return "always"
+                  end,
+                  set = function(_, value)
+                    visibility.alwaysHidden = value == "never"
+                    visibility.hideInCombat = value == "nocombat"
+                    visibility.hideOutOfCombat = value == "combat"
+                    MarkDirty(scope, { visibilityDriver = true })
+                  end,
+                },
+                hideWithPet = BuildHideCondition(scope, visibility, "hideWithPet", "Hide with pet", nil, 40),
+                hideWithoutPet = BuildHideCondition(scope, visibility, "hideWithoutPet", "Hide without pet", nil, 50),
+                hideWithVehicle = BuildHideCondition(scope, visibility, "hideWithVehicle", "Hide with vehicle",
+                  "Hide while a vehicle unit exists. This is separate from the vehicle action UI.", 60),
+                hideWithVehicleUI = BuildHideCondition(scope, visibility, "hideWithVehicleUI", "Hide with vehicle UI",
+                  "Hide when the vehicle action interface is active.", 70),
+                hideWithOverride = BuildHideCondition(scope, visibility, "hideWithOverride", "Hide with override bar",
+                  "Hide when a temporary override action bar is active.", 80),
+                hideWithPossess = hideWithPossess,
+              },
+            },
+            group = {
+              type = "group",
+              name = "Opacity and fade",
+              inline = true,
+              order = 20,
+              args = BuildFadeArgs(scope),
+            },
+          },
+        },
+      },
+    }
+  end
 
-    local sharedBackdrop = shared.appearance.args.barBackdrop.args
-    sharedBackdrop.showBarBackground.order = 10
-    sharedBackdrop.frameBgColor.order = 20
-    sharedBackdrop.frameBorderSize.order = 30
-    sharedBackdrop.frameBorderColor.order = 40
+  local function BuildAuxiliaryBarPage(db, barKey, name, order)
+    local barDB = db.bars[barKey]
+    local scope = CreateScope(db, barKey)
+    local layout = BuildLayoutPage(scope)
 
-    for _, key in ipairs({ "frameBgColor", "frameBorderSize", "frameBorderColor" }) do
-      sharedBackdrop[key].disabled = function()
-        return db.skin.showBarBackground == false
-      end
-    end
+    local general = {
+      pendingCombatStatus = BuildPendingCombatStatus(),
+      commonSettings = BuildCommonSettings(layout),
+    }
+    AddCustomizationControls(general, scope)
 
-    for _, specialKey in ipairs({ "pet", "stance" }) do
-      local _, override = _GetBarConfig(db, specialKey)
-      local backdrop = tabs.special.args[specialKey].args.appearance.args.barBackdrop.args
-
-      for _, key in ipairs({ "frameBgColor", "frameBorderSize", "frameBorderColor" }) do
-        backdrop[key].disabled = function()
-          if override.useCustom ~= true then
-            return true
-          end
-
-          local enabled = override.skin.showBarBackground
-          if enabled == nil then
-            enabled = db.skin.showBarBackground
-          end
-
-          return enabled == false
-        end
-      end
-    end
-
-    local function ArrangeBarPage(page)
-      local layout, appearance = page.layout, page.appearance
-      layout.name, layout.order, layout.inline = "Buttons", 10, true
-      page.layout = {
-        type = "group", name = "Layout and appearance", order = 20, arg = { puiExplicit = true },
-        args = { arrangement = layout },
+    if barKey == "pet" then
+      general.showCooldowns = {
+        type = "toggle",
+        name = "Show cooldown swipes",
+        order = 30,
+        get = function() return barDB.showCooldowns ~= false end,
+        set = function(_, value)
+          barDB.showCooldowns = value
+          MarkDirty(scope, { petCooldowns = true })
+        end,
       }
-      for key, group in pairs(appearance.args) do
-        if group.type == "group" then
-          if key == "buttonAppearance" then
-            group.name = "Button border"
-            group.args.borderSize.name = "Thickness"
-            group.args.borderColor.name = "Color"
-          end
-          page.layout.args[key] = group
-        end
-      end
-      page.appearance = nil
-      if page.behavior then
-        page.general = page.behavior
-        page.general.name, page.general.order = "General", 10
-        page.behavior = nil
-        if layout.args.iconSize and layout.args.iconSpacing then
-          page.general.args.commonSettings = ns.OptionsSchema.BuildCommonSettings(page.layout, {
-            { path = { "arrangement", "iconSize" }, label = "Button size" },
-            { path = { "arrangement", "iconSpacing" }, label = "Button spacing" },
-          })
-        end
-      end
-      if page.text then
-        page.text.name, page.text.order = "Text", 40
-        for key, group in pairs(page.text.args) do
-          if group.type == "group" then
-            group.name = key == "hotkey" and "Keybinds" or key == "cooldown" and "Countdown"
-              or key == "charge" and "Counts" or key == "macro" and "Macro name" or group.name
-          end
-        end
-      end
+      layout.args.arrangement.args.buttonCount = {
+        type = "range",
+        name = "Buttons per bar",
+        desc = "Number of pet actions shown.",
+        min = 1, max = 10, step = 1,
+        order = 40,
+        get = function() return barDB.buttonCount end,
+        set = function(_, value)
+          barDB.buttonCount = value
+          MarkDirty(scope, { full = true })
+        end,
+      }
     end
-    ArrangeBarPage(tabs.general.args)
-    for index = 1, 12 do ArrangeBarPage(tabs[tostring(index)].args) end
-    ArrangeBarPage(tabs.special.args.pet.args)
-    ArrangeBarPage(tabs.special.args.stance.args)
+
+    local visibility = BuildFadeArgs(scope)
+    visibility.pendingCombatStatus = BuildPendingCombatStatus()
+
+    return {
+      type = "group",
+      name = name,
+      order = order,
+      args = {
+        general = { type = "group", name = "General", order = 10, args = general },
+        layout = layout,
+        text = BuildTextPage(scope, 30),
+        visibility = { type = "group", name = "Visibility", order = 40, args = visibility },
+      },
+    }
+  end
+
+  CreateScope = P:Def("CreateScope", CreateScope)
+  MarkDirty = P:Def("MarkDirty", MarkDirty)
+  BuildSkinOption = P:Def("BuildSkinOption", BuildSkinOption)
+  BuildTextGroup = P:Def("BuildTextGroup", BuildTextGroup)
+  BuildSharedPage = P:Def("BuildSharedPage", BuildSharedPage)
+  BuildStandardBarPage = P:Def("BuildStandardBarPage", BuildStandardBarPage)
+  BuildAuxiliaryBarPage = P:Def("BuildAuxiliaryBarPage", BuildAuxiliaryBarPage)
+
+  function provider:GetOptions()
+    local db = Core:GetDB()
+    local tabs = {
+      general = BuildSharedPage(db),
+      special = {
+        type = "group",
+        name = "Special bars",
+        order = 99,
+        childGroups = "tree",
+        args = {
+          pet = BuildAuxiliaryBarPage(db, "pet", "Pet bar", 10),
+          stance = BuildAuxiliaryBarPage(db, "stance", "Stance bar", 20),
+        },
+      },
+    }
+    for index = 1, 12 do
+      tabs[tostring(index)] = BuildStandardBarPage(db, index)
+    end
 
     local experience = db.experienceBar
     local function SetExperienceOption(key, value)
@@ -1673,7 +860,6 @@ local function ActionBarsOptionsProvider(Addon)
   return provider
 end
 
-_GetBarConfig = P:Def("_GetBarConfig", _GetBarConfig)
 ActionBarsOptionsProvider = P:Def("ActionBarsOptionsProvider", ActionBarsOptionsProvider)
 
 Addon:RegisterOptionsSection("ACTIONBARS", ActionBarsOptionsProvider, 30, "Action bars", nil, {

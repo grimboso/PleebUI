@@ -12,7 +12,7 @@ local ipairs = ipairs
 local format = string.format
 local math_max = math.max
 
-local StanceBar = {}
+local StanceBar = Mixin({ barKey = "stance" }, Core.AuxiliaryBarMixin)
 local P = select(1, ns.Pleebug:DropIn(StanceBar))
 
 local STANCE_RUNTIME_EVENTS = {
@@ -88,12 +88,7 @@ StanceBar.eventFrame:SetScript("OnEvent", function(_, event)
   StanceBar:OnEvent(event)
 end)
 
-StanceBar.runtimeUpdateFrame = CreateFrame("Frame")
-StanceBar.runtimeUpdateFrame:Hide()
-StanceBar.runtimeUpdateFrame:SetScript("OnUpdate", function(frame)
-  frame:Hide()
-  StanceBar:FlushRuntimeUpdate()
-end)
+Core:RegisterFrameUpdates(StanceBar)
 
 function StanceBar:EnsureEventFrame()
   if self.formsEventRegistered then
@@ -111,7 +106,7 @@ function StanceBar:SetRuntimeEventsEnabled(enabled)
   if not enabled then
     self.pendingStateUpdate = nil
     self.pendingCooldownUpdate = nil
-    self.runtimeUpdateFrame:Hide()
+    Core:CancelFrameUpdate(self)
   end
 
   if self.runtimeEventsRegistered == enabled then
@@ -135,10 +130,10 @@ function StanceBar:QueueRuntimeUpdate(kind)
     self.pendingStateUpdate = true
   end
 
-  self.runtimeUpdateFrame:Show()
+  Core:QueueFrameUpdate(self)
 end
 
-function StanceBar:FlushRuntimeUpdate()
+function StanceBar:OnFrameUpdate()
   local stateUpdate = self.pendingStateUpdate
   local cooldownUpdate = self.pendingCooldownUpdate
 
@@ -173,7 +168,6 @@ function StanceBar:EnsureCreated()
     GetDefaultPoint,
     "stance"
   )
-  bar.defaultSize = 23
   bar.enabled = function()
     return GetNumShapeshiftForms() > 0
   end
@@ -223,29 +217,11 @@ function StanceBar:UpdateHotkeys()
   end
 end
 
-function StanceBar:RefreshFonts()
-  if not self.bar then return end
-  local skin = Core:GetSpecialSkin("stance", 23)
-  for _, button in ipairs(self.bar.buttons) do
-    Core:ApplyAuxiliaryFonts(button, skin)
-    Core:ApplyButtonCooldownAppearance(button, skin)
-  end
-end
-
-function StanceBar:RefreshSkin()
-  if not self.bar then return end
-  local skin = Core:GetSpecialSkin("stance", 23)
-  for _, button in ipairs(self.bar.buttons) do
-    Core:ApplyButtonAppearance(button, skin)
-  end
-  Core:ApplyBackdrop(self.bar, skin)
-end
-
 function StanceBar:RefreshLayout()
   if not self.bar then return end
 
   local count = GetNumShapeshiftForms()
-  local skin = Core:GetSpecialSkin("stance", 23)
+  local skin = Core:GetSpecialSkin("stance")
   Core:LayoutButtons(self.bar, skin, math_max(1, count), math_max(1, count))
 
   for index, button in ipairs(self.bar.buttons) do
@@ -267,17 +243,11 @@ function StanceBar:RefreshVisibility()
   self:SetRuntimeEventsEnabled(count > 0 and self.bar.frame:IsVisible())
 end
 
-function StanceBar:RefreshAlpha()
-  if self.bar then
-    Core:RefreshBarAlpha(self.bar, false)
-  end
-end
-
 function StanceBar:RefreshForms()
   self:EnsureEventFrame()
   self.pendingStateUpdate = nil
   self.pendingCooldownUpdate = nil
-  self.runtimeUpdateFrame:Hide()
+  Core:CancelFrameUpdate(self)
   local count = GetNumShapeshiftForms()
 
   if InCombatLockdown() then
@@ -331,7 +301,7 @@ function StanceBar:RefreshFull()
 
   self.fullRefreshPending = nil
   local bar = self:EnsureCreated()
-  local skin = Core:GetSpecialSkin("stance", 23)
+  local skin = Core:GetSpecialSkin("stance")
 
   for index, button in ipairs(bar.buttons) do
     Core:ApplyButtonAppearance(button, skin)
@@ -358,37 +328,6 @@ end
 
 function StanceBar:ReconcileWorldState()
   self:RefreshForms()
-end
-
-function StanceBar:Refresh(flags)
-  if InCombatLockdown() then
-    Core:QueueRefresh(flags)
-    return
-  end
-
-  if flags.full then
-    self:RefreshFull()
-    return
-  end
-
-  if flags.fonts then
-    self:RefreshFonts()
-  end
-  if flags.skin then
-    self:RefreshSkin()
-  end
-  if flags.layout then
-    self:RefreshLayout()
-  end
-  if flags.visibility then
-    self:RefreshVisibility()
-  end
-  if flags.alpha then
-    self:RefreshAlpha()
-  end
-  if flags.bindings then
-    self:UpdateBindings()
-  end
 end
 
 function StanceBar:RefreshDeferred(pending)
@@ -431,13 +370,8 @@ end
 function StanceBar:Disable()
   self.pendingStateUpdate = nil
   self.pendingCooldownUpdate = nil
-  self.runtimeUpdateFrame:Hide()
-  if self.bar then
-    ClearOverrideBindings(self.bar.frame)
-    UnregisterStateDriver(self.bar.frame, "visibility")
-    self.bar.visibilityDriver = nil
-    self.bar.frame:Hide()
-  end
+  Core:CancelFrameUpdate(self)
+  self:HideBar()
   self.eventFrame:UnregisterAllEvents()
   self.formsEventRegistered = nil
   self.runtimeEventsRegistered = nil
@@ -446,7 +380,7 @@ end
 StanceBar.EnsureEventFrame = P:Def("StanceBar:EnsureEventFrame", StanceBar.EnsureEventFrame)
 StanceBar.SetRuntimeEventsEnabled = P:Def("StanceBar:SetRuntimeEventsEnabled", StanceBar.SetRuntimeEventsEnabled)
 StanceBar.QueueRuntimeUpdate = P:Def("StanceBar:QueueRuntimeUpdate", StanceBar.QueueRuntimeUpdate)
-StanceBar.FlushRuntimeUpdate = P:Def("StanceBar:FlushRuntimeUpdate", StanceBar.FlushRuntimeUpdate)
+StanceBar.OnFrameUpdate = P:Def("StanceBar:OnFrameUpdate", StanceBar.OnFrameUpdate)
 StanceBar.EnsureCreated = P:Def("StanceBar:EnsureCreated", StanceBar.EnsureCreated)
 StanceBar.UpdateStates = P:Def("StanceBar:UpdateStates", StanceBar.UpdateStates)
 StanceBar.UpdateCooldowns = P:Def("StanceBar:UpdateCooldowns", StanceBar.UpdateCooldowns)
@@ -463,6 +397,7 @@ StanceBar.Refresh = P:Def("StanceBar:Refresh", StanceBar.Refresh)
 StanceBar.RefreshDeferred = P:Def("StanceBar:RefreshDeferred", StanceBar.RefreshDeferred)
 StanceBar.UpdateBindings = P:Def("StanceBar:UpdateBindings", StanceBar.UpdateBindings)
 StanceBar.OnEvent = P:Def("StanceBar:OnEvent", StanceBar.OnEvent)
+StanceBar.HideBar = P:Def("StanceBar:HideBar", StanceBar.HideBar)
 StanceBar.Disable = P:Def("StanceBar:Disable", StanceBar.Disable)
 GetDefaultPoint = P:Def("GetDefaultPoint", GetDefaultPoint)
 UpdateStanceState = P:Def("UpdateStanceState", UpdateStanceState)

@@ -409,7 +409,8 @@ combatEvents:SetScript("OnEvent", function(self)
   StatusBars:Update()
 end)
 
-function StatusBars:Refresh()
+function StatusBars:Refresh(flags)
+  if running and not (flags.full or flags.fonts or flags.skin or flags.layout) then return end
   running = true
   local manager = StatusTrackingBarManager
 

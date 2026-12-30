@@ -275,7 +275,6 @@ local function UpdateBarActionStates(bar, def, visibleButtonCount)
     local active = normalVisible
     local actionButtonIndex = ((buttonIndex + buttonOffset - 1) % 12) + 1
     if def.uiKey == "1" then
-      button.__puiActionButtonIndex = actionButtonIndex
       button:SetAttribute("pui-button-index", actionButtonIndex)
       button:SetAttribute("pui-normal-visible", normalVisible)
       active = barEnabled
@@ -283,8 +282,7 @@ local function UpdateBarActionStates(bar, def, visibleButtonCount)
     Engine:SetButtonAction(
       button,
       active and (((page - 1) * 12) + actionButtonIndex) or nil,
-      active,
-      "standard"
+      active
     )
   end
 end
@@ -306,8 +304,6 @@ local function CreateButtons(bar, def, barIndex)
     local absoluteID = ((barIndex - 1) * 12) + buttonIndex
     local buttonName = "PUI_ActionButton" .. tostring(absoluteID)
     local button = Engine:CreateButton(buttonName, bar.frame)
-    button.__puiStandardBarKey = def.uiKey
-    button.__puiStandardButtonIndex = buttonIndex
 
     if def.uiKey == "1" then
       button:SetAttribute("pui-paged", true)
@@ -541,7 +537,7 @@ local function UpdateBarBindings(def)
   RefreshMainSpecialBindings(bar, def)
 
   for _, button in ipairs(bar.buttons) do
-    Engine:UpdateButtonHotkey(button)
+    button:UpdateHotkeys()
   end
 end
 
@@ -761,21 +757,6 @@ function StandardBars:Refresh(flags)
   if flags.skin or flags.fonts then self:SkinFlyoutButtons() end
 end
 
-function StandardBars:RefreshDeferred(pending)
-  if not self.enabled or not pending.actionButtons then
-    return
-  end
-
-  for _, def in ipairs(BAR_DEFS) do
-    local bar = Core.bars[def.key]
-    if bar then
-      for _, button in ipairs(bar.buttons) do
-        Engine:RefreshButton(button)
-      end
-    end
-  end
-end
-
 function StandardBars:ReconcileWorldState()
   if not self.enabled then
     return
@@ -813,24 +794,19 @@ end
 
 function StandardBars:HandleHousingState(state)
   self.inHousingEditor = state and true or false
-  if self.inHousingEditor then
-    if self.petBattleController then self.petBattleController:Execute([[ self:ClearBindings() ]]) end
-    for _, def in ipairs(BAR_DEFS) do
-      UpdateDisabledBlizzardBindings(def)
-      local bar = Core.bars[def.key]
-      if bar then
-        RefreshMainSpecialBindings(bar, def)
-        ClearOverrideBindings(bar.frame)
-      end
-    end
-  else
-    self:UpdateBindings()
-  end
+  self:UpdateBindings()
 end
 
 function StandardBars:UpdateBindings()
-  if not self.enabled or self.inHousingEditor or InCombatLockdown() then return end
+  if not self.enabled then return end
+  if InCombatLockdown() then
+    Core:QueueBindings()
+    return
+  end
 
+  if self.inHousingEditor then
+    self.petBattleController:Execute([[ self:ClearBindings() ]])
+  end
   for _, def in ipairs(BAR_DEFS) do
     UpdateBarBindings(def)
   end
@@ -890,7 +866,6 @@ StandardBars.RefreshVisibility = P:Def("StandardBars:RefreshVisibility", Standar
 StandardBars.RefreshAlpha = P:Def("StandardBars:RefreshAlpha", StandardBars.RefreshAlpha)
 StandardBars.RefreshFull = P:Def("StandardBars:RefreshFull", StandardBars.RefreshFull)
 StandardBars.Refresh = P:Def("StandardBars:Refresh", StandardBars.Refresh)
-StandardBars.RefreshDeferred = P:Def("StandardBars:RefreshDeferred", StandardBars.RefreshDeferred)
 StandardBars.ReconcileWorldState = P:Def("StandardBars:ReconcileWorldState", StandardBars.ReconcileWorldState)
 StandardBars.InstallFlyoutHook = P:Def("StandardBars:InstallFlyoutHook", StandardBars.InstallFlyoutHook)
 StandardBars.SkinFlyoutButtons = P:Def("StandardBars:SkinFlyoutButtons", StandardBars.SkinFlyoutButtons)

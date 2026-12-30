@@ -7,6 +7,7 @@ local ClearOverrideBindings = ClearOverrideBindings
 local GetPetActionInfo = GetPetActionInfo
 local GetPetActionCooldown = GetPetActionCooldown
 local GetPetActionsUsable = GetPetActionsUsable
+local GetPetActionSlotUsable = GetPetActionSlotUsable
 local PickupPetAction = PickupPetAction
 local IsPetAttackAction = IsPetAttackAction
 local CooldownFrame_Set = CooldownFrame_Set
@@ -14,12 +15,13 @@ local ipairs = ipairs
 local math_max = math.max
 local format = string.format
 
-local PetBar = {
+local PetBar = Mixin({
+  barKey = "pet",
   transientGrid = 0,
   buttonCount = 10,
   showEmptyButtons = true,
   lockActionBars = true,
-}
+}, Core.AuxiliaryBarMixin)
 local P = select(1, ns.Pleebug:DropIn(PetBar))
 
 local function GetDefaultPoint()
@@ -94,6 +96,12 @@ local function ApplyPetActionUsability(button, petActionsUsable)
   if button.__puiPetDesaturated ~= desaturated then
     button.__puiPetDesaturated = desaturated
     button.icon:SetDesaturated(desaturated)
+  end
+
+  if GetPetActionSlotUsable(button:GetID()) then
+    button.icon:SetVertexColor(1, 1, 1)
+  else
+    button.icon:SetVertexColor(0.4, 0.4, 0.4)
   end
 end
 
@@ -188,12 +196,7 @@ PetBar.visibleEventFrame:SetScript("OnEvent", P:Def("PetBar.VisibleEvent", funct
   end
 end))
 
-PetBar.runtimeUpdateFrame = CreateFrame("Frame")
-PetBar.runtimeUpdateFrame:Hide()
-PetBar.runtimeUpdateFrame:SetScript("OnUpdate", function(frame)
-  frame:Hide()
-  PetBar:FlushRuntimeUpdate()
-end)
+Core:RegisterFrameUpdates(PetBar)
 
 function PetBar:EnsureEventFrame()
   if self.eventsRegistered then
@@ -286,7 +289,7 @@ function PetBar:SetVisibleEventsEnabled(enabled, reconcile)
   self.pendingStateUpdate = nil
   self.pendingUsabilityUpdate = nil
   self.pendingCooldownUpdate = nil
-  self.runtimeUpdateFrame:Hide()
+  Core:CancelFrameUpdate(self)
 end
 
 function PetBar:QueueRuntimeUpdate(kind)
@@ -306,12 +309,10 @@ function PetBar:QueueRuntimeUpdate(kind)
     self.pendingCooldownUpdate = true
   end
 
-  if not self.runtimeUpdateFrame:IsShown() then
-    self.runtimeUpdateFrame:Show()
-  end
+  Core:QueueFrameUpdate(self)
 end
 
-function PetBar:FlushRuntimeUpdate()
+function PetBar:OnFrameUpdate()
   local bar = self.bar
   if not bar or not bar.frame:IsVisible() then
     self.runtimeReconcilePending = true
@@ -366,7 +367,6 @@ function PetBar:EnsureCreated()
     GetDefaultPoint,
     "pet"
   )
-  bar.defaultSize = 17
   bar.enabled = true
 
   bar.frame:HookScript("OnShow", function()
@@ -449,27 +449,14 @@ function PetBar:UpdateHotkeys()
   end
 end
 
-function PetBar:RefreshFonts()
-  if not self.bar then return end
-  local skin = Core:GetSpecialSkin("pet", 17)
-  for _, button in ipairs(self.bar.buttons) do
-    Core:ApplyAuxiliaryFonts(button, skin)
-    Core:ApplyButtonCooldownAppearance(button, skin)
-  end
-end
-
-function PetBar:RefreshSkin()
-  if not self.bar then return end
-  local skin = Core:GetSpecialSkin("pet", 17)
-  for _, button in ipairs(self.bar.buttons) do
-    Core:ApplyButtonAppearance(button, skin)
-  end
-  Core:ApplyBackdrop(self.bar, skin)
+function PetBar:RefreshRuntimeConfig()
+  self:LoadRuntimeConfig()
+  self:UpdateUsability()
 end
 
 function PetBar:RefreshLayout()
   if not self.bar then return end
-  local skin = Core:GetSpecialSkin("pet", 17)
+  local skin = Core:GetSpecialSkin("pet")
   Core:LayoutButtons(self.bar, skin, self.buttonCount, skin.iconsPerRow)
   self:LayoutButtonDecorations(skin)
 end
@@ -481,19 +468,13 @@ function PetBar:RefreshVisibility()
   self:SetVisibleEventsEnabled(self.bar.frame:IsVisible(), false)
 end
 
-function PetBar:RefreshAlpha()
-  if self.bar then
-    Core:RefreshBarAlpha(self.bar, false)
-  end
-end
-
 function PetBar:RefreshFull()
   self:LoadRuntimeConfig()
 
   local bar = self:EnsureCreated()
   self:EnsureButtons()
 
-  local skin = Core:GetSpecialSkin("pet", 17)
+  local skin = Core:GetSpecialSkin("pet")
   local petActionsUsable = GetPetActionsUsable()
 
   for index = 1, self.buttonCount do
@@ -522,41 +503,6 @@ function PetBar:RefreshFull()
   Core:RegisterMover(bar)
   Core:RefreshBarAlpha(bar, false)
   self:UpdateBindings()
-end
-
-function PetBar:Refresh(flags)
-  if InCombatLockdown() then
-    Core:QueueRefresh(flags)
-    return
-  end
-
-  if flags.full then
-    self:RefreshFull()
-    return
-  end
-
-  if flags.cvars then
-    self:LoadRuntimeConfig()
-    self:UpdateUsability()
-  end
-  if flags.fonts then
-    self:RefreshFonts()
-  end
-  if flags.skin then
-    self:RefreshSkin()
-  end
-  if flags.layout then
-    self:RefreshLayout()
-  end
-  if flags.visibility then
-    self:RefreshVisibility()
-  end
-  if flags.alpha then
-    self:RefreshAlpha()
-  end
-  if flags.bindings then
-    self:UpdateBindings()
-  end
 end
 
 function PetBar:ReconcileWorldState()
@@ -604,15 +550,11 @@ function PetBar:Disable()
   self.pendingStateUpdate = nil
   self.pendingUsabilityUpdate = nil
   self.pendingCooldownUpdate = nil
-  self.runtimeUpdateFrame:Hide()
+  Core:CancelFrameUpdate(self)
 
   self.eventFrame:UnregisterAllEvents()
   self.eventsRegistered = nil
-  if not self.bar then return end
-  ClearOverrideBindings(self.bar.frame)
-  UnregisterStateDriver(self.bar.frame, "visibility")
-  self.bar.visibilityDriver = nil
-  self.bar.frame:Hide()
+  self:HideBar()
 end
 
 PetBar.EnsureEventFrame = P:Def("PetBar:EnsureEventFrame", PetBar.EnsureEventFrame)
@@ -620,7 +562,7 @@ PetBar.LoadRuntimeConfig = P:Def("PetBar:LoadRuntimeConfig", PetBar.LoadRuntimeC
 PetBar.ClearCooldowns = P:Def("PetBar:ClearCooldowns", PetBar.ClearCooldowns)
 PetBar.SetVisibleEventsEnabled = P:Def("PetBar:SetVisibleEventsEnabled", PetBar.SetVisibleEventsEnabled)
 PetBar.QueueRuntimeUpdate = P:Def("PetBar:QueueRuntimeUpdate", PetBar.QueueRuntimeUpdate)
-PetBar.FlushRuntimeUpdate = P:Def("PetBar:FlushRuntimeUpdate", PetBar.FlushRuntimeUpdate)
+PetBar.OnFrameUpdate = P:Def("PetBar:OnFrameUpdate", PetBar.OnFrameUpdate)
 PetBar.EnsureCreated = P:Def("PetBar:EnsureCreated", PetBar.EnsureCreated)
 PetBar.EnsureButtons = P:Def("PetBar:EnsureButtons", PetBar.EnsureButtons)
 PetBar.LayoutButtonDecorations = P:Def("PetBar:LayoutButtonDecorations", PetBar.LayoutButtonDecorations)
@@ -629,6 +571,7 @@ PetBar.UpdateStates = P:Def("PetBar:UpdateStates", PetBar.UpdateStates)
 PetBar.UpdateUsability = P:Def("PetBar:UpdateUsability", PetBar.UpdateUsability)
 PetBar.UpdateCooldowns = P:Def("PetBar:UpdateCooldowns", PetBar.UpdateCooldowns)
 PetBar.UpdateHotkeys = P:Def("PetBar:UpdateHotkeys", PetBar.UpdateHotkeys)
+PetBar.RefreshRuntimeConfig = P:Def("PetBar:RefreshRuntimeConfig", PetBar.RefreshRuntimeConfig)
 PetBar.RefreshFonts = P:Def("PetBar:RefreshFonts", PetBar.RefreshFonts)
 PetBar.RefreshSkin = P:Def("PetBar:RefreshSkin", PetBar.RefreshSkin)
 PetBar.RefreshLayout = P:Def("PetBar:RefreshLayout", PetBar.RefreshLayout)
@@ -639,6 +582,7 @@ PetBar.Refresh = P:Def("PetBar:Refresh", PetBar.Refresh)
 PetBar.ReconcileWorldState = P:Def("PetBar:ReconcileWorldState", PetBar.ReconcileWorldState)
 PetBar.UpdateBindings = P:Def("PetBar:UpdateBindings", PetBar.UpdateBindings)
 PetBar.OnEvent = P:Def("PetBar:OnEvent", PetBar.OnEvent)
+PetBar.HideBar = P:Def("PetBar:HideBar", PetBar.HideBar)
 PetBar.Disable = P:Def("PetBar:Disable", PetBar.Disable)
 GetDefaultPoint = P:Def("GetDefaultPoint", GetDefaultPoint)
 ApplyPetActionContent = P:Def("ApplyPetActionContent", ApplyPetActionContent)
