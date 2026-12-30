@@ -5,10 +5,12 @@ local Theme = ns.Theme
 local CreateFrame = _G.CreateFrame
 local UIParent = _G.UIParent
 local math_max = _G.math.max
+local InCombatLockdown = _G.InCombatLockdown
+local AceGUI = LibStub("AceGUI-3.0")
 
 local CURRENT_RELEASE_VERSION = _G.C_AddOns.GetAddOnMetadata(ns.Name, "Version")
 if CURRENT_RELEASE_VERSION == "@project-version@" then
-  CURRENT_RELEASE_VERSION = "1.5.1"
+  CURRENT_RELEASE_VERSION = "2.2"
 end
 
 local RELEASE_1_4 = {
@@ -245,8 +247,8 @@ local RELEASE_1_5 = {
   },
 }
 
-local CURRENT_RELEASE = {
-  version = CURRENT_RELEASE_VERSION,
+local RELEASE_1_5_1 = {
+  version = "1.5.1",
   intro = "Version 1.5.1 adds an interactive Edit Mode guide, rune recharge improvements, queue countdowns, and optional group conveniences.",
   items = {
     {
@@ -441,13 +443,207 @@ local RELEASE_1_2 = {
   },
 }
 
-local RELEASES = {
-  CURRENT_RELEASE,
+local CURRENT_RELEASE = {
+  version = CURRENT_RELEASE_VERSION,
+  intro = "New glows, smoother bars, more aura options, and a reworked Resource Display and custom trackers. Try a few settings right here, or read the full list below.",
+  items = {
+    {
+      title = "Glows",
+      description = "All glows now share the same styles and settings, including the new Pulse, Shine and Action button styles. Proc glows stay hidden until the spell is ready, and you can also let an icon glow while a buff you choose is active.",
+      location = "PleebUI > Cooldown Manager > Groups > Glow / Action bars > General",
+    },
+    {
+      title = "Refresh window glow",
+      description = "Cooldown icons, bars, resources and unit frame auras can glow when a buff or debuff is ready to be refreshed. Off by default.",
+      location = "PleebUI > Cooldown Manager / Resource Display / Unit Frames > Auras",
+    },
+    {
+      title = "Unit frame auras",
+      description = "Show a tracked aura as an icon, a bar, a frame glow or a health bar color. The new editor lists your class spells, and each aura can be limited to the specializations you pick.",
+      location = "PleebUI > Unit Frames > Auras",
+    },
+    {
+      title = "Smoother health and power bars",
+      description = "Smooth bars makes health and power slide to their new value. Incoming heals are now one bar, and heals and absorbs can be turned on or off for each frame.",
+      location = "PleebUI > Unit Frames > General settings > Layout and appearance",
+    },
+    {
+      title = "Clearer enemy cast bars",
+      description = "Target, focus and boss cast bars turn gray when a cast can't be interrupted, and important casts get a glow.",
+      location = "PleebUI > Unit Frames > Target / Focus / Boss Frames > Cast bar",
+    },
+    {
+      title = "Unit frame preview",
+      description = "The preview is centered, can be moved, has more room and shows auras on every frame.",
+      location = "PleebUI > Unit Frames",
+    },
+    {
+      title = "Custom trackers",
+      description = "Custom cooldown, charge, duration and stack bars were rebuilt. They have new icon, text and charge count options, rules for when to show or hide, automatic max stacks, and icons for missing buffs and debuffs.",
+      location = "PleebUI > Cooldown Manager > Custom trackers",
+    },
+    {
+      title = "Cooldown Manager in profiles",
+      description = "Profile exports now include your Blizzard Cooldown Manager layouts and alerts.",
+      location = "PleebUI > Profiles",
+    },
+    {
+      title = "Resource Display",
+      description = "The resource bars were rebuilt, and power ticks can follow what your spells cost.",
+      location = "PleebUI > Resource Display",
+    },
+    {
+      title = "Shadow Priest and Brewmaster",
+      description = "Shadow Priests get a Void Volley bar and a Voidform timer with a countdown. Brewmasters get a Purifying Brew preview on the stagger bar.",
+      location = "PleebUI > Resource Display",
+      client = "retail",
+    },
+    {
+      title = "Action bars",
+      description = "Dragging and clicking action buttons was rewritten, and you can drag spells from the talent window again. Vehicle bars and several cooldown display problems were fixed.",
+      location = "PleebUI > Action bars",
+    },
+    {
+      title = "Experience and reputation bars",
+      description = "The experience bar shows while leveling, and the reputation bar can be moved and styled too.",
+      location = "PleebUI > Action bars",
+    },
+    {
+      title = "Bloodlust glow",
+      description = "Pick the glow style and color of the Bloodlust icon.",
+      location = "PleebUI > Combat Tools > Group tools",
+    },
+    {
+      title = "Buff reminders",
+      description = "Get warned when a weapon is missing its poison, imbue or coating, and see on a raid ready check which consumables you are missing.",
+      location = "PleebUI > Combat Tools > Buff reminders",
+      client = "forever",
+    },
+    {
+      title = "Biomes and creatures",
+      description = "The minimap can show the biome you are in, the target frame can show the creature type, and armor debuffs are tracked.",
+      location = "PleebUI > Minimap > Zone / Unit Frames > Target",
+      client = "forever",
+    },
+    {
+      title = "Character and inspect windows",
+      description = "Gear icons are no longer cropped, and inspecting a player shows gear levels.",
+      location = "Character and Inspect windows",
+    },
+    {
+      title = "Chat, player buffs and damage meters",
+      description = "Chat loads its history gradually and keeps your 50 most recent whisper conversations. Player buffs turn on and off without a reload. Deleting saved fights and scrolling in the damage meters work again.",
+      location = "PleebUI > Chat / Player buffs / Damage meters",
+    },
+    {
+      title = "Settings window",
+      description = "Settings were reorganized with clearer names, and the freezes while searching, scrolling or moving the window were fixed. Every popup that asks for a reload can now do it for you.",
+      location = "PleebUI options",
+    },
+  },
+}
+
+local SAMPLE_TEXT = "The quick brown fox\nHealth 123,456 / 78%"
+
+-- Settings the player can change in this window. Paths lead to the same options as the settings pages.
+local SETTING_CARDS = {
+  {
+    title = "Which glow do you like for procs?",
+    description = "The icon shows the glow your Cooldown Manager uses when a spell procs.",
+    settingsPath = { "CooldownManager", "groups", "essential", "glow" },
+    icon = [[Interface\Icons\Spell_Fire_FlameBolt]],
+    getGlow = function()
+      local glow = ns.PCM_DBExports.RefreshProcGlow()
+      return glow.style, glow.color, glow.design
+    end,
+    controls = {
+      { label = "Use my own glow", path = { "CooldownManager", "groups", "essential", "glow", "glowStyle", "glow_enabled" } },
+      { label = "Glow while on cooldown", path = { "CooldownManager", "groups", "essential", "glow", "glowStyle", "glow_showOnCooldown" } },
+      { label = "Glow on action buttons while on cooldown", path = { "ACTIONBARS", "general", "general", "globalBehavior", "procGlowOnCooldown" } },
+      { label = "Glow style", select = true, path = { "CooldownManager", "groups", "essential", "glow", "glowStyle", "glow_type" } },
+    },
+  },
+  {
+    title = "Want sharper text?",
+    description = "SLUG draws text with smooth edges, so letters stay clear at every size. Compare the two samples.",
+    settingsPath = { "UITheme", "text" },
+    compareText = true,
+    controls = {
+      { label = "SLUG for game text", path = { "UITheme", "text", "global", "fontSlug" } },
+      { label = "SLUG for settings text", path = { "UITheme", "text", "options", "fontSlug" } },
+    },
+  },
+  {
+    title = "How should your unit frames look?",
+    description = "Smooth bars slide to their new value instead of jumping. These settings apply to all unit frames.",
+    settingsPath = { "unitframes", "general", "appearance" },
+    controls = {
+      { label = "Smooth bars", path = { "unitframes", "general", "appearance", "smoothBars" } },
+      { label = "Show incoming heals", path = { "unitframes", "general", "appearance", "incomingHeals", "enabled" } },
+      { label = "Show shields and absorbs", path = { "unitframes", "general", "appearance", "damageAbsorbs", "enabled" } },
+      { label = "Show heal absorbs", path = { "unitframes", "general", "appearance", "healAbsorbs", "enabled" } },
+    },
+  },
+  {
+    title = "Want help spotting important casts?",
+    description = "These settings are for the target cast bar. The focus and boss cast bars have their own.",
+    settingsPath = { "unitframes", "target", "castbar" },
+    icon = [[Interface\Icons\Spell_Shadow_ShadowBolt]],
+    getGlow = function()
+      local settings = ns.Modules.CastBar.db.profile.target
+      return settings.showImportantGlow ~= false and settings.importantGlowStyle or "NONE",
+        settings.importantGlowColor, settings.importantGlowDesign
+    end,
+    controls = {
+      { label = "Gray bar when it can't be interrupted", path = { "unitframes", "target", "castbar", "uninterruptible", "gray" } },
+      { label = "Glow on important casts", path = { "unitframes", "target", "castbar", "important", "showGlow" } },
+      { label = "Glow style", select = true, path = { "unitframes", "target", "castbar", "important", "importantGlowStyle" } },
+    },
+  },
+  {
+    title = "Track Bloodlust and battle resurrections?",
+    description = "Shows movable icons for both. The Bloodlust icon glows while Bloodlust is active.",
+    settingsPath = { "CombatTools", "groupTab" },
+    icon = [[Interface\Icons\Spell_Nature_BloodLust]],
+    getGlow = function()
+      local settings = ns.QualityAPI.GetDB()
+      return settings.lustWidgetEnable and settings.lustGlowStyle or "NONE", settings.lustGlowColor, settings.lustGlowDesign
+    end,
+    controls = {
+      { label = "Battle resurrection", path = { "CombatTools", "groupTab", "battleResLust", "bresWidgetEnable" } },
+      { label = "Bloodlust", path = { "CombatTools", "groupTab", "battleResLust", "lustWidgetEnable" } },
+      { label = "Bloodlust glow", select = true, path = { "CombatTools", "groupTab", "battleResLust", "lustGlowStyle" } },
+    },
+  },
+  {
+    title = "Want buff reminders?",
+    description = "Weapon reminders show out of combat. Consumable reminders show on ready checks in a raid.",
+    settingsPath = { "CombatTools", "buffTab" },
+    client = "forever",
+    controls = {
+      { label = "Track weapon buffs per hand", path = { "CombatTools", "buffTab", "weaponWarnings", "enabled" } },
+      { label = "Remind me on ready checks", path = { "CombatTools", "buffTab", "consumableReminder", "enabled" } },
+    },
+  },
+  {
+    title = "Restyle the bag bar and micro menu?",
+    description = "Gives them the PleebUI look and lets you move them in Edit Mode. Turning this off needs a reload.",
+    settingsPath = { "Quality", "interfaceTab" },
+    controls = {
+      { label = "Style bags and micro menu", path = { "Quality", "interfaceTab", "interface", "styleMenuBars" } },
+    },
+  },
+}
+
+local EARLIER_RELEASES = {
+  RELEASE_1_5_1,
   RELEASE_1_5,
   RELEASE_1_4,
   RELEASE_1_3,
   RELEASE_1_2,
 }
+
+local PROFILE_EVENTS = { "OnProfileChanged", "OnProfileCopied", "OnProfileReset" }
 
 local whatsNewFrame
 
@@ -484,27 +680,42 @@ local function CreateButton(parent, label, width)
   return button
 end
 
-local function AddReleaseItems(lines, release)
-  for index = 1, #release.items do
-    local item = release.items[index]
-    lines[#lines + 1] = index .. ". " .. item.title
-    lines[#lines + 1] = item.description
-    lines[#lines + 1] = "Where: " .. item.location
+local CONTENT_WIDTH = 628
+local CARD_PADDING = 12
+local SAMPLE_ICON_SIZE = 40
 
-    if index < #release.items then
-      lines[#lines + 1] = ""
+local function IsForThisClient(entry)
+  return entry.client == nil or (entry.client == "forever") == ns.Client.IsForever
+end
+
+local function AddReleaseItems(lines, release)
+  local number = 0
+  for _, item in ipairs(release.items) do
+    if IsForThisClient(item) then
+      number = number + 1
+      if number > 1 then
+        lines[#lines + 1] = ""
+      end
+      lines[#lines + 1] = number .. ". " .. item.title
+      lines[#lines + 1] = item.description
+      lines[#lines + 1] = "Where: " .. item.location
     end
   end
 end
 
-local function BuildReleaseText()
+local function BuildCurrentReleaseText()
+  local lines = {}
+  AddReleaseItems(lines, CURRENT_RELEASE)
+  return table.concat(lines, "\n")
+end
+
+local function BuildEarlierReleasesText()
   local lines = {}
 
-  AddReleaseItems(lines, CURRENT_RELEASE)
-
-  for releaseIndex = 2, #RELEASES do
-    local release = RELEASES[releaseIndex]
-    lines[#lines + 1] = ""
+  for releaseIndex, release in ipairs(EARLIER_RELEASES) do
+    if releaseIndex > 1 then
+      lines[#lines + 1] = ""
+    end
     lines[#lines + 1] = "Release " .. release.version
     lines[#lines + 1] = release.intro
     lines[#lines + 1] = ""
@@ -514,41 +725,297 @@ local function BuildReleaseText()
   return table.concat(lines, "\n")
 end
 
+-- Returns nil when the option does not exist, for example because its module is turned off.
+local function FindOption(path, pages)
+  local pageKey = table.concat(path, "/", 1, 3)
+  local page = pages[pageKey]
+  if not page then
+    local activePath, cooldownOptionsOpen = ns._PUIActiveOptionsPath, ns.Flags.__puiPCM_OptionsOpen
+    ns._PUIActiveOptionsPath = path
+    page = ns.Registry.Options[path[1]].factory(Addon):GetOptions()
+    ns._PUIActiveOptionsPath = activePath
+    -- Building the Cooldown Manager page marks the options window as open.
+    ns.Flags.__puiPCM_OptionsOpen = cooldownOptionsOpen
+    pages[pageKey] = page
+  end
+
+  local option = page
+  for index = 2, #path do
+    option = option.args and option.args[path[index]]
+    if not option then
+      return nil
+    end
+  end
+  return option
+end
+
+local function IsConditionMet(condition, path)
+  if type(condition) == "function" then
+    return condition(path) == true
+  end
+  return condition == true
+end
+
+local function RefreshSettingCards(frame, inCombat)
+  for _, card in ipairs(frame.cards) do
+    if card:IsShown() then
+      for _, control in ipairs(card.controls) do
+        local option = control.option
+        if option then
+          control.widget:SetValue(option.get(control.path))
+          control.widget:SetDisabled(inCombat or IsConditionMet(option.disabled, control.path)
+            or IsConditionMet(option.hidden, control.path))
+        end
+      end
+
+      if card.glow then
+        ns.Glow.Show(card.glow, card.getGlow())
+      end
+      if card.slugOn then
+        local font = ns.OptionsUtil.FetchFontPath(nil, true)
+        local size = Theme.ResolveFontSize(16, "general")
+        card.slugOn:SetFont(font, size, "OUTLINE, SLUG")
+        card.slugOff:SetFont(font, size, "OUTLINE")
+      end
+      card.openSettings:SetEnabled(not inCombat)
+    end
+  end
+
+  frame.combatNotice:SetText(inCombat and "Settings can be changed again after combat." or "")
+end
+
+local function LayoutCard(card)
+  local innerWidth = CONTENT_WIDTH - CARD_PADDING * 2
+  local textWidth = innerWidth - (card.icon and SAMPLE_ICON_SIZE + CARD_PADDING * 2 or 0)
+  card.title:SetWidth(textWidth)
+  card.description:SetWidth(textWidth)
+  local top = CARD_PADDING + card.title:GetStringHeight() + 4 + card.description:GetStringHeight() + 10
+  if card.icon then
+    top = math_max(top, CARD_PADDING * 2 + SAMPLE_ICON_SIZE)
+  end
+
+  local columnWidth = (innerWidth - 10) * 0.5
+  if card.slugOn then
+    card.slugOn:SetWidth(columnWidth)
+    card.slugOff:SetWidth(columnWidth)
+    card.slugOnTitle:SetPoint("TOPLEFT", card, "TOPLEFT", CARD_PADDING, -top)
+    card.slugOffTitle:SetPoint("TOPLEFT", card, "TOPLEFT", CARD_PADDING + columnWidth + 10, -top)
+    top = top + card.slugOnTitle:GetStringHeight() + 4
+      + math_max(card.slugOn:GetStringHeight(), card.slugOff:GetStringHeight()) + 10
+  end
+
+  local column, rowHeight = 0, 0
+  for _, control in ipairs(card.controls) do
+    if control.option then
+      local widget = control.widget
+      widget:SetWidth(columnWidth)
+      if control.select then
+        widget:SetHeight(Theme.GetControlMetrics(widget).widgetBoxHeight)
+      else
+        widget:SetHeight(math_max(32, widget.text:GetStringHeight() + 12))
+      end
+      widget.frame:ClearAllPoints()
+      widget.frame:SetPoint("TOPLEFT", card, "TOPLEFT", CARD_PADDING + column * (columnWidth + 10), -top)
+      rowHeight = math_max(rowHeight, widget.frame:GetHeight())
+      column = column + 1
+      if column == 2 then
+        top, column, rowHeight = top + rowHeight + 6, 0, 0
+      end
+    end
+  end
+  if column > 0 then
+    top = top + rowHeight + 6
+  end
+
+  card:SetHeight(top + card.openSettings:GetHeight() + CARD_PADDING)
+end
+
+local function LayoutWhatsNew(frame)
+  local top = 2
+  local hasCards = false
+
+  frame.settingsTitle:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 2, -top)
+  local cardTop = top + frame.settingsTitle:GetStringHeight() + 8
+  for _, card in ipairs(frame.cards) do
+    if card:IsShown() then
+      hasCards = true
+      LayoutCard(card)
+      card:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 2, -cardTop)
+      cardTop = cardTop + card:GetHeight() + 10
+    end
+  end
+  frame.settingsTitle:SetShown(hasCards)
+  if hasCards then
+    top = cardTop + 8
+  end
+
+  for _, text in ipairs({ frame.newTitle, frame.newText, frame.earlierTitle, frame.earlierText }) do
+    text:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 2, -top)
+    top = top + text:GetStringHeight() + (text.isTitle and 8 or 18)
+  end
+
+  frame.content:SetHeight(math_max(frame.scroll:GetHeight(), top))
+  frame.scroll:UpdateScrollChildRect()
+end
+
+local function RefreshSettings()
+  RefreshSettingCards(whatsNewFrame, InCombatLockdown())
+  LayoutWhatsNew(whatsNewFrame)
+end
+
+local function LoadSettingCards(frame)
+  local pages = {}
+
+  for _, card in ipairs(frame.cards) do
+    local available = false
+    if IsForThisClient(card) then
+      for _, control in ipairs(card.controls) do
+        local option = FindOption(control.path, pages)
+        control.option = option
+        control.widget.frame:SetShown(option ~= nil)
+        if option then
+          available = true
+          if control.select then
+            control.widget:SetList(option.values, option.sorting, nil, true)
+          end
+        end
+      end
+      -- The sample icon follows the glow style setting.
+      if card.glow and not card.controls[#card.controls].option then
+        available = false
+      end
+    end
+    card:SetShown(available)
+  end
+end
+
+local function ReleaseSettingCards(frame)
+  for _, card in ipairs(frame.cards) do
+    if card.glow then
+      ns.Glow.Hide(card.glow)
+    end
+    for _, control in ipairs(card.controls) do
+      control.option = nil
+    end
+  end
+end
+
+local function CreateControl(card, definition)
+  local widget = AceGUI:Create(definition.select and "PUI_Dropdown" or "PUI_Checkbox")
+  ns.AceHooks.TakeOwnership(widget)
+  widget.frame:SetParent(card)
+  widget.__puiWrapLabel = not definition.select
+  widget:SetLabel(definition.label)
+
+  local control = { widget = widget, path = definition.path, select = definition.select }
+  widget:SetCallback("OnValueChanged", function(_, _, value)
+    if not InCombatLockdown() then
+      control.option.set(control.path, value)
+      Addon:RequestUpdate("Options", { options = true })
+    end
+    RefreshSettings()
+  end)
+  return control
+end
+
+local function CreateSettingCard(content, definition)
+  local card = CreateFrame("Frame", nil, content, "BackdropTemplate")
+  card:SetWidth(CONTENT_WIDTH)
+  card.client = definition.client
+
+  card.title = CreateText(card, "header", 14, "LEFT")
+  card.title:SetPoint("TOPLEFT", card, "TOPLEFT", CARD_PADDING, -CARD_PADDING)
+  card.title:SetWordWrap(true)
+  card.title:SetText(definition.title)
+
+  card.description = CreateText(card, "body", 12, "LEFT")
+  card.description:SetPoint("TOPLEFT", card.title, "BOTTOMLEFT", 0, -4)
+  card.description:SetWordWrap(true)
+  card.description:SetText(definition.description)
+  card.texts = { card.title, card.description }
+
+  if definition.icon then
+    local icon = CreateFrame("Frame", nil, card)
+    icon:SetSize(SAMPLE_ICON_SIZE, SAMPLE_ICON_SIZE)
+    icon:SetPoint("TOPRIGHT", card, "TOPRIGHT", -CARD_PADDING - 4, -CARD_PADDING)
+    local texture = icon:CreateTexture(nil, "ARTWORK")
+    texture:SetAllPoints(icon)
+    texture:SetTexture(definition.icon)
+    texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    card.icon = icon
+    card.glow = ns.Glow.Attach(icon, 5)
+    card.getGlow = definition.getGlow
+  end
+
+  if definition.compareText then
+    card.slugOnTitle = CreateText(card, "body", 12, "LEFT")
+    card.slugOnTitle:SetText("SLUG on")
+    card.slugOffTitle = CreateText(card, "body", 12, "LEFT")
+    card.slugOffTitle:SetText("SLUG off")
+    card.slugOn = card:CreateFontString(nil, "OVERLAY")
+    card.slugOff = card:CreateFontString(nil, "OVERLAY")
+    for sample, title in pairs({ [card.slugOn] = card.slugOnTitle, [card.slugOff] = card.slugOffTitle }) do
+      sample:SetFont(ns.OptionsUtil.FetchFontPath(nil, true), Theme.ResolveFontSize(16, "general"), "OUTLINE")
+      sample:SetJustifyH("LEFT")
+      sample:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+      sample:SetText(SAMPLE_TEXT)
+      card.texts[#card.texts + 1] = title
+      card.texts[#card.texts + 1] = sample
+    end
+  end
+
+  card.controls = {}
+  for index, control in ipairs(definition.controls) do
+    card.controls[index] = CreateControl(card, control)
+  end
+
+  card.openSettings = CreateButton(card, "More settings", 130)
+  card.openSettings:SetHeight(26)
+  card.openSettings:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -CARD_PADDING, CARD_PADDING)
+  card.openSettings:SetScript("OnClick", function()
+    Addon:HideWhatsNew()
+    Addon:OpenOptions(definition.settingsPath, false, true)
+  end)
+  return card
+end
+
 local function RefreshWhatsNewTheme(frame)
   local colors = Theme.GetColors()
+  local edge = math_max(Theme.GetEdgeSize(), 2)
 
   Theme.SetSquareBackdrop(frame, {
     bg = colors.background,
     border = colors.border,
-  }, math_max(Theme.GetEdgeSize(), 2))
+  }, edge)
 
   Theme.SetSquareBackdrop(frame.scrollBorder, {
     bg = colors.control,
     border = colors.border,
-  }, math_max(Theme.GetEdgeSize(), 2))
+  }, edge)
 
-  ApplyTextColor(frame.title)
-  ApplyTextColor(frame.version)
-  ApplyTextColor(frame.intro)
-  ApplyTextColor(frame.body)
-  ApplyTextColor(frame.footer)
+  for _, text in ipairs(frame.texts) do
+    ApplyTextColor(text)
+  end
+
+  for _, card in ipairs(frame.cards) do
+    Theme.SetSquareBackdrop(card, {
+      bg = colors.background,
+      border = colors.border,
+    }, 1)
+    for _, text in ipairs(card.texts) do
+      ApplyTextColor(text)
+    end
+    for _, control in ipairs(card.controls) do
+      control.widget:RefreshTheme()
+    end
+    Theme.WidgetSkins.UIButton(card.openSettings)
+  end
 
   Theme.WidgetSkins.UIButton(frame.close)
   Theme.WidgetSkins.UIButton(frame.disable)
   Theme.WidgetSkins.UIButton(frame.closeNow)
   Theme.WidgetSkins.UIButton(frame.untilNext)
   Theme.WidgetSkins.Scrollbar(frame.scroll.ScrollBar)
-end
-
-local function PopulateWhatsNew(frame)
-  frame.version:SetText("Release " .. CURRENT_RELEASE.version)
-  frame.intro:SetText(CURRENT_RELEASE.intro)
-  frame.body:SetText(BuildReleaseText())
-
-  local bodyHeight = frame.body:GetStringHeight()
-  frame.content:SetHeight(math_max(frame.scroll:GetHeight(), bodyHeight + 16))
-  frame.scroll:SetVerticalScroll(0)
-  frame.scroll:UpdateScrollChildRect()
 end
 
 local function EnsureWhatsNewFrame()
@@ -581,7 +1048,12 @@ local function EnsureWhatsNewFrame()
 
   local version = CreateText(frame, "body", 12, "LEFT")
   version:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+  version:SetText("Release " .. CURRENT_RELEASE.version)
   frame.version = version
+
+  local combatNotice = CreateText(frame, "body", 12, "RIGHT")
+  combatNotice:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -54, -46)
+  frame.combatNotice = combatNotice
 
   local close = CreateButton(frame, "X", 30)
   close:SetSize(30, 30)
@@ -596,6 +1068,7 @@ local function EnsureWhatsNewFrame()
   intro:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -18, -76)
   intro:SetHeight(36)
   intro:SetWordWrap(true)
+  intro:SetText(CURRENT_RELEASE.intro)
   frame.intro = intro
 
   local scrollBorder = CreateFrame("Frame", nil, frame, "BackdropTemplate")
@@ -614,12 +1087,26 @@ local function EnsureWhatsNewFrame()
   scroll:SetScrollChild(content)
   frame.content = content
 
-  local body = CreateText(content, "body", 13, "LEFT")
-  body:SetPoint("TOPLEFT", content, "TOPLEFT", 2, -2)
-  body:SetPoint("TOPRIGHT", content, "TOPRIGHT", -2, -2)
-  body:SetWordWrap(true)
-  body:SetNonSpaceWrap(false)
-  frame.body = body
+  local function CreateContentText(role, size, value)
+    local text = CreateText(content, role, size, "LEFT")
+    text:SetWidth(CONTENT_WIDTH)
+    text:SetWordWrap(true)
+    text:SetNonSpaceWrap(false)
+    text:SetText(value)
+    text.isTitle = role == "header"
+    return text
+  end
+
+  frame.settingsTitle = CreateContentText("header", 16, "Try it now")
+  frame.newTitle = CreateContentText("header", 16, "Everything new")
+  frame.newText = CreateContentText("body", 13, BuildCurrentReleaseText())
+  frame.earlierTitle = CreateContentText("header", 16, "Earlier releases")
+  frame.earlierText = CreateContentText("body", 13, BuildEarlierReleasesText())
+
+  frame.cards = {}
+  for index, definition in ipairs(SETTING_CARDS) do
+    frame.cards[index] = CreateSettingCard(content, definition)
+  end
 
   local disable = CreateButton(frame, "Don't show again", 180)
   disable:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 18, 18)
@@ -650,7 +1137,34 @@ local function EnsureWhatsNewFrame()
   footer:SetWordWrap(true)
   frame.footer = footer
 
+  frame.texts = {
+    title, version, combatNotice, intro, footer,
+    frame.settingsTitle, frame.newTitle, frame.newText, frame.earlierTitle, frame.earlierText,
+  }
+
   frame:Hide()
+  frame:SetScript("OnShow", function(self)
+    self:RegisterEvent("PLAYER_REGEN_DISABLED")
+    self:RegisterEvent("PLAYER_REGEN_ENABLED")
+    for _, event in ipairs(PROFILE_EVENTS) do
+      Addon.db.RegisterCallback(self, event, function() Addon:HideWhatsNew() end)
+    end
+  end)
+  frame:SetScript("OnHide", function(self)
+    self:StopMovingOrSizing()
+    self:UnregisterAllEvents()
+    for _, event in ipairs(PROFILE_EVENTS) do
+      Addon.db.UnregisterCallback(self, event)
+    end
+    ReleaseSettingCards(self)
+  end)
+  frame:SetScript("OnEvent", function(self, event)
+    -- The game reports no combat lockdown yet while this event runs.
+    RefreshSettingCards(self, event == "PLAYER_REGEN_DISABLED")
+  end)
+  ns.KeyboardNavigation.BindWindow(frame, false, function()
+    Addon:HideWhatsNew()
+  end)
   whatsNewFrame = frame
   return frame
 end
@@ -681,9 +1195,11 @@ function Addon:ShowWhatsNew(force)
   end
 
   local frame = EnsureWhatsNewFrame()
-  PopulateWhatsNew(frame)
+  LoadSettingCards(frame)
   RefreshWhatsNewTheme(frame)
   frame:Show()
+  RefreshSettings()
+  frame.scroll:SetVerticalScroll(0)
   frame:Raise()
   return true
 end
