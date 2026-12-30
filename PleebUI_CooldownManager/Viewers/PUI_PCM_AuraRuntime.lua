@@ -23,8 +23,7 @@ local issecretvalue = issecretvalue
 
 local BUFF_ICON_VIEWER = "BuffIconCooldownViewer"
 local BUFF_BAR_VIEWER = "BuffBarCooldownViewer"
-local AURA_UNITS = { "player", "target" }
-local PLAYER_AURA_UNITS = { "player" }
+local AURA_UNITS = { "player", "target", "pet" }
 
 local enabled = false
 local presentationActive = false
@@ -255,14 +254,20 @@ local function InitializeAuraButton(record, button, unit)
   end
 end
 
+local function EntryTracksUnit(entry, unit)
+  if unit == "pet" then
+    return entry.tracksPet == true
+  end
+  return unit == "player" or entry.playerAuraOnly ~= true
+end
+
 SetSlotActive = function(record, active)
   active = active and (not groupLayoutEnabled or record.layoutPrepared == true)
   for unit, handle in pairs(record.slots) do
     if handle then
       AuraSlotDriver:SetSlotActive(
         handle,
-        active and record.totemDuration == nil
-          and (record.entry.playerAuraOnly ~= true or unit == "player")
+        active and record.totemDuration == nil and EntryTracksUnit(record.entry, unit)
       )
     end
   end
@@ -289,6 +294,7 @@ end
 local function SlotConfigurationMatches(left, right)
   if left.playerAuraOnly ~= right.playerAuraOnly
     or left.includeAnySource ~= right.includeAnySource
+    or left.tracksPet ~= right.tracksPet
     or left.overrideSpellID ~= right.overrideSpellID
   then
     return false
@@ -322,30 +328,32 @@ local function ConfigureRecordSlots(record)
   end
 
   local candidates = record.candidateSpellIDs
-  local units = record.entry.playerAuraOnly and PLAYER_AURA_UNITS or AURA_UNITS
-  for _, unit in ipairs(units) do
-    local handle = record.slots[unit]
-    local filter
-    if unit == "player" then
-      filter = record.entry.includeAnySource == true
-        and "HELPFUL|INCLUDE_NAME_PLATE_ONLY" or "HELPFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY"
-    else
-      filter = "HARMFUL|PLAYER"
-    end
-    if not handle then
-      handle = AuraSlotDriver:CreateSlot(unit, filter, {
-        candidateFilters = { includeSpellIDs = candidates },
-        templateNames = { "PUI_AuraApplicationDurationTemplate" },
-        initializeFrame = function(button)
-          InitializeAuraButton(record, button, unit)
-        end,
-      })
-      record.slots[unit] = handle
-    else
-      AuraSlotDriver:SetSlotFilter(handle, filter)
-      AuraSlotDriver:SetSlotCandidates(handle, {
-        includeSpellIDs = candidates,
-      })
+  for _, unit in ipairs(AURA_UNITS) do
+    if EntryTracksUnit(record.entry, unit) then
+      local handle = record.slots[unit]
+      local filter
+      if unit == "target" then
+        filter = "HARMFUL|PLAYER"
+      elseif unit == "pet" or record.entry.includeAnySource == true then
+        filter = "HELPFUL|INCLUDE_NAME_PLATE_ONLY"
+      else
+        filter = "HELPFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY"
+      end
+      if not handle then
+        handle = AuraSlotDriver:CreateSlot(unit, filter, {
+          candidateFilters = { includeSpellIDs = candidates },
+          templateNames = { "PUI_AuraApplicationDurationTemplate" },
+          initializeFrame = function(button)
+            InitializeAuraButton(record, button, unit)
+          end,
+        })
+        record.slots[unit] = handle
+      else
+        AuraSlotDriver:SetSlotFilter(handle, filter)
+        AuraSlotDriver:SetSlotCandidates(handle, {
+          includeSpellIDs = candidates,
+        })
+      end
     end
   end
 

@@ -54,6 +54,7 @@ local function NewDraft()
     durationSource = "automatic",
     spellID = nil,
     maximum = 3,
+    autoMaximum = true,
     width = 250,
     height = 25,
     orientation = "horizontal",
@@ -64,6 +65,7 @@ local function NewDraft()
     showBarIcon = true,
     combatOnly = false,
     showOnlyWhenActive = false,
+    showOnlyWhenMissing = false,
     showReady = true,
     showCooldown = true,
     showActive = true,
@@ -148,6 +150,10 @@ function Installer:GetDraftChoices(value)
     reason = "Your selected spell is kept, but it is not currently available for this tracker. Check your specialization, talents, and tracked spells, or choose another spell."
   end
   return values, sorting, canCreate, reason
+end
+
+local function ShowsMissing()
+  return draft.showOnlyWhenMissing and (draft.kind == "duration" or draft.kind == "stack")
 end
 
 local function DefaultPreviewState()
@@ -410,6 +416,7 @@ local function SetPage(newPage)
     end)
     AddButton("Bar", function()
       draft.presentation = "BAR"
+      draft.showOnlyWhenMissing = false
       PreviewChanged(DefaultPreviewState())
       SetPage(2)
     end)
@@ -490,7 +497,16 @@ local function SetPage(newPage)
     end
 
     if draft.kind == "stack" then
-      AddSlider("Maximum stacks", draft.maximum, 2, 60, 1, function(value) draft.maximum = math.floor(value + 0.5) end, "ACTIVE")
+      AddCheckbox("Detect maximum stacks", draft.autoMaximum, function(value)
+        draft.autoMaximum = value
+        SetPage(3)
+      end, "ACTIVE")
+      if draft.autoMaximum then
+        AddDescription("Uses the maximum of the buff itself. If the game does not report one, the tracker starts with "
+          .. draft.maximum .. " stacks.")
+      else
+        AddSlider("Maximum stacks", draft.maximum, 2, 30, 1, function(value) draft.maximum = math.floor(value + 0.5) end, "ACTIVE")
+      end
     end
   elseif page == 4 then
     AddHeading(draft.presentation == "BUTTON" and "Button style" or "Bar style")
@@ -579,15 +595,38 @@ local function SetPage(newPage)
       AddDescription("Buff duration tracks how long the buff remains active, then shows the spell cooldown or charge recharge. Choose the active buff and glow on the Active glow page.")
     else
       draft.showActive = true
-      AddCheckbox("Show only while active", draft.showOnlyWhenActive, function(value) draft.showOnlyWhenActive = value end, "ACTIVE")
+      if draft.presentation == "BUTTON" then
+        AddDropdown("Show icon", {
+          ALWAYS = "Always",
+          ACTIVE = "While aura is active",
+          INACTIVE = "While aura is missing",
+        }, { "ALWAYS", "ACTIVE", "INACTIVE" },
+          draft.showOnlyWhenMissing and "INACTIVE" or draft.showOnlyWhenActive and "ACTIVE" or "ALWAYS",
+          function(value)
+            draft.showOnlyWhenActive = value == "ACTIVE"
+            draft.showOnlyWhenMissing = value == "INACTIVE"
+            previewState = draft.showOnlyWhenMissing and "INACTIVE" or "ACTIVE"
+            SetPage(5)
+          end)
+      else
+        AddCheckbox("Show only while active", draft.showOnlyWhenActive, function(value) draft.showOnlyWhenActive = value end, "ACTIVE")
+      end
       if draft.kind == "stack" then
         AddCheckbox("Hide tracked aura in Buff Icons", draft.hideViewerIcon, function(value) draft.hideViewerIcon = value end)
       end
       AddSlider("Inactive opacity", draft.readyAlpha, 0, 100, 1, function(value) draft.readyAlpha = value end, "INACTIVE")
       AddCheckbox("Grayscale while inactive", draft.desaturateReady, function(value) draft.desaturateReady = value end, "INACTIVE")
+      if ShowsMissing() then
+        AddDropdown("Missing glow", GLOW_STYLES, GLOW_ORDER, draft.readyGlowStyle, function(value) draft.readyGlowStyle = value end, "INACTIVE")
+      end
     end
-    AddSlider("Active opacity", draft.activeAlpha, 0, 100, 1, function(value) draft.activeAlpha = value end, "ACTIVE")
-    AddCheckbox("Grayscale while active", draft.desaturateActive, function(value) draft.desaturateActive = value end, "ACTIVE")
+    if not ShowsMissing() then
+      AddSlider("Active opacity", draft.activeAlpha, 0, 100, 1, function(value) draft.activeAlpha = value end, "ACTIVE")
+      AddCheckbox("Grayscale while active", draft.desaturateActive, function(value) draft.desaturateActive = value end, "ACTIVE")
+    end
+  elseif page == 6 and ShowsMissing() then
+    AddHeading("Active glow")
+    AddDescription("This icon only shows while the aura is missing, so there is no active glow. You can choose a missing glow on the previous page.")
   elseif page == 6 then
     AddHeading("Active glow")
     AddDescription("Cooldown and charge trackers can use the tracked spell's aura automatically or an optional different buff. Glow is separate and is off by default.")

@@ -23,7 +23,7 @@ local GROUP_SECTIONS = {
   active = "layout", whenReady = "layout", whenCooldown = "layout",
   whenActive = "layout", aura = "layout",
   text = "text", textsFonts = "text", fonts = "text", fontSettings = "text", chargeText = "text",
-  visibility = "visibility", behavior = "general", advanced = "advanced",
+  visibility = "visibility", visibilityRules = "visibility", behavior = "general", advanced = "advanced",
 }
 
 local FIELD_SECTIONS = {}
@@ -33,7 +33,7 @@ local function AssignFields(section, fields)
   end
 end
 
-AssignFields("general", "enabled name group auraTrackMode durationSource maxStacks powerInfusion bloodlust customBuffSpellIDs onlyOnUseTrinkets nativeTracking showSwipe swipeShow showTooltips showTooltip")
+AssignFields("general", "enabled name group auraTrackMode durationSource autoMaxStacks maxStacks powerInfusion bloodlust customBuffSpellIDs onlyOnUseTrinkets nativeTracking showSwipe swipeShow showTooltips showTooltip")
 AssignFields("layout", "size iconSize width height fixedWidth widthMode iconSpacing spacing columns iconsPerRow growUp growth rowGrowth growthDirection orientation rowSpacing wrap showIcon showSpellIconNextToBar iconPlacement iconAnchor durationHideIconFrame durationHideSpellIcon durationAnchor durationGap durationHeight durationIconSize borderThickness borderColor borderSize viewerBorderSize viewerBorderColor durationIconBorderSize durationIconBorderColor showSlotBorder slotBorderThickness slotBorderColor")
 AssignFields("timer", "forceCooldown cooldownTimerEnabled timerDisplay swipeSource durationSwipe durationText swipeGCD swipeCooldown swipeDuration countCooldown countDuration showCooldownText showDurationSwipe showDurationText rechargeCountdown barMode durationBarFillMode drainDirection fillDirection activeAuraSource activeAuraCDM activeAuraCustom source cdmBuff customBuff showActive inheritedTimer swipeEdge swipeReverse swipeColorOverride swipeColor cooldownSwipeColor cooldownSwipeEdge cooldownSwipeEdgeColor durationSwipeColor durationSwipeEdge durationSwipeEdgeColor gcdSwipeColor gcdSwipeEdge gcdSwipeEdgeColor rechargeEdge")
 AssignFields("visibility", "visibility combatOnly hideOutOfCombat outOfCombatAlpha missingAlpha readyAlpha readyAlphaOverride cooldownAlpha cooldownAlphaOverride onCooldownAlpha activeAlpha activeAuraAlpha auraAlpha auraAlphaOverride alpha opacity showOnlyWhenActive hideWhenInactive hideViewerIcon activeAuraHideViewerIcon")
@@ -84,7 +84,7 @@ local function AssignInlineGroup(groups, group, fields)
   for field in fields:gmatch("%S+") do groups[field] = group end
 end
 AssignInlineGroup(GENERAL_GROUPS, "groupSettings", "enabled name group")
-AssignInlineGroup(GENERAL_GROUPS, "tracking", "nativeTracking auraTrackMode durationSource maxStacks powerInfusion bloodlust customBuffSpellIDs onlyOnUseTrinkets")
+AssignInlineGroup(GENERAL_GROUPS, "tracking", "nativeTracking auraTrackMode durationSource autoMaxStacks maxStacks powerInfusion bloodlust customBuffSpellIDs onlyOnUseTrinkets")
 AssignInlineGroup(GENERAL_GROUPS, "quickTimers", "showSwipe swipeShow")
 AssignInlineGroup(LAYOUT_GROUPS, "size", "size iconSize width height fixedWidth widthMode durationHeight durationIconSize")
 AssignInlineGroup(LAYOUT_GROUPS, "arrangement", "iconSpacing spacing columns iconsPerRow growUp growth rowGrowth growthDirection orientation rowSpacing wrap")
@@ -241,6 +241,8 @@ function Options:BuildSections(source, context)
             bucketLabel = state == "readyState" and "Ready" or state == "activeState" and "Active"
               or state == "refreshState" and "Refresh window" or "On cooldown"
             if state == "readyState" and context.auraTracker then bucketLabel = "Inactive" end
+          elseif prefix == "visibilityRules" then
+            bucketPrefix, bucketLabel = "visibilityRules", "Show and hide"
           elseif key == "opacity" then
             bucketPrefix, bucketLabel = "barOpacity", "Bar content"
           elseif key == "outOfCombatAlpha" then
@@ -366,6 +368,7 @@ function Options:BuildSections(source, context)
             if context.customTracker and bucketPrefix == "behavior" then order = 0 end
             if bucketPrefix == "conditions" then order = 10 end
             if bucketPrefix == "combat" then order = 20 end
+            if bucketPrefix == "visibilityRules" then order = 25 end
             if bucketPrefix == "readyState" then order = 30 end
             if bucketPrefix == "activeState" then order = 40 end
             if bucketPrefix == "refreshState" then order = 45 end

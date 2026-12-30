@@ -3,6 +3,7 @@ local Cooldowns = ns.Modules.CooldownManager
 local OptionsUtil = ns.OptionsUtil
 local PCMPresentation = ns.PCMPresentation
 local AuraWidget = ns.AuraWidget
+local CustomBars = ns.PCMCustomBars
 local Glow = ns.Glow
 local Clamp = ns.Util.Clamp
 local P = ns.Pleebug:DropIn({})
@@ -189,6 +190,87 @@ local function _PCM_BuildCustomBarBuffGlowGroup(GetCfg, RebuildRuntime, RefreshS
   return OptionsUtil.InlineGroup("When active", order, args, options:Condition(_PCM_IsButtonTracker))
 end
 
+local TARGET_RULE_VALUES = {
+  ANY = "Always",
+  EXISTS = "With a target",
+  ENEMY = "With an enemy target",
+  FRIENDLY = "With a friendly target",
+}
+local TARGET_RULE_SORTING = { "ANY", "EXISTS", "ENEMY", "FRIENDLY" }
+
+-- The key is the form's spell ID, 0 stands for no form.
+local function _PCM_BuildFormRuleValues(cfg)
+  local values = { ANY = "In every form", [0] = "Without a form" }
+  local sorting = { "ANY", 0 }
+  local function AddForm(spellID)
+    if not values[spellID] then
+      values[spellID] = C_Spell.GetSpellName(spellID)
+      sorting[#sorting + 1] = spellID
+    end
+  end
+
+  for index = 1, GetNumShapeshiftForms() do
+    AddForm((select(4, GetShapeshiftFormInfo(index))))
+  end
+  local saved = cfg and CustomBars.GetVisibilityRule(cfg, "form")
+  if saved then
+    AddForm(saved)
+  end
+  return values, sorting
+end
+
+-- These rules work for bars and buttons and are saved on the tracker itself.
+local function _PCM_BuildVisibilityRulesGroup(GetCfg, order)
+  local options = OptionsUtil.NewBuilder({
+    Get = GetCfg,
+    Changed = CustomBars.RefreshVisibilityRules,
+  })
+
+  local function Rule(optionType, key, option, off)
+    option.read = function(cfg)
+      local value = CustomBars.GetVisibilityRule(cfg, key)
+      if value == nil then return off end
+      return value
+    end
+    option.write = function(cfg, value)
+      CustomBars.SetVisibilityRule(cfg, key, value ~= off and value)
+    end
+    return options[optionType](options, key, option)
+  end
+
+  return OptionsUtil.InlineGroup("Show and hide", order, {
+    hideMounted = Rule("Toggle", "hideMounted", {
+      name = "Hide while mounted",
+      desc = "Also hides the tracker in druid travel form.",
+      order = 1,
+    }),
+    hideResting = Rule("Toggle", "hideResting", { name = "Hide while resting", order = 2 }),
+    hideInWorld = Rule("Toggle", "hideInWorld", { name = "Hide in the open world", order = 3 }),
+    hideInDungeon = Rule("Toggle", "hideInDungeon", { name = "Hide in dungeons", order = 4 }),
+    hideInRaid = Rule("Toggle", "hideInRaid", { name = "Hide in raids", order = 5 }),
+    hideInPvP = Rule("Toggle", "hideInPvP", { name = "Hide in battlegrounds and arenas", order = 6 }),
+    hideInScenario = Rule("Toggle", "hideInScenario", {
+      name = "Hide in delves and scenarios",
+      order = 7,
+      hidden = ns.Client.IsForever,
+    }),
+    showWithTarget = Rule("Select", "target", {
+      name = "Show with target",
+      order = 8,
+      values = TARGET_RULE_VALUES,
+      sorting = TARGET_RULE_SORTING,
+    }, "ANY"),
+    showInForm = Rule("Select", "form", {
+      name = "Show in form",
+      desc = "Shows the tracker only in the chosen form or stance.",
+      order = 9,
+      values = _PCM_BuildFormRuleValues,
+      sorting = function(cfg) return select(2, _PCM_BuildFormRuleValues(cfg)) end,
+      hidden = function() return GetNumShapeshiftForms() == 0 end,
+    }, "ANY"),
+  })
+end
+
 -- Settings shared by every custom bar. tracker describes the bar:
 --   Get, Rebuild, RefreshBar(flags), RefreshNode, RefreshStyle(cfg), Delete
 --   kind, spellList, deleteText, widthMin, heightMin, heightMax
@@ -249,6 +331,7 @@ local function _PCM_BuildCustomBarGroups(tracker)
         disabled = function(cfg) return cfg.hideOutOfCombat ~= true end,
       }),
     }, IsButton),
+    visibilityRules = _PCM_BuildVisibilityRulesGroup(tracker.Get, 25),
     barLayout = InlineGroup("Bar Size & Layout", 30, {
       width = options:Range("width", {
         name = "Total width",
@@ -857,7 +940,19 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     return groups
   end
 
-  generalArgs.maxStacks = options:Range("maxStacks", { name = "Max stacks (segments)", order = 11, min = 1, max = 30 })
+  generalArgs.autoMaxStacks = options:Toggle("autoMaxStacks", {
+    name = "Detect max stacks",
+    desc = "Uses the maximum of the buff itself, including talents. If the game does not report one, you can set the number below.",
+    order = 10.9,
+  })
+  generalArgs.maxStacks = options:Range("maxStacks", {
+    name = "Max stacks (segments)",
+    order = 11,
+    min = 1,
+    max = 30,
+    arg = { puiDisabledReason = "Turn off Detect max stacks to set the number yourself." },
+    disabled = ns.Modules.PCM_BB.HasDetectedMaxStacks,
+  })
   generalArgs.hideViewerIcon = options:Toggle("hideViewerIcon", { name = "Hide buff icon", order = 12 })
   visibilityArgs.showSpellIconNextToBar = options:Toggle("showSpellIconNextToBar", {
     name = "Show icon beside bar",

@@ -30,6 +30,14 @@ local BUFF_BAR_VIEWER_KEY = "BuffBarCooldownViewer"
 local POWER_INFUSION_SPELL_IDS = { 10060 }
 local BLOODLUST_SPELL_IDS = { 2825, 32182, 80353, 264667, 390386, 466904 }
 
+local _, PLAYER_CLASS = UnitClass("player")
+local HAS_PET_CLASS = PLAYER_CLASS == "HUNTER" or PLAYER_CLASS == "WARLOCK" or PLAYER_CLASS == "DEATHKNIGHT"
+-- Cooldown Manager spells whose buff is only applied to the pet.
+local PET_AURA_SPELL_IDS = {
+  [136] = true, -- Mend Pet
+  [19574] = ns.Client.IsForever, -- Bestial Wrath
+}
+
 local EMPTY = {}
 local CATEGORY_VIEWERS = {
   [Enum.CooldownViewerCategory.Essential] = ESSENTIAL_VIEWER_KEY,
@@ -82,6 +90,7 @@ local ENTRY_SCALAR_FIELDS = {
   "spellID",
   "playerAuraOnly",
   "includeAnySource",
+  "tracksPet",
 }
 
 local state = {
@@ -425,6 +434,7 @@ local function BuildEntry(cooldownID, globalOrder, sourceInfo, defaultCategory, 
     hasCharges = charges,
     cooldownSpellID = staticDisplaySpellID,
     spellID = staticDisplaySpellID,
+    tracksPet = PET_AURA_SPELL_IDS[baseSpellID] == true,
   }
 end
 
@@ -614,7 +624,7 @@ local function AssignSettingsKeys(entries)
   end
 end
 
-local function BuildCustomAuraEntry(catalogKey, spellIDs, viewerOrder, globalOrder, displayName)
+local function BuildCustomAuraEntry(catalogKey, spellIDs, viewerOrder, globalOrder, displayName, tracksPet)
   local identitySpellIDs = {}
   local seenIdentitySpellIDs = {}
   for index = 1, #spellIDs do
@@ -670,6 +680,7 @@ local function BuildCustomAuraEntry(catalogKey, spellIDs, viewerOrder, globalOrd
     spellID = displaySpellID,
     playerAuraOnly = true,
     includeAnySource = true,
+    tracksPet = tracksPet,
   }
 end
 
@@ -689,7 +700,7 @@ local function AddCustomBuffEntries(entries, viewerEntries)
     end
   end
 
-  local function AddEntry(catalogKey, spellIDs, displayName)
+  local function AddEntry(catalogKey, spellIDs, displayName, tracksPet)
     local existingEntry
     for index = 1, #spellIDs do
       if trackedSpellIDs[spellIDs[index]] then
@@ -714,6 +725,7 @@ local function AddCustomBuffEntries(entries, viewerEntries)
       end
       existingEntry.playerAuraOnly = true
       existingEntry.includeAnySource = true
+      existingEntry.tracksPet = existingEntry.tracksPet or tracksPet
       for index = 1, #existingEntry.identitySpellIDs do
         trackedSpellIDs[existingEntry.identitySpellIDs[index]] = existingEntry
       end
@@ -725,7 +737,8 @@ local function AddCustomBuffEntries(entries, viewerEntries)
       spellIDs,
       #buffEntries + 1,
       #entries + 1,
-      displayName
+      displayName,
+      tracksPet
     )
     if not entry then
       return
@@ -739,16 +752,16 @@ local function AddCustomBuffEntries(entries, viewerEntries)
   end
 
   if tracking.powerInfusion == true then
-    AddEntry("custom-aura:power-infusion", POWER_INFUSION_SPELL_IDS, "Power Infusion")
+    AddEntry("custom-aura:power-infusion", POWER_INFUSION_SPELL_IDS, "Power Infusion", false)
   end
   if tracking.bloodlust == true then
-    AddEntry("custom-aura:bloodlust", BLOODLUST_SPELL_IDS, "Bloodlust")
+    AddEntry("custom-aura:bloodlust", BLOODLUST_SPELL_IDS, "Bloodlust", false)
   end
 
   for index = 1, #tracking.customSpellIDs do
     local spellID = tonumber(tracking.customSpellIDs[index])
     if spellID and spellID > 0 and spellID == math.floor(spellID) then
-      AddEntry("custom-aura:" .. tostring(spellID), { spellID })
+      AddEntry("custom-aura:" .. tostring(spellID), { spellID }, nil, HAS_PET_CLASS)
     end
   end
 end

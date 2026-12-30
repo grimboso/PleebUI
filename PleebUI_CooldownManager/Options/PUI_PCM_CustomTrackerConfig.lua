@@ -279,8 +279,10 @@ function ns.PCM_ApplyInstallerDraft(cfg, draft)
   icon.activeAuraGlowStyle = draft.customGlowEnabled == true
     and draft.activeGlowStyle or "NONE"
   icon.combatOnly = draft.combatOnly == true
-  icon.visibility = (draft.kind == "duration" or draft.kind == "stack")
-    and draft.showOnlyWhenActive == true and "ACTIVE" or "ALWAYS"
+  local auraKind = draft.kind == "duration" or draft.kind == "stack"
+  icon.visibility = auraKind and draft.showOnlyWhenMissing == true and "INACTIVE"
+    or auraKind and draft.showOnlyWhenActive == true and "ACTIVE"
+    or "ALWAYS"
   icon.showCount = (draft.kind == "charge" or draft.kind == "stack")
     and icon.showCount ~= false
   icon.showStackStrip = draft.kind == "stack" and draft.addColorShift == true
@@ -323,6 +325,11 @@ function ns.PCM_ApplyInstallerDraft(cfg, draft)
     end
     cfg.hideViewerIcon = draft.kind == "stack" and draft.hideViewerIcon == true
     cfg.maxStacks = draft.kind == "stack" and draft.maximum or 1
+    cfg.autoMaxStacks = draft.kind == "stack" and draft.autoMaximum or nil
+    if cfg.autoMaxStacks and draft.spellID then
+      local _, spellIDs = Cooldowns:ResolveCustomBarAuraEntry(draft.spellID)
+      cfg.maxStacks = ns.Modules.PCM_BB.GetDetectedMaxStacks(draft.spellID, spellIDs or {}) or cfg.maxStacks
+    end
     if draft.kind == "stack" and draft.addColorShift == true then
       AuraWidget.AddStackColorThreshold(cfg, cfg.maxStacks)
     end

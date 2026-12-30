@@ -3,11 +3,20 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 local _G = _G
 local C_Spell = _G.C_Spell
 local CreateFrame = _G.CreateFrame
+local GetShapeshiftForm = _G.GetShapeshiftForm
+local GetShapeshiftFormInfo = _G.GetShapeshiftFormInfo
 local InCombatLockdown = _G.InCombatLockdown
+local IsInInstance = _G.IsInInstance
+local IsMounted = _G.IsMounted
+local IsResting = _G.IsResting
+local UnitCanAssist = _G.UnitCanAssist
+local UnitCanAttack = _G.UnitCanAttack
+local UnitExists = _G.UnitExists
 local issecretvalue = _G.issecretvalue
 local ipairs = _G.ipairs
 local next = _G.next
 local pairs = _G.pairs
+local select = _G.select
 local tostring = _G.tostring
 local type = _G.type
 local wipe = _G.wipe
@@ -46,7 +55,155 @@ function CustomBars.UpdateCombatState(event)
   CustomBars.inCombat = event == "PLAYER_REGEN_DISABLED"
 end
 
+-- Druid forms that take the place of a mount.
+local MOUNT_FORM_SPELL_IDS = { [783] = true, [210053] = true }
+
+local LOCATION_RULES = {
+  party = "hideInDungeon",
+  raid = "hideInRaid",
+  pvp = "hideInPvP",
+  arena = "hideInPvP",
+  scenario = "hideInScenario",
+}
+
+local LOCATION_EVENTS = { ZONE_CHANGED_NEW_AREA = true }
+
+-- The value is a unit for events that are registered for one unit.
+local RULE_EVENTS = {
+  hideMounted = { PLAYER_MOUNT_DISPLAY_CHANGED = true, UPDATE_SHAPESHIFT_FORM = true },
+  hideResting = { PLAYER_UPDATE_RESTING = true },
+  hideInWorld = LOCATION_EVENTS,
+  hideInDungeon = LOCATION_EVENTS,
+  hideInRaid = LOCATION_EVENTS,
+  hideInPvP = LOCATION_EVENTS,
+  hideInScenario = LOCATION_EVENTS,
+  target = { PLAYER_TARGET_CHANGED = true, UNIT_FACTION = "target" },
+  form = { UPDATE_SHAPESHIFT_FORM = true },
+}
+
+-- 0 without a form.
+local function GetFormSpellID()
+  local index = GetShapeshiftForm()
+  return index > 0 and select(4, GetShapeshiftFormInfo(index)) or 0
+end
+
+local function IsTargetAllowed(target)
+  if target == "ENEMY" then
+    return UnitCanAttack("player", "target")
+  elseif target == "FRIENDLY" then
+    return UnitCanAssist("player", "target")
+  end
+  return UnitExists("target")
+end
+
+-- An icon for a missing debuff would also show without an enemy to put it on.
+local function NeedsEnemyTarget(cfg)
+  local state = auraStates[cfg]
+  return state ~= nil and state.needsEnemyTarget == true
+end
+
+function CustomBars.SetEnemyTargetNeeded(cfg, needed)
+  if NeedsEnemyTarget(cfg) ~= needed then
+    CustomBars.GetAuraState(cfg).needsEnemyTarget = needed
+    CustomBars.UpdateRuleEvents()
+  end
+end
+
+-- A tracker is hidden as soon as one of its rules matches. Trackers without rules have no table.
+function CustomBars.IsHiddenByRules(cfg)
+  if NeedsEnemyTarget(cfg) and not IsTargetAllowed("ENEMY") then
+    return true
+  end
+
+  local rules = cfg.visibilityRules
+  if not rules then
+    return false
+  end
+
+  if rules.hideMounted and (IsMounted() or MOUNT_FORM_SPELL_IDS[GetFormSpellID()]) then
+    return true
+  end
+  if rules.hideResting and IsResting() then
+    return true
+  end
+  if rules.target and not IsTargetAllowed(rules.target) then
+    return true
+  end
+  if rules.form and rules.form ~= GetFormSpellID() then
+    return true
+  end
+  local _, instanceType = IsInInstance()
+  return rules[LOCATION_RULES[instanceType] or "hideInWorld"] == true
+end
+
+function CustomBars.GetVisibilityRule(cfg, key)
+  local rules = cfg.visibilityRules
+  return rules and rules[key]
+end
+
+-- A rule that is off is stored as nil.
+function CustomBars.SetVisibilityRule(cfg, key, value)
+  local rules = cfg.visibilityRules or {}
+  rules[key] = value or nil
+  cfg.visibilityRules = next(rules) and rules or nil
+end
+
+local ruleHosts = {}
+local ruleFrame = CreateFrame("Frame")
+
+-- forEach calls its argument with every active tracker and its settings.
+function CustomBars.RegisterRuleHost(forEach, applyVisibility)
+  ruleHosts[#ruleHosts + 1] = {
+    forEach = forEach,
+    applyVisibility = applyVisibility,
+    applyRules = function(tracker, cfg)
+      if cfg.visibilityRules or NeedsEnemyTarget(cfg) then
+        applyVisibility(tracker, cfg)
+      end
+    end,
+  }
+end
+
+local function RegisterRuleEvents(_, cfg)
+  local rules = cfg.visibilityRules
+  local needsEnemyTarget = NeedsEnemyTarget(cfg)
+  if not rules and not needsEnemyTarget then
+    return
+  end
+
+  ruleFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+  for key, events in pairs(RULE_EVENTS) do
+    if rules and rules[key] or needsEnemyTarget and key == "target" then
+      for event, unit in pairs(events) do
+        if unit == true then
+          ruleFrame:RegisterEvent(event)
+        else
+          ruleFrame:RegisterUnitEvent(event, unit)
+        end
+      end
+    end
+  end
+end
+
+-- Only events that a rule in use needs are registered.
+function CustomBars.UpdateRuleEvents()
+  ruleFrame:UnregisterAllEvents()
+  for _, ruleHost in ipairs(ruleHosts) do
+    ruleHost.forEach(RegisterRuleEvents)
+  end
+end
+
+function CustomBars.RefreshVisibilityRules()
+  CustomBars.UpdateRuleEvents()
+  for _, ruleHost in ipairs(ruleHosts) do
+    ruleHost.forEach(ruleHost.applyVisibility)
+  end
+end
+
 function CustomBars.GetVisibilityAlpha(cfg)
+  if CustomBars.IsHiddenByRules(cfg) then
+    return 0
+  end
   if cfg.hideOutOfCombat == true and not CustomBars.inCombat then
     return Clamp(cfg.outOfCombatAlpha, 0, 100) / 100
   end
@@ -487,6 +644,14 @@ function CustomBars.RefreshMover(adapter, id)
   FrameUtil:RefreshGhostMover(adapter.moverPrefix .. tostring(id))
 end
 
+ruleFrame:SetScript("OnEvent", P:Def("VisibilityRules.OnEvent", function()
+  for _, ruleHost in ipairs(ruleHosts) do
+    ruleHost.forEach(ruleHost.applyRules)
+  end
+end))
+
+CustomBars.UpdateRuleEvents = P:Def("UpdateRuleEvents", CustomBars.UpdateRuleEvents)
+CustomBars.RefreshVisibilityRules = P:Def("RefreshVisibilityRules", CustomBars.RefreshVisibilityRules)
 CustomBars.ApplyChrome = P:Def("ApplyChrome", CustomBars.ApplyChrome)
 CustomBars.ApplyState = P:Def("ApplyState", CustomBars.ApplyState)
 CustomBars.GetBarsForSpell = P:Def("GetBarsForSpell", CustomBars.GetBarsForSpell)

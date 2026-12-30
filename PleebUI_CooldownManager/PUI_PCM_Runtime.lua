@@ -69,6 +69,16 @@ function Runtime:GetReadableCooldownActivity(duration)
   end
 end
 
+-- Blizzard shows the conditional icon while an effect changes the look of a spell without replacing it.
+-- Icon IDs can be secret in combat. type() may still be read, and SetTexture accepts them.
+function Runtime.GetDisplayedSpellTexture(spellID)
+  local iconID, _, conditionalIconID = C_Spell.GetSpellTexture(spellID)
+  if type(conditionalIconID) ~= "nil" then
+    return conditionalIconID
+  end
+  return iconID
+end
+
 function Runtime:ResolveTrackedSpell(spellID)
   if issecretvalue(spellID) or type(spellID) ~= "number" or spellID <= 0 then
     return nil, false

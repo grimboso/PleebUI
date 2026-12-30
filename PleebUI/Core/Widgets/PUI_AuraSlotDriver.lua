@@ -53,7 +53,7 @@ local function UpdateRefreshEvents()
     end
   end
 
-  if activeUnits.player then
+  if activeUnits.player or activeUnits.pet then
     refreshFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
   else
     refreshFrame:UnregisterEvent("PLAYER_ENTERING_WORLD")
@@ -63,6 +63,12 @@ local function UpdateRefreshEvents()
     refreshFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
   else
     refreshFrame:UnregisterEvent("PLAYER_TARGET_CHANGED")
+  end
+
+  if activeUnits.pet then
+    refreshFrame:RegisterUnitEvent("UNIT_PET", "player")
+  else
+    refreshFrame:UnregisterEvent("UNIT_PET")
   end
 
   if activeUnits[1] then
@@ -153,6 +159,9 @@ refreshFrame:SetScript("OnEvent", P:Def("AuraSlotDriver.OnEvent", function(_, ev
     AuraSlotDriver:RefreshUnit(unit)
   elseif event == "PLAYER_ENTERING_WORLD" then
     AuraSlotDriver:RefreshUnit("player")
+    AuraSlotDriver:RefreshUnit("pet")
+  elseif event == "UNIT_PET" then
+    AuraSlotDriver:RefreshUnit("pet")
   else
     AuraSlotDriver:RefreshUnit("target")
   end

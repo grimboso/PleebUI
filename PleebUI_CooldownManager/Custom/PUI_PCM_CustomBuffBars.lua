@@ -58,6 +58,48 @@ local function _GetStackBarsDB()
   return cm.stackBars
 end
 
+-- The game reports another number for these buffs than they reach.
+local MAX_STACKS_BY_SPELL_ID = {
+  [182104] = 2, -- Shining Light
+  [192081] = 10, -- Ironfur
+  [203981] = 6, -- Soul Fragments
+}
+
+local function GetReportedMaxStacks(spellID)
+  local maximum = MAX_STACKS_BY_SPELL_ID[spellID] or C_Spell.GetSpellMaxCumulativeAuraApplications(spellID)
+  -- The number is secret while auras are restricted.
+  return IsSecret(maximum) and 0 or maximum
+end
+
+-- Returns nil for buffs without a known maximum above 1. The tracked spell goes first, because an
+-- entry can also list related buffs.
+function API.GetDetectedMaxStacks(trackedSpellID, spellIDs)
+  local maximum = GetReportedMaxStacks(trackedSpellID)
+  if maximum <= 1 then
+    for spellID in pairs(spellIDs) do
+      maximum = math.max(maximum, GetReportedMaxStacks(spellID))
+    end
+  end
+  return maximum > 1 and math.min(maximum, 30) or nil
+end
+
+-- While auras are restricted the number cannot be read, so the saved one counts as detected.
+function API.HasDetectedMaxStacks(cfg)
+  return cfg.autoMaxStacks == true
+    and (PCMRuntime:IsAuraRestricted()
+      or API.GetDetectedMaxStacks(cfg.trackedSpellID, BuffBars.AuraDriver:ResolveCandidate(cfg).spellIDs) ~= nil)
+end
+
+-- The number is saved, so it stays in use while it cannot be detected.
+local function UpdateDetectedMaxStacks(cfg)
+  if cfg.autoMaxStacks == true and cfg.kind == "stack" then
+    cfg.maxStacks = API.GetDetectedMaxStacks(
+      cfg.trackedSpellID,
+      BuffBars.AuraDriver:ResolveCandidate(cfg).spellIDs
+    ) or cfg.maxStacks
+  end
+end
+
 local _CustomBars = {
   frames = {},
   retiredFrames = {},
@@ -550,6 +592,7 @@ local function _CustomBars_ApplyConfig(id, cfg)
 
   local candidate = BuffBars.AuraDriver:ResolveCandidate(cfg)
   if cfg.presentation == "BAR" then
+    CustomBars.SetEnemyTargetNeeded(cfg, false)
     CustomIcons:Release("aura:" .. tostring(id))
     if cfg.kind == "duration" then
       DurationSource:Attach(f, cfg, candidate.spellIDs, BuffBars.RefreshDurationSource)
@@ -568,6 +611,7 @@ local function _CustomBars_ApplyConfig(id, cfg)
     CustomBars.UnregisterMover(moverAdapter, id)
 
     local unit, filter = DurationSource:GetAuraUnitAndFilter(cfg)
+    CustomBars.SetEnemyTargetNeeded(cfg, unit == "target" and cfg.icon.visibility == "INACTIVE")
     CustomIcons:ConfigureAura("aura:" .. tostring(id), cfg, {
       auraKind = cfg.kind,
       label = ns.Modules.CooldownManager.GetCustomBarDisplayName(cfg) .. " icon",
@@ -575,12 +619,13 @@ local function _CustomBars_ApplyConfig(id, cfg)
       moverKey = "PCM_CustomAuraIcon_" .. tostring(id),
       defaultY = -60 - ((id - 1) * 50),
       spellID = cfg.trackedSpellID,
-      texture = C_Spell.GetSpellTexture(cfg.trackedSpellID),
+      texture = PCMRuntime.GetDisplayedSpellTexture(cfg.trackedSpellID),
       inCombat = CustomBars.inCombat,
       unit = unit,
       filter = filter,
       candidateSpellIDs = candidate.spellIDs,
       maximum = cfg.kind == "duration" and 1 or cfg.maxStacks,
+      rebuild = function() API.RefreshCustomBar(id) end,
     })
   end
 
@@ -603,7 +648,8 @@ end
 
 local function _CustomBars_GetBuildKey(cfg)
   local unit, filter = DurationSource:GetAuraUnitAndFilter(cfg)
-  return cfg.presentation .. unit .. filter .. BuffBars.AuraDriver:ResolveCandidate(cfg).signature
+  return cfg.presentation .. unit .. filter .. cfg.maxStacks .. "|"
+    .. BuffBars.AuraDriver:ResolveCandidate(cfg).signature
 end
 
 local function _CustomBars_RetireBar(id)
@@ -642,6 +688,7 @@ local function _CustomBars_BuildBars(force)
     local f = _CustomBars.frames[id]
 
     if _CustomBars_IsLoaded(cfg) then
+      UpdateDetectedMaxStacks(cfg)
       local buildKey = _CustomBars_GetBuildKey(cfg)
       if force or not f or f.__puiCfg ~= cfg or f.__puiBuildKey ~= buildKey then
         anyChange = true
@@ -657,6 +704,7 @@ local function _CustomBars_BuildBars(force)
     end
   end
 
+  CustomBars.UpdateRuleEvents()
   if anyChange then
     BB:QueueViewerHiddenState()
   end
@@ -858,6 +906,7 @@ function API.RefreshCustomBar(id)
     return
   end
 
+  UpdateDetectedMaxStacks(cfg)
   _CustomBars_ApplyConfig(id, cfg)
   f.__puiBuildKey = _CustomBars_GetBuildKey(cfg)
 end
@@ -1019,6 +1068,14 @@ function BB:_OnCooldownViewerSpellOverrideUpdated(baseSpellID, overrideSpellID)
   end
 end
 
+CustomBars.RegisterRuleHost(function(callback)
+  for _, f in pairs(_CustomBars.frames) do
+    if f.__puiCfg then
+      callback(f, f.__puiCfg)
+    end
+  end
+end, _CustomBars_ApplyVisibility)
+
 PCMRuntime:RegisterSubscriber("CustomBuffBars", {
   OnLifecycleEvent = function(event, ...)
     if event == "PLAYER_REGEN_DISABLED" then
@@ -1078,6 +1135,7 @@ function BB:OnDisable()
     _CustomBars_ReleaseBar(id, f)
   end
   BuffBars.AuraDriver:DetachAll()
+  CustomBars.UpdateRuleEvents()
 end
 
 local function AddStackBar(cfg)

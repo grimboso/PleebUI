@@ -883,10 +883,12 @@ local function PCMPreview_ConfigureCustomPanel(box, panel)
     local iconConfig = config.icon
     local icon = panel.__puiPCMPreviewIcons[index]
     local size = math_max(20, Round(iconConfig.size * zoom))
-    local statefulIcon = entry.kind == "cooldown" or entry.kind == "charge"
+    local auraTracker = entry.kind == "duration" or entry.kind == "stack"
+    local missingIcon = auraTracker and iconConfig.visibility == "INACTIVE"
+    local statefulIcon = not auraTracker or missingIcon
     local previewActive = statefulIcon and iconConfig.visibility ~= "INACTIVE"
     local countText = entry.kind == "charge" and iconConfig.showCount == true and (previewActive and "1" or "3")
-      or entry.kind == "stack" and iconConfig.showCount == true and "3"
+      or entry.kind == "stack" and not missingIcon and iconConfig.showCount == true and "3"
       or ""
     local countdownText = previewActive and iconConfig.showDuration == true and tostring(7 + index) or ""
 
@@ -954,7 +956,6 @@ local function PCMPreview_ConfigureCustomPanel(box, panel)
     end
     icon.customBlizzardBorder:SetShown(iconConfig.chromeStyle == "BLIZZARD")
 
-    local auraTracker = entry.kind == "duration" or entry.kind == "stack"
     local auraGlowStyle = iconConfig.activeAuraGlowStyle
     local auraGlowColor = iconConfig.activeAuraGlowColor
     local auraGlowDesign = iconConfig.activeAuraGlowDesign
@@ -969,15 +970,17 @@ local function PCMPreview_ConfigureCustomPanel(box, panel)
     icon.__puiPCMPreviewReadyGlowStyle = statefulIcon and iconConfig.readyGlowStyle or "NONE"
     icon.__puiPCMPreviewReadyGlowColor = iconConfig.readyGlowColor
     icon.__puiPCMPreviewReadyGlowDesign = iconConfig.readyGlowDesign
-    icon.__puiPCMPreviewCooldownGlowStyle = statefulIcon and iconConfig.cooldownGlowStyle or "NONE"
-    icon.__puiPCMPreviewCooldownGlowColor = iconConfig.cooldownGlowColor
-    icon.__puiPCMPreviewCooldownGlowDesign = iconConfig.cooldownGlowDesign
+    -- A missing aura has no cooldown, so its glow stays the same through the whole preview.
+    local cooldownGlow = missingIcon and "readyGlow" or "cooldownGlow"
+    icon.__puiPCMPreviewCooldownGlowStyle = statefulIcon and iconConfig[cooldownGlow .. "Style"] or "NONE"
+    icon.__puiPCMPreviewCooldownGlowColor = iconConfig[cooldownGlow .. "Color"]
+    icon.__puiPCMPreviewCooldownGlowDesign = iconConfig[cooldownGlow .. "Design"]
     icon.__puiPCMPreviewAuraGlowStyle = auraGlowStyle
     icon.__puiPCMPreviewAuraGlowColor = auraGlowColor
     icon.__puiPCMPreviewAuraGlowDesign = auraGlowDesign
     icon.__puiPCMPreviewRefreshSource = iconConfig
     icon.__puiPCMPreviewAuraGlowThickness = config.buffGlowThickness
-    icon.__puiPCMPreviewAutoAura = auraTracker or iconConfig.activeAuraEnabled == true
+    icon.__puiPCMPreviewAutoAura = not missingIcon and (auraTracker or iconConfig.activeAuraEnabled == true)
     icon.__puiPCMPreviewCooldownSwipeEnabled = iconConfig.showSwipe == true
     icon.__puiPCMPreviewDurationSwipeEnabled = iconConfig.showSwipe == true
     icon.__puiPCMPreviewCooldownTextEnabled = iconConfig.showDuration == true

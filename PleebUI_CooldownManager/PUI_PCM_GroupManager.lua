@@ -65,6 +65,7 @@ local flushFrame = CreateFrame("Frame")
 local AURA_BOUNDS_INTERVAL = 0.1
 local dynamicBoundsFrame = CreateFrame("Frame")
 local targetBoundsFrame = CreateFrame("Frame")
+local petBoundsFrame = CreateFrame("Frame")
 local dynamicBoundsPasses = 0
 local dynamicBoundsTargetOnly = false
 local auraBoundsQueued = false
@@ -73,6 +74,7 @@ local nextAuraBoundsRefresh = 0
 local dynamicBoundsRows = {}
 local dynamicBoundsRecords = {}
 local hasTargetBounds = false
+local hasPetBounds = false
 local centeredRowFrames = {}
 
 local STRUCTURE_RESTRICTION_TYPES = {
@@ -465,6 +467,7 @@ local function ApplyCollapsedAuraIconRows(group, records)
           row.tracksTarget = true
           hasTargetBounds = true
         end
+        hasPetBounds = hasPetBounds or record.entry.tracksPet
       end
       recordIndex = recordIndex + 1
     end
@@ -521,15 +524,19 @@ local function StopDynamicBounds()
   dynamicBoundsFrame:Hide()
   dynamicBoundsFrame:UnregisterAllEvents()
   targetBoundsFrame:UnregisterAllEvents()
+  petBoundsFrame:UnregisterAllEvents()
 end
 
-dynamicBoundsFrame:SetScript("OnEvent", function(_, event)
-  if event == "PLAYER_ENTERING_WORLD" or event == "AURA_DATA_PROVIDER_SWITCH" then
+local function OnAuraBoundsEvent(_, event)
+  if event == "PLAYER_ENTERING_WORLD" or event == "AURA_DATA_PROVIDER_SWITCH" or event == "UNIT_PET" then
     GroupManager:RequestDynamicBoundsRefresh()
   else
     QueueAuraBoundsRefresh(false)
   end
-end)
+end
+
+dynamicBoundsFrame:SetScript("OnEvent", OnAuraBoundsEvent)
+petBoundsFrame:SetScript("OnEvent", OnAuraBoundsEvent)
 
 targetBoundsFrame:SetScript("OnEvent", function()
   QueueAuraBoundsRefresh(true)
@@ -553,7 +560,7 @@ dynamicBoundsFrame:SetScript("OnUpdate", function(frame)
   RefreshDynamicBounds(dynamicBoundsTargetOnly)
 end)
 
-local BAR_AURA_UNITS = { "player", "target", "totem" }
+local BAR_AURA_UNITS = { "player", "pet", "target", "totem" }
 
 local function LayoutAuraBarButtons(group, records, plan)
   for index = 1, #records do
@@ -1319,6 +1326,7 @@ function GroupManager:Flush(useCurrentCatalog)
   wipe(dynamicBoundsRows)
   wipe(dynamicBoundsRecords)
   hasTargetBounds = false
+  hasPetBounds = false
   for _, rows in pairs(centeredRowFrames) do
     for index = 1, #rows do
       rows[index]:Hide()
@@ -1352,6 +1360,14 @@ function GroupManager:Flush(useCurrentCatalog)
       for _, event in ipairs({ "UNIT_AURA", "UNIT_FACTION", "UNIT_FLAGS", "UNIT_TARGETABLE_CHANGED" }) do
         targetBoundsFrame:RegisterUnitEvent(event, "target")
       end
+    end
+    if not hasPetBounds then
+      petBoundsFrame:UnregisterAllEvents()
+    elseif not petBoundsFrame:IsEventRegistered("UNIT_AURA") then
+      for _, event in ipairs({ "UNIT_AURA", "UNIT_FACTION", "UNIT_FLAGS", "UNIT_TARGETABLE_CHANGED" }) do
+        petBoundsFrame:RegisterUnitEvent(event, "pet")
+      end
+      petBoundsFrame:RegisterUnitEvent("UNIT_PET", "player")
     end
     self:RequestDynamicBoundsRefresh()
   else

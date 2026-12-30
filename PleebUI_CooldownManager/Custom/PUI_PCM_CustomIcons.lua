@@ -24,6 +24,7 @@ local BLIZZARD_BORDER_TEXTURE = "Interface\\Buttons\\UI-Quickslot2"
 local EDIT_MODE_PREVIEW_ALPHA = 0.5
 
 local CopyColor = ns.Util.CopyColor
+local CopyValue = ns.Util.CopyValue
 local UnpackColor = ns.Util.UnpackColor
 local Clamp = ns.Util.Clamp
 local SpellSetsMatch = ns.PCMPresentation.SpellSetsMatch
@@ -145,11 +146,33 @@ local function ApplyStateGlow(record, active)
 end
 
 local function GetContextAlpha(record)
-  local alpha = 1
-  if record.icon.combatOnly == true and not record.inCombat then
-    alpha = alpha * record.icon.outOfCombatAlpha / 100
+  if ns.PCMCustomBars.IsHiddenByRules(record.cfg) then
+    return 0
   end
-  return alpha
+  if record.icon.combatOnly == true and not record.inCombat then
+    return record.icon.outOfCombatAlpha / 100
+  end
+  return 1
+end
+
+-- Aura buttons are not children of the icon, so an icon hidden by its settings switches its slots off.
+local function SetAuraSlotActive(record, slotKey, active)
+  record.activeSlots[slotKey] = active == true
+  if record[slotKey] then
+    AuraSlotDriver:SetSlotActive(record[slotKey], active == true and not record.contextHidden)
+  end
+end
+
+local function UpdateContext(record)
+  local alpha = GetContextAlpha(record)
+  record.contextAlpha = alpha
+  local hidden = alpha <= 0
+  if record.contextHidden ~= hidden then
+    record.contextHidden = hidden
+    for slotKey, active in pairs(record.activeSlots) do
+      SetAuraSlotActive(record, slotKey, active)
+    end
+  end
 end
 
 local BuildQuickSettings
@@ -458,14 +481,21 @@ local function RegisterMover(record)
           visibility = record.icon.visibility,
           combatOnly = record.icon.combatOnly == true,
           outOfCombatAlpha = record.icon.outOfCombatAlpha,
+          rules = CopyValue(record.cfg.visibilityRules),
         }
       end,
       applyDesign = function(design)
         record.icon.visibility = design.visibility
         record.icon.combatOnly = design.combatOnly
         record.icon.outOfCombatAlpha = design.outOfCombatAlpha
+        record.cfg.visibilityRules = CopyValue(design.rules)
+        ns.PCMCustomBars.UpdateRuleEvents()
 
-        CustomIcons:RefreshVisibility(record.key, record.inCombat)
+        if record.rebuild then
+          record.rebuild()
+        else
+          CustomIcons:RefreshVisibility(record.key, record.inCombat)
+        end
         FrameUtil:RefreshGhostMover(key)
       end,
     },
@@ -480,7 +510,7 @@ local function EnsureRecord(key)
     name = "PleebUI_PCM_CustomIcon_" .. tostring(key):gsub("[^%w]", "_"),
   })
   parts.frame.__puiCustomIconBackground = parts.background
-  record = { key = key, parts = parts, runtimeEnabled = false }
+  record = { key = key, parts = parts, runtimeEnabled = false, activeSlots = {} }
   records[key] = record
   return record
 end
@@ -702,9 +732,7 @@ local function ConfigureActiveAuraTrack(record)
     if next(pendingAuraTracks) == nil then
       ns.PCMRuntime:SetSubscriberEnabled("CustomIconAuraTracks", false)
     end
-    if record.activeAuraSlot then
-      AuraSlotDriver:SetSlotActive(record.activeAuraSlot, false)
-    end
+    SetAuraSlotActive(record, "activeAuraSlot", false)
     return
   end
 
@@ -720,9 +748,7 @@ local function ConfigureActiveAuraTrack(record)
 
   local spellIDs = ResolveButtonAuraSpellIDs(record, false)
   if not spellIDs or next(spellIDs) == nil then
-    if record.activeAuraSlot then
-      AuraSlotDriver:SetSlotActive(record.activeAuraSlot, false)
-    end
+    SetAuraSlotActive(record, "activeAuraSlot", false)
     return
   end
 
@@ -745,7 +771,7 @@ local function ConfigureActiveAuraTrack(record)
       ConfigureActiveAuraParts(record, record.activeAuraParts.button, record.activeAuraParts)
     end
   end
-  AuraSlotDriver:SetSlotActive(record.activeAuraSlot, true)
+  SetAuraSlotActive(record, "activeAuraSlot", true)
 end
 
 local function ConfigureCueAuraParts(record, button, parts, initializing)
@@ -778,25 +804,26 @@ end
 
 local function ConfigureCueAuraTrack(record)
   if record.runtimeEnabled ~= true then
-    if record.cueAuraSlot then AuraSlotDriver:SetSlotActive(record.cueAuraSlot, false) end
+    SetAuraSlotActive(record, "cueAuraSlot", false)
     return
   end
 
   local useSeparateCue = record.kind == "aura"
+    and record.icon.visibility ~= "INACTIVE"
     and record.cfg.buffGlowEnabled == true
     and tonumber(record.cfg.buffGlowSpellID) ~= nil
   if not useSeparateCue then
-    if record.cueAuraSlot then AuraSlotDriver:SetSlotActive(record.cueAuraSlot, false) end
+    SetAuraSlotActive(record, "cueAuraSlot", false)
     return
   end
 
   local spellIDs = ResolveButtonAuraSpellIDs(record, true)
   if not spellIDs or next(spellIDs) == nil then
-    if record.cueAuraSlot then AuraSlotDriver:SetSlotActive(record.cueAuraSlot, false) end
+    SetAuraSlotActive(record, "cueAuraSlot", false)
     return
   end
   if SpellSetsMatch(record.auraCandidateSpellIDs, spellIDs) then
-    if record.cueAuraSlot then AuraSlotDriver:SetSlotActive(record.cueAuraSlot, false) end
+    SetAuraSlotActive(record, "cueAuraSlot", false)
     return
   end
 
@@ -825,15 +852,12 @@ local function ConfigureCueAuraTrack(record)
       pendingAuraStyles[record] = true
     end
   end
-  AuraSlotDriver:SetSlotActive(record.cueAuraSlot, true)
+  SetAuraSlotActive(record, "cueAuraSlot", true)
 end
 
 local function ApplyStateVisibility(record, active)
   local icon = record.icon
-  local visible = record.runtimeEnabled == true
-  if visible and icon.combatOnly == true and not record.inCombat then
-    visible = icon.outOfCombatAlpha > 0
-  end
+  local visible = record.runtimeEnabled == true and not record.contextHidden
   if visible and icon.visibility == "ACTIVE" then
     visible = active == true
   elseif visible and icon.visibility == "INACTIVE" then
@@ -841,8 +865,8 @@ local function ApplyStateVisibility(record, active)
   end
 
   local alpha = active == true and icon.onCooldownAlpha / 100 or icon.readyAlpha / 100
-  if icon.combatOnly == true and not record.inCombat then
-    alpha = icon.outOfCombatAlpha / 100
+  if record.contextHidden or icon.combatOnly == true and not record.inCombat then
+    alpha = record.contextAlpha
   end
 
   if ns.Flags.IsEditing == true
@@ -896,6 +920,7 @@ function CustomIcons:Configure(key, cfg, options)
   record.spellID = options.spellID
   record.inCombat = options.inCombat == true
   record.runtimeEnabled = cfg.enabled ~= false and cfg.presentation == "BUTTON"
+  UpdateContext(record)
   record.stateVisible = nil
   record.stateAlpha = nil
   record.stateMouseEnabled = nil
@@ -919,7 +944,7 @@ function CustomIcons:UpdateSpellIdentity(key, spellID)
   if not record or not record.runtimeEnabled then return end
   local changed = record.spellID ~= spellID
   record.spellID = spellID
-  record.parts.icon:SetTexture(C_Spell.GetSpellTexture(spellID))
+  record.parts.icon:SetTexture(ns.PCMRuntime.GetDisplayedSpellTexture(spellID))
   if changed then ConfigureActiveAuraTrack(record) end
 end
 
@@ -983,15 +1008,65 @@ function CustomIcons:UpdateCharge(key, duration, currentCharges, maximum, active
   ApplyStateVisibility(record, active)
 end
 
+-- Lua can't check for a missing aura in combat, so the layout hides the icon instead. The invisible
+-- aura button fills the clip frame and pushes the icon out of it. Without the aura the button is
+-- hidden and takes no space. The clip frame is larger than the icon to leave room for its glow.
+local function AnchorMissingIcon(record, button)
+  local icon = record.icon
+  local owner = record.parts.frame
+  local missing = record.missingParts
+  if not missing then
+    local clip = CreateFrame("Frame", nil, owner, "DisableUntrustedLayoutScriptsTemplate")
+    clip:SetPoint("CENTER", owner, "CENTER")
+    clip:SetClipsChildren(true)
+    local slider = CreateFrame("Frame", nil, clip, "DisableUntrustedLayoutScriptsTemplate")
+    local frame = CreateFrame("Frame", nil, slider, "DisableUntrustedLayoutScriptsTemplate")
+    frame:SetPoint("CENTER", slider, "CENTER")
+    local texture = frame:CreateTexture(nil, "ARTWORK")
+    texture:SetAllPoints(frame)
+    missing = { clip = clip, slider = slider, frame = frame, icon = texture }
+    record.missingParts = missing
+  end
+
+  local size = icon.size
+  local clipSize = size * 3
+  missing.clip:SetSize(clipSize, clipSize)
+  button:SetCollapsesLayout(true)
+  button:SetSize(clipSize, clipSize)
+  button:SetPoint("LEFT", missing.clip, "LEFT")
+  missing.slider:SetSize(clipSize, clipSize)
+  missing.slider:ClearAllPoints()
+  missing.slider:SetPoint("LEFT", button, "RIGHT")
+
+  missing.frame:SetSize(size, size)
+  missing.icon:SetTexture(record.parts.icon:GetTexture())
+  missing.icon:SetDesaturated(icon.desaturateReady == true)
+  ApplyIconCrop(missing.icon, icon)
+  ApplyChrome(missing.frame, icon)
+
+  local color = CopyColor(icon.readyGlowColor)
+  if missing.glow then
+    Glow.Configure(missing.glow, size, size, icon.readyGlowStyle, color, icon.readyGlowDesign)
+  elseif icon.readyGlowStyle ~= "NONE" then
+    missing.glow = Glow.Create(missing.frame, size, size, icon.readyGlowStyle, color, icon.readyGlowDesign)
+  end
+end
+
 local function ConfigureAuraParts(record, button, parts, initializing)
   local icon = record.icon
+  local showsMissing = icon.visibility == "INACTIVE"
   AuraWidget.BindApplicationDurationButton(button, parts)
   parts.applicationThresholdParent = record.parts.frame
   parts.durationCooldown:SetHideCountdownNumbers(true)
   parts.durationCooldown:SetReverse(true)
   parts.durationCooldown:SetSwipeColor(0, 0, 0, 0.72)
   button:ClearAllPoints()
-  button:SetAllPoints(record.parts.frame)
+  if showsMissing then
+    AnchorMissingIcon(record, button)
+  else
+    button:SetCollapsesLayout(false)
+    button:SetAllPoints(record.parts.frame)
+  end
   button:SetFrameStrata(record.parts.frame:GetFrameStrata())
   button:SetFrameLevel(record.parts.frame:GetFrameLevel() + 2)
   ApplyChrome(button, icon)
@@ -1091,9 +1166,9 @@ local function ConfigureAuraParts(record, button, parts, initializing)
   parts.durationTextHolder:SetAllPoints(button)
   parts.applicationHolder:SetAllPoints(button)
   button:SetTooltipAnchorPoint("ANCHOR_RIGHT", 0, 0)
-  button:SetMouseMotionEnabled(icon.showTooltip == true)
+  button:SetMouseMotionEnabled(icon.showTooltip == true and not showsMissing)
   button:SetMouseClickEnabled(false)
-  button:SetAlpha(icon.activeAuraAlpha / 100)
+  button:SetAlpha(showsMissing and 0 or icon.activeAuraAlpha / 100)
 end
 
 local function ConfigureGroundIcon(record)
@@ -1185,7 +1260,7 @@ local function RefreshAuraDurationSource(record, duration, useAura)
         "NONE", parts.groundGlowColor)
     end
   end
-  AuraSlotDriver:SetSlotActive(record.auraSlot, useAura)
+  SetAuraSlotActive(record, "auraSlot", useAura)
   CustomIcons:RefreshVisibility(record.key, record.inCombat)
 end
 
@@ -1203,17 +1278,18 @@ function CustomIcons:ConfigureAura(key, cfg, options)
   record.auraKind = options.auraKind
   record.maximum = options.maximum
   record.auraCandidateSpellIDs = options.candidateSpellIDs
+  record.rebuild = options.rebuild
   StopStateGlow(record)
   if not record.runtimeEnabled then
     ns.PCMCustomDurationSource:Detach(record)
     ClearGroundIcon(record)
-    if record.auraSlot then AuraSlotDriver:SetSlotActive(record.auraSlot, false) end
+    SetAuraSlotActive(record, "auraSlot", false)
     return
   end
 
   record.parts.cooldown:Hide()
   record.parts.chargeText:Hide()
-  if cfg.icon.visibility == "ACTIVE" then
+  if cfg.icon.visibility ~= "ALWAYS" then
     record.parts.icon:Hide()
     record.parts.background:SetColorTexture(0, 0, 0, 0)
     BarWidget.ApplyBorder(record.parts.frame, 0, { 0, 0, 0, 0 })
@@ -1224,7 +1300,7 @@ function CustomIcons:ConfigureAura(key, cfg, options)
   end
 
   if not record.auraSlot or record.auraUnit ~= options.unit then
-    if record.auraSlot then AuraSlotDriver:SetSlotActive(record.auraSlot, false) end
+    SetAuraSlotActive(record, "auraSlot", false)
     record.auraUnit = options.unit
     record.auraParts = nil
     record.auraSlot = AuraSlotDriver:CreateSlot(options.unit, options.filter, {
@@ -1255,7 +1331,7 @@ function CustomIcons:ConfigureAura(key, cfg, options)
   else
     ns.PCMCustomDurationSource:Detach(record)
     ClearGroundIcon(record)
-    AuraSlotDriver:SetSlotActive(record.auraSlot, true)
+    SetAuraSlotActive(record, "auraSlot", true)
   end
   ConfigureCueAuraTrack(record)
   self:RefreshVisibility(key, record.inCombat)
@@ -1284,13 +1360,19 @@ function CustomIcons:RefreshVisibility(key, inCombat)
   local record = records[key]
   if not record then return end
   record.inCombat = inCombat == true
+  UpdateContext(record)
   if record.kind == "aura" then
-    local contextAlpha = GetContextAlpha(record)
+    local contextAlpha = record.contextAlpha
     local visible = record.runtimeEnabled and contextAlpha > 0
-    local baseAlpha = record.icon.visibility == "ALWAYS"
+    local baseAlpha = record.icon.visibility ~= "ACTIVE"
       and contextAlpha * record.icon.readyAlpha / 100 or contextAlpha
+    local showsMissing = record.icon.visibility == "INACTIVE"
+    if record.missingParts then
+      record.missingParts.clip:SetShown(showsMissing)
+    end
     if record.groundDuration ~= nil then
       baseAlpha = contextAlpha
+      visible = visible and not showsMissing
     elseif record.groundSelected and record.icon.visibility == "ACTIVE" then
       visible = false
     end
@@ -1355,15 +1437,15 @@ function CustomIcons:Release(key)
   StopStateGlow(record)
   if record.auraSlot then
     AuraSlotDriver:SetSlotCandidates(record.auraSlot, retiredCandidates)
-    AuraSlotDriver:SetSlotActive(record.auraSlot, false)
+    SetAuraSlotActive(record, "auraSlot", false)
   end
   if record.activeAuraSlot then
     AuraSlotDriver:SetSlotCandidates(record.activeAuraSlot, retiredCandidates)
-    AuraSlotDriver:SetSlotActive(record.activeAuraSlot, false)
+    SetAuraSlotActive(record, "activeAuraSlot", false)
   end
   if record.cueAuraSlot then
     AuraSlotDriver:SetSlotCandidates(record.cueAuraSlot, retiredCandidates)
-    AuraSlotDriver:SetSlotActive(record.cueAuraSlot, false)
+    SetAuraSlotActive(record, "cueAuraSlot", false)
   end
   record.parts.cooldown:Clear()
   record.parts.frame:Hide()

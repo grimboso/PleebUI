@@ -167,6 +167,7 @@ local function PCMPreview_GetInstallerState(draft, state)
 
   if active then
     shown = draft.showActive == true
+      and not (draft.showOnlyWhenMissing and (draft.kind == "duration" or draft.kind == "stack"))
   elseif state == "INACTIVE" and (draft.kind == "duration" or draft.kind == "stack") then
     shown = draft.showOnlyWhenActive ~= true
   elseif ready then

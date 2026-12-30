@@ -323,7 +323,7 @@ local function _SB_UpdateBar(bar, cfg)
   if bar.iconSpellID ~= spellID then
     bar.iconSpellID = spellID
     if isBar then
-      bar.icon:SetTexture(C_Spell.GetSpellTexture(spellID))
+      bar.icon:SetTexture(PCMRuntime.GetDisplayedSpellTexture(spellID))
     else
       CustomIcons:UpdateSpellIdentity(bar.trackerKey, spellID)
     end
@@ -379,7 +379,7 @@ local function _SB_ConfigureIcon(bar, cfg, index)
     moverKey = "PCM_CustomCooldownIcon_" .. tostring(bar.id),
     defaultY = 120 - ((index - 1) * 50),
     spellID = spellID,
-    texture = C_Spell.GetSpellTexture(spellID),
+    texture = PCMRuntime.GetDisplayedSpellTexture(spellID),
     inCombat = CustomBars.inCombat,
   })
 end
@@ -498,6 +498,7 @@ local function _SB_BuildBars(force)
 
   updateQueue:AddAll()
   _SB_SetCooldownEventRegistered(host.enabled and #keys > 0)
+  CustomBars.UpdateRuleEvents()
   if anyChange or force then
     ns.Modules.PCM_BB:QueueViewerHiddenState()
   end
@@ -650,6 +651,15 @@ local function _SB_RefreshSpellIcon(baseSpellID)
   end
 end
 
+CustomBars.RegisterRuleHost(function(callback)
+  for _, key in ipairs(host.keys) do
+    local bar = host.bars[key]
+    if bar and bar.enabled then
+      callback(bar, bar.cfg)
+    end
+  end
+end, _SB_ApplyVisibility)
+
 PCMRuntime:RegisterSubscriber("SpellBars", {
   OnLifecycleEvent = function(event, ...)
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
@@ -697,6 +707,7 @@ function Cooldowns:SpellBars_Disable()
       CustomBars.RefreshMover(moverAdapter, bar.id)
     end
   end
+  CustomBars.UpdateRuleEvents()
 end
 
 _SB_ApplyPresentation = P:Def("_SB_ApplyPresentation", _SB_ApplyPresentation)

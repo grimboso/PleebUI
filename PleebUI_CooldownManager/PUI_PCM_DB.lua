@@ -633,8 +633,7 @@ local function _PCM_DB_Attach(Cooldowns)
     icon.size = Clamp(icon.size or 40, 20, 96)
     icon.pos = type(icon.pos) == "table" and icon.pos or {}
 
-    local auraKind = kind == "stack" or kind == "duration"
-    if icon.visibility ~= "ACTIVE" and (auraKind or icon.visibility ~= "INACTIVE") then
+    if icon.visibility ~= "ACTIVE" and icon.visibility ~= "INACTIVE" then
       icon.visibility = "ALWAYS"
     end
     icon.combatOnly = icon.combatOnly == true

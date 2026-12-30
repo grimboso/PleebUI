@@ -33,7 +33,7 @@ local bit_bor = bit.bor
 
 local ESSENTIAL_VIEWER = "EssentialCooldownViewer"
 local UTILITY_VIEWER = "UtilityCooldownViewer"
-local AURA_UNITS = { "player", "target" }
+local AURA_UNITS = { "player", "target", "pet" }
 local AVENGING_CRUSADER_SPELL_ID = 216331
 
 local DIRTY_STATE = 0x01
@@ -452,6 +452,8 @@ end
 local function GetAuraFilter(unit)
   if unit == "player" then
     return "HELPFUL|PLAYER"
+  elseif unit == "pet" then
+    return "HELPFUL"
   end
   return "HARMFUL|PLAYER"
 end
@@ -554,7 +556,7 @@ local function ConfigureAuraSlots(record)
 
   local candidates = BuildCandidateSet(record)
   for _, unit in ipairs(AURA_UNITS) do
-    ConfigureAuraSlot(record, unit, candidates)
+    ConfigureAuraSlot(record, unit, (unit ~= "pet" or entry.tracksPet) and candidates or nil)
   end
 end
 
@@ -838,13 +840,11 @@ local function RefreshTotemBindings()
   end
 end
 
-local function GetSafeSpellTexture(spellID, fallback)
-  local iconID, _, conditionalIconID = C_Spell.GetSpellTexture(spellID)
-  if not IsSecret(conditionalIconID) and conditionalIconID ~= nil then
-    return conditionalIconID
-  end
-  if not IsSecret(iconID) and iconID ~= nil then
-    return iconID
+local function GetDisplayedSpellTexture(spellID, fallback)
+  local texture = ns.PCMRuntime.GetDisplayedSpellTexture(spellID)
+  -- A secret icon ID cannot be tested directly.
+  if type(texture) ~= "nil" then
+    return texture
   end
   return fallback
 end
@@ -861,7 +861,7 @@ local function RefreshSpellAppearance(record)
   local entry = record.entry
   local texture = entry.staticIcon or entry.texture
   if entry.entryKind == "spell" and record.runtimeSpellID then
-    texture = GetSafeSpellTexture(record.runtimeSpellID, texture)
+    texture = GetDisplayedSpellTexture(record.runtimeSpellID, texture)
   elseif entry.entryKind == "equipmentSlot" then
     local itemID = record.safeContent.equippedItemID
     if itemID then
@@ -873,7 +873,7 @@ local function RefreshSpellAppearance(record)
     if itemID then
       texture = GetSafeItemTexture(itemID, texture)
     elseif spellID then
-      texture = GetSafeSpellTexture(spellID, texture)
+      texture = GetDisplayedSpellTexture(spellID, texture)
     else
       texture = SPELL_CATEGORY_ICONS[entry.spellCategoryID]
     end
@@ -1460,10 +1460,12 @@ local function AcquireRecord(viewer, entry, generation)
       auraSlots = {
         player = nil,
         target = nil,
+        pet = nil,
       },
       auraButtons = {
         player = nil,
         target = nil,
+        pet = nil,
       },
       runtimeOverrideKnown = false,
       runtimeOverrideSpellID = entry.overrideSpellID,

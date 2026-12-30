@@ -12,7 +12,6 @@ local PCMPresentation = ns.PCMPresentation
 local DurationSource = ns.PCMCustomDurationSource
 local UnitClass           = _G.UnitClass
 local wipe                = _G.wipe
-local C_Spell             = _G.C_Spell
 local C_Secrets = _G.C_Secrets
 local C_StringUtil = _G.C_StringUtil
 local _, PLAYER_CLASS = UnitClass("player")
@@ -738,7 +737,7 @@ function _customBarsAuraDriver:ApplyGroundStyle(f, cfg, duration)
   _CustomBars_AnchorDurationText(parts.durationText, parts.durationTextHolder, cfg)
   parts.icon:ClearAllPoints()
   parts.icon:SetAllPoints(f.durIconFrame)
-  parts.icon:SetTexture(C_Spell.GetSpellTexture(cfg.trackedSpellID))
+  parts.icon:SetTexture(ns.PCMRuntime.GetDisplayedSpellTexture(cfg.trackedSpellID))
   parts.icon:SetShown(cfg.durationHideIconFrame ~= true and cfg.durationHideSpellIcon ~= true)
   parts.durationCooldown:ClearAllPoints()
   parts.durationCooldown:SetAllPoints(f.durIconFrame)

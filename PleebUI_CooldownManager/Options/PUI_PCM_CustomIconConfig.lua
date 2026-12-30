@@ -103,8 +103,13 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
     Changed = RebuildRuntime,
   })
 
+  -- These icons are only visible without the buff, so they have no timer, count or active state.
+  local function ShowsMissing(icon)
+    return auraKind and icon.visibility == "INACTIVE"
+  end
+
   local function IsActiveHidden(icon)
-    return not auraKind and icon.activeAuraEnabled ~= true
+    return ShowsMissing(icon) or not auraKind and icon.activeAuraEnabled ~= true
   end
 
   local function IsCfgActiveHidden(cfg)
@@ -130,8 +135,8 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
   }
 
   local timerArgs = {
-    showSwipe = options:Toggle("showSwipe", { name = "Show timer swipe", order = 20 }),
-    showDuration = options:Toggle("showDuration", { name = "Show countdown", order = 21 }),
+    showSwipe = options:Toggle("showSwipe", { name = "Show timer swipe", order = 20, hidden = ShowsMissing }),
+    showDuration = options:Toggle("showDuration", { name = "Show countdown", order = 21, hidden = ShowsMissing }),
   }
 
   local activeArgs = {
@@ -175,20 +180,21 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
   })
 
   local fontArgs = {
-    font = options:Font("font", { name = "Font", order = 60 }),
+    font = options:Font("font", { name = "Font", order = 60, hidden = ShowsMissing }),
     outline = options:Select("outline", {
       name = "Font outline",
       order = 61,
+      hidden = ShowsMissing,
       values = function() return OptionsUtil.BuildOutlineValues(false) end,
     }),
   }
   local function AddTextOptions(prefix, sizeKey, label, textOrder)
-    fontArgs[sizeKey] = options:Range(sizeKey, { name = label .. " font size", order = textOrder, min = 8, max = 28 })
-    fontArgs[prefix .. "Scale"] = options:Range(prefix .. "Scale", { name = label .. " scale", order = textOrder + 1, min = 50, max = 200 })
-    fontArgs[prefix .. "Anchor"] = options:Select(prefix .. "Anchor", { name = label .. " anchor", order = textOrder + 2, values = TEXT_ANCHOR_VALUES })
-    fontArgs[prefix .. "X"] = options:Range(prefix .. "X", { name = label .. " X", order = textOrder + 3, min = -50, max = 50 })
-    fontArgs[prefix .. "Y"] = options:Range(prefix .. "Y", { name = label .. " Y", order = textOrder + 4, min = -50, max = 50 })
-    fontArgs[prefix .. "Color"] = options:Color(prefix .. "Color", { name = label .. " color", order = textOrder + 5 })
+    fontArgs[sizeKey] = options:Range(sizeKey, { name = label .. " font size", order = textOrder, min = 8, max = 28, hidden = ShowsMissing })
+    fontArgs[prefix .. "Scale"] = options:Range(prefix .. "Scale", { name = label .. " scale", order = textOrder + 1, min = 50, max = 200, hidden = ShowsMissing })
+    fontArgs[prefix .. "Anchor"] = options:Select(prefix .. "Anchor", { name = label .. " anchor", order = textOrder + 2, values = TEXT_ANCHOR_VALUES, hidden = ShowsMissing })
+    fontArgs[prefix .. "X"] = options:Range(prefix .. "X", { name = label .. " X", order = textOrder + 3, min = -50, max = 50, hidden = ShowsMissing })
+    fontArgs[prefix .. "Y"] = options:Range(prefix .. "Y", { name = label .. " Y", order = textOrder + 4, min = -50, max = 50, hidden = ShowsMissing })
+    fontArgs[prefix .. "Color"] = options:Color(prefix .. "Color", { name = label .. " color", order = textOrder + 5, hidden = ShowsMissing })
   end
   AddTextOptions("durationText", "fontSize", "Countdown", 40)
 
@@ -198,6 +204,7 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
     countArgs.showCount = options:Toggle("showCount", {
       name = chargeKind and "Show charge count" or "Show stack count",
       order = 22,
+      hidden = ShowsMissing,
     })
   end
 
@@ -205,8 +212,13 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
   if auraKind then
     if countKind then
       activeArgs.showCount = countArgs.showCount
-      activeArgs.showStackStrip = options:Toggle("showStackStrip", { name = "Show stack strip", order = 24 })
+      activeArgs.showStackStrip = options:Toggle("showStackStrip", { name = "Show stack strip", order = 24, hidden = ShowsMissing })
     end
+    _PCM_AddStateGlowOptions(readyArgs, options, "readyGlow", 28, {
+      name = "Missing glow",
+      hidden = function(icon) return not ShowsMissing(icon) end,
+      hideColorWhenOff = true,
+    })
   else
     timerArgs.timerDisplay = options:Toggle("activeAuraEnabled", {
       name = "Enable buff duration timer",
@@ -254,9 +266,17 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
       visibility = options:Select("visibility", {
         name = "Show icon",
         order = 11,
-        values = auraKind and { ALWAYS = "Always", ACTIVE = "While aura is active" }
+        values = auraKind and { ALWAYS = "Always", ACTIVE = "While aura is active", INACTIVE = "While aura is missing" }
           or chargeKind and { ALWAYS = "Always", ACTIVE = "While recharging", INACTIVE = "At full charges" }
           or { ALWAYS = "Always", ACTIVE = "While cooling down", INACTIVE = "While ready" },
+        write = function(icon, value)
+          icon.visibility = value
+          -- The inactive look is faded and gray by default, which is easy to miss for a reminder.
+          if ShowsMissing(icon) then
+            icon.readyAlpha = 100
+            icon.desaturateReady = false
+          end
+        end,
       }),
       combatOnly = options:Toggle("combatOnly", { name = "Only show in combat", order = 12 }),
       outOfCombatAlpha = options:Range("outOfCombatAlpha", {
@@ -266,7 +286,7 @@ local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
         max = 100,
         hidden = function(icon) return icon.combatOnly ~= true end,
       }),
-      showTooltip = options:Toggle("showTooltip", { name = "Show tooltip", order = 25 }),
+      showTooltip = options:Toggle("showTooltip", { name = "Show tooltip", order = 25, hidden = ShowsMissing }),
       chromeStyle = options:Select("chromeStyle", {
         name = "Icon style",
         order = 30,

@@ -285,7 +285,7 @@ local function _PCM_BuildBuffIconsTabArgs()
   args.customBuffSpellIDs = {
     type = "input",
     name = "Custom buff spell IDs",
-    desc = "Add player buffs that are not tracked in Blizzard's Cooldown Manager. Separate multiple spell IDs with commas or spaces.",
+    desc = "Add buffs on you or your pet that are not tracked in Blizzard's Cooldown Manager. Separate multiple spell IDs with commas or spaces.",
     order = 3,
     width = "full",
     validate = function(_, value)
