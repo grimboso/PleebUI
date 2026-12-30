@@ -28,7 +28,6 @@ ns.InstallFlowVersion = 2
 local AceAddon = LibStub("AceAddon-3.0")
 local AceDB = LibStub("AceDB-3.0")
 local AceSerializer = LibStub("AceSerializer-3.0")
-local LibDeflate = LibStub("LibDeflate")
 local LibDualSpec = LibStub("LibDualSpec-1.0")
 ns.Pleebug = LibStub("LibPleebug-1")
 
@@ -533,6 +532,32 @@ local PUI_PROFILE_EXPORT_PREFIX = "PUI-PROFILE:"
 local PUI_PROFILE_FORMAT = "PleebUIProfile"
 local PUI_PROFILE_FORMAT_VERSION = 2
 
+-- Profile strings use a-z, A-Z, 0-9, ( and ) with the lowest bits first. Base64 has the highest bits
+-- first and A-Z before a-z, so the data is reversed and these characters are swapped.
+local PUI_PROFILE_TEXT_SWAP = { ["+"] = "(", ["/"] = ")", ["("] = "+", [")"] = "/" }
+for byte = 65, 90 do
+  local upper, lower = string.char(byte), string.char(byte + 32)
+  PUI_PROFILE_TEXT_SWAP[upper] = lower
+  PUI_PROFILE_TEXT_SWAP[lower] = upper
+end
+
+local function _PUI_EncodeProfileText(data)
+  local padding = -#data % 3
+  local encoded = C_EncodingUtil.EncodeBase64((data .. ("\0"):rep(padding)):reverse()):reverse()
+  return (encoded:sub(1, #encoded - padding):gsub("[%a+/]", PUI_PROFILE_TEXT_SWAP))
+end
+
+local function _PUI_DecodeProfileText(text)
+  local padding = -#text % 4
+  if text == "" or padding == 3 or text:find("[^%w()]") then
+    return nil
+  end
+
+  local encoded = (text .. ("a"):rep(padding)):gsub("[%a()]", PUI_PROFILE_TEXT_SWAP)
+  local data = C_EncodingUtil.DecodeBase64(encoded:reverse()):reverse()
+  return data:sub(1, #data - padding)
+end
+
 local function _PUI_CloneProfileData(value, seen)
   local valueType = type(value)
   if valueType == "nil" then
@@ -726,13 +751,16 @@ function Addon:ExportCurrentProfile()
   }
 
   local serialized = AceSerializer:Serialize(payload)
-  local compressed = LibDeflate:CompressDeflate(serialized, { level = 9 })
-  local encoded = compressed and LibDeflate:EncodeForPrint(compressed) or nil
-  if not encoded or encoded == "" then
+  local compressed = C_EncodingUtil.CompressString(
+    serialized,
+    Enum.CompressionMethod.Deflate,
+    Enum.CompressionLevel.OptimizeForSize
+  )
+  if not compressed then
     return nil, "Failed to encode profile."
   end
 
-  return PUI_PROFILE_EXPORT_PREFIX .. encoded
+  return PUI_PROFILE_EXPORT_PREFIX .. _PUI_EncodeProfileText(compressed)
 end
 
 function Addon:ImportProfileString(text, targetProfileName, applyNow)
@@ -749,13 +777,14 @@ function Addon:ImportProfileString(text, targetProfileName, applyNow)
     text = text:sub(#PUI_PROFILE_EXPORT_PREFIX + 1)
   end
 
-  local decoded = LibDeflate:DecodeForPrint(text)
+  local decoded = _PUI_DecodeProfileText(text)
   if not decoded then
     return false, "Failed to decode profile string."
   end
 
-  local decompressed = LibDeflate:DecompressDeflate(decoded)
-  if not decompressed then
+  -- A damaged string can make the decompression raise an error instead of returning nothing.
+  local inflated, decompressed = pcall(C_EncodingUtil.DecompressString, decoded, Enum.CompressionMethod.Deflate)
+  if not inflated or not decompressed then
     return false, "Failed to decompress profile string."
   end
 

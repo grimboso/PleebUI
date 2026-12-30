@@ -9,7 +9,6 @@ externals:
   PackagerLibs/LibSharedMedia-3.0: https://repos.wowace.com/wow/libsharedmedia-3-0/trunk/LibSharedMedia-3.0
   PackagerLibs/AceSerializer-3.0: https://repos.wowace.com/wow/ace3/trunk/AceSerializer-3.0
   PackagerLibs/AceAddon-3.0: https://repos.wowace.com/wow/ace3/trunk/AceAddon-3.0
-  PackagerLibs/LibDeflate: https://github.com/SafeteeWoW/LibDeflate.git
   PackagerLibs/LibDualSpec-1.0: https://repos.wowace.com/wow/libdualspec-1-0
   PackagerLibs/AceDB-3.0: https://repos.wowace.com/wow/ace3/trunk/AceDB-3.0
   PackagerLibs/AceDBOptions-3.0: https://repos.wowace.com/wow/ace3/trunk/AceDBOptions-3.0
@@ -37,7 +36,6 @@ move-folders:
   PleebUI/PackagerLibs/LibSharedMedia-3.0: PleebUI/PleebUI/Libs/LibSharedMedia-3.0
   PleebUI/PackagerLibs/AceSerializer-3.0: PleebUI/PleebUI/Libs/AceSerializer-3.0
   PleebUI/PackagerLibs/AceAddon-3.0: PleebUI/PleebUI/Libs/AceAddon-3.0
-  PleebUI/PackagerLibs/LibDeflate: PleebUI/PleebUI/Libs/LibDeflate
   PleebUI/PackagerLibs/LibDualSpec-1.0: PleebUI/PleebUI/Libs/LibDualSpec-1.0
   PleebUI/PackagerLibs/AceDB-3.0: PleebUI/PleebUI/Libs/AceDB-3.0
   PleebUI/PackagerLibs/AceDBOptions-3.0: PleebUI/PleebUI/Libs/AceDBOptions-3.0
