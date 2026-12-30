@@ -1,25 +1,13 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 if not ns.Client.IsForever then return end
 
-local Addon = ns.Addon
-
-local PlayerBuffs = Addon:NewModule("PlayerBuffs", "NumyAceEvent-3.0")
-ns.Modules.PlayerBuffs = PlayerBuffs
-
-
-local P = select(1, ns.Pleebug:DropIn(PlayerBuffs, { name = "Modules.PlayerBuffs" }))
-
-
+local PlayerBuffs = ns.Modules.PlayerBuffs
 local Theme = ns.Theme
 local HUD = ns.BlizzardHUD
-local DEFAULTS = ns.PlayerBuffsDefaults
-local PLAYER_BUFFS_DEFAULTS_VERSION = 2
 local ICON_CROP = 0.07
 
-local auraFonts = {
-  buffs = CreateFont("PUI_PlayerBuffFont"),
-  debuffs = CreateFont("PUI_PlayerDebuffFont"),
-}
+local P = ns.Pleebug:DropIn(PlayerBuffs, { name = "Modules.PlayerBuffs" })
+
 local auraButtons
 local debuffDisplay = AuraUtil.GetDebuffDisplayInfoTable()
 local debuffBorderColors = {}
@@ -42,45 +30,8 @@ local function TintDebuffBorder(appearance, atlas)
   for _, edge in pairs(edges) do edge:SetVertexColor(r, g, b) end
 end
 
-local function MergeDefaults(dst, src)
-  for k, v in pairs(src) do
-    if type(v) == "table" then
-      dst[k] = dst[k] or {}
-      MergeDefaults(dst[k], v)
-    elseif dst[k] == nil then
-      dst[k] = v
-    end
-  end
-end
-
-local Clamp = ns.Util.Clamp
-
-local function GetProfileDB()
-  local profile = Addon.db.profile
-
-  if not profile.playerBuffs then
-    profile.playerBuffs = CopyTable(DEFAULTS)
-  end
-
-  local db = profile.playerBuffs
-
-  if db.__puiDefaultsVersion ~= PLAYER_BUFFS_DEFAULTS_VERSION then
-    for _, kind in ipairs({ "buffs", "debuffs" }) do
-      db[kind] = db[kind] or {}
-      for _, key in ipairs({ "textSize", "fontOutline", "borderSize" }) do
-        if db[kind][key] == nil then db[kind][key] = db[key] end
-      end
-    end
-    db.textSize, db.fontOutline, db.borderSize = nil, nil, nil
-    MergeDefaults(db, DEFAULTS)
-    db.__puiDefaultsVersion = PLAYER_BUFFS_DEFAULTS_VERSION
-  end
-
-  return db
-end
-
 local function CaptureAuraButtons(frame, kind)
-  local font = auraFonts[kind]
+  local font = PlayerBuffs.fonts[kind]
   for _, button in ipairs(frame.auraFrames) do
     if button.Count then
       local duration = button.Duration
@@ -107,42 +58,15 @@ local function CaptureAuraButtons(frame, kind)
   end
 end
 
-function PlayerBuffs:RefreshFonts()
-  if not self.skinEnabled then
-    return
-  end
-
-  local colors = Theme.GetColors()
-  for kind, font in pairs(auraFonts) do
-    local db = self.db[kind]
-    local path = ns.OptionsUtil.FetchFontPath(db.font, db.font == nil)
-    local size = Theme.ResolveFontSize(Clamp(db.textSize, 8, 32), "playerBuffs")
-    local flags = Theme.NormalizeOutlineFlags(db.fontOutline) or "OUTLINE"
-
-    Theme.SetRuntimeFont(font, path, size, flags)
-    font:SetTextColor(ns.Util.UnpackColor(db.textColor or colors.text))
-    font:SetShadowColor(0, 0, 0, 0.9)
-    font:SetShadowOffset(1, -1)
-  end
-end
-
-function PlayerBuffs:ApplySettings(flags)
-  if flags and not (flags.playerBuffs or flags.playerBuffsStyle or flags.profile or flags.theme or flags.fonts) then
-    return
-  end
-
-  self.db = GetProfileDB()
-  local enabled = self.skinActive and self.db.enabled ~= false
-  if not enabled and not self.skinEnabled then
-    return
-  end
+function PlayerBuffs:ApplyRuntimeSettings()
+  local enabled = self:IsEnabled() and self:GetSettings().enabled ~= false
+  if not enabled and not self.skinEnabled then return end
 
   if InCombatLockdown() then
-    self:RegisterEvent("PLAYER_REGEN_ENABLED", "ApplyAfterCombat")
+    ns.JobQueue:AfterCombat("PlayerBuffs", function() self:ApplyRuntimeSettings() end)
     return
   end
 
-  self:UnregisterEvent("PLAYER_REGEN_ENABLED")
   local wasEnabled = self.skinEnabled
   self.skinEnabled = enabled
 
@@ -168,14 +92,14 @@ function PlayerBuffs:ApplySettings(flags)
     CaptureAuraButtons(DebuffFrame, "debuffs")
   end
 
-  self:RefreshFonts()
-  local pixel = ns.Pixel.GetOnePixel()
-  local buffBorder = ns.Pixel.Round(Clamp(self.db.buffs.borderSize, 0, 8) * pixel)
-  local debuffBorder = ns.Pixel.Round(Clamp(self.db.debuffs.borderSize, 0, 8) * pixel)
+  self:ApplyFont("buffs")
+  self:ApplyFont("debuffs")
+  local buffBorder = self:GetBorderThickness("buffs")
+  local debuffBorder = self:GetBorderThickness("debuffs")
   local border = Theme.GetColors().border
   for _, appearance in ipairs(auraButtons) do
     local button = appearance.button
-    local font = auraFonts[appearance.kind]
+    local font = self.fonts[appearance.kind]
     if not wasEnabled then
       appearance.countFont = button.Count:GetFontObject()
       appearance.durationFont = button.Duration:GetFontObject()
@@ -195,152 +119,20 @@ function PlayerBuffs:ApplySettings(flags)
   end
 end
 
-function PlayerBuffs:ApplyAfterCombat()
-  self:UnregisterEvent("PLAYER_REGEN_ENABLED")
-  self:ApplySettings()
+function PlayerBuffs:PreviewTextSize(kind, value)
+  if self.skinEnabled and not InCombatLockdown() then self:ApplyFont(kind, value) end
 end
 
-function PlayerBuffs:GetOptions()
-  local function GetValue(info)
-    return GetProfileDB()[info[#info]]
-  end
-
-  local function BuildAuraOptions(kind, name, order)
-    local moverKey = kind == "debuffs" and "PlayerDebuffs" or "PlayerBuffs"
-    local function GetValue(info)
-      return GetProfileDB()[kind][info[#info]]
-    end
-    local function SetValue(info, value)
-      GetProfileDB()[kind][info[#info]] = value
-      self:ApplySettings({ playerBuffsStyle = true })
-    end
-    return {
-      type = "group", name = name, order = order, inline = true,
-      arg = { puiExplicit = true },
-      args = {
-        frameScale = {
-          type = "range", name = "Frame size (%)", order = 10, width = "relative", relWidth = 1 / 3,
-          min = 75, max = HUD.GetMaxScalePercent(moverKey), step = 5,
-          get = function() return HUD.GetScale(moverKey) * 100 end,
-          set = function(_, value) HUD.SetScale(moverKey, value / 100) end,
-        },
-        borderSize = {
-          type = "range", name = "Border thickness", order = 20, width = "relative", relWidth = 1 / 3,
-          desc = kind == "debuffs" and "Uses Blizzard's debuff-type colors. Zero hides the border."
-            or "Uses the UI theme border color. Zero hides the border.",
-          min = 0, max = 8, step = 1, get = GetValue, set = SetValue,
-        },
-        textSize = {
-          type = "range", name = "Font size", order = 30, width = "relative", relWidth = 1 / 3,
-          min = 8, max = 32, step = 1,
-          arg = { puiRefreshOnRelease = true },
-          get = GetValue, set = SetValue,
-        },
-        font = {
-          type = "select", name = "Font", order = 40, width = "relative", relWidth = 1 / 2, dialogControl = "LSM30_Font",
-          values = function() return ns.OptionsUtil.BuildFontValues(true) end,
-          get = function() return GetProfileDB()[kind].font or ns.FontDropdown.STANDARD_FONT_KEY end,
-          set = function(_, value)
-            GetProfileDB()[kind].font = value ~= ns.FontDropdown.STANDARD_FONT_KEY and value or nil
-            self:ApplySettings({ playerBuffsStyle = true })
-          end,
-        },
-        useThemeTextColor = {
-          type = "toggle", name = "Use theme stack color", order = 60, width = "relative", relWidth = 1 / 2,
-          desc = "Follow the UI theme color for stack counts. Blizzard colors the timers.",
-          get = function()
-            return GetProfileDB()[kind].textColor == nil
-          end,
-          set = function(_, value)
-            local frameDB = GetProfileDB()[kind]
-            if value then
-              frameDB.textColor = nil
-            else
-              frameDB.textColor = CopyTable(Theme.GetColors().text)
-            end
-            self:ApplySettings({ playerBuffsStyle = true })
-          end,
-        },
-        textColor = {
-          type = "color", name = "Stack color", order = 70, width = "relative", relWidth = 1 / 2, hasAlpha = true,
-          arg = { puiDisabledReason = "Turn off Use theme stack color to choose a custom color." },
-          disabled = function()
-            return GetProfileDB()[kind].textColor == nil
-          end,
-          get = function()
-            local color = GetProfileDB()[kind].textColor or Theme.GetColors().text
-            return color[1], color[2], color[3], color[4] or 1
-          end,
-          set = function(_, r, g, b, a)
-            GetProfileDB()[kind].textColor = { r, g, b, a }
-            self:ApplySettings({ playerBuffsStyle = true })
-          end,
-        },
-        fontOutline = {
-          type = "select", name = "Outline", order = 50, width = "relative", relWidth = 1 / 2,
-          values = Theme.GetOutlineList(), get = GetValue, set = SetValue,
-        },
-      },
-    }
-  end
-
-  return {
-    type = "group",
-    name = "Player Buffs",
-    args = {
-      addon = Addon:GetChildAddonControl("PleebUI_PlayerBuffs"),
-      general = {
-        type = "group",
-        name = "Player buffs",
-        order = 10,
-        inline = true,
-        args = {
-          enabled = {
-            type = "toggle",
-            name = "Skin Blizzard buffs and debuffs",
-            desc = "Style your player auras. Move or resize the frames in PleebUI Edit Mode (/pe).",
-            order = 10,
-            get = GetValue,
-            set = function(_, value)
-              GetProfileDB().enabled = value
-              self:ApplySettings()
-            end,
-          },
-        },
-      },
-      buffs = BuildAuraOptions("buffs", "Buffs", 20),
-      debuffs = BuildAuraOptions("debuffs", "Debuffs", 30),
-    },
-  }
+function PlayerBuffs.BuildSizeOption(kind, _, option)
+  local moverKey = kind == "debuffs" and "PlayerDebuffs" or "PlayerBuffs"
+  option.type, option.name = "range", "Frame size (%)"
+  option.min, option.max, option.step = 75, HUD.GetMaxScalePercent(moverKey), 5
+  option.get = function() return HUD.GetScale(moverKey) * 100 end
+  option.set = function(_, value) HUD.SetScale(moverKey, value / 100) end
+  return option
 end
 
-function PlayerBuffs:OnInitialize()
-  self.db = GetProfileDB()
-  Addon:RegisterOptionsSection("PLAYER_BUFFS", function()
-    return PlayerBuffs
-  end, 32, "Player Buffs", nil, {
-    preview = false,
-  })
-end
-
-function PlayerBuffs:OnEnable()
-  self.skinActive = true
-  self:ApplySettings()
-end
-
-function PlayerBuffs:OnDisable()
-  self.skinActive = false
-  self:ApplySettings()
-end
-
-MergeDefaults = P:Def("MergeDefaults", MergeDefaults)
-GetProfileDB = P:Def("GetProfileDB", GetProfileDB)
 TintDebuffBorder = P:Def("TintDebuffBorder", TintDebuffBorder)
 CaptureAuraButtons = P:Def("CaptureAuraButtons", CaptureAuraButtons)
-PlayerBuffs.RefreshFonts = P:Def("PlayerBuffs.RefreshFonts", PlayerBuffs.RefreshFonts)
-PlayerBuffs.ApplySettings = P:Def("PlayerBuffs.ApplySettings", PlayerBuffs.ApplySettings)
-PlayerBuffs.ApplyAfterCombat = P:Def("PlayerBuffs.ApplyAfterCombat", PlayerBuffs.ApplyAfterCombat)
-PlayerBuffs.GetOptions = P:Def("PlayerBuffs.GetOptions", PlayerBuffs.GetOptions)
-PlayerBuffs.OnInitialize = P:Def("PlayerBuffs.OnInitialize", PlayerBuffs.OnInitialize)
-PlayerBuffs.OnEnable = P:Def("PlayerBuffs.OnEnable", PlayerBuffs.OnEnable)
-PlayerBuffs.OnDisable = P:Def("PlayerBuffs.OnDisable", PlayerBuffs.OnDisable)
+PlayerBuffs.PreviewTextSize = P:Def("PlayerBuffs.PreviewTextSize", PlayerBuffs.PreviewTextSize)
+PlayerBuffs.ApplyRuntimeSettings = P:Def("PlayerBuffs.ApplyRuntimeSettings", PlayerBuffs.ApplyRuntimeSettings)
