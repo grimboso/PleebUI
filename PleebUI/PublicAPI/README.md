@@ -2,7 +2,7 @@
 
 PleebUI exposes `PleebUIAPI` for addons that want to use PleebUI Edit Mode movers or add configuration pages to the PleebUI options window.
 
-The current API version is `1.4`.
+The current API version is `1.5`.
 
 ## Loading PleebUI first
 
@@ -166,6 +166,26 @@ plugin:UnregisterOptionsPage("general")
 When the final page is removed, PleebUI also removes the plugin's navigation entry.
 
 API version 1.1 supports AceConfig tables and native-frame pages. Native pages must parent all visible controls to the supplied host and must not move or resize the PleebUI options window.
+
+## Matching the PleebUI look
+
+API version 1.5 lets a plugin window use the colors and options font chosen in PleebUI:
+
+```lua
+local colors = PleebUIAPI:GetOptionsSkinColors()
+background:SetColorTexture(unpack(colors.background))
+
+PleebUIAPI:ApplyOptionsFont(fontString, "body", 12)
+
+PleebUIAPI:RegisterOptionsThemeListener(owner, function()
+  -- Read the colors again and repaint.
+end)
+PleebUIAPI:UnregisterOptionsThemeListener(owner)
+```
+
+- `GetOptionsSkinColors` returns a new table of `{ r, g, b, a }` colors: `background`, `control`, `border`, `controlBorder`, `accent`, `text`, `mutedText`, `disabledText`, `disabledControl`, `disabledControlBorder`, `hoverControl`, `hoverBorder`, and `pressedControl`.
+- `ApplyOptionsFont` accepts the roles `body`, `title`, `header`, `nav`, `tab`, `button`, and `tiny`. The size applies at the default options font size and scales with the user's font settings. PleebUI updates the text by itself when the options font changes.
+- The listener runs after a color, options font, or profile change. Registering the same owner again replaces its callback.
 
 ## Direct movers
 

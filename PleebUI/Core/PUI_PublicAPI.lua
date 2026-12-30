@@ -5,12 +5,13 @@ local FrameUtil = ns.FrameUtil
 
 local API = {
   VERSION = 1,
-  MINOR_VERSION = 4,
+  MINOR_VERSION = 5,
 }
 
 local PluginMixin = {}
 local plugins = ns.Registry.Plugins
 local unitFrameDisplayNameListeners = {}
+local optionsThemeListeners = {}
 
 local PluginOverview = {}
 
@@ -242,6 +243,43 @@ function API:_NotifyUnitFrameDisplayNameChanged()
     callback(owner)
   end
 end
+
+function API:GetOptionsSkinColors()
+  return CopyTable(ns.Theme.GetColors())
+end
+
+function API:ApplyOptionsFont(fontString, role, size)
+  ns.Theme.ApplyPluginOptionsFont(fontString, role, size)
+end
+
+function API:RegisterOptionsThemeListener(owner, callback)
+  if type(owner) ~= "table" or type(callback) ~= "function" then
+    return false, "Options-theme listeners require an owner and callback."
+  end
+
+  optionsThemeListeners[owner] = callback
+  return true
+end
+
+function API:UnregisterOptionsThemeListener(owner)
+  if not optionsThemeListeners[owner] then
+    return false
+  end
+
+  optionsThemeListeners[owner] = nil
+  return true
+end
+
+function API:_NotifyOptionsThemeChanged()
+  for owner, callback in pairs(optionsThemeListeners) do
+    callback(owner)
+  end
+end
+
+-- Runs after font changes and profile changes. Color changes notify from the theme itself.
+hooksecurefunc(ns.Theme, "RefreshAppliedFonts", function()
+  API:_NotifyOptionsThemeChanged()
+end)
 
 function API:RegisterPlugin(key, metadata)
   if not IsValidKey(key) then

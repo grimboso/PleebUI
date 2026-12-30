@@ -550,6 +550,16 @@ function Theme.ApplyFont(fs, role, size, outline, scope)
 end
 Theme.ApplyFont = PUI_OptionsProfiler:Def("Theme.ApplyFont", Theme.ApplyFont)
 
+-- Settings text in plugin windows. The plugin's size is what the text gets with the default options font size,
+-- so its layout still fits, and it grows or shrinks with the options font settings.
+function Theme.ApplyPluginOptionsFont(fs, role, size)
+  role = OPTIONS_FONT_ROLE_ALIASES[role] or role
+  local baseSize = Theme.FontRoles[role].size
+  fs.__puiOptionsFontOwned = true
+  Theme.ApplyFont(fs, role, (size or baseSize) + baseSize - Theme.OptionsFontRoles[role].size)
+end
+Theme.ApplyPluginOptionsFont = PUI_OptionsProfiler:Def("Theme.ApplyPluginOptionsFont", Theme.ApplyPluginOptionsFont)
+
 local function RuntimeFontFlags(flags)
   flags = flags or ""
   if Addon:GetMediaDB().runtimeFontSlug == true and not flags:find("SLUG", 1, true) then
@@ -696,6 +706,7 @@ local function RefreshThemeColors()
   Addon:RefreshOptionsTheme()
   Theme.RefreshExpandCollapseControls()
   Addon:RequestThemeUpdates()
+  ns.PublicAPI:_NotifyOptionsThemeChanged()
 end
 RefreshThemeColors = PUI_OptionsProfiler:Def("RefreshThemeColors", RefreshThemeColors)
 
