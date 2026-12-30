@@ -14,6 +14,10 @@ local ReplayMigratedWindows
 local SubscriptionsDirty = true
 local SubscriptionsPending = false
 local ReplayTimer
+local ReplayJobs = {}
+-- Restoring a line costs about as much as receiving one, so saved lines are spread over several frames.
+local REPLAY_LINES_PER_FRAME = 30
+local MAX_CONVERSATIONS = 50
 local FrameCapacities = setmetatable({}, { __mode = "k" })
 local WindowSubscriptions = {}
 local ReplayedWindows = {}
@@ -203,7 +207,12 @@ local function SaveChatHistory(_, event, ...)
   end
   local kind, key = GetEntryConversation(entry)
   if kind then
-    AppendHistoryEntry(GetHistoryBucket(log.conversations[kind], key), entry)
+    local bucket = GetHistoryBucket(log.conversations[kind], key)
+    -- Messages from this session are already on screen, so only the earlier ones are restored.
+    if ReplayConversations and not ReplayConversations[kind][key] then
+      ReplayConversations[kind][key] = ReadHistoryBucket(bucket)
+    end
+    AppendHistoryEntry(bucket, entry)
     local sender = select(2, ...)
     ConversationAliases[kind][string.lower(sender)] = key
   end
@@ -292,15 +301,66 @@ local function MigrateHistoryWindows(log, pending)
   end
 end
 
-local function ReplayHistoryEntries(frame, entries, window)
-  local types = ChatLinks.db.profile.chatTweaks.historyTypes
+local function QueueHistoryReplay(frame, entries, window, conversation)
   ChatLinks:ApplyChatHistoryCapacity(frame)
-  for index = #entries, math.max(1, #entries - GetHistoryLimit() + 1), -1 do
-    local entry = entries[index]
-    local category = HistoryEvents[entry.event]
-    if (entry.primaryOnly or category == true or types[category]) and (not window or IsEntryForWindow(window, entry)) then
-      ChatLinks:ReplayChatHistoryEvent(frame, entry)
+  ReplayJobs[#ReplayJobs + 1] = {
+    frame = frame, entries = entries, window = window, conversation = conversation,
+    index = #entries, last = math.max(1, #entries - GetHistoryLimit() + 1),
+  }
+end
+
+-- Lines are added above the existing ones, from new to old, so messages that arrive meanwhile stay in order.
+local function RunReplayJobs()
+  local types = ChatLinks.db.profile.chatTweaks.historyTypes
+  local remaining = REPLAY_LINES_PER_FRAME
+  while remaining > 0 and ReplayJobs[1] do
+    local job = ReplayJobs[1]
+    local closed = job.conversation and ReplayedConversations[job.frame] ~= job.conversation
+    if closed or job.index < job.last then
+      table.remove(ReplayJobs, 1)
+    else
+      local entry = job.entries[job.index]
+      job.index = job.index - 1
+      remaining = remaining - 1
+      local category = HistoryEvents[entry.event]
+      if (entry.primaryOnly or category == true or types[category])
+        and (not job.window or IsEntryForWindow(job.window, entry))
+      then
+        ChatLinks:ReplayChatHistoryEvent(job.frame, entry)
+      end
     end
+  end
+end
+RunReplayJobs = P:Def("RunReplayJobs", RunReplayJobs)
+
+local function GetReplayConversation(kind, key)
+  local entries = ReplayConversations[kind][key]
+  if not entries then
+    local bucket = GetHistoryLog().conversations[kind][key]
+    if not bucket then return end
+    entries = ReadHistoryBucket(bucket)
+    ReplayConversations[kind][key] = entries
+  end
+  return entries
+end
+
+local function GetLastTimestamp(bucket)
+  if bucket.count == 0 then return 0 end
+  local entry = bucket.entries[(bucket.start + bucket.count - 2) % bucket.limit + 1]
+  return entry.timestamp or 0
+end
+
+local function RemoveOldConversations(log)
+  local saved = {}
+  for kind, conversations in pairs(log.conversations) do
+    for key, bucket in pairs(conversations) do
+      saved[#saved + 1] = { kind = kind, key = key, timestamp = GetLastTimestamp(bucket) }
+    end
+  end
+  if #saved <= MAX_CONVERSATIONS then return end
+  table.sort(saved, function(a, b) return a.timestamp > b.timestamp end)
+  for index = MAX_CONVERSATIONS + 1, #saved do
+    log.conversations[saved[index].kind][saved[index].key] = nil
   end
 end
 
@@ -316,11 +376,12 @@ local function ReplayConversationHistory()
         if (kind == "WHISPER" or kind == "BN_WHISPER") and type(target) == "string" then
           local alias = string.lower(target)
           local key = ConversationAliases[kind][alias] or (kind == "WHISPER" and alias)
-          local entries = key and ReplayConversations[kind][key]
+          local entries = key and GetReplayConversation(kind, key)
           local previous = ReplayedConversations[frame]
           if entries and (not previous or previous.kind ~= kind or previous.key ~= key) then
-            ReplayHistoryEntries(frame, entries)
-            ReplayedConversations[frame] = { kind = kind, key = key }
+            local conversation = { kind = kind, key = key }
+            ReplayedConversations[frame] = conversation
+            QueueHistoryReplay(frame, entries, nil, conversation)
           end
         end
       end
@@ -341,7 +402,7 @@ local function ReplayChatHistory()
     for id, window in pairs(WindowSubscriptions) do
       if not ReplayedWindows[id] then
         local entries = ReplayWindows[id]
-        if entries then ReplayHistoryEntries(window.frame, entries, window) end
+        if entries then QueueHistoryReplay(window.frame, entries, window) end
         ReplayedWindows[id] = true
       end
     end
@@ -351,7 +412,10 @@ local function ReplayChatHistory()
     end
   end
   ReplayConversationHistory()
+  RunReplayJobs()
+  if ReplayJobs[1] then ReplayTimer = C_Timer.NewTimer(0, ReplayChatHistory) end
 end
+ReplayChatHistory = P:DefCallback("ReplayChatHistory", ReplayChatHistory)
 
 function ChatLinks:StartChatHistory()
   if self._puiRuntimeEnabled ~= true then
@@ -372,12 +436,10 @@ function ChatLinks:StartChatHistory()
     for _, bucket in pairs(conversations) do ResizeHistoryBucket(bucket, limit) end
   end
   if HistoryEnabled then return end
+  RemoveOldConversations(log)
   if not HistoryReplayed and not ReplayWindows then
     ReplayWindows, ReplayConversations = {}, { WHISPER = {}, BN_WHISPER = {} }
     for id, bucket in pairs(log.windows) do ReplayWindows[id] = ReadHistoryBucket(bucket) end
-    for kind, conversations in pairs(log.conversations) do
-      for key, bucket in pairs(conversations) do ReplayConversations[kind][key] = ReadHistoryBucket(bucket) end
-    end
     if log.legacy then
       ReplayLegacy, ReplayMigratedWindows = {}, {}
       for _, entry in ipairs(log.legacy) do ReplayLegacy[#ReplayLegacy + 1] = entry end
@@ -415,6 +477,7 @@ function ChatLinks:ClearChatHistory()
   log.legacy, log.migratedWindows, log.migratedConversations = nil, nil, nil
   wipe(ReplayedWindows)
   wipe(ReplayedConversations)
+  wipe(ReplayJobs)
   ReplayWindows, ReplayConversations, ReplayLegacy, ReplayMigratedWindows = nil, nil, nil, nil
   HistoryReplayed = true
   if ReplayTimer then
@@ -424,11 +487,10 @@ function ChatLinks:ClearChatHistory()
 end
 
 SaveChatHistory = P:Def("SaveChatHistory", SaveChatHistory)
-ReplayChatHistory = P:Def("ReplayChatHistory", ReplayChatHistory)
 HistoryFrame:SetScript("OnEvent", function(self, event, ...)
   if HistoryEvents[event] then
     local kind, key = SaveChatHistory(self, event, ...)
-    if not kind or not ReplayConversations or not ReplayConversations[kind][key] then return end
+    if not kind or not ReplayConversations or not ReplayConversations[kind][key][1] then return end
   else
     if event == "CVAR_UPDATE" then
       local cvar = ...

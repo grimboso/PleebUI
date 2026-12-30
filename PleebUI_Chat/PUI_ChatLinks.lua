@@ -1,4 +1,5 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
+local Addon = ns.Addon
 local P = ns.Pleebug:DropIn({})
 local Shared = ns.ChatShared
 local ChatLinks = ns.Modules.ChatLinks
@@ -86,25 +87,30 @@ function ChatLinks:SetUrlFiltersEnabled(enabled)
   end
 end
 
+-- The trailing space keeps the timestamp apart from the text that follows it.
+local TIMESTAMP_FORMATS = {
+  HM24 = "[%H:%M] ",
+  HMS24 = "[%H:%M:%S] ",
+  HM12 = "[%I:%M %p] ",
+  HMS12 = "[%I:%M:%S %p] ",
+}
+local IsOwnTimestamp = {}
+for _, value in pairs(TIMESTAMP_FORMATS) do IsOwnTimestamp[value] = true end
+
+-- Blizzard's own timestamp setting comes back when PleebUI timestamps are turned off.
 function ChatLinks:ApplyChatFormatting()
-  -- Blizzard shows the timestamp prefix before the name/prefix.
-  -- Add a trailing space so it does not glue to the next token.
+  local global = Addon.db.global
+  local current = C_CVar.GetCVar("showTimestamps")
+  local isOurs = IsOwnTimestamp[current]
   local format = self.db.profile.chatFormat
-  local cvar = "none"
 
-  if format.timestamps then
-    if format.tsPreset == "HMS24" then
-      cvar = "[%H:%M:%S] "
-    elseif format.tsPreset == "HM12" then
-      cvar = "[%I:%M %p] "
-    elseif format.tsPreset == "HMS12" then
-      cvar = "[%I:%M:%S %p] "
-    else
-      cvar = "[%H:%M] "
-    end
+  if self._puiRuntimeEnabled and format.timestamps then
+    if not isOurs then global.originalChatTimestamps = current end
+    C_CVar.SetCVar("showTimestamps", TIMESTAMP_FORMATS[format.tsPreset] or TIMESTAMP_FORMATS.HM24)
+  elseif isOurs then
+    C_CVar.SetCVar("showTimestamps", global.originalChatTimestamps or "none")
+    global.originalChatTimestamps = nil
   end
-
-  C_CVar.SetCVar("showTimestamps", cvar)
 end
 
 local UrlPopupEditBox

@@ -47,127 +47,98 @@ local function _PUI_IsChatFrameOpen(chatFrame)
   return canaccessvalue(id) and id > 0 and FCF_IsChatWindowIndexActive(id)
 end
 
-local function _PUI_IsChattynatorLoaded()
-  return C_AddOns.IsAddOnLoaded("Chattynator") == true
-end
+-- Chat addons that take over the same windows. choice is "ask", "pui" or the key of the other addon.
+local CONFLICTS = {
+  { key = "chattynator", addon = "Chattynator", name = "Chattynator" },
+  { key = "prat", addon = "Prat-3.0", name = "Prat" },
+}
+local PromptedConflicts = {}
 
-local function _PUI_IsPratLoaded()
-  return C_AddOns.IsAddOnLoaded("Prat-3.0") == true
-end
-
-local function _PUI_GetChatConflictDB()
+local function GetConflictChoices()
   local global = Addon.db.global
   global.chatConflicts = global.chatConflicts or {}
-  local g = global.chatConflicts
-
-  if g.chattynator ~= "ask" and g.chattynator ~= "pui" and g.chattynator ~= "chattynator" then
-    g.chattynator = "ask"
+  local choices = global.chatConflicts
+  for _, conflict in ipairs(CONFLICTS) do
+    local choice = choices[conflict.key]
+    if choice ~= "pui" and choice ~= conflict.key then choices[conflict.key] = "ask" end
   end
-  if g.prat ~= "ask" and g.prat ~= "pui" and g.prat ~= "prat" then
-    g.prat = "ask"
-  end
-
-  return g
+  return choices
 end
 
-local function _PUI_ConfirmDisablePUIChatAndReload(self)
-  local onYes = function()
-    local dbp = self.db.profile
-    dbp.enabled = false
-    dbp.manualDisabled = true
-
-    _PUI_GetChatConflictDB().chattynator = "chattynator"
+-- Returns the name of the loaded chat addon the player picked instead of PleebUI Chat.
+local function GetLockingAddon()
+  local choices = GetConflictChoices()
+  for _, conflict in ipairs(CONFLICTS) do
+    if choices[conflict.key] == conflict.key and C_AddOns.IsAddOnLoaded(conflict.addon) then
+      return conflict.name
+    end
   end
+end
 
+local function ConfirmConflictAddon(conflict)
   Addon:PUI_ConfirmAction({
-    title   = "Use Chattynator?",
-    text    = "This will disable PleebUI Chat and reload the UI.\n\nYou can re-enable PleebUI Chat later by disabling Chattynator (or resetting Chat settings).",
+    title = "Use " .. conflict.name .. "?",
+    text = "This will disable PleebUI Chat and reload the UI.\n\nYou can re-enable PleebUI Chat later by disabling "
+      .. conflict.name .. " (or resetting Chat settings).",
     yesText = "Disable + Reload",
-    noText  = CANCEL,
+    noText = CANCEL,
     reloadUI = true,
-    onYes   = onYes,
+    onYes = function()
+      local db = ChatLinks.db.profile
+      db.enabled, db.manualDisabled = false, true
+      GetConflictChoices()[conflict.key] = conflict.key
+    end,
   })
 end
 
-local function _PUI_ConfirmDisablePUIChatAndReload_PrAt(self)
-  local onYes = function()
-    local dbp = self.db.profile
-    dbp.enabled = false
-    dbp.manualDisabled = true
-
-    _PUI_GetChatConflictDB().prat = "prat"
-  end
-
-  Addon:PUI_ConfirmAction({
-    title   = "Use Prat?",
-    text    = "This will disable PleebUI Chat and reload the UI.\n\nYou can re-enable PleebUI Chat later by disabling Prat (or resetting Chat settings).",
-    yesText = "Disable + Reload",
-    noText  = CANCEL,
-    reloadUI = true,
-    onYes   = onYes,
-  })
+local function ShowConflictChoice(conflict)
+  local name = "PUI_CHAT_" .. conflict.key:upper() .. "_CHOICE"
+  StaticPopupDialogs[name] = StaticPopupDialogs[name] or {
+    text = "We see that you have " .. conflict.name .. " installed.\n\nPlease choose if you want to use PleebUI Chat or "
+      .. conflict.name .. ".",
+    button1 = "PleebUI",
+    button2 = conflict.name,
+    timeout = 0,
+    whileDead = 1,
+    hideOnEscape = 1,
+    preferredIndex = 3,
+    OnAccept = function()
+      local db = ChatLinks.db.profile
+      db.enabled, db.manualDisabled = true, false
+      GetConflictChoices()[conflict.key] = "pui"
+      ChatLinks:OnEnable()
+      Addon:Print("|cffffcc00[PUI]|r PleebUI Chat selected. Please disable " .. conflict.name
+        .. " in the AddOns list and /reload for best results.")
+    end,
+    OnCancel = function() ConfirmConflictAddon(conflict) end,
+  }
+  StaticPopup_Show(name)
 end
 
-local function _PUI_ShowChattynatorChoicePopup(self)
-  if not StaticPopupDialogs["PUI_CHAT_CHATTYNATOR_CHOICE"] then
-    StaticPopupDialogs["PUI_CHAT_CHATTYNATOR_CHOICE"] = {
-      text = "We see that you have Chattynator installed.\n\nPlease choose if you want to use PleebUI Chat or Chattynator.",
-      button1 = "PleebUI",
-      button2 = "Chattynator",
-      timeout = 0,
-      whileDead = 1,
-      hideOnEscape = 1,
-      preferredIndex = 3,
-      OnAccept = function(_, data)
-        local mod = data
-
-        local dbp = mod.db.profile
-        dbp.manualDisabled = false
-        dbp.enabled = true
-
-        _PUI_GetChatConflictDB().chattynator = "pui"
-        mod:OnEnable()
-        Addon:Print("|cffffcc00[PUI]|r PleebUI Chat selected. Please disable Chattynator in the AddOns list and /reload for best results.")
-      end,
-      OnCancel = function(_, data)
-        local mod = data
-        _PUI_ConfirmDisablePUIChatAndReload(mod)
-      end,
-    }
+-- Asks again which chat to use. Returns true when another chat addon is loaded.
+local function AskAboutConflict()
+  for _, conflict in ipairs(CONFLICTS) do
+    if C_AddOns.IsAddOnLoaded(conflict.addon) then
+      GetConflictChoices()[conflict.key] = "ask"
+      ShowConflictChoice(conflict)
+      return true
+    end
   end
-
-  StaticPopup_Show("PUI_CHAT_CHATTYNATOR_CHOICE", nil, nil, self)
+  return false
 end
 
-local function _PUI_ShowPratChoicePopup(self)
-  if not StaticPopupDialogs["PUI_CHAT_PRAT_CHOICE"] then
-    StaticPopupDialogs["PUI_CHAT_PRAT_CHOICE"] = {
-      text = "We see that you have Prat installed.\n\nPlease choose if you want to use PleebUI Chat or Prat.",
-      button1 = "PleebUI",
-      button2 = "Prat",
-      timeout = 0,
-      whileDead = 1,
-      hideOnEscape = 1,
-      preferredIndex = 3,
-      OnAccept = function(_, data)
-        local mod = data
-
-        local dbp = mod.db.profile
-        dbp.manualDisabled = false
-        dbp.enabled = true
-
-        _PUI_GetChatConflictDB().prat = "pui"
-        mod:OnEnable()
-        Addon:Print("|cffffcc00[PUI]|r PleebUI Chat selected. Please disable Prat in the AddOns list and /reload for best results.")
-      end,
-      OnCancel = function(_, data)
-        local mod = data
-        _PUI_ConfirmDisablePUIChatAndReload_PrAt(mod)
-      end,
-    }
+-- Returns true when PleebUI Chat has to stay off because of this addon.
+local function IsBlockedByConflict(conflict)
+  local db = ChatLinks.db.profile
+  local choice = GetConflictChoices()[conflict.key]
+  if choice == "pui" then return false end
+  if choice == conflict.key then
+    db.enabled, db.manualDisabled = false, true
+  elseif db.enabled ~= false and not PromptedConflicts[conflict.key] then
+    PromptedConflicts[conflict.key] = true
+    ShowConflictChoice(conflict)
   end
-
-  StaticPopup_Show("PUI_CHAT_PRAT_CHOICE", nil, nil, self)
+  return true
 end
 
 function ChatLinks:OnInitialize()
@@ -308,27 +279,9 @@ local function GetChatEditBoxState(editBox)
   return state
 end
 
-local function _PUI_IsChatRuntimeEnabled()
+local function RefreshChatRuntimeState()
   local db = ChatLinks.db.profile
-
-  if db.manualDisabled or db.enabled == false then
-    return false
-  end
-
-  local cdb = _PUI_GetChatConflictDB()
-  if _PUI_IsChattynatorLoaded() and cdb.chattynator == "chattynator" then
-    return false
-  end
-
-  if _PUI_IsPratLoaded() and cdb.prat == "prat" then
-    return false
-  end
-
-  return true
-end
-
-local function _PUI_RefreshChatRuntimeState()
-  ChatLinks._puiRuntimeEnabled = _PUI_IsChatRuntimeEnabled()
+  ChatLinks._puiRuntimeEnabled = not db.manualDisabled and db.enabled ~= false and not GetLockingAddon()
   return ChatLinks._puiRuntimeEnabled
 end
 
@@ -342,7 +295,7 @@ function ChatLinks:RefreshTheme()
 end
 
 function ChatLinks:OnProfileChanged()
-  if not _PUI_RefreshChatRuntimeState() then
+  if not RefreshChatRuntimeState() then
     self:OnDisable()
     return
   end
@@ -355,119 +308,34 @@ function ChatLinks:OnProfileChanged()
 end
 
 function ChatLinks:StartRuntime()
-  local db  = self.db.profile
-  local cdb = _PUI_GetChatConflictDB()
-
-  local chattyLoaded = _PUI_IsChattynatorLoaded()
-  local pratLoaded = _PUI_IsPratLoaded()
-  _PUI_RefreshChatRuntimeState()
+  local db = self.db.profile
   self._puiRuntimeEnabled = false
 
-  -- 1) Respect explicit manual disable from options
   if db.manualDisabled then
     db.enabled = false
     self:OnDisable()
     return
   end
 
-  local chattyChoice = cdb.chattynator
-  local pratChoice   = cdb.prat
-
-  if chattyLoaded then
-    if chattyChoice == "chattynator" then
-      db.manualDisabled = true
-      db.enabled = false
+  for _, conflict in ipairs(CONFLICTS) do
+    if C_AddOns.IsAddOnLoaded(conflict.addon) and IsBlockedByConflict(conflict) then
       self:OnDisable()
-      return
-    end
-
-    if chattyChoice == "ask" then
-      self:OnDisable()
-      if db.enabled ~= false and not self.__puiChattynatorPrompted then
-        self.__puiChattynatorPrompted = true
-        _PUI_ShowChattynatorChoicePopup(self)
-      end
       return
     end
   end
 
-  if pratLoaded then
-    if pratChoice == "prat" then
-      db.manualDisabled = true
-      db.enabled = false
-      self:OnDisable()
-      return
-    end
-
-    if pratChoice == "ask" then
-      self:OnDisable()
-      if db.enabled ~= false and not self.__puiPratPrompted then
-        self.__puiPratPrompted = true
-        _PUI_ShowPratChoicePopup(self)
-      end
-      return
-    end
-  end
-
-  if not self.__puiChatConflictAddonHook then
-    self.__puiChatConflictAddonHook = true
-    self:RegisterEvent("ADDON_LOADED", function(_, event, addonName)
-      if addonName ~= "Chattynator" and addonName ~= "Prat-3.0" then
-        return
-      end
-
-      local dbp = self.db.profile
-      _PUI_RefreshChatRuntimeState()
-
-      if dbp.manualDisabled then
-        return
-      end
-
-      local cdb = _PUI_GetChatConflictDB()
-
-      if addonName == "Chattynator" then
-        local choice = cdb.chattynator
-        if choice == "chattynator" then
-          dbp.manualDisabled = true
-          dbp.enabled = false
-          self:OnDisable()
-          return
-        end
-        if dbp.enabled == false or choice ~= "ask" then
-          return
-        end
-        if not self.__puiChattynatorPrompted then
-          self.__puiChattynatorPrompted = true
-          _PUI_ShowChattynatorChoicePopup(self)
-        end
-        return
-      end
-
-      if addonName == "Prat-3.0" then
-        local choice = cdb.prat
-        if choice == "prat" then
-          dbp.manualDisabled = true
-          dbp.enabled = false
-          self:OnDisable()
-          return
-        end
-        if dbp.enabled == false or choice ~= "ask" then
-          return
-        end
-        if not self.__puiPratPrompted then
-          self.__puiPratPrompted = true
-          _PUI_ShowPratChoicePopup(self)
-        end
-        return
-      end
-    end)
-  end
-
-  -- If PleebUI Chat is disabled for any other reason, stop here.
   if db.enabled == false then
     self:OnDisable()
     return
   end
+
+  self:RegisterEvent("ADDON_LOADED", function(_, _, addonName)
+    for _, conflict in ipairs(CONFLICTS) do
+      if conflict.addon == addonName and IsBlockedByConflict(conflict) and self.db.profile.manualDisabled then
+        self:OnDisable()
+      end
+    end
+  end)
 
   self._puiRuntimeEnabled = true
   self:StartChatTabs()
@@ -479,7 +347,6 @@ function ChatLinks:StartRuntime()
   self:UpdateChatFading()
   self:SetUrlFiltersEnabled(self.db.profile.enableUrlCopy == true)
   self:StartChatHistory()
-
 end
 
 function ChatLinks:OnEnable()
@@ -514,11 +381,11 @@ function ChatLinks:OnDisable()
   ChatRuntimeHost:UnregisterAllEvents()
   self._puiRuntimeEnabled = false
   self:UnregisterEvent("ADDON_LOADED")
-  self.__puiChatConflictAddonHook = nil
   self:StopChatHistory()
   self:StopChatTabs()
   self:StopChatFocusFading()
   self:SetUrlFiltersEnabled(false)
+  self:ApplyChatFormatting()
 
   ForEachBlizzardChatFrame(function(chatFrame)
     Shared.HideChatFrameVisuals(chatFrame)
@@ -560,17 +427,9 @@ function ChatLinks:OnDisable()
   FrameUtil:UnregisterMover("Chat_Primary")
 end
 
-_PUI_IsChattynatorLoaded = P:Def("_PUI_IsChattynatorLoaded", _PUI_IsChattynatorLoaded)
-_PUI_IsPratLoaded = P:Def("_PUI_IsPratLoaded", _PUI_IsPratLoaded)
-_PUI_GetChatConflictDB = P:Def("_PUI_GetChatConflictDB", _PUI_GetChatConflictDB)
-_PUI_ConfirmDisablePUIChatAndReload = P:Def("_PUI_ConfirmDisablePUIChatAndReload", _PUI_ConfirmDisablePUIChatAndReload)
-_PUI_ConfirmDisablePUIChatAndReload_PrAt = P:Def("_PUI_ConfirmDisablePUIChatAndReload_PrAt", _PUI_ConfirmDisablePUIChatAndReload_PrAt)
-_PUI_ShowChattynatorChoicePopup = P:Def("_PUI_ShowChattynatorChoicePopup", _PUI_ShowChattynatorChoicePopup)
-_PUI_ShowPratChoicePopup = P:Def("_PUI_ShowPratChoicePopup", _PUI_ShowPratChoicePopup)
 ChatLinks.OnInitialize = P:Def("ChatLinks.OnInitialize", ChatLinks.OnInitialize)
 ForEachBlizzardChatFrame = P:Def("ForEachBlizzardChatFrame", ForEachBlizzardChatFrame)
-_PUI_IsChatRuntimeEnabled = P:Def("_PUI_IsChatRuntimeEnabled", _PUI_IsChatRuntimeEnabled)
-_PUI_RefreshChatRuntimeState = P:Def("_PUI_RefreshChatRuntimeState", _PUI_RefreshChatRuntimeState)
+RefreshChatRuntimeState = P:Def("RefreshChatRuntimeState", RefreshChatRuntimeState)
 ChatLinks.RefreshTheme = P:Def("ChatLinks.RefreshTheme", ChatLinks.RefreshTheme)
 ChatLinks.OnProfileChanged = P:Def("ChatLinks.OnProfileChanged", ChatLinks.OnProfileChanged)
 ChatLinks.StartRuntime = P:Def("ChatLinks.StartRuntime", ChatLinks.StartRuntime)
@@ -581,11 +440,8 @@ Shared.ClampInt = ClampInt
 Shared.ForEachBlizzardChatFrame = ForEachBlizzardChatFrame
 Shared.IsTemporaryChatFrame = _PUI_IsTemporaryChatFrame
 Shared.IsChatFrameOpen = _PUI_IsChatFrameOpen
-Shared.IsChattynatorLoaded = _PUI_IsChattynatorLoaded
-Shared.IsPratLoaded = _PUI_IsPratLoaded
-Shared.GetChatConflictDB = _PUI_GetChatConflictDB
-Shared.ShowChattynatorChoicePopup = _PUI_ShowChattynatorChoicePopup
-Shared.ShowPratChoicePopup = _PUI_ShowPratChoicePopup
+Shared.GetLockingAddon = GetLockingAddon
+Shared.AskAboutConflict = AskAboutConflict
 Shared.ChatFrameState = ChatFrameState
 Shared.NativeVisuals = NativeVisuals
 Shared.CanChangeChatLayout = CanChangeChatLayout
@@ -593,4 +449,3 @@ Shared.SaveNativeVisual = SaveNativeVisual
 Shared.GetChatFrameState = GetChatFrameState
 Shared.GetChatTabState = GetChatTabState
 Shared.GetChatEditBoxState = GetChatEditBoxState
-Shared.RefreshChatRuntimeState = _PUI_RefreshChatRuntimeState
