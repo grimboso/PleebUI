@@ -83,7 +83,7 @@ local preference
 local categoryText
 
 local function RefreshPreference()
-  preference:SetChecked(ns.Modules.Quality:GetQuickSetupValue("auctionHouseCurrentExpansionOnly"))
+  preference:SetChecked(ns.QualityAPI.GetDB().auctionHouseCurrentExpansionOnly == true)
 end
 
 local function PaintCategory(button)
@@ -166,7 +166,9 @@ Skins.Register("Blizzard_AuctionHouseUI", "AuctionHouseFrame", {
       preference.Text:SetText("Always use current expansion")
       Skins.CheckBox(preference)
       preference:SetScript("OnClick", function(button)
-        ns.Modules.Quality:SetQuickSetupValue("auctionHouseCurrentExpansionOnly", button:GetChecked())
+        ns.QualityAPI.GetDB().auctionHouseCurrentExpansionOnly = button:GetChecked()
+        ns.Modules.Quality:RefreshAuctionHousePreference()
+        ns.OptionsLifecycle.RefreshModel({ "Quality" })
       end)
       preference:SetScript("OnEnter", function(button)
         GameTooltip:SetOwner(button, "ANCHOR_TOP")

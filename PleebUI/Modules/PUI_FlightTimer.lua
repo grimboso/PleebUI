@@ -1,6 +1,7 @@
 local _, ns = ...
 if not ns.Client.IsForever then return end
 
+local P = ns.Pleebug:DropIn({})
 local FrameUtil = ns.FrameUtil
 local MOVER_KEY = "FlightTimer"
 local BAR_WIDTH, BAR_HEIGHT = 250, 20
@@ -239,6 +240,17 @@ local function RefreshFlight()
   timeText:SetText(SecondsToClock(math.ceil(remaining)))
 end
 
+local function ApplyFlightTimerColors()
+  local colors = ns.Theme.GetColors()
+  bar:SetStatusBarTexture(ns.Theme.GetBarTexture())
+  bar:SetStatusBarColor(unpack(colors.accent))
+  ns.Theme.SetSquareBackdrop(bar, { bg = colors.background, border = colors.border }, 1)
+end
+
+function ns.RefreshFlightTimerTheme()
+  if bar then ApplyFlightTimerColors() end
+end
+
 local function StartFlight(slot)
   if flight then return end
   if not bar then
@@ -246,9 +258,7 @@ local function StartFlight(slot)
     bar:SetSize(BAR_WIDTH, BAR_HEIGHT)
     ApplyFlightTimerPosition()
     bar:Hide()
-    bar:SetStatusBarTexture(ns.Theme.GetBarTexture())
-    bar:SetStatusBarColor(unpack(ns.Theme.GetColors().accent))
-    ns.Theme.SetSquareBackdrop(bar, { bg = { 0.05, 0.05, 0.05, 0.85 }, border = ns.Theme.GetColors().border }, 1)
+    ApplyFlightTimerColors()
     destinationText = bar:CreateFontString(nil, "OVERLAY")
     destinationText:SetPoint("LEFT", 6, 0)
     destinationText:SetWidth(145)
@@ -283,6 +293,10 @@ local function StartFlight(slot)
   ticker = C_Timer.NewTicker(0.25, RefreshFlight)
   RefreshFlight()
 end
+
+RefreshFlight = P:Def("RefreshFlight", RefreshFlight)
+StartFlight = P:Def("StartFlight", StartFlight)
+EstimateFlightRoute = P:Def("EstimateFlightRoute", EstimateFlightRoute)
 
 driver:SetScript("OnEvent", function(_, event)
   if event == "TAXIMAP_OPENED" then

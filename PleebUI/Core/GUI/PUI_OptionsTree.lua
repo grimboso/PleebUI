@@ -41,7 +41,9 @@ local function _PUI_FlushOptionsApplyBucket(kind, flags)
       ns.Modules.PRD:RequestRefresh(flags)
     end
   elseif kind == "Quality" then
-    ns.Modules.Quality:ApplyAll()
+    ns.Modules.Quality:ApplySettings()
+  elseif kind == "CombatTools" then
+    ns.JobQueue:Request(ns.Modules.CombatQuality, "ApplyRuntimeSettings")
   elseif kind == "Minimap" then
     ns.Registry.Minimap:RefreshFromOptions(flags)
   elseif kind == "Dragonriding" then

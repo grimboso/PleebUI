@@ -395,7 +395,7 @@ local function AccessibilityOptionsProvider()
 
     options.args.screenEffects = {
       type = "group", name = "Screen effects", order = 5,
-      args = { effects = ns.QualityAPI.BuildScreenEffectsOptions(Addon) },
+      args = { effects = ns.QualityAPI.BuildScreenEffectsOptions() },
     }
 
     local controls = options.args.controls.args

@@ -1,6 +1,6 @@
 -- File: PUI_Quality.lua
 
-local ADDON_NAME, ns = ...
+local _, ns = ...
 
 
 local Addon = ns.Addon
@@ -8,10 +8,7 @@ local Addon = ns.Addon
 local Quality = {}
 ns.Modules.Quality = Quality
 
-local function GetProfile()
-  return Addon.db.profile
-end
-
+local P = ns.Pleebug:DropIn(Quality)
 local Clamp = ns.Util.Clamp
 
 local function NormalizeBool(value, default)
@@ -134,6 +131,7 @@ local QUALITY_POSITION_DEFAULTS = {
   combatTimer = { x = -440, y = -350 },
   combatWarning = { x = 0, y = 120 },
   petWarning = { x = 0, y = 180 },
+  weaponWarning = { x = 0, y = -120 },
 }
 
 local function SeedAnchorDefaults(anchor, defaults)
@@ -229,11 +227,14 @@ local function NormalizeRaidUtilityDB(q)
   q.raidUtilityWorldMarkersAnchor = SeedAnchorDefaults(q.raidUtilityWorldMarkersAnchor, POSITION_DEFAULTS.raidUtilityWorldMarkers)
 end
 
+local normalizedSettings
+
 local function NormalizeDB()
-  local db = GetProfile()
+  local db = Addon.db.profile
 
   db.quality = db.quality or {}
   local q = db.quality
+  normalizedSettings = q
 
   if q.combatMessage == nil then q.combatMessage = true end
   if q.combatTimer == nil then q.combatTimer = true end
@@ -311,6 +312,7 @@ local function NormalizeDB()
   if q.hideTalkingHead == nil then q.hideTalkingHead = false end
   if q.hideRestedZzz == nil then q.hideRestedZzz = true end
 
+  if q.styleMenuBars == nil then q.styleMenuBars = true end
   if q.maxCameraZoom == nil then q.maxCameraZoom = true end
   if q.suppressGuildAchievementToasts == nil then q.suppressGuildAchievementToasts = false end
   if q.showAuraSpellIDs == nil then q.showAuraSpellIDs = false end
@@ -338,6 +340,8 @@ local function NormalizeDB()
   q.crosshairLength = Clamp(q.crosshairLength or 10, 2, 100)
   q.crosshairThickness = Clamp(q.crosshairThickness or 1, 1, 10)
   q.crosshairColor = q.crosshairColor or { r = 1, g = 1, b = 1, a = 0.35 }
+  if q.cursorRingShowOutline == nil then q.cursorRingShowOutline = true end
+  if q.cursorRingShowInner == nil then q.cursorRingShowInner = true end
   q.cursorRingSize = Clamp(q.cursorRingSize or 26, 8, 128)
   q.cursorRingOutlineSize = Clamp(q.cursorRingOutlineSize or 10, 0, 128)
   q.cursorRingColor = q.cursorRingColor or { r = 1, g = 1, b = 1, a = 0.55 }
@@ -350,12 +354,6 @@ local function NormalizeDB()
   local h = q.hideElements
   if h.objectiveTracker == nil then h.objectiveTracker = false end
   if h.zoneAbility == nil then h.zoneAbility = false end
-  if h.minimapBorderTop == nil then h.minimapBorderTop = false end
-  if h.minimapClock == nil then h.minimapClock = false end
-  if h.minimapCalendar == nil then h.minimapCalendar = false end
-  if h.minimapDifficulty == nil then h.minimapDifficulty = false end
-  if h.minimapTracking == nil then h.minimapTracking = false end
-  if h.minimapZoneText == nil then h.minimapZoneText = false end
 
   q.combatMessageAnchor = SeedAnchorDefaults(q.combatMessageAnchor, QUALITY_POSITION_DEFAULTS.combatMessage)
   q.combatTimerAnchor = SeedAnchorDefaults(q.combatTimerAnchor, QUALITY_POSITION_DEFAULTS.combatTimer)
@@ -378,29 +376,27 @@ local function NormalizeDB()
   q.combatMessageFontSize = Clamp(q.combatMessageFontSize or 18, 10, 40)
   q.combatWarningFontSize = Clamp(q.combatWarningFontSize or 32, 16, 60)
 
+  if ns.Client.IsForever then
+    q.weaponWarningAnchor = SeedAnchorDefaults(q.weaponWarningAnchor, QUALITY_POSITION_DEFAULTS.weaponWarning)
+    q.weaponWarningFontSize = Clamp(q.weaponWarningFontSize or 32, 16, 72)
+  end
+
   return q
+end
+NormalizeDB = P:Def("NormalizeDB", NormalizeDB)
+
+-- Settings are checked once per profile and again when they are applied.
+local function GetQ()
+  local q = Addon.db.profile.quality
+  if q and q == normalizedSettings then return q end
+  return NormalizeDB()
 end
 
 ns.QualityAPI = {}
-ns.QualityAPI.NormalizeDB = NormalizeDB
+ns.QualityAPI.GetDB = GetQ
 ns.QualityAPI.SeedAnchorDefaults = SeedAnchorDefaults
 ns.QualityAPI.PositionDefaults = QUALITY_POSITION_DEFAULTS
 ns.QualityAPI.RaidPositionDefaults = POSITION_DEFAULTS
-
-local QualityQ
-
-local function RefreshQ()
-  QualityQ = NormalizeDB()
-  return QualityQ
-end
-
-local function GetQ()
-  if not QualityQ then
-    QualityQ = NormalizeDB()
-  end
-
-  return QualityQ
-end
 
 local LootFrame
 local LastLootT = 0
@@ -409,7 +405,7 @@ local function EnsureLootFrame()
   if LootFrame then return LootFrame end
   local f = CreateFrame("Frame", "PleebUI_QualityLoot")
   LootFrame = f
-  f:SetScript("OnEvent", function(_, _, autoLoot)
+  f:SetScript("OnEvent", P:Def("Loot_OnEvent", function(_, _, autoLoot)
     local q = GetQ()
     if not q.fasterLooting or not q.autoLoot or not autoLoot or IsShiftKeyDown() then
       return
@@ -429,7 +425,7 @@ local function EnsureLootFrame()
     for i = n, 1, -1 do
       LootSlot(i)
     end
-  end)
+  end))
 
   function f:RefreshState()
     local q = GetQ()
@@ -508,7 +504,7 @@ local function EnsureMerchantDriver()
     end
   end
 
-  f:SetScript("OnEvent", function(_, event)
+  f:SetScript("OnEvent", P:Def("Merchant_OnEvent", function(_, event)
     if event == "MERCHANT_CLOSED" then
       StopRepair()
       return
@@ -536,7 +532,7 @@ local function EnsureMerchantDriver()
     if q.autoSellJunk then
       C_MerchantFrame.SellAllJunkItems()
     end
-  end)
+  end))
 
   function f:RefreshState()
     local q = GetQ()
@@ -557,7 +553,7 @@ local function EnsureKeystoneDriver()
   if KeystoneFrame then return KeystoneFrame end
   local f = CreateFrame("Frame", "PleebUI_QualityKeystone")
   KeystoneFrame = f
-  f:SetScript("OnEvent", function()
+  f:SetScript("OnEvent", P:Def("Keystone_OnEvent", function()
     local q = GetQ()
     if not q.autoKeystone then return end
     if C_ChallengeMode.HasSlottedKeystone() then return end
@@ -574,7 +570,7 @@ local function EnsureKeystoneDriver()
         end
       end
     end
-  end)
+  end))
 
   function f:RefreshState()
     local q = GetQ()
@@ -604,7 +600,7 @@ local function EnsureInviteDriver()
     InviteHideStatic = false
     f:UnregisterEvent("GROUP_ROSTER_UPDATE")
   end
-  f:SetScript("OnEvent", function(_, event, _, _, _, _, _, _, _, inviterGUID)
+  f:SetScript("OnEvent", P:Def("Invites_OnEvent", function(_, event, _, _, _, _, _, _, _, inviterGUID)
     if event == "GROUP_ROSTER_UPDATE" then
       ClearInvitePopup()
       return
@@ -631,7 +627,7 @@ local function EnsureInviteDriver()
       f:RegisterEvent("GROUP_ROSTER_UPDATE")
     end
     AcceptGroup()
-  end)
+  end))
 
   function f:RefreshState()
     local q = GetQ()
@@ -654,7 +650,7 @@ local function EnsureWhisperInviteDriver()
   if WhisperInviteFrame then return WhisperInviteFrame end
   local f = CreateFrame("Frame", "PleebUI_QualityWhisperInvites")
   WhisperInviteFrame = f
-  f:SetScript("OnEvent", function(self, event, message, sender, ...)
+  f:SetScript("OnEvent", P:Def("WhisperInvites_OnEvent", function(self, event, message, sender, ...)
     if C_ChatInfo.InChatMessagingLockdown() or InCombatLockdown() then return end
     if not canaccessvalue(message) or not canaccessvalue(sender) then return end
     if not self.keywords[strtrim(message):lower()] then return end
@@ -677,7 +673,7 @@ local function EnsureWhisperInviteDriver()
         C_PartyInfo.InviteUnit(sender)
       end
     end
-  end)
+  end))
   function f:RefreshState()
     self:UnregisterAllEvents()
     local q = GetQ()
@@ -696,7 +692,7 @@ end
 
 local AccessibilityProfile
 
-local function ApplyAccessibility()
+local function ApplyManagedCVars()
   local q = GetQ()
   if AccessibilityProfile and AccessibilityProfile ~= q then
     for name, value in pairs(AccessibilityProfile.accessibilityOriginalCVars) do
@@ -725,6 +721,16 @@ local function ApplyAccessibility()
   local density = tostring(q.weatherDensity)
   ApplyCVar("weatherDensity", q.customWeatherDensity, density)
   ApplyCVar("RAIDweatherDensity", q.customWeatherDensity, density)
+
+  -- Older profiles hold no original for these two, so a value that is already set counts as ours.
+  local function ApplyOwnedCVar(name, enabled, value)
+    if enabled and originals[name] == nil and math.abs(tonumber(C_CVar.GetCVar(name)) - value) < 0.01 then
+      originals[name] = C_CVar.GetCVarDefault(name)
+    end
+    ApplyCVar(name, enabled, tostring(value))
+  end
+  ApplyOwnedCVar("autoLootDefault", q.autoLoot, 1)
+  ApplyOwnedCVar("cameraDistanceMaxZoomFactor", q.maxCameraZoom, 2.6)
 end
 
 local ConfirmationHooksInstalled = false
@@ -902,11 +908,11 @@ local function EnsureEntryCountdownDriver()
     end
   end
 
-  driver:SetScript("OnEvent", function(self, event)
+  driver:SetScript("OnEvent", P:Def("EntryCountdown_OnEvent", function(self, event)
     -- The proposal API has no expiry, so the display uses a 40-second estimate.
     self.dungeonDeadline = event == "LFG_PROPOSAL_SHOW" and GetTime() + 40 or nil
     if self.dungeonDeadline then StartDisplay(self.displays.dungeon) else StopDisplay(self.displays.dungeon) end
-  end)
+  end))
   return driver
 end
 
@@ -1021,11 +1027,6 @@ local function ApplyHideRestedZzz(enabled)
   end
 end
 
-local function ApplyMaxCameraZoom(enabled)
-  local val = enabled and 2.6 or 1.9
-  C_CVar.SetCVar("cameraDistanceMaxZoomFactor", tostring(val))
-end
-
 local guildAchievementFilterInstalled
 
 local function ApplySuppressGuildAchievementToasts(enabled)
@@ -1050,8 +1051,7 @@ end
 
 
 local function ApplyHideElements()
-  local q = NormalizeDB()
-  local h = q.hideElements
+  local h = GetQ().hideElements
 
   -- IMPORTANT:
   -- ObjectiveTrackerFrame and ZoneAbilityFrame are UIParent managed.
@@ -1060,27 +1060,6 @@ local function ApplyHideElements()
     reapplyOnShow = false,
   })
   GhostManagedFrame(ZoneAbilityFrame, not not h.zoneAbility)
-end
-
-function Quality:GetQuickSetupValue(key)
-  local q = GetQ()
-  return not not q[key]
-end
-
-function Quality:SetQuickSetupValue(key, value, deferApply)
-  local q = GetQ()
-  q[key] = not not value
-
-  if not deferApply then
-    if not ns.Client.IsForever and key == "auctionHouseCurrentExpansionOnly" then
-      Quality:RefreshAuctionHousePreference()
-      ns.OptionsLifecycle.RefreshModel({ "Quality" })
-    else
-      Addon:ApplyOptionsChange("Quality", {})
-    end
-  end
-
-  return q
 end
 
 
@@ -1128,12 +1107,12 @@ local function EnsureAuctionHouseCurrentExpansionOnly()
 
   local f = CreateFrame("Frame", "PleebUI_QualityAuctionHouseCurrentExpansionOnly")
   AuctionHouseQoLFrame = f
-  f:SetScript("OnEvent", function(_, event, addonName)
+  f:SetScript("OnEvent", P:Def("AuctionHouse_OnEvent", function(_, event, addonName)
     if event == "ADDON_LOADED" and addonName ~= "Blizzard_AuctionHouseUI" then
       return
     end
     Quality:RefreshAuctionHousePreference()
-  end)
+  end))
   return f
 end
 
@@ -1153,15 +1132,15 @@ function Quality:RefreshAuctionHousePreference()
   if auctionHousePreference then driver:RegisterEvent("AUCTION_HOUSE_SHOW") end
 end
 
-function Quality:ApplyAll()
-  local q = RefreshQ()
+function Quality:ApplySettings()
+  local q = NormalizeDB()
 
   EnsureLootFrame():RefreshState()
   EnsureMerchantDriver():RefreshState()
   EnsureInviteDriver():RefreshState()
   EnsureWhisperInviteDriver():RefreshState()
   EnsureEntryCountdownDriver():RefreshState()
-  ApplyAccessibility()
+  ApplyManagedCVars()
   ApplyAutomaticConfirmations()
   ApplyEasyItemDestroy(q.easyItemDestroy)
 
@@ -1177,191 +1156,50 @@ function Quality:ApplyAll()
   end
   ApplyMovieSkip(not not q.fasterMovieSkip)
   ApplyHideRestedZzz(not not q.hideRestedZzz)
-  ApplyMaxCameraZoom(not not q.maxCameraZoom)
   ApplySuppressGuildAchievementToasts(not not q.suppressGuildAchievementToasts)
 
   ns.AuraTooltipSettings.ApplyPreference(q.showAuraSpellIDs == true)
 
   ApplyHideElements()
+  ns.MenuBars.Apply()
+end
+Quality.ApplySettings = P:Def("Quality.ApplySettings", Quality.ApplySettings)
 
+function Quality:ApplyAll()
+  self:ApplySettings()
   if ns.Modules.CombatQuality then
     ns.JobQueue:Request(ns.Modules.CombatQuality, "ApplyRuntimeSettings")
   end
-
-  C_CVar.SetCVar("autoLootDefault", q.autoLoot and "1" or "0")
 end
 
-function ns.QualityAPI.BuildOptionsContext(AddonObj)
-    local function GetQ()
-      return NormalizeDB()
-    end
-
-    local function RequestApply(flags)
-      AddonObj:ApplyOptionsChange("Quality", flags or {})
-      if ns.Modules.CombatQuality then ns.Modules.CombatQuality.RefreshPreview() end
-    end
-
-    local q = GetQ()
-    if q.cursorRingShowOutline == nil then q.cursorRingShowOutline = true end
-    if q.cursorRingShowInner == nil then q.cursorRingShowInner = true end
-
-    local function ToggleOption(label, key, order, onChanged, disabledFunc)
-      local opt = {
-        type = "toggle",
-        name = label,
-        order = order,
-        get = function()
-          return Quality:GetQuickSetupValue(key)
-        end,
-        set = function(_, val)
-          local qq = Quality:SetQuickSetupValue(key, val, true)
-          if onChanged then onChanged(qq, val) end
-          RequestApply()
-        end,
-      }
-
-      if disabledFunc ~= nil then
-        opt.disabled = disabledFunc
+local function NewOptionsBuilder()
+  return ns.OptionsUtil.NewBuilder({
+    Get = GetQ,
+    Changed = function(refresh, q)
+      Addon:ApplyOptionsChange("Quality", {})
+      if refresh == "menuBars" and not q.styleMenuBars and ns.MenuBars.IsStyled() then
+        Addon:PUI_ConfirmAction({
+          title = "Reload UI",
+          text = "Reload now to restore Blizzard's bag bar and micro menu?",
+          yesText = "Reload",
+          noText = "Later",
+          reloadUI = true,
+        })
       end
-
-      return opt
-    end
-
-    local function DisabledWhenOff(key)
-      return function()
-        local qq = GetQ()
-        return not qq[key]
-      end
-    end
-
-    local function DisabledInviteFilters()
-      local qq = GetQ()
-      return not qq.autoAcceptInvites or qq.acceptInviteEveryone == true
-    end
-
-    local function DisabledWhenPetFeatureOff(key)
-      return function()
-        local qq = GetQ()
-        return not qq.petWarningsEnabled or not qq[key]
-      end
-    end
-
-    local function RefreshMerchantDriverOption()
-      RefreshQ()
-      EnsureMerchantDriver():RefreshState()
-    end
-
-    local function DescriptionOption(text, order, disabledFunc)
-      local opt = {
-        type = "description",
-        name = text,
-        order = order,
-        
-      }
-
-      if disabledFunc ~= nil then
-        opt.disabled = disabledFunc
-      end
-
-      return opt
-    end
-
-    local function RangeOption(label, key, minV, maxV, step, order, disabledFunc, onChanged)
-      local opt = {
-        type = "range",
-        name = label,
-        order = order,
-        min = minV,
-        max = maxV,
-        step = step,
-        get = function()
-          local qq = GetQ()
-          return tonumber(qq[key]) or minV
-        end,
-        set = function(_, val)
-          local qq = GetQ()
-          qq[key] = Clamp(val, minV, maxV)
-
-          if onChanged then
-            onChanged(qq)
-          else
-            RequestApply()
-          end
-        end,
-      }
-
-      if disabledFunc ~= nil then
-        opt.disabled = disabledFunc
-      end
-
-      return opt
-    end
-
-    local function InputOption(label, key, order, disabledFunc)
-      local opt = {
-        type = "input",
-        name = label,
-        order = order,
-        get = function()
-          local qq = GetQ()
-          return tostring(qq[key] or "")
-        end,
-        set = function(_, value)
-          local qq = GetQ()
-          qq[key] = tostring(value or "")
-          RequestApply()
-        end,
-      }
-
-      if disabledFunc ~= nil then
-        opt.disabled = disabledFunc
-      end
-
-      return opt
-    end
-
-    local function ColorOption(label, key, order, disabledFunc, hiddenFunc)
-      local opt = {
-        type = "color",
-        name = label,
-        order = order,
-        hasAlpha = true,
-        get = function()
-          local qq = GetQ()
-          qq[key] = qq[key] or { r = 1, g = 1, b = 1, a = 1 }
-          local c = qq[key]
-          return c.r or 1, c.g or 1, c.b or 1, c.a or 1
-        end,
-        set = function(_, r, g, b, a)
-          local qq = GetQ()
-          qq[key] = qq[key] or {}
-          qq[key].r = tonumber(r) or 1
-          qq[key].g = tonumber(g) or 1
-          qq[key].b = tonumber(b) or 1
-          qq[key].a = tonumber(a)
-          if qq[key].a == nil then qq[key].a = 1 end
-          RequestApply()
-        end,
-      }
-
-      if disabledFunc ~= nil then
-        opt.disabled = disabledFunc
-      end
-
-      if hiddenFunc ~= nil then
-        opt.hidden = hiddenFunc
-      end
-
-      return opt
-    end
-
-    return { GetQ = GetQ, RequestApply = RequestApply, ToggleOption = ToggleOption, DisabledWhenOff = DisabledWhenOff, DisabledWhenPetFeatureOff = DisabledWhenPetFeatureOff, DescriptionOption = DescriptionOption, RangeOption = RangeOption, InputOption = InputOption, ColorOption = ColorOption, DisabledInviteFilters = DisabledInviteFilters, RefreshMerchantDriverOption = RefreshMerchantDriverOption }
+    end,
+  })
 end
 
-function ns.QualityAPI.BuildScreenEffectsOptions(AddonObj)
-  local context = ns.QualityAPI.BuildOptionsContext(AddonObj)
-  local ToggleOption = context.ToggleOption
-  local DescriptionOption = context.DescriptionOption
+local function DisabledWhenOff(key)
+  return function(q) return not q[key] end
+end
+
+local function Description(text, order, disabled)
+  return { type = "description", name = text, order = order, disabled = disabled }
+end
+
+function ns.QualityAPI.BuildScreenEffectsOptions()
+  local options = NewOptionsBuilder()
 
   return {
     type = "group",
@@ -1370,26 +1208,23 @@ function ns.QualityAPI.BuildScreenEffectsOptions(AddonObj)
     inline = true,
     arg = { puiExplicit = true },
     args = {
-      glow = ToggleOption("Disable screen glow", "disableScreenGlow", 1),
-      effects = ToggleOption("Disable screen effects", "disableScreenEffects", 2),
-      effectsHelp = DescriptionOption("Disables death desaturation, nether and Ven'ari screen effects.", 3),
-      weather = ToggleOption("Adjust weather density", "customWeatherDensity", 4),
-      density = context.RangeOption("Weather density", "weatherDensity", 0, 3, 1, 5, context.DisabledWhenOff("customWeatherDensity")),
-      help = DescriptionOption("Weather density: 0 hides weather, 3 shows full density. Applies to regular and raid graphics. Disabling a control restores its previous setting.", 6),
+      glow = options:Toggle("disableScreenGlow", { name = "Disable screen glow", order = 1 }),
+      effects = options:Toggle("disableScreenEffects", { name = "Disable screen effects", order = 2 }),
+      effectsHelp = Description("Disables death desaturation, nether and Ven'ari screen effects.", 3),
+      weather = options:Toggle("customWeatherDensity", { name = "Adjust weather density", order = 4 }),
+      density = options:Range("weatherDensity", { name = "Weather density", order = 5, min = 0, max = 3, disabled = DisabledWhenOff("customWeatherDensity") }),
+      help = Description("Weather density: 0 hides weather, 3 shows full density. Applies to regular and raid graphics. Disabling a control restores its previous setting.", 6),
     },
   }
 end
 
-local function QualityProvider(AddonObj)
+local function QualityProvider()
   local provider = {}
   function provider:GetOptions()
-    local context = ns.QualityAPI.BuildOptionsContext(AddonObj)
-    local DisabledInviteFilters = context.DisabledInviteFilters
-    local RefreshMerchantDriverOption = context.RefreshMerchantDriverOption
-    local ToggleOption = context.ToggleOption
-    local DisabledWhenOff = context.DisabledWhenOff
-    local DescriptionOption = context.DescriptionOption
-    local InputOption = context.InputOption
+    local options = NewOptionsBuilder()
+    local function DisabledInviteFilters(q)
+      return not q.autoAcceptInvites or q.acceptInviteEveryone
+    end
 
     local loot = {
       type = "group",
@@ -1397,8 +1232,8 @@ local function QualityProvider(AddonObj)
       order = 10,
       inline = true,
       args = {
-        autoLoot = ToggleOption("Auto loot", "autoLoot", 1),
-        fasterLooting = ToggleOption("Faster looting", "fasterLooting", 2, nil, DisabledWhenOff("autoLoot")),
+        autoLoot = options:Toggle("autoLoot", { name = "Auto loot", order = 1 }),
+        fasterLooting = options:Toggle("fasterLooting", { name = "Faster looting", order = 2, disabled = DisabledWhenOff("autoLoot") }),
       },
     }
     loot.args.fasterLooting.desc =
@@ -1410,11 +1245,11 @@ local function QualityProvider(AddonObj)
       order = 20,
       inline = true,
       args = {
-        autoRepair = ToggleOption("Auto repair", "autoRepair", 1, RefreshMerchantDriverOption),
-        guildRepairFirst = ToggleOption("Use guild funds first", "guildRepairFirst", 2, nil, DisabledWhenOff("autoRepair")),
-        autoRepairShowSummary = ToggleOption("Show repair cost in chat", "autoRepairShowSummary", 3, nil, DisabledWhenOff("autoRepair")),
-        autoSellJunk = ToggleOption("Auto sell junk", "autoSellJunk", 4, RefreshMerchantDriverOption),
-        easyItemDestroy = ToggleOption("Easy item deletion", "easyItemDestroy", 6),
+        autoRepair = options:Toggle("autoRepair", { name = "Auto repair", order = 1 }),
+        guildRepairFirst = options:Toggle("guildRepairFirst", { name = "Use guild funds first", order = 2, disabled = DisabledWhenOff("autoRepair") }),
+        autoRepairShowSummary = options:Toggle("autoRepairShowSummary", { name = "Show repair cost in chat", order = 3, disabled = DisabledWhenOff("autoRepair") }),
+        autoSellJunk = options:Toggle("autoSellJunk", { name = "Auto sell junk", order = 4 }),
+        easyItemDestroy = options:Toggle("easyItemDestroy", { name = "Easy item deletion", order = 6 }),
       },
     }
     merchant.args.autoRepair.desc =
@@ -1430,7 +1265,7 @@ local function QualityProvider(AddonObj)
       order = 10,
       inline = true,
       args = {
-        entryCountdown = ToggleOption("Show entry countdown bar", "entryCountdown", 1),
+        entryCountdown = options:Toggle("entryCountdown", { name = "Show entry countdown bar", order = 1 }),
       },
     }
     queues.args.entryCountdown.desc = ns.Client.IsForever
@@ -1443,13 +1278,13 @@ local function QualityProvider(AddonObj)
       order = 30,
       inline = true,
       args = {
-        autoAcceptInvites = ToggleOption("Auto accept invites", "autoAcceptInvites", 1),
-        invitesHelp = DescriptionOption("Accept invites from:", 2, DisabledWhenOff("autoAcceptInvites")),
-        acceptInviteEveryone = ToggleOption("Everyone", "acceptInviteEveryone", 3, nil, DisabledWhenOff("autoAcceptInvites")),
-        acceptInviteFriends = ToggleOption("Friends", "acceptInviteFriends", 4, nil, DisabledInviteFilters),
-        acceptInviteBattleNetFriends = ToggleOption("Battle.net friends", "acceptInviteBattleNetFriends", 5, nil, DisabledInviteFilters),
-        acceptInviteGuildMembers = ToggleOption("Guild members", "acceptInviteGuildMembers", 6, nil, DisabledInviteFilters),
-        acceptInviteCommunityMembers = ToggleOption("Community members", "acceptInviteCommunityMembers", 7, nil, DisabledInviteFilters),
+        autoAcceptInvites = options:Toggle("autoAcceptInvites", { name = "Auto accept invites", order = 1 }),
+        invitesHelp = Description("Accept invites from:", 2, options:Condition(DisabledWhenOff("autoAcceptInvites"))),
+        acceptInviteEveryone = options:Toggle("acceptInviteEveryone", { name = "Everyone", order = 3, disabled = DisabledWhenOff("autoAcceptInvites") }),
+        acceptInviteFriends = options:Toggle("acceptInviteFriends", { name = "Friends", order = 4, disabled = DisabledInviteFilters }),
+        acceptInviteBattleNetFriends = options:Toggle("acceptInviteBattleNetFriends", { name = "Battle.net friends", order = 5, disabled = DisabledInviteFilters }),
+        acceptInviteGuildMembers = options:Toggle("acceptInviteGuildMembers", { name = "Guild members", order = 6, disabled = DisabledInviteFilters }),
+        acceptInviteCommunityMembers = options:Toggle("acceptInviteCommunityMembers", { name = "Community members", order = 7, disabled = DisabledInviteFilters }),
       },
     }
 
@@ -1459,12 +1294,12 @@ local function QualityProvider(AddonObj)
       order = 40,
       inline = true,
       args = {
-        enabled = ToggleOption("Invite by whisper keyword", "whisperInvites", 1),
-        keyword = InputOption("Keywords", "whisperInviteKeyword", 2, DisabledWhenOff("whisperInvites")),
-        help = DescriptionOption("Separate keywords with commas, for example: invite, inv, +. Each matches the whole message, ignoring case and surrounding spaces. Invites trusted senders while solo or able to invite to your group. Unavailable during combat or restricted chat.", 3),
-        friends = ToggleOption("Friends", "whisperInviteFriends", 4, nil, DisabledWhenOff("whisperInvites")),
-        battleNet = ToggleOption("Battle.net friends", "whisperInviteBattleNetFriends", 5, nil, DisabledWhenOff("whisperInvites")),
-        guild = ToggleOption("Guild members", "whisperInviteGuildMembers", 6, nil, DisabledWhenOff("whisperInvites")),
+        enabled = options:Toggle("whisperInvites", { name = "Invite by whisper keyword", order = 1 }),
+        keyword = options:Input("whisperInviteKeyword", { name = "Keywords", order = 2, disabled = DisabledWhenOff("whisperInvites") }),
+        help = Description("Separate keywords with commas, for example: invite, inv, +. Each matches the whole message, ignoring case and surrounding spaces. Invites trusted senders while solo or able to invite to your group. Unavailable during combat or restricted chat.", 3),
+        friends = options:Toggle("whisperInviteFriends", { name = "Friends", order = 4, disabled = DisabledWhenOff("whisperInvites") }),
+        battleNet = options:Toggle("whisperInviteBattleNetFriends", { name = "Battle.net friends", order = 5, disabled = DisabledWhenOff("whisperInvites") }),
+        guild = options:Toggle("whisperInviteGuildMembers", { name = "Guild members", order = 6, disabled = DisabledWhenOff("whisperInvites") }),
       },
     }
 
@@ -1474,9 +1309,9 @@ local function QualityProvider(AddonObj)
       order = 50,
       inline = true,
       args = {
-        summons = ToggleOption("Auto accept summons", "autoAcceptSummons", 1),
-        resurrection = ToggleOption("Auto accept resurrection", "autoAcceptResurrection", 2),
-        help = DescriptionOption("Opt in to accept ordinary summons and resurrection outside combat. Special summon warnings, resurrection sickness and recovery timers still require confirmation.", 3),
+        summons = options:Toggle("autoAcceptSummons", { name = "Auto accept summons", order = 1 }),
+        resurrection = options:Toggle("autoAcceptResurrection", { name = "Auto accept resurrection", order = 2 }),
+        help = Description("Opt in to accept ordinary summons and resurrection outside combat. Special summon warnings, resurrection sickness and recovery timers still require confirmation.", 3),
       },
     }
 
@@ -1486,25 +1321,32 @@ local function QualityProvider(AddonObj)
       order = 10,
       inline = true,
       args = {
-        hideRestedZzz = ToggleOption("Hide rested Zzz", "hideRestedZzz", 2),
-        maxCameraZoom = ToggleOption("Max camera zoom", "maxCameraZoom", 3),
-        suppressGuildAchievementToasts = ToggleOption("Suppress guild achievement toasts", "suppressGuildAchievementToasts", 4),
-        fasterMovieSkip = ToggleOption("Skip movies faster", "fasterMovieSkip", 5),
-        showAuraSpellIDs = ToggleOption("Show aura spell IDs outside /pui", "showAuraSpellIDs", 6, function(_, value)
-          ns.AuraTooltipSettings.ApplyPreference(value == true)
-        end),
+        hideRestedZzz = options:Toggle("hideRestedZzz", { name = "Hide rested Zzz", order = 2 }),
+        maxCameraZoom = options:Toggle("maxCameraZoom", { name = "Max camera zoom", order = 3 }),
+        suppressGuildAchievementToasts = options:Toggle("suppressGuildAchievementToasts", { name = "Suppress guild achievement toasts", order = 4 }),
+        fasterMovieSkip = options:Toggle("fasterMovieSkip", { name = "Skip movies faster", order = 5 }),
+        showAuraSpellIDs = options:Toggle("showAuraSpellIDs", { name = "Show aura spell IDs outside /pui", order = 6 }),
       },
     }
 
+    if ns.MenuBars.IsAvailable() then
+      interface.args.styleMenuBars = options:Toggle("styleMenuBars", {
+        name = "Style bags and micro menu",
+        desc = "Restyles the bag bar and micro menu, and lets you move them in Edit Mode. Turning this off needs a reload.",
+        order = 8,
+        refresh = "menuBars",
+      })
+    end
+
     local roleCheck
     if ns.Client.IsForever then
-      interface.args.flightTimer = ToggleOption("Show flight-path timer", "flightTimer", 7)
+      interface.args.flightTimer = options:Toggle("flightTimer", { name = "Show flight-path timer", order = 7 })
       interface.args.flightTimer.desc = "Shows an estimated countdown to your destination."
     else
-      interface.args.hideTalkingHead = ToggleOption("Hide talking head", "hideTalkingHead", 1)
-      queues.args.autoKeystone = ToggleOption("Auto insert keystone", "autoKeystone", 2)
+      interface.args.hideTalkingHead = options:Toggle("hideTalkingHead", { name = "Hide talking head", order = 1 })
+      queues.args.autoKeystone = options:Toggle("autoKeystone", { name = "Auto insert keystone", order = 2 })
       merchant.args.auctionHouseCurrentExpansionOnly =
-        ToggleOption("Auction house: current expansion only", "auctionHouseCurrentExpansionOnly", 5)
+        options:Toggle("auctionHouseCurrentExpansionOnly", { name = "Auction house: current expansion only", order = 5 })
       merchant.args.auctionHouseCurrentExpansionOnly.desc =
         "Applies the current-expansion filter when opening the auction house."
       roleCheck = {
@@ -1513,12 +1355,12 @@ local function QualityProvider(AddonObj)
         order = 20,
         inline = true,
         args = {
-          autoAcceptRoleCheck = ToggleOption("Auto accept role checks", "autoAcceptRoleCheck", 1),
-          roleCheckHelp = DescriptionOption("Accept role checks from:", 2, DisabledWhenOff("autoAcceptRoleCheck")),
-          acceptRoleCheckFriends = ToggleOption("Friends", "acceptRoleCheckFriends", 3, nil, DisabledWhenOff("autoAcceptRoleCheck")),
-          acceptRoleCheckBattleNetFriends = ToggleOption("Battle.net friends", "acceptRoleCheckBattleNetFriends", 4, nil, DisabledWhenOff("autoAcceptRoleCheck")),
-          acceptRoleCheckGuildMembers = ToggleOption("Guild members", "acceptRoleCheckGuildMembers", 5, nil, DisabledWhenOff("autoAcceptRoleCheck")),
-          acceptRoleCheckCommunityMembers = ToggleOption("Community members", "acceptRoleCheckCommunityMembers", 6, nil, DisabledWhenOff("autoAcceptRoleCheck")),
+          autoAcceptRoleCheck = options:Toggle("autoAcceptRoleCheck", { name = "Auto accept role checks", order = 1 }),
+          roleCheckHelp = Description("Accept role checks from:", 2, options:Condition(DisabledWhenOff("autoAcceptRoleCheck"))),
+          acceptRoleCheckFriends = options:Toggle("acceptRoleCheckFriends", { name = "Friends", order = 3, disabled = DisabledWhenOff("autoAcceptRoleCheck") }),
+          acceptRoleCheckBattleNetFriends = options:Toggle("acceptRoleCheckBattleNetFriends", { name = "Battle.net friends", order = 4, disabled = DisabledWhenOff("autoAcceptRoleCheck") }),
+          acceptRoleCheckGuildMembers = options:Toggle("acceptRoleCheckGuildMembers", { name = "Guild members", order = 5, disabled = DisabledWhenOff("autoAcceptRoleCheck") }),
+          acceptRoleCheckCommunityMembers = options:Toggle("acceptRoleCheckCommunityMembers", { name = "Community members", order = 6, disabled = DisabledWhenOff("autoAcceptRoleCheck") }),
         },
       }
     end

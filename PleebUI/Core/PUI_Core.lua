@@ -1270,6 +1270,7 @@ local PUI_PROFILE_UPDATE_TARGETS = {
   "RaidFrames",
   "Dragonriding",
   "Minimap",
+  "MenuBars",
   "ChatLinks",
   "UnitFrames",
   "CastBar",
@@ -1291,6 +1292,8 @@ local PUI_SOFT_UPDATE_TARGETS = {
 }
 
 local PUI_THEME_UPDATE_TARGETS = {
+  "Minimap",
+  "MenuBars",
   "ChatLinks",
   "CooldownManager",
   "PlayerBuffs",
@@ -1477,7 +1480,16 @@ function Addon:_FlushUpdateBus(targets)
   local minimap = ns.Registry.Minimap
   flags = targets.Minimap
   if flags then
-    minimap:RefreshFromOptions(flags)
+    if flags.profile == true then
+      minimap:RefreshFromOptions(flags)
+    else
+      minimap:RefreshTheme()
+    end
+  end
+
+  if targets.MenuBars then
+    ns.MenuBars.RefreshTheme()
+    if ns.Client.IsForever then ns.RefreshFlightTimerTheme() end
   end
 
   local chatLinks = ns.Modules.ChatLinks

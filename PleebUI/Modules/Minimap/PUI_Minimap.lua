@@ -26,26 +26,28 @@ local layoutWanted, layoutQueued
 local QueueMinimapLayout
 local RegisterMinimapMover
 
-local function CapturePoints(frame)
-  local points = {}
-  for index = 1, frame:GetNumPoints() do points[index] = { frame:GetPoint(index) } end
-  return points
+local CapturePoints, RestorePoints = ns.Util.CapturePoints, ns.Util.RestorePoints
+local CaptureGeometry, RestoreGeometry = ns.Util.CaptureGeometry, ns.Util.RestoreGeometry
+local Clamp = ns.Util.Clamp
+local JobQueue = ns.JobQueue
+
+-- Blizzard frames moved into the top panel, with their original parent and geometry.
+local movedRegions = {}
+
+local function MoveRegion(region, parent)
+  if not movedRegions[region] then
+    movedRegions[region] = { parent = region:GetParent(), geometry = CaptureGeometry(region) }
+  end
+  region:SetParent(parent)
+  region:ClearAllPoints()
 end
 
-local function RestorePoints(frame, points)
-  frame:ClearAllPoints()
-  for _, point in ipairs(points) do frame:SetPoint(unpack(point, 1, 5)) end
-end
-
-local function CaptureGeometry(frame)
-  local width, height = frame:GetSize()
-  return { points = CapturePoints(frame), width = width, height = height, scale = frame:GetScale() }
-end
-
-local function RestoreGeometry(frame, geometry)
-  frame:SetScale(geometry.scale)
-  frame:SetSize(geometry.width, geometry.height)
-  RestorePoints(frame, geometry.points)
+local function RestoreRegion(region)
+  local moved = movedRegions[region]
+  if not moved then return end
+  movedRegions[region] = nil
+  region:SetParent(moved.parent)
+  RestoreGeometry(region, moved.geometry)
 end
 
 
@@ -91,7 +93,7 @@ function MinimapModule:OnInitialize()
       bucketEnabled         = true,
       pinnedAddonRows       = 1,
       pleebUIButtonOnMinimap= false,
-
+      showAddonCompartment  = false,
     },
   }
   if ns.Client.IsForever then
@@ -225,12 +227,10 @@ end
 local function ApplyMinimapAnchor(db)
   local cluster = _G.MinimapCluster
 
-  if ns.Client.IsForever then
-    if not foreverLayout then return end
-    if InCombatLockdown() then
-      QueueMinimapLayout(true)
-      return
-    end
+  if ns.Client.IsForever and not foreverLayout then return end
+  if InCombatLockdown() then
+    QueueMinimapLayout(true)
+    return
   end
 
   local x = db.x
@@ -395,12 +395,7 @@ local function RestoreMinimapMailLayout()
   mail.ignoreInLayout = original.ignoreInLayout
   mail:SetFrameStrata(original.strata)
   mail:SetFrameLevel(original.level)
-  if ns.Client.IsForever then
-    RestoreGeometry(mail, original.geometry)
-  else
-    mail:SetScale(original.scale)
-    RestorePoints(mail, original.points)
-  end
+  RestoreGeometry(mail, original.geometry)
   mail:GetParent():Layout()
 end
 
@@ -457,6 +452,26 @@ local function LayoutDayNight(cluster, box)
   return indicator:GetWidth() * dayNightScale
 end
 
+local function ApplyMinimapBorder(db)
+  Theme.SetSquareBackdrop(_G.MinimapCluster.__pui_mmBorder, {
+    bg = { 0, 0, 0, 0 },
+    border = Theme.GetColors().border,
+  }, Clamp(db.clockBoxBorderSize, 0, 16))
+end
+
+local function ApplyClockBoxBackdrops(box, db)
+  Theme.SetSquareBackdrop(box, nil, Clamp(db.clockBoxBorderSize, 0, 16))
+  box._puiBg:SetBackdropColor(unpack(db.clockBoxBG))
+  Theme.SetSquareBackdrop(box.__pui_trackWrap, nil, 1)
+  Theme.SetSquareBackdrop(box.__pui_calWrap, nil, 1)
+end
+
+-- The top panel uses the clock's font, so the size limits live here for both the layout and font refreshes.
+local function ApplyPanelFont(fontString, font, flags, size, maximum)
+  local applied = math.floor(Theme.ResolveFontSize(Clamp(size, 8, maximum), "minimap") + 0.5)
+  Theme.SetRuntimeFont(fontString, font, applied, flags)
+end
+
 local function ApplyClockCoordsBox(db, restore)
   local map = _G.Minimap
   local cluster = _G.MinimapCluster
@@ -481,70 +496,18 @@ local function ApplyClockCoordsBox(db, restore)
     box:Hide()
     box:SetScript("OnUpdate", nil)
 
-    -- Restore clock to its original parent/anchor if we previously moved it.
-    if btn and btn.__pui_clockOrig then
-      local o = btn.__pui_clockOrig
-      btn:SetParent(o.parent)
-      btn:ClearAllPoints()
-      if o.p1 then
-        btn:SetPoint(o.p1, o.relTo, o.p2, o.x, o.y)
-      end
-    end
-
+    if btn then RestoreRegion(btn) end
     local zoneBtn = cluster.ZoneTextButton
-    if zoneBtn.__pui_zoneOrig then
-      local o = zoneBtn.__pui_zoneOrig
-      zoneBtn:SetParent(o.parent)
-      zoneBtn:ClearAllPoints()
-      if o.p1 then
-        zoneBtn:SetPoint(o.p1, o.relTo, o.p2, o.x, o.y)
-      end
-      if ns.Client.IsForever then
-        zoneBtn:SetWidth(o.width)
-        zoneBtn:EnableDrawLayer("BACKGROUND")
-        zoneBtn.__pui_zoneOrig = nil
-      end
-    end
-
     local zoneText = _G.MinimapZoneText
-    if zoneText.__pui_zoneTextOrig then
-      local o = zoneText.__pui_zoneTextOrig
-      zoneText:SetParent(o.parent)
-      zoneText:ClearAllPoints()
-      if o.p1 then
-        zoneText:SetPoint(o.p1, o.relTo, o.p2, o.x, o.y)
-      end
-      if ns.Client.IsForever then zoneText:SetWidth(o.width) end
-      zoneText.__pui_zoneTextOrig = nil
-    end
-
-    -- Restore Tracking + Calendar if we previously boxed them.
-    if tracking.__pui_trackOrig then
-      local o = tracking.__pui_trackOrig
-      tracking:SetParent(o.parent)
-      tracking:ClearAllPoints()
-      if o.p1 then
-        tracking:SetPoint(o.p1, o.relTo, o.p2, o.x, o.y)
-      end
-      if ns.Client.IsForever then
-        tracking:SetSize(o.width, o.height)
-        tracking.Button:SetScale(o.buttonScale)
-        tracking:EnableDrawLayer("BACKGROUND")
-        tracking.__pui_trackOrig = nil
-      end
-    end
-
-    if calendar.__pui_calOrig then
-      local o = calendar.__pui_calOrig
-      calendar:SetParent(o.parent)
-      calendar:ClearAllPoints()
-      if o.p1 then
-        calendar:SetPoint(o.p1, o.relTo, o.p2, o.x, o.y)
-      end
-      if ns.Client.IsForever then
-        calendar:SetScale(o.scale)
-        calendar.__pui_calOrig = nil
-      end
+    RestoreRegion(zoneBtn)
+    RestoreRegion(zoneText)
+    RestoreRegion(calendar)
+    RestoreRegion(tracking)
+    if box.__pui_trackingButtonScale then
+      tracking.Button:SetScale(box.__pui_trackingButtonScale)
+      box.__pui_trackingButtonScale = nil
+      tracking:EnableDrawLayer("BACKGROUND")
+      zoneBtn:EnableDrawLayer("BACKGROUND")
     end
 
     if box.__pui_trackWrap then box.__pui_trackWrap:Hide() end
@@ -570,10 +533,6 @@ local function ApplyClockCoordsBox(db, restore)
   box:SetFrameStrata(map:GetFrameStrata())
   box:SetFrameLevel(map:GetFrameLevel() + 50)
 
-  -- Apply backdrop via Theme (border size from DB, bg color/alpha from DB).
-  Theme.SetSquareBackdrop(box, nil, math.max(0, math.min(16, db.clockBoxBorderSize)))
-  box._puiBg:SetBackdropColor(unpack(db.clockBoxBG))
-
   local pad = panelPadding
   local mail = cluster.IndicatorFrame.MailFrame
   local showTracking = not db.hideTracking
@@ -587,8 +546,7 @@ local function ApplyClockCoordsBox(db, restore)
   coordsFS:SetJustifyH("RIGHT")
 
   local coordsFont, _, coordsFlags = ns.Theme.GetRuntimeFont(clockFS or _G.GameFontNormalSmall)
-  local coordsSize = math.max(8, math.min(20, db.clockBoxCoordFontSize))
-  ns.Theme.SetRuntimeFont(coordsFS, coordsFont, math.floor(Theme.ResolveFontSize(coordsSize, "minimap") + 0.5), coordsFlags)
+  ApplyPanelFont(coordsFS, coordsFont, coordsFlags, db.clockBoxCoordFontSize, 20)
   coordsFS:SetShown(showCoords)
 
   -- Normalize small button sizing for Tracking/Calendar.
@@ -608,8 +566,7 @@ local function ApplyClockCoordsBox(db, restore)
     box.__pui_calWrap:EnableMouse(false)
   end
 
-  Theme.SetSquareBackdrop(box.__pui_trackWrap, nil, 1)
-  Theme.SetSquareBackdrop(box.__pui_calWrap, nil, 1)
+  ApplyClockBoxBackdrops(box, db)
 
   -- Tracking: top-left (inside a themed wrapper so it matches Calendar).
   do
@@ -618,24 +575,11 @@ local function ApplyClockCoordsBox(db, restore)
     wrap:SetPoint("TOPLEFT", box, "TOPLEFT", pad, -pad)
     wrap:SetSize(iconSize, iconSize)
 
-    if not tracking.__pui_trackOrig then
-      local p1, relTo, p2, x, y = tracking:GetPoint(1)
-      tracking.__pui_trackOrig = {
-        parent = tracking:GetParent(),
-        p1 = p1, relTo = relTo, p2 = p2, x = x, y = y,
-      }
-      if ns.Client.IsForever then
-        local original = tracking.__pui_trackOrig
-        original.width, original.height = tracking:GetSize()
-        original.buttonScale = tracking.Button:GetScale()
-      end
-    end
-
-    tracking:SetParent(wrap)
-    tracking:ClearAllPoints()
+    MoveRegion(tracking, wrap)
     tracking:SetPoint("CENTER", wrap, "CENTER", 0, 0)
     tracking:SetSize(iconSize, iconSize)
     if ns.Client.IsForever then
+      box.__pui_trackingButtonScale = box.__pui_trackingButtonScale or tracking.Button:GetScale()
       tracking:DisableDrawLayer("BACKGROUND")
       tracking.Button:SetScale(iconSize / tracking.Button:GetWidth())
     end
@@ -662,17 +606,7 @@ local function ApplyClockCoordsBox(db, restore)
 
     wrap:SetSize(iconSize, iconSize)
 
-    if not calendar.__pui_calOrig then
-      local p1, relTo, p2, x, y = calendar:GetPoint(1)
-      calendar.__pui_calOrig = {
-        parent = calendar:GetParent(),
-        p1 = p1, relTo = relTo, p2 = p2, x = x, y = y,
-        scale = ns.Client.IsForever and calendar:GetScale() or nil,
-      }
-    end
-
-    calendar:SetParent(wrap)
-    calendar:ClearAllPoints()
+    MoveRegion(calendar, wrap)
     calendar:SetPoint("CENTER", wrap, "CENTER", 0, 0)
 
     if ns.Client.IsForever then
@@ -696,13 +630,8 @@ local function ApplyClockCoordsBox(db, restore)
         strata = mail:GetFrameStrata(),
         level = mail:GetFrameLevel(),
         ignoreInLayout = mail.ignoreInLayout,
+        geometry = CaptureGeometry(mail),
       }
-      if ns.Client.IsForever then
-        original.geometry = CaptureGeometry(mail)
-      else
-        original.points = CapturePoints(mail)
-        original.scale = mail:GetScale()
-      end
       mail.__pui_mailOrig = original
       -- The native mail update lays out the indicator row after setting visibility.
       local indicator = mail:GetParent()
@@ -731,34 +660,14 @@ local function ApplyClockCoordsBox(db, restore)
     local zoneBtn = cluster.ZoneTextButton
     local zoneFS = _G.MinimapZoneText
 
-    if not zoneBtn.__pui_zoneOrig then
-      local p1, relTo, p2, x, y = zoneBtn:GetPoint(1)
-      zoneBtn.__pui_zoneOrig = {
-        parent = zoneBtn:GetParent(),
-        p1 = p1, relTo = relTo, p2 = p2, x = x, y = y,
-        width = ns.Client.IsForever and zoneBtn:GetWidth() or nil,
-      }
-    end
-
-    if not zoneFS.__pui_zoneTextOrig then
-      local p1, relTo, p2, x, y = zoneFS:GetPoint(1)
-      zoneFS.__pui_zoneTextOrig = {
-        parent = zoneFS:GetParent(),
-        width = ns.Client.IsForever and zoneFS:GetWidth() or nil,
-        p1 = p1, relTo = relTo, p2 = p2, x = x, y = y,
-      }
-    end
-
-    zoneBtn:SetParent(box)
-    zoneBtn:ClearAllPoints()
+    MoveRegion(zoneFS, box)
+    MoveRegion(zoneBtn, box)
     zoneBtn:SetPoint("BOTTOM", box, "BOTTOM", 0, pad + biomeHeight)
     zoneBtn:SetWidth(box:GetWidth())
     if ns.Client.IsForever then
       zoneBtn:DisableDrawLayer("BACKGROUND")
     end
 
-    zoneFS:SetParent(box)
-    zoneFS:ClearAllPoints()
     zoneFS:SetPoint("BOTTOM", box, "BOTTOM", 0, pad + biomeHeight)
     zoneFS:SetJustifyH("CENTER")
     zoneFS:SetWidth(textWidth)
@@ -768,8 +677,7 @@ local function ApplyClockCoordsBox(db, restore)
 
     if clockFS then
       local font, _, flags = ns.Theme.GetRuntimeFont(clockFS)
-      local size = math.max(8, math.min(32, db.zoneTextFontSize))
-      ns.Theme.SetRuntimeFont(zoneFS, font, math.floor(Theme.ResolveFontSize(size, "minimap") + 0.5), flags)
+      ApplyPanelFont(zoneFS, font, flags, db.zoneTextFontSize, 40)
       zoneFS:SetTextColor(clockFS:GetTextColor())
     end
 
@@ -787,16 +695,7 @@ local function ApplyClockCoordsBox(db, restore)
   -- Clock: after tracking/calendar, and before coords (or right aligned if coords hidden).
   if btn then
 
-    if not btn.__pui_clockOrig then
-      local p1, relTo, p2, x, y = btn:GetPoint(1)
-      btn.__pui_clockOrig = {
-        parent = btn:GetParent(),
-        p1 = p1, relTo = relTo, p2 = p2, x = x, y = y,
-      }
-    end
-
-    btn:SetParent(box)
-    btn:ClearAllPoints()
+    MoveRegion(btn, box)
 
     -- Clock: centered at the top of the box.
     btn:SetPoint("TOP", box, "TOP", 0, -pad)
@@ -837,21 +736,41 @@ local function ApplyClockCoordsBox(db, restore)
   box:Show()
 end
 
-local function ApplyAddonCompartmentVisibility(enabled)
+local compartmentManaged
+
+-- PleebUI either hides Blizzard's addon compartment or keeps it in the minimap's top left corner.
+local function ApplyAddonCompartment(enabled)
   local compartment = _G.AddonCompartmentFrame
-  if enabled then
-    if not compartment.__pui_hideHooked then
-      compartment.__pui_hideHooked = true
-      compartment:HookScript("OnShow", function(self)
-        if MinimapModule:IsEnabled() and MinimapModule.db.profile.enabled then
-          self:Hide()
-        end
-      end)
+  if not enabled then
+    if compartmentManaged then
+      compartmentManaged = false
+      RestoreRegion(compartment)
+      compartment:UpdateDisplay()
     end
-    compartment:Hide()
-  elseif compartment.__pui_hideHooked then
-    compartment:UpdateDisplay()
+    return
   end
+
+  if compartmentManaged == nil then
+    compartment:HookScript("OnShow", function(self)
+      if compartmentManaged and not MinimapModule.db.profile.showAddonCompartment then
+        self:Hide()
+      end
+    end)
+  end
+  compartmentManaged = true
+
+  if not MinimapModule.db.profile.showAddonCompartment then
+    RestoreRegion(compartment)
+    compartment:Hide()
+    return
+  end
+
+  local map = _G.Minimap
+  MoveRegion(compartment, _G.MinimapCluster)
+  compartment:SetPoint("TOPLEFT", map, "TOPLEFT", 4, -4)
+  compartment:SetFrameStrata(map:GetFrameStrata())
+  compartment:SetFrameLevel(map:GetFrameLevel() + 60)
+  compartment:UpdateDisplay()
 end
 
 local bottomZoneLayout
@@ -917,7 +836,7 @@ end
 
 local function ApplyMinimapElementHides(db)
   RestoreBottomZoneText()
-  ApplyAddonCompartmentVisibility(true)
+  ApplyAddonCompartment(true)
 
   local cluster = _G.MinimapCluster
   if not ns.Client.IsForever then
@@ -952,36 +871,26 @@ end
 
 
 local clusterMouseState
-local clusterMouseAfterCombat
 
 local function SetMinimapClusterMousePassthrough(cluster, passthrough)
-  if clusterMouseAfterCombat then
-    clusterMouseAfterCombat:Unregister()
-    clusterMouseAfterCombat = nil
-  end
-  if passthrough == (clusterMouseState ~= nil) then
-    return
-  end
+  JobQueue:AfterCombat("MinimapClusterMouse", function()
+    if passthrough == (clusterMouseState ~= nil) then
+      return
+    end
 
-  if InCombatLockdown() then
-    clusterMouseAfterCombat = EventRegistry:RegisterFrameEventAndCallbackWithHandle("PLAYER_REGEN_ENABLED", function()
-      SetMinimapClusterMousePassthrough(cluster, passthrough)
-    end)
-    return
-  end
-
-  if passthrough then
-    clusterMouseState = {
-      clicks = cluster:IsMouseClickEnabled(),
-      motion = cluster:IsMouseMotionEnabled(),
-    }
-    -- The cluster refits its children on show and can cover world space.
-    cluster:EnableMouse(false)
-  else
-    cluster:SetMouseClickEnabled(clusterMouseState.clicks)
-    cluster:SetMouseMotionEnabled(clusterMouseState.motion)
-    clusterMouseState = nil
-  end
+    if passthrough then
+      clusterMouseState = {
+        clicks = cluster:IsMouseClickEnabled(),
+        motion = cluster:IsMouseMotionEnabled(),
+      }
+      -- The cluster refits its children on show and can cover world space.
+      cluster:EnableMouse(false)
+    else
+      cluster:SetMouseClickEnabled(clusterMouseState.clicks)
+      cluster:SetMouseMotionEnabled(clusterMouseState.motion)
+      clusterMouseState = nil
+    end
+  end)
 end
 
 local function ApplyMinimapMask(map)
@@ -993,7 +902,6 @@ local function ApplyMinimapSkin(map, cluster, db)
   ApplyMinimapMask(map)
   MinimapCompassTexture:Hide()
 
-  local edge = math.max(0, math.min(16, db.clockBoxBorderSize))
   local b = cluster.__pui_mmBorder
   if not b then
     -- The Forever border follows the rendered map's visibility.
@@ -1008,24 +916,26 @@ local function ApplyMinimapSkin(map, cluster, db)
   b:SetPoint("TOPLEFT", map, "TOPLEFT", 0, 0)
   b:SetPoint("BOTTOMRIGHT", map, "BOTTOMRIGHT", 0, 0)
 
-  Theme.SetSquareBackdrop(b, {
-    bg = { 0, 0, 0, 0 },
-    border = Theme.GetColors().border,
-  }, edge)
+  ApplyMinimapBorder(db)
   b:Show()
+end
+
+-- Simple global override so other addons know we are square
+local OriginalGetMinimapShape = _G.GetMinimapShape
+local function PleebUI_GetMinimapShape()
+  return "SQUARE"
 end
 
 local function ApplySquareMask(db)
   local map = _G.Minimap
   local cluster = _G.MinimapCluster
 
-  if ns.Client.IsForever then
-    if not foreverLayout or InCombatLockdown() then
-      QueueMinimapLayout(true)
-      return
-    end
-    layoutWanted = true
+  if InCombatLockdown() or (ns.Client.IsForever and not foreverLayout) then
+    QueueMinimapLayout(true)
+    return
   end
+  layoutWanted = true
+  _G.GetMinimapShape = PleebUI_GetMinimapShape
 
   map:SetHitRectInsets(0, 0, 0, 0)
 
@@ -1055,13 +965,6 @@ local function ApplySquareMask(db)
   ApplyHybridMinimapMask()
   ApplyMinimapElementHides(db)
   ApplyBottomZoneText(map, db)
-end
-
-
--- Simple global override so other addons know we are square
-local OriginalGetMinimapShape = _G.GetMinimapShape
-local function PleebUI_GetMinimapShape()
-  return "SQUARE"
 end
 
 local function GetMinimapMoverGeometry(minimapCluster)
@@ -1189,7 +1092,6 @@ end
 
 local ApplyMinimapLayout
 do
-  local combatWait = CreateFrame("Frame")
   local compassShown, configHooked
 
   local function CaptureZoomButton(button)
@@ -1219,10 +1121,9 @@ do
     if InCombatLockdown() then
       -- A combat reload can skin the map before its protected layout is available.
       if layoutWanted then ApplyMinimapSkin(map, cluster, MinimapModule.db.profile) end
-      combatWait:RegisterEvent("PLAYER_REGEN_ENABLED")
+      JobQueue:AfterCombat("MinimapLayout", ApplyMinimapLayout)
       return
     end
-    combatWait:UnregisterAllEvents()
 
     if not layoutWanted then
       if not ns.Client.IsForever then return end
@@ -1234,7 +1135,7 @@ do
         cluster:UpdateMinimapConfig()
         return
       end
-      ApplyAddonCompartmentVisibility(false)
+      ApplyAddonCompartment(false)
       RestoreBottomZoneText()
       ApplyClockCoordsBox(MinimapModule.db.profile, true)
       local previous = foreverLayout
@@ -1304,7 +1205,6 @@ do
     end
 
     local db = MinimapModule.db.profile
-    _G.GetMinimapShape = PleebUI_GetMinimapShape
     ApplySquareMask(db)
     ApplyMinimapAnchor(db)
     RegisterMinimapMover()
@@ -1318,11 +1218,6 @@ do
     layoutQueued = true
     C_Timer.After(0, ApplyMinimapLayout)
   end
-
-  combatWait:SetScript("OnEvent", function()
-    combatWait:UnregisterAllEvents()
-    QueueMinimapLayout(layoutWanted)
-  end)
 end
 
 function MinimapModule:OnEditModeChanged(enable)
@@ -1366,6 +1261,13 @@ local function HookMinimapEditModeReapply()
   EventRegistry:RegisterCallback("EditMode.Exit", function()
     ReapplyNextFrame()
   end)
+
+  -- Blizzard also restores its own anchor on a specialization change and when it loads a layout.
+  hooksecurefunc(_G.MinimapCluster, "ApplySystemAnchor", function()
+    if MinimapModule.db.profile.enabled and not Addon:IsBlizzardEditModeActive() then
+      QueueMinimapLayout(true)
+    end
+  end)
 end
 
 
@@ -1380,7 +1282,7 @@ local function StopMinimapLayout()
     SetMinimapClusterMousePassthrough(cluster, false)
     RestoreBottomZoneText()
     RestoreMinimapMailLayout()
-    ApplyAddonCompartmentVisibility(false)
+    ApplyAddonCompartment(false)
   end
 end
 
@@ -1395,9 +1297,20 @@ function MinimapModule:RefreshFromOptions(flags)
   end
 
   if ns.Client.IsForever then self:ConfigureBiomes() end
+  HookMinimapEditModeReapply()
   ApplySquareMask(db)
   ApplyMinimapAnchor(db)
   RegisterMinimapMover()
+end
+
+function MinimapModule:RefreshTheme()
+  ns.MinimapData.RefreshTheme()
+  local cluster = _G.MinimapCluster
+  local db = self.db.profile
+  if not db.enabled or not cluster.__pui_mmBorder then return end
+  ApplyMinimapBorder(db)
+  local box = cluster.__pui_clockBox
+  if box and box.__pui_calWrap then ApplyClockBoxBackdrops(box, db) end
 end
 
 function MinimapModule:RefreshFonts()
@@ -1424,23 +1337,11 @@ function MinimapModule:RefreshFonts()
   local btn = _G.TimeManagerClockButton
   local fontPath, _, flags = ns.Theme.GetRuntimeFont(btn and btn.__pui_clockFS or _G.GameFontNormalSmall)
 
-  local coordsSize = math.max(8, math.min(20, db.clockBoxCoordFontSize))
-  ns.Theme.SetRuntimeFont(
-    box.CoordsText,
-    fontPath,
-    math.floor(Theme.ResolveFontSize(coordsSize, "minimap") + 0.5),
-    flags
-  )
+  ApplyPanelFont(box.CoordsText, fontPath, flags, db.clockBoxCoordFontSize, 20)
 
   local zoneFS = box.__pui_zoneFS
   if not bottomZoneLayout and zoneFS then
-    local zoneSize = math.max(8, math.min(32, db.zoneTextFontSize))
-    ns.Theme.SetRuntimeFont(
-      zoneFS,
-      fontPath,
-      math.floor(Theme.ResolveFontSize(zoneSize, "minimap") + 0.5),
-      flags
-    )
+    ApplyPanelFont(zoneFS, fontPath, flags, db.zoneTextFontSize, 40)
   end
 end
 
@@ -1487,413 +1388,148 @@ local function MinimapProvider(AddonObj)
   local provider = {}
 
   function provider:GetOptions()
-    local db = MinimapModule.db.profile
+    local options = ns.OptionsUtil.NewBuilder({
+      Get = function() return MinimapModule.db.profile end,
+      Changed = function(_, db, key)
+        AddonObj:ApplyOptionsChange("Minimap", {})
+        -- Blizzard's own shape and layout only come back with a reload on this client.
+        if key == "enabled" and not db.enabled and not ns.Client.IsForever then
+          AddonObj:PUI_ConfirmAction({
+            title = "Reload required",
+            text = "Blizzard's minimap comes back after a reload.\n\nReload the UI now?",
+            yesText = "Reload",
+            noText = "Later",
+            reloadUI = true,
+          })
+        end
+      end,
+    })
+    local InlineGroup = ns.OptionsUtil.InlineGroup
 
-    local function Refresh()
-      AddonObj:ApplyOptionsChange("Minimap", {})
-    end
+    local function BucketOff(db) return not db.bucketEnabled or not db.enabled end
+    local function PinnedActive(db) return not BucketOff(db) and db.pinnedAddonRows > 0 end
+    local function PanelOff(db) return not db.clockBoxEnabled end
+    local function CoordinatesOff(db) return not db.clockBoxEnabled or not db.clockBoxShowCoords end
+    local function ZoneStyleUnavailable(db) return not db.zoneTextAtBottom and not db.clockBoxEnabled end
+    local function ZoneTextOff(db) return ZoneStyleUnavailable(db) or db.hideZoneText end
 
-    local options = {
-      type = "group",
-      name = "Minimap",
-      order = 10,
-      args = {
-        general = {
-          type = "group",
-          name = "General",
-          order = 10,
-          inline = true,
-          args = {
-            enabled = {
-              type = "toggle",
-              name = "Enable PleebUI minimap",
-              order = 10,
-              get = function()
-                return db.enabled and true or false
-              end,
-              set = function(_, v)
-                db.enabled = not not v
-                Refresh()
-              end,
-            },
-            bucketEnabled = {
-              type = "toggle",
-              name = "Collect addon buttons",
-              order = 20,
-              get = function()
-                return db.bucketEnabled
-              end,
-              set = function(_, v)
-                db.bucketEnabled = not not v
-                Refresh()
-              end,
-            },
-            pleebUIButtonOnMinimap = {
-              type = "toggle",
-              name = "Anchor PleebUI button to minimap",
-              desc = "Pins the PleebUI button to the bottom-left corner of the minimap instead of placing it in the addon button bucket.",
-              order = 30,
-              disabled = function()
-                return db.enabled ~= false and db.bucketEnabled ~= false and db.pinnedAddonRows > 0
-              end,
-              get = function()
-                return db.pleebUIButtonOnMinimap == true
-                  and not (db.enabled ~= false and db.bucketEnabled ~= false and db.pinnedAddonRows > 0)
-              end,
-              set = function(_, v)
-                db.pleebUIButtonOnMinimap = not not v
-                Refresh()
-              end,
-            },
-            size = {
-              type = "range",
-              name = "Minimap size",
-              min = 120,
-              max = 800,
-              step = 1,
-              order = 40,
-              get = function()
-                return tonumber(db.size) or 200
-              end,
-              set = function(_, v)
-                db.size = math.floor(tonumber(v) or 200)
-                Refresh()
-              end,
-            },
-            clockBoxEnabled = {
-              type = "toggle",
-              name = "Show top panel",
-              order = 50,
-              get = function()
-                return db.clockBoxEnabled and true or false
-              end,
-              set = function(_, v)
-                db.clockBoxEnabled = not not v
-                Refresh()
-              end,
-            },
-          },
-        },
-        difficulty = {
-          type = "group",
-          name = "Difficulty icon",
-          order = 20,
-          inline = true,
-          args = {
-            hideInstanceDifficulty = {
-              type = "toggle",
-              name = "Hide difficulty icon",
-              order = 10,
-              get = function()
-                return not not db.hideInstanceDifficulty
-              end,
-              set = function(_, v)
-                db.hideInstanceDifficulty = not not v
-                Refresh()
-              end,
-            },
-            instanceDifficultyOffsetY = {
-              type = "range",
-              name = "Vertical offset",
-              min = -40,
-              max = 40,
-              step = 1,
-              order = 20,
-              disabled = function()
-                return db.hideInstanceDifficulty == true
-              end,
-              get = function()
-                return tonumber(db.instanceDifficultyOffsetY) or 0
-              end,
-              set = function(_, v)
-                db.instanceDifficultyOffsetY = math.floor(tonumber(v) or 0)
-                Refresh()
-              end,
-            },
-          },
-        },
-        topPanelText = {
-          type = "group",
-          name = "Top panel text",
-          order = 30,
-          inline = true,
-          disabled = function()
-            return db.clockBoxEnabled ~= true
-          end,
-          args = {
-            clockFontSize = {
-              type = "range",
-              name = "Clock text size",
-              desc = "Set to 0 to use Blizzard's default size.",
-              min = 0,
-              max = 40,
-              step = 1,
-              order = 10,
-              get = function()
-                return tonumber(db.clockFontSize) or 0
-              end,
-              set = function(_, v)
-                db.clockFontSize = math.floor(tonumber(v) or 0)
-                Refresh()
-              end,
-            },
-            zoneTextFontSize = {
-              type = "range",
-              name = "Zone text size",
-              min = 8,
-              max = 40,
-              step = 1,
-              order = 20,
-              get = function()
-                return tonumber(db.zoneTextFontSize) or 12
-              end,
-              set = function(_, v)
-                db.zoneTextFontSize = math.floor(tonumber(v) or 12)
-                Refresh()
-              end,
-            },
-            hideZoneText = {
-              type = "toggle",
-              name = "Hide zone text",
-              order = 30,
-              get = function()
-                return db.hideZoneText and true or false
-              end,
-              set = function(_, v)
-                db.hideZoneText = not not v
-                Refresh()
-              end,
-            },
-          },
-        },
-        coordinates = {
-          type = "group",
-          name = "Coordinates",
-          order = 40,
-          inline = true,
-          disabled = function()
-            return db.clockBoxEnabled ~= true
-          end,
-          args = {
-            clockBoxShowCoords = {
-              type = "toggle",
-              name = "Show coordinates",
-              order = 10,
-              get = function()
-                return db.clockBoxShowCoords and true or false
-              end,
-              set = function(_, v)
-                db.clockBoxShowCoords = not not v
-                Refresh()
-              end,
-            },
-            clockBoxCoordDecimals = {
-              type = "toggle",
-              name = "Show decimals",
-              order = 20,
-              disabled = function()
-                return db.clockBoxShowCoords ~= true
-              end,
-              get = function()
-                return db.clockBoxCoordDecimals ~= false
-              end,
-              set = function(_, v)
-                db.clockBoxCoordDecimals = not not v
-                Refresh()
-              end,
-            },
-            clockBoxCoordFontSize = {
-              type = "range",
-              name = "Coordinate text size",
-              min = 8,
-              max = 20,
-              step = 1,
-              order = 30,
-              disabled = function()
-                return db.clockBoxShowCoords ~= true
-              end,
-              get = function()
-                return tonumber(db.clockBoxCoordFontSize) or 12
-              end,
-              set = function(_, v)
-                db.clockBoxCoordFontSize = math.floor(tonumber(v) or 12)
-                Refresh()
-              end,
-            },
-          },
-        },
-        topPanelAppearance = {
-          type = "group",
-          name = "Top panel appearance",
-          order = 50,
-          inline = true,
-          disabled = function()
-            return db.clockBoxEnabled ~= true
-          end,
-          args = {
-            clockBoxHeight = {
-              type = "range",
-              name = "Panel height",
-              desc = "Set to 0 to size the panel automatically.",
-              min = 0,
-              max = 60,
-              step = 1,
-              order = 10,
-              get = function()
-                return tonumber(db.clockBoxHeight) or 0
-              end,
-              set = function(_, v)
-                db.clockBoxHeight = math.floor(tonumber(v) or 0)
-                Refresh()
-              end,
-            },
-            clockBoxBorderSize = {
-              type = "range",
-              name = "Border size",
-              min = 0,
-              max = 16,
-              step = 1,
-              order = 20,
-              get = function()
-                return tonumber(db.clockBoxBorderSize) or 1
-              end,
-              set = function(_, v)
-                db.clockBoxBorderSize = math.floor(tonumber(v) or 1)
-                Refresh()
-              end,
-            },
-            clockBoxBG = {
-              type = "color",
-              name = "Background color",
-              order = 30,
-              hasAlpha = true,
-              get = function()
-                local c = db.clockBoxBG or { 0, 0, 0, 0.55 }
-                return c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 0.55
-              end,
-              set = function(_, r, g, b, a)
-                db.clockBoxBG = { r, g, b, a }
-                Refresh()
-              end,
-            },
-          },
-        },
-      },
+    local map = {
+      enabled = options:Toggle("enabled", { name = "Enable PleebUI minimap", order = 10 }),
+      size = options:Range("size", { name = "Size", order = 40, min = 120, max = 800 }),
+      clockBoxBorderSize = options:Range("clockBoxBorderSize", {
+        name = "Border thickness", order = 50, min = 0, max = 16,
+        desc = "Border thickness for both the minimap and its top panel.",
+      }),
+      hideTracking = options:Toggle("hideTracking", { name = "Hide tracking button", order = 70 }),
+      hideCalendar = options:Toggle("hideCalendar", { name = "Hide calendar button", order = 80 }),
     }
-    local source = options.args
-    local function HideToggle(label, key, order)
-      return {
-        type = "toggle", name = label, order = order,
-        get = function() return db[key] == true end,
-        set = function(_, value) db[key] = value; Refresh() end,
-      }
+    if not ns.Client.IsForever then
+      map.hideInstanceDifficulty = options:Toggle("hideInstanceDifficulty", { name = "Hide difficulty icon", order = 90 })
+      map.instanceDifficultyOffsetY = options:Range("instanceDifficultyOffsetY", {
+        name = "Vertical offset", order = 100, min = -40, max = 40,
+        disabled = function(db) return db.hideInstanceDifficulty end,
+      })
     end
-    local map = source.general.args
+
     local buttons = {
-      bucketEnabled = map.bucketEnabled,
-      pleebUIButtonOnMinimap = map.pleebUIButtonOnMinimap,
-      pinnedAddonRows = {
-        type = "select", name = "Pinned addons", order = 25,
+      bucketEnabled = options:Toggle("bucketEnabled", { name = "Collect addon buttons", order = 20 }),
+      pinnedAddonRows = options:Select("pinnedAddonRows", {
+        name = "Pinned addons", order = 25,
         desc = "Keep selected addon buttons below the minimap. Buttons that do not fit stay in the toolbox.",
         values = { [0] = "Off", [1] = "1 row", [2] = "2 rows" },
-        disabled = function() return db.bucketEnabled == false or db.enabled == false end,
-        get = function() return db.pinnedAddonRows end,
-        set = function(_, value) db.pinnedAddonRows = value; Refresh() end,
-      },
+        disabled = BucketOff,
+      }),
       arrangeButtons = {
         type = "toggle", name = "Arrange buttons", order = 26,
         desc = "Drag buttons between Pinned addons and the toolbox, or drag pinned buttons to change their order. You can also right-click the toolbox arrow.",
-        disabled = function()
-          return db.bucketEnabled == false or db.enabled == false or db.pinnedAddonRows == 0
-        end,
+        disabled = options:Condition(function(db) return not PinnedActive(db) end),
         get = ns.MinimapData.IsArrangingButtons,
         set = function(_, value) ns.MinimapData.SetButtonArrangement(value) end,
       },
+      pleebUIButtonOnMinimap = options:Toggle("pleebUIButtonOnMinimap", {
+        name = "Anchor PleebUI button to minimap", order = 30,
+        desc = "Pins the PleebUI button to the bottom-left corner of the minimap instead of placing it in the addon button bucket.",
+        disabled = PinnedActive,
+        read = function(db) return db.pleebUIButtonOnMinimap and not PinnedActive(db) end,
+      }),
       hide = {
         type = "toggle", name = "Hide PleebUI button", order = 40,
-        get = function() return db.hide == true end,
-        set = function(_, value)
-          ns.MinimapData.SetLauncherHidden(value)
-        end,
+        get = function() return options:GetValue("hide") == true end,
+        set = function(_, value) ns.MinimapData.SetLauncherHidden(value) end,
       },
+      showAddonCompartment = options:Toggle("showAddonCompartment", {
+        name = "Show addon compartment", order = 50,
+        desc = "Show Blizzard's addon list button in the top left corner of the minimap.",
+      }),
     }
-    map.bucketEnabled, map.pleebUIButtonOnMinimap = nil, nil
-    local panel = source.topPanelAppearance.args
-    panel.clockBoxEnabled = map.clockBoxEnabled
-    panel.clockBoxEnabled.order = 0
-    map.clockBoxEnabled = nil
-    map.clockBoxBorderSize = panel.clockBoxBorderSize
-    map.clockBoxBorderSize.name = "Border thickness"
-    map.clockBoxBorderSize.desc = "Border thickness for both the minimap and its top panel."
-    map.clockBoxBorderSize.order = 50
-    panel.clockBoxBorderSize = nil
-    panel.clockBoxHeight.name = "Height"
-    panel.clockBoxHeight.disabled = function() return db.clockBoxEnabled ~= true end
-    panel.clockBoxBG.disabled = panel.clockBoxHeight.disabled
-    map.hideTracking = HideToggle("Hide tracking button", "hideTracking", 70)
-    map.hideCalendar = HideToggle("Hide calendar button", "hideCalendar", 80)
-    for key, option in pairs(source.difficulty.args) do
-      option.order = option.order + 80
-      map[key] = option
-    end
-    map.size.name = "Size"
-    local text = source.topPanelText.args
-    text.clockFontSize.name, text.zoneTextFontSize.name = "Font size", "Font size"
-    text.clockFontSize.order, text.zoneTextFontSize.order = 20, 20
-    local clock = { hideClock = HideToggle("Hide clock", "hideClock", 10), fontSize = text.clockFontSize }
-    clock.fontSize.disabled = function() return db.hideClock == true end
-    local function ZoneStyleUnavailable()
-      return not db.zoneTextAtBottom and not db.clockBoxEnabled
-    end
-    text.hideZoneText.disabled = ZoneStyleUnavailable
-    text.zoneTextFontSize.disabled = function()
-      return ZoneStyleUnavailable() or db.hideZoneText == true
-    end
+
+    local panel = {
+      clockBoxEnabled = options:Toggle("clockBoxEnabled", { name = "Show top panel", order = 0 }),
+      clockBoxHeight = options:Range("clockBoxHeight", {
+        name = "Height", order = 10, min = 0, max = 60,
+        desc = "Set to 0 to size the panel automatically.",
+        disabled = PanelOff,
+      }),
+      clockBoxBG = options:Color("clockBoxBG", { name = "Background color", order = 30, disabled = PanelOff }),
+    }
+
+    local clock = {
+      hideClock = options:Toggle("hideClock", { name = "Hide clock", order = 10 }),
+      fontSize = options:Range("clockFontSize", {
+        name = "Font size", order = 20, min = 0, max = 40,
+        desc = "Set to 0 to use Blizzard's default size.",
+        disabled = function(db) return db.hideClock end,
+      }),
+    }
+
     local zone = {
-      zoneTextAtBottom = {
-        type = "toggle", name = "Bottom of minimap", order = 10,
-        get = function() return db.zoneTextAtBottom end,
-        set = function(_, value)
-          db.zoneTextAtBottom = value
-          Refresh()
-        end,
-      },
-      hideZoneText = text.hideZoneText,
-      fontSize = text.zoneTextFontSize,
+      zoneTextAtBottom = options:Toggle("zoneTextAtBottom", { name = "Bottom of minimap", order = 10 }),
+      fontSize = options:Range("zoneTextFontSize", {
+        name = "Font size", order = 20, min = 8, max = 40, disabled = ZoneTextOff,
+      }),
+      hideZoneText = options:Toggle("hideZoneText", {
+        name = "Hide zone text", order = 30, disabled = ZoneStyleUnavailable,
+      }),
     }
     if ns.Client.IsForever then
-      zone.showBiomes = {
-        type = "toggle", name = "Show biomes", order = 40,
-        disabled = text.zoneTextFontSize.disabled,
-        get = function() return db.showBiomes end,
-        set = function(_, value) db.showBiomes = value; Refresh() end,
-      }
-      zone.biomeFontSize = {
-        type = "range", name = "Biome font size", order = 50, min = 8, max = 20, step = 1,
+      zone.showBiomes = options:Toggle("showBiomes", { name = "Show biomes", order = 40, disabled = ZoneTextOff })
+      zone.biomeFontSize = options:Range("biomeFontSize", {
+        name = "Biome font size", order = 50, min = 8, max = 20,
         desc = "Long biome names shrink to fit the minimap.",
-        disabled = function() return not db.showBiomes or text.zoneTextFontSize.disabled() end,
-        get = function() return db.biomeFontSize end,
-        set = function(_, value) db.biomeFontSize = value; Refresh() end,
-      }
-      zone.biomeNotification = {
-        type = "toggle", name = "Biome notification", order = 60,
+        disabled = function(db) return not db.showBiomes or ZoneTextOff(db) end,
+      })
+      zone.biomeNotification = options:Toggle("biomeNotification", {
+        name = "Biome notification", order = 60,
         desc = "Show biomes below the zone banner when entering a zone or changing biomes.",
-        get = function() return db.biomeNotification end,
-        set = function(_, value) db.biomeNotification = value; Refresh() end,
-      }
+      })
     end
-    source.coordinates.args.clockBoxCoordFontSize.name = "Font size"
-    source.coordinates.order = 60
-    options.arg = { puiExplicit = true }
-    options.args = {
-      minimap = { type = "group", name = "Minimap", inline = true, order = 10, args = map },
-      buttons = { type = "group", name = "Addon buttons", inline = true, order = 20, args = buttons },
-      panel = { type = "group", name = "Top panel", inline = true, order = 30, args = panel },
-      clock = { type = "group", name = "Clock", inline = true, order = 40, args = clock },
-      zone = { type = "group", name = "Zone", inline = true, order = 50, args = zone },
-      coordinates = source.coordinates,
+
+    local coordinates = {
+      clockBoxShowCoords = options:Toggle("clockBoxShowCoords", {
+        name = "Show coordinates", order = 10, disabled = PanelOff,
+      }),
+      clockBoxCoordDecimals = options:Toggle("clockBoxCoordDecimals", {
+        name = "Show decimals", order = 20, disabled = CoordinatesOff,
+      }),
+      clockBoxCoordFontSize = options:Range("clockBoxCoordFontSize", {
+        name = "Font size", order = 30, min = 8, max = 20, disabled = CoordinatesOff,
+      }),
     }
-    return options
+
+    return {
+      type = "group",
+      name = "Minimap",
+      order = 10,
+      arg = { puiExplicit = true },
+      args = {
+        minimap = InlineGroup("Minimap", 10, map),
+        buttons = InlineGroup("Addon buttons", 20, buttons),
+        panel = InlineGroup("Top panel", 30, panel),
+        clock = InlineGroup("Clock", 40, clock),
+        zone = InlineGroup("Zone", 50, zone),
+        coordinates = InlineGroup("Coordinates", 60, coordinates),
+      },
+    }
   end
 
   return provider
@@ -1914,7 +1550,8 @@ end
   MinimapModule.OnMinimapPlayerEvent = P:Def("MinimapModule.OnMinimapPlayerEvent", MinimapModule.OnMinimapPlayerEvent)
   MinimapModule.RefreshCoordinateUpdates = P:Def("MinimapModule.RefreshCoordinateUpdates", MinimapModule.RefreshCoordinateUpdates)
   ApplyClockCoordsBox = P:Def("ApplyClockCoordsBox", ApplyClockCoordsBox)
-  ApplyAddonCompartmentVisibility = P:Def("ApplyAddonCompartmentVisibility", ApplyAddonCompartmentVisibility)
+  ApplyAddonCompartment = P:Def("ApplyAddonCompartment", ApplyAddonCompartment)
+  MinimapModule.RefreshTheme = P:Def("MinimapModule.RefreshTheme", MinimapModule.RefreshTheme)
   ApplyMinimapElementHides = P:Def("ApplyMinimapElementHides", ApplyMinimapElementHides)
   ApplySquareMask = P:Def("ApplySquareMask", ApplySquareMask)
   PleebUI_GetMinimapShape = P:Def("PleebUI_GetMinimapShape", PleebUI_GetMinimapShape)

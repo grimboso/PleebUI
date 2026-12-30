@@ -1,17 +1,27 @@
 local _, ns = ...
 
+local MenuBars = {}
+ns.MenuBars = MenuBars
+
+local P = ns.Pleebug:DropIn(MenuBars)
 local FrameUtil = ns.FrameUtil
-local whiteTexture = "Interface\\Buttons\\WHITE8x8"
+local backdrops = {}
+local styled
+
+local function ApplyBackdropColors(backdrop)
+  local colors = ns.Theme.GetColors()
+  ns.Theme.SetSquareBackdrop(backdrop, { bg = colors.background, border = colors.border }, 1)
+end
 
 local function CreateBarBackdrop(frame, inset)
   local backdrop = CreateFrame("Frame", nil, frame, "BackdropTemplate")
   backdrop.ignoreInLayout = true
+  backdrop.__puiIsBackdropFrame = true
   backdrop:SetFrameLevel(math.max(0, frame:GetFrameLevel() - 1))
   backdrop:SetPoint("TOPLEFT", frame, "TOPLEFT", inset, -inset)
   backdrop:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, inset)
-  backdrop:SetBackdrop({ bgFile = whiteTexture, edgeFile = whiteTexture, edgeSize = 1 })
-  backdrop:SetBackdropColor(0, 0, 0, 0.7)
-  backdrop:SetBackdropBorderColor(0.20, 0.20, 0.24, 1)
+  ApplyBackdropColors(backdrop)
+  backdrops[#backdrops + 1] = backdrop
 end
 
 local function SkinBar(bar)
@@ -121,13 +131,23 @@ local function RegisterBarMover(key, label, bar, artwork)
   })
 end
 
-local login = CreateFrame("Frame")
-login:RegisterEvent("PLAYER_LOGIN")
-login:SetScript("OnEvent", function(self)
-  self:UnregisterEvent("PLAYER_LOGIN")
-  if C_AddOns.IsAddOnLoaded("PleeBar") then
-    return
-  end
+function MenuBars.IsAvailable()
+  return not C_AddOns.IsAddOnLoaded("PleeBar")
+end
+
+function MenuBars.IsStyled()
+  return styled == true
+end
+
+function MenuBars.RefreshTheme()
+  for index = 1, #backdrops do ApplyBackdropColors(backdrops[index]) end
+end
+MenuBars.RefreshTheme = P:Def("MenuBars.RefreshTheme", MenuBars.RefreshTheme)
+
+-- Blizzard's original art can't be put back on the live buttons, so turning this off needs a reload.
+function MenuBars.Apply()
+  if styled or not IsLoggedIn() or not MenuBars.IsAvailable() or not ns.QualityAPI.GetDB().styleMenuBars then return end
+  styled = true
 
   if BagsBar then
     SkinBar(BagsBar)
@@ -139,4 +159,12 @@ login:SetScript("OnEvent", function(self)
     SkinMicroButtons()
     RegisterBarMover("MicroMenu", "Micro Menu", MicroMenuContainer, MicroMenu)
   end
+end
+MenuBars.Apply = P:Def("MenuBars.Apply", MenuBars.Apply)
+
+local login = CreateFrame("Frame")
+login:RegisterEvent("PLAYER_LOGIN")
+login:SetScript("OnEvent", function(self)
+  self:UnregisterEvent("PLAYER_LOGIN")
+  MenuBars.Apply()
 end)

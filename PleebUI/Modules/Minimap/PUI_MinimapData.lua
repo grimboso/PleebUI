@@ -172,6 +172,25 @@ local _bucketExpanded = false
 local _bucketAutoCollapseTimer = nil
 
 
+local function ApplyToolboxColors()
+  local colors = Theme.GetColors()
+  local backdrop = { bg = colors.background, border = colors.border }
+  Theme.SetSquareBackdrop(PUIBucket.__puiToggle, backdrop, 1)
+  Theme.SetSquareBackdrop(dragGhost, backdrop, 1)
+  Theme.SetSquareBackdrop(PUIBucket.__puiAddonPanel, {
+    bg = colors.background,
+    border = _arrangingButtons and colors.accent or colors.border,
+  }, 1)
+  for i = 1, #buttons do
+    local overlay = buttons[i].__puiArrangeOverlay
+    if overlay then overlay:SetBackdropBorderColor(unpack(colors.accent)) end
+  end
+end
+
+function MinimapData.RefreshTheme()
+  if PUIBucket then ApplyToolboxColors() end
+end
+
 local function _BucketCancelAutoCollapse()
   if _bucketAutoCollapseTimer then
     _bucketAutoCollapseTimer:Cancel()
@@ -381,15 +400,10 @@ local function RestoreCapturedButton(btn)
   UnfreezeButton(btn)
 
   btn:SetParent(orig.parent)
-  btn:ClearAllPoints()
-  for _, point in ipairs(orig.points) do
-    btn:SetPoint(unpack(point))
-  end
+  ns.Util.RestoreGeometry(btn, orig.geometry)
   btn:SetFrameStrata(orig.strata)
   btn:SetFrameLevel(orig.level)
-  btn:SetScale(orig.scale)
   btn:SetAlpha(orig.alpha)
-  btn:SetSize(orig.width, orig.height)
   btn:SetHitRectInsets(unpack(orig.hitRect))
   btn:SetScript("OnDragStart", orig.onDragStart)
   btn:SetScript("OnDragStop", orig.onDragStop)
@@ -481,7 +495,7 @@ function MinimapData.SetButtonArrangement(enabled)
       if overlay then overlay:Hide() end
     end
     if PUIBucket then
-      PUIBucket.__puiAddonPanel:SetBackdropBorderColor(0.12, 0.12, 0.12, 1)
+      ApplyToolboxColors()
       _BucketScheduleAutoCollapse()
     end
     return
@@ -569,7 +583,7 @@ local function EnsureArrangementOverlay(btn)
   overlay.__puiButton = btn
   overlay:SetAllPoints(btn)
   overlay:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-  overlay:SetBackdropBorderColor(0.3, 0.7, 1, 1)
+  overlay:SetBackdropBorderColor(unpack(Theme.GetColors().accent))
   overlay:RegisterForDrag("LeftButton")
   overlay:SetScript("OnDragStart", BeginButtonDrag)
   overlay:SetScript("OnDragStop", FinishButtonDrag)
@@ -592,22 +606,12 @@ local function GrabButton(btn)
   btn.__puiBucketKey = btn:GetName()
 
   -- Capture original state so we can restore on disable
-  local pts = {}
-  for i = 1, btn:GetNumPoints() do
-    pts[i] = { btn:GetPoint(i) }
-  end
-
-  local w, h = btn:GetSize()
-
   btn.__puiOrig = {
     parent = btn:GetParent(),
-    points = pts,
+    geometry = ns.Util.CaptureGeometry(btn),
     strata = btn:GetFrameStrata(),
     level  = btn:GetFrameLevel(),
-    scale  = btn:GetScale(),
     alpha  = btn:GetAlpha(),
-    width  = w,
-    height = h,
     shown  = btn:IsShown(),
     onDragStart = btn:GetScript("OnDragStart"),
     onDragStop = btn:GetScript("OnDragStop"),
@@ -638,21 +642,12 @@ if ns.Client.IsForever then
   local nativeQueueGeometry
   local reanchoringQueueButton
   local queueButtonHooked
-  local queueCombatWait
-
   local function RefreshQueueLayout()
     if RefreshForeverQueueSlot() then LayoutButtons() end
   end
 
-  local function DeferQueueAnchor()
-    if not queueCombatWait then
-      queueCombatWait = CreateFrame("Frame")
-      queueCombatWait:SetScript("OnEvent", function(self)
-        self:UnregisterEvent("PLAYER_REGEN_ENABLED")
-        if RefreshForeverQueueSlot(true) then LayoutButtons() end
-      end)
-    end
-    queueCombatWait:RegisterEvent("PLAYER_REGEN_ENABLED")
+  local function ReanchorQueueButton()
+    if RefreshForeverQueueSlot(true) then LayoutButtons() end
   end
 
   RefreshForeverQueueSlot = function(reanchor)
@@ -671,7 +666,7 @@ if ns.Client.IsForever then
     local alreadyInSlot = nativeQueueGeometry ~= nil
     if alreadyInSlot ~= useSlot or (useSlot and reanchor) then
       if InCombatLockdown() then
-        DeferQueueAnchor()
+        ns.JobQueue:AfterCombat("MinimapQueueButton", ReanchorQueueButton)
       elseif not useSlot then
         local geometry = nativeQueueGeometry
         nativeQueueGeometry = nil
@@ -982,8 +977,7 @@ LayoutButtons = function()
   if pinnedRows > 0 then
     pinnedHeight = MARGIN * 2 + pinnedRows * BTN_SIZE + (pinnedRows - 1) * BTN_PAD
   end
-  addonPanel:SetBackdropBorderColor(_arrangingButtons and 0.3 or 0.12,
-    _arrangingButtons and 0.7 or 0.12, _arrangingButtons and 1 or 0.12, 1)
+  ApplyToolboxColors()
 
   local overflowTop = pinnedHeight > 0 and pinnedHeight - MARGIN or 0
   local overflowToggleColumns = pinnedRows == 0 and TOGGLE_COLUMNS or 0
@@ -1075,24 +1069,15 @@ function MinimapData.InitializePUIBucket()
   -- Keep the Forever toggle outside the minimap's mouse and zoom hit areas.
   PUIBucket:SetPoint(belowMap and "TOPRIGHT" or "BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", belowMap and 0 or -2, belowMap and -2 or 2)
 
-  local addonPanel = CreateFrame("Frame", nil, PUIBucket, "BackdropTemplate")
+  local addonPanel = CreateFrame("Frame", nil, PUIBucket)
   PUIBucket.__puiAddonPanel = addonPanel
   if belowMap then
     addonPanel:SetPoint("TOPRIGHT", PUIBucket, "TOPRIGHT")
   else
     addonPanel:SetPoint("TOPLEFT", Minimap, "BOTTOMLEFT")
   end
-  addonPanel:SetBackdrop({
-    bgFile = "Interface\\Buttons\\WHITE8x8",
-    edgeFile = "Interface\\Buttons\\WHITE8x8",
-    edgeSize = 1,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-  })
-  addonPanel:SetBackdropColor(0.06, 0.06, 0.06, 0.90)
-  addonPanel:SetBackdropBorderColor(0.12, 0.12, 0.12, 1)
-
   local toggleParent = belowMap and addonPanel or PUIBucket
-  local toggle = CreateFrame("Button", nil, toggleParent, "BackdropTemplate")
+  local toggle = CreateFrame("Button", nil, toggleParent)
   PUIBucket.__puiToggle = toggle
   if belowMap then
     toggle:SetSize(HANDLE_SIZE, HANDLE_SIZE)
@@ -1102,14 +1087,6 @@ function MinimapData.InitializePUIBucket()
     toggle:SetAllPoints(PUIBucket)
   end
   toggle:SetFrameLevel(toggleParent:GetFrameLevel() + 2)
-  toggle:SetBackdrop({
-    bgFile = "Interface\\Buttons\\WHITE8x8",
-    edgeFile = "Interface\\Buttons\\WHITE8x8",
-    edgeSize = 1,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-  })
-  toggle:SetBackdropColor(0.06, 0.06, 0.06, 0.90)
-  toggle:SetBackdropBorderColor(0.12, 0.12, 0.12, 1)
   toggle:EnableMouse(true)
   toggle:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
@@ -1135,13 +1112,11 @@ function MinimapData.InitializePUIBucket()
     _BucketScheduleAutoCollapse()
   end)
 
-  dragGhost = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+  dragGhost = CreateFrame("Frame", nil, UIParent)
   dragGhost:SetFrameStrata("TOOLTIP")
   dragGhost:SetSize(160, 30)
   dragGhost:SetMovable(true)
   dragGhost:EnableMouse(false)
-  dragGhost:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
-  dragGhost:SetBackdropColor(0.06, 0.06, 0.06, 0.95)
   dragGhost.Text = dragGhost:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   dragGhost.Text:SetPoint("LEFT", 4, 0)
   dragGhost.Text:SetPoint("RIGHT", -4, 0)
@@ -1163,8 +1138,8 @@ function MinimapData.InitializePUIBucket()
 
   InstallExpansionLandingButtonHook()
   _BucketSetExpanded(false)
-
 end
+
 function MinimapData.Initialize()
   local p = _GetMinimapProfile()
 
@@ -1187,6 +1162,8 @@ end
 
 
   _GetMinimapProfile = P:Def("_GetMinimapProfile", _GetMinimapProfile)
+  ApplyToolboxColors = P:Def("ApplyToolboxColors", ApplyToolboxColors)
+  MinimapData.RefreshTheme = P:Def("MinimapData.RefreshTheme", MinimapData.RefreshTheme)
   Minimap_OnMouseUp = P:Def("Minimap_OnMouseUp", Minimap_OnMouseUp)
   MinimapData.InstallMinimapClicks = P:Def("MinimapData.InstallMinimapClicks", MinimapData.InstallMinimapClicks)
   MinimapData.SetBucketEnabled = P:Def("MinimapData.SetBucketEnabled", MinimapData.SetBucketEnabled)
