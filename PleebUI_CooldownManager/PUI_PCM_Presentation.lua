@@ -189,6 +189,14 @@ local function CreateChargeParts(parent, context)
   parts.timerText:SetDrawLayer("OVERLAY", 7)
   parts.timerText:SetShadowOffset(1, -1)
 
+  local countTextHolder = CreateFrame("Frame", nil, frame)
+  countTextHolder:SetAllPoints(parts.slotsContainer)
+  countTextHolder:SetFrameLevel(frame:GetFrameLevel() + 25)
+  countTextHolder:EnableMouse(false)
+  parts.countText = countTextHolder:CreateFontString(nil, "OVERLAY")
+  ApplyFont(parts.countText, nil, 14)
+  parts.countText:SetShadowOffset(1, -1)
+
   if ns.Client.IsRetail122 then
     parts.chargeTrackerBar:Hide()
   end
@@ -427,6 +435,9 @@ local function LayoutChargeSlots(parts, state)
 end
 
 function PCMPresentation.ApplyChargeCount(parts, currentCharges)
+  if parts.countTextEnabled then
+    parts.countText:SetText(currentCharges)
+  end
   if not ns.Client.IsRetail122 then
     parts.chargeTrackerBar:SetValue(currentCharges)
   end
@@ -471,6 +482,25 @@ function PCMPresentation.AnchorChargeTimerText(parts, cfg, isRecharging, recharg
   container:SetAllPoints(lastSlot.fullBar)
 end
 
+local BAR_TEXT_INSETS = {
+  LEFT = { 4, 0 },
+  RIGHT = { -4, 0 },
+  TOP = { 0, -2 },
+  BOTTOM = { 0, 2 },
+}
+
+function PCMPresentation.AnchorBarText(fontString, bar, point, offsetX, offsetY)
+  local inset = BAR_TEXT_INSETS[point]
+  local x, y = offsetX, offsetY
+  if inset then
+    x, y = x + inset[1], y + inset[2]
+  end
+
+  fontString:ClearAllPoints()
+  fontString:SetPoint(point, bar, point, x, y)
+  fontString:SetJustifyH((point == "LEFT" or point == "RIGHT") and point or "CENTER")
+end
+
 local PCMBarAdapter = {}
 
 function PCMBarAdapter.Create(parent, context)
@@ -487,11 +517,21 @@ end
 function PCMBarAdapter.ApplyStyle(parts, state)
   ApplyFont(parts.valueText, state.font, 14)
   IconSkin.MakeIconSquare(parts.icon, { crop = 0.08 })
+  local cfg = state.config
   if parts.kind == "charge" then
+    parts.countTextEnabled = cfg.showChargeText == true
+    parts.countText:SetShown(parts.countTextEnabled)
+    if parts.countTextEnabled then
+      ApplyFont(parts.countText, {
+        font = state.font.font,
+        size = cfg.chargeTextSize * (state.scale or 1),
+        flags = state.font.flags,
+        color = state.font.color,
+      }, 14)
+    end
     return
   end
 
-  local cfg = state.config
   if state.applyBackground ~= false then
     SetBackground(parts.background, state.backgroundColor or cfg.backgroundColor)
     parts.background:Show()
@@ -518,95 +558,71 @@ function PCMBarAdapter.ApplyGeometry(parts, state)
   local width = math_max(minimumSize, Round(state.width))
   local height = math_max(minimumSize, Round(state.height))
   local vertical = cfg.orientation == "vertical"
-  local showIcon = state.showIcon
+  local showIcon = state.showIcon == true
+  local scale = state.scale or 1
   local iconSize = showIcon and math_max(minimumSize, Round(state.iconSize)) or 0
-
-  if parts.kind == "charge" then
-    if iconSize >= width then
-      iconSize = math_max(1, width - 1)
-    end
-
-    local barSize = showIcon and math_max(1, width - iconSize) or width
-    if vertical then
-      parts.frame:SetSize(math_max(height, iconSize), width)
-      parts.slotsContainer:SetSize(height, barSize)
-    else
-      parts.frame:SetSize(width, math_max(height, iconSize))
-      parts.slotsContainer:SetSize(barSize, height)
-    end
-
-    parts.iconFrame:ClearAllPoints()
-    parts.slotsContainer:ClearAllPoints()
-    if showIcon then
-      parts.iconFrame:SetSize(iconSize, iconSize)
-      if vertical then
-        parts.iconFrame:SetPoint("BOTTOM", parts.frame, "BOTTOM", 0, 0)
-        parts.slotsContainer:SetPoint("BOTTOM", parts.iconFrame, "TOP", 0, 0)
-      else
-        parts.iconFrame:SetPoint("LEFT", parts.frame, "LEFT", 0, 0)
-        parts.slotsContainer:SetPoint("LEFT", parts.iconFrame, "RIGHT", 0, 0)
-      end
-      parts.iconFrame:Show()
-    else
-      parts.iconFrame:Hide()
-      if vertical then
-        parts.slotsContainer:SetPoint("BOTTOM", parts.frame, "BOTTOM", 0, 0)
-      else
-        parts.slotsContainer:SetPoint("LEFT", parts.frame, "LEFT", 0, 0)
-      end
-    end
-
-    LayoutChargeSlots(parts, state)
-
-    parts.timerTextContainer:SetParent(parts.slotsContainer)
-    PCMPresentation.AnchorChargeTimerText(parts, cfg, true)
-    return
-  end
 
   if iconSize >= width then
     iconSize = math_max(1, width - 1)
   end
 
+  local isCharge = parts.kind == "charge"
+  local bar = isCharge and parts.slotsContainer or parts.barFrame
   local barLength = showIcon and math_max(1, width - iconSize) or width
   if vertical then
     parts.frame:SetSize(math_max(height, iconSize), width)
-    parts.barFrame:SetSize(height, barLength)
+    bar:SetSize(height, barLength)
   else
     parts.frame:SetSize(width, math_max(height, iconSize))
-    parts.barFrame:SetSize(barLength, height)
+    bar:SetSize(barLength, height)
   end
 
-  parts.barFrame:ClearAllPoints()
+  local side, oppositeSide
+  if vertical then
+    side, oppositeSide = "TOP", "BOTTOM"
+  else
+    side, oppositeSide = "LEFT", "RIGHT"
+  end
+  if cfg.iconAnchor == "bottom" or cfg.iconAnchor == "right" then
+    side, oppositeSide = oppositeSide, side
+  end
+
+  bar:ClearAllPoints()
   parts.iconFrame:ClearAllPoints()
-
+  parts.iconFrame:SetShown(showIcon)
+  parts.icon:SetShown(showIcon)
   if showIcon then
-    local anchor = cfg.iconAnchor
     parts.iconFrame:SetSize(iconSize, iconSize)
-
-    if vertical then
-      if anchor == "bottom" then
-        parts.iconFrame:SetPoint("BOTTOM", parts.frame, "BOTTOM", 0, 0)
-        parts.barFrame:SetPoint("BOTTOM", parts.iconFrame, "TOP", 0, 0)
-      else
-        parts.iconFrame:SetPoint("TOP", parts.frame, "TOP", 0, 0)
-        parts.barFrame:SetPoint("TOP", parts.iconFrame, "BOTTOM", 0, 0)
-      end
-    elseif anchor == "right" then
-      parts.iconFrame:SetPoint("RIGHT", parts.frame, "RIGHT", 0, 0)
-      parts.barFrame:SetPoint("RIGHT", parts.iconFrame, "LEFT", 0, 0)
-    else
-      parts.iconFrame:SetPoint("LEFT", parts.frame, "LEFT", 0, 0)
-      parts.barFrame:SetPoint("LEFT", parts.iconFrame, "RIGHT", 0, 0)
-    end
-
+    parts.iconFrame:SetPoint(side, parts.frame, side, 0, 0)
+    bar:SetPoint(side, parts.iconFrame, oppositeSide, 0, 0)
     parts.icon:ClearAllPoints()
     parts.icon:SetAllPoints(parts.iconFrame)
-    parts.iconFrame:Show()
-    parts.icon:Show()
   else
-    parts.iconFrame:Hide()
-    parts.icon:Hide()
-    parts.barFrame:SetAllPoints(parts.frame)
+    bar:SetPoint("CENTER", parts.frame, "CENTER", 0, 0)
+  end
+
+  if isCharge then
+    LayoutChargeSlots(parts, state)
+
+    parts.timerTextContainer:SetParent(parts.slotsContainer)
+    PCMPresentation.AnchorChargeTimerText(parts, cfg, true)
+    PCMPresentation.AnchorBarText(
+      parts.timerText,
+      parts.timerTextContainer,
+      cfg.textAnchor,
+      cfg.textOffsetX * scale,
+      cfg.textOffsetY * scale
+    )
+    if parts.countTextEnabled then
+      PCMPresentation.AnchorBarText(
+        parts.countText,
+        parts.slotsContainer,
+        cfg.chargeTextAnchor,
+        cfg.chargeTextOffsetX * scale,
+        cfg.chargeTextOffsetY * scale
+      )
+    end
+    return
   end
 
   parts.status:ClearAllPoints()
@@ -619,8 +635,16 @@ function PCMBarAdapter.ApplyGeometry(parts, state)
     vertical and cfg.fillDirection ~= "UP" or not vertical and cfg.fillDirection == "LEFT"
   )
 
-  parts.valueText:ClearAllPoints()
-  parts.valueText:SetPoint("CENTER", parts.barFrame, "CENTER", 0, 0)
+  parts.contentWidth = math_max(minimumSize, (vertical and height or barLength) - borderInset * 2)
+  parts.contentHeight = math_max(minimumSize, (vertical and barLength or height) - borderInset * 2)
+
+  PCMPresentation.AnchorBarText(
+    parts.valueText,
+    parts.barFrame,
+    cfg.textAnchor,
+    cfg.textOffsetX * scale,
+    cfg.textOffsetY * scale
+  )
   parts.label:ClearAllPoints()
   parts.label:SetPoint("RIGHT", parts.frame, "LEFT", -6, 0)
 end
@@ -1483,6 +1507,7 @@ end
 
 local CustomBarBuffGlowTracks = {}
 local CustomBarBuffGlowTrackPool = {}
+local CustomBarBuffGlowFadedTrackPool = {}
 local CustomBarBuffGlowPending = {}
 local CustomBarBuffGlowEventFrame = CreateFrame("Frame")
 local CustomTrackerStateGlows = {}
@@ -1611,6 +1636,21 @@ local function ResolveCustomBarAuraGlow(track)
   return style, CopyColor(auraTracker and cfg.buffGlowColor or cfg.activeGlowColor)
 end
 
+-- Bars that stay partly visible out of combat show their aura parts inside a frame of their own. The
+-- aura buttons cannot be faded while auras are restricted, but that frame can.
+function PCMPresentation.FadesOutOfCombat(cfg)
+  return cfg.hideOutOfCombat == true and cfg.outOfCombatAlpha > 0 and cfg.outOfCombatAlpha < 100
+end
+
+local function ApplyCustomBarBuffGlowContextAlpha(track)
+  if track.hasCandidates then
+    AuraSlotDriver:SetSlotActive(track.auraSlot, track.contextAlpha > 0)
+  end
+  if track.fader then
+    track.fader:SetAlpha(track.contextAlpha)
+  end
+end
+
 local function ConfigureCustomBarBuffGlowButton(track, initializing)
   if initializing ~= true and CustomBarBuffGlowRestyleLocked() then
     track.stylePending = true
@@ -1630,8 +1670,6 @@ local function ConfigureCustomBarBuffGlowButton(track, initializing)
   button:SetFrameStrata(anchorFrame:GetFrameStrata())
   button:SetFrameLevel(anchorFrame:GetFrameLevel() + 6)
   button:EnableMouse(false)
-
-  button:SetAlpha(track.contextAlpha)
 
   local glowStyle, glowColor = ResolveCustomBarAuraGlow(track)
   local width = math_max(1, anchorFrame:GetWidth())
@@ -1702,6 +1740,7 @@ function PCMPresentation.SpellSetsMatch(left, right)
 end
 
 local function ApplyCustomBarBuffGlowTrack(track)
+  track.hasCandidates = false
   if not track.enabled or not track.spellID then
     track.stylePending = nil
     if track.auraSlot then
@@ -1718,6 +1757,7 @@ local function ApplyCustomBarBuffGlowTrack(track)
     return
   end
 
+  track.hasCandidates = true
   if not track.auraSlot then
     track.auraSlot = AuraSlotDriver:CreateSlot("player", "HELPFUL|PLAYER", {
       candidateFilters = {
@@ -1728,7 +1768,7 @@ local function ApplyCustomBarBuffGlowTrack(track)
         track.button = button
         ConfigureCustomBarBuffGlowButton(track, true)
       end,
-    })
+    }, track.fader)
     track.candidateSpellIDs = spellIDs
   else
     if track.auraSlot.active ~= true
@@ -1742,7 +1782,7 @@ local function ApplyCustomBarBuffGlowTrack(track)
     ConfigureCustomBarBuffGlowButton(track, false)
   end
 
-  AuraSlotDriver:SetSlotActive(track.auraSlot, true)
+  ApplyCustomBarBuffGlowContextAlpha(track)
 end
 
 local function StopCustomBarBuffGlowPendingEvents()
@@ -1778,14 +1818,24 @@ CustomBarBuffGlowEventFrame:SetScript("OnEvent", FlushCustomBarBuffGlows)
 
 function PCMPresentation.ConfigureCustomBarBuffGlow(trackKey, targetFrame, cfg)
   local track = CustomBarBuffGlowTracks[trackKey]
+  local faded = PCMPresentation.FadesOutOfCombat(cfg)
+  local contextAlpha = track and track.contextAlpha
+  if track and (track.fader ~= nil) ~= faded then
+    PCMPresentation.ReleaseCustomBarBuffGlow(trackKey)
+    track = nil
+  end
   if not track then
-    track = table.remove(CustomBarBuffGlowTrackPool) or {}
+    if faded then
+      track = table.remove(CustomBarBuffGlowFadedTrackPool) or { fader = CreateFrame("Frame", nil, UIParent) }
+    else
+      track = table.remove(CustomBarBuffGlowTrackPool) or {}
+    end
     CustomBarBuffGlowTracks[trackKey] = track
   end
 
   track.anchorFrame = targetFrame
   track.config = cfg
-  track.contextAlpha = 1
+  track.contextAlpha = contextAlpha or 1
   track.enabled = IsCustomBarAuraGlowEnabled(cfg) or IsCustomBarRefreshGlowEnabled(cfg)
   track.spellID = track.enabled and (cfg.buffGlowSpellID or cfg.trackedSpellID) or nil
 
@@ -1806,18 +1856,7 @@ function PCMPresentation.SetCustomBarBuffGlowContextAlpha(trackKey, alpha)
   end
 
   track.contextAlpha = alpha
-
-  if not track.button then
-    return
-  end
-
-  if CustomBarBuffGlowRestyleLocked() then
-    track.stylePending = true
-    QueueCustomBarBuffGlow(trackKey)
-    return
-  end
-
-  track.button:SetAlpha(track.contextAlpha)
+  ApplyCustomBarBuffGlowContextAlpha(track)
 end
 
 function PCMPresentation.RefreshCustomBarBuffGlowStyle(trackKey, cfg)
@@ -1874,7 +1913,8 @@ function PCMPresentation.ReleaseCustomBarBuffGlow(trackKey)
   track.candidateSpellIDs = nil
   track.contextAlpha = nil
   CustomBarBuffGlowTracks[trackKey] = nil
-  CustomBarBuffGlowTrackPool[#CustomBarBuffGlowTrackPool + 1] = track
+  local pool = track.fader and CustomBarBuffGlowFadedTrackPool or CustomBarBuffGlowTrackPool
+  pool[#pool + 1] = track
   StopCustomBarBuffGlowPendingEvents()
 end
 

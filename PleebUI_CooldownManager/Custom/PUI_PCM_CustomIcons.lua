@@ -18,6 +18,7 @@ local Round = ns.Pixel.Round
 
 local records = {}
 local pendingAuraTracks = {}
+local pendingAuraStyles = {}
 local retiredCandidates = { includeSpellIDs = { [0] = true } }
 local BLIZZARD_BORDER_TEXTURE = "Interface\\Buttons\\UI-Quickslot2"
 local EDIT_MODE_PREVIEW_ALPHA = 0.5
@@ -800,7 +801,10 @@ local function ConfigureCueAuraTrack(record)
   end
 
   if not record.cueAuraSlot then
-    if ns.PCMRuntime:IsAuraRestricted() then return end
+    if ns.PCMRuntime:IsAuraRestricted() then
+      pendingAuraStyles[record] = true
+      return
+    end
     record.cueAuraSlot = AuraSlotDriver:CreateSlot("player", "HELPFUL|PLAYER", {
       candidateFilters = { includeSpellIDs = spellIDs },
       templateNames = { "PUI_AuraApplicationDurationTemplate" },
@@ -817,6 +821,8 @@ local function ConfigureCueAuraTrack(record)
     end
     if record.cueAuraParts and C_Secrets.ShouldAurasBeSecret() ~= true then
       ConfigureCueAuraParts(record, record.cueAuraParts.button, record.cueAuraParts, false)
+    else
+      pendingAuraStyles[record] = true
     end
   end
   AuraSlotDriver:SetSlotActive(record.cueAuraSlot, true)
@@ -1234,6 +1240,8 @@ function CustomIcons:ConfigureAura(key, cfg, options)
     AuraSlotDriver:SetSlotCandidates(record.auraSlot, { includeSpellIDs = options.candidateSpellIDs })
     if record.auraParts and C_Secrets.ShouldAurasBeSecret() ~= true then
       ConfigureAuraParts(record, record.auraParts.button, record.auraParts)
+    else
+      pendingAuraStyles[record] = true
     end
   end
   AuraWidget.ConfigureApplicationThresholdSource(
@@ -1305,17 +1313,31 @@ function CustomIcons:RefreshAllVisibility()
   end
 end
 
+local function RestyleAura(record)
+  if not record.runtimeEnabled then return end
+  if record.groundParts then ConfigureGroundIcon(record) end
+  if record.auraParts then
+    ConfigureAuraParts(record, record.auraParts.button, record.auraParts)
+  end
+  ConfigureCueAuraTrack(record)
+end
+
+function CustomIcons:RefreshAuraStyle(key)
+  local record = records[key]
+  if not record then return end
+  if ns.PCMRuntime:IsAuraRestricted() then
+    pendingAuraStyles[record] = true
+  else
+    RestyleAura(record)
+  end
+end
+
 function CustomIcons:FlushAuraStyles()
-  if C_Secrets.ShouldAurasBeSecret() == true then return end
-  for _, record in pairs(records) do
-    if record.runtimeEnabled then
-      if record.groundParts then ConfigureGroundIcon(record) end
-      if record.auraParts then
-        ConfigureAuraParts(record, record.auraParts.button, record.auraParts)
-      end
-      ConfigureActiveAuraTrack(record)
-      ConfigureCueAuraTrack(record)
-    end
+  if ns.PCMRuntime:IsAuraRestricted() then return end
+  local flushing = pendingAuraStyles
+  pendingAuraStyles = {}
+  for record in pairs(flushing) do
+    RestyleAura(record)
   end
 end
 
@@ -1323,6 +1345,7 @@ function CustomIcons:Release(key)
   local record = records[key]
   if not record then return end
   record.runtimeEnabled = false
+  pendingAuraStyles[record] = nil
   pendingAuraTracks[record] = nil
   if next(pendingAuraTracks) == nil then
     ns.PCMRuntime:SetSubscriberEnabled("CustomIconAuraTracks", false)
@@ -1386,6 +1409,8 @@ CustomIcons.ConfigureAura = P:Def("CustomIcons:ConfigureAura", CustomIcons.Confi
 CustomIcons.RefreshStyle = P:Def("CustomIcons:RefreshStyle", CustomIcons.RefreshStyle)
 CustomIcons.RefreshVisibility = P:Def("CustomIcons:RefreshVisibility", CustomIcons.RefreshVisibility)
 CustomIcons.RefreshAllVisibility = P:Def("CustomIcons:RefreshAllVisibility", CustomIcons.RefreshAllVisibility)
+RestyleAura = P:Def("RestyleAura", RestyleAura)
+CustomIcons.RefreshAuraStyle = P:Def("CustomIcons:RefreshAuraStyle", CustomIcons.RefreshAuraStyle)
 CustomIcons.FlushAuraStyles = P:Def("CustomIcons:FlushAuraStyles", CustomIcons.FlushAuraStyles)
 CustomIcons.Release = P:Def("CustomIcons:Release", CustomIcons.Release)
 CustomIcons.Delete = P:Def("CustomIcons:Delete", CustomIcons.Delete)

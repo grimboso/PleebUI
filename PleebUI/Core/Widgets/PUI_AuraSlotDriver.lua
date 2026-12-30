@@ -7,53 +7,66 @@ local CreateFrame = CreateFrame
 local UIParent = UIParent
 
 local unitRuntimes = {}
+local hostRuntimes = setmetatable({}, { __mode = "k" })
+local runtimes = {}
 local sequence = 0
 local refreshFrame = CreateFrame("Frame")
 
-local function EnsureUnitRuntime(unit)
-  local runtime = unitRuntimes[unit]
+local function EnsureUnitRuntime(unit, host)
+  local owned = unitRuntimes
+  if host then
+    owned = hostRuntimes[host]
+    if not owned then
+      owned = {}
+      hostRuntimes[host] = owned
+    end
+  end
+
+  local runtime = owned[unit]
   if runtime then
     return runtime
   end
 
-  local container = CreateFrame("AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
+  local container = CreateFrame("AuraContainer", nil, host or UIParent, "CustomAuraContainerTemplate")
   container:SetSize(1, 1)
   container:SetUnit(unit)
   container:SetEnabled(false)
   container:Hide()
 
   runtime = {
+    unit = unit,
     container = container,
     activeSlots = 0,
   }
-  unitRuntimes[unit] = runtime
+  owned[unit] = runtime
+  runtimes[#runtimes + 1] = runtime
   return runtime
 end
 
 local function UpdateRefreshEvents()
-  local player = unitRuntimes.player
-  local target = unitRuntimes.target
-  local playerActive = player and player.activeSlots > 0
-  local targetActive = target and target.activeSlots > 0
+  local activeUnits = {}
+  for _, runtime in ipairs(runtimes) do
+    local unit = runtime.unit
+    if runtime.activeSlots > 0 and not activeUnits[unit] then
+      activeUnits[unit] = true
+      activeUnits[#activeUnits + 1] = unit
+    end
+  end
 
-  if playerActive then
+  if activeUnits.player then
     refreshFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
   else
     refreshFrame:UnregisterEvent("PLAYER_ENTERING_WORLD")
   end
 
-  if targetActive then
+  if activeUnits.target then
     refreshFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
   else
     refreshFrame:UnregisterEvent("PLAYER_TARGET_CHANGED")
   end
 
-  if playerActive and targetActive then
-    refreshFrame:RegisterUnitEvent("UNIT_TARGETABLE_CHANGED", "player", "target")
-  elseif playerActive then
-    refreshFrame:RegisterUnitEvent("UNIT_TARGETABLE_CHANGED", "player")
-  elseif targetActive then
-    refreshFrame:RegisterUnitEvent("UNIT_TARGETABLE_CHANGED", "target")
+  if activeUnits[1] then
+    refreshFrame:RegisterUnitEvent("UNIT_TARGETABLE_CHANGED", unpack(activeUnits))
   else
     refreshFrame:UnregisterEvent("UNIT_TARGETABLE_CHANGED")
   end
@@ -65,8 +78,10 @@ local function UpdateUnitRuntime(runtime)
   runtime.container:SetShown(active)
 end
 
-function AuraSlotDriver:CreateSlot(unit, filter, options)
-  local runtime = EnsureUnitRuntime(unit)
+-- Slots share one container per unit. With a host they get their own container inside that frame, so
+-- the host can still fade them while auras are restricted.
+function AuraSlotDriver:CreateSlot(unit, filter, options, host)
+  local runtime = EnsureUnitRuntime(unit, host)
   sequence = sequence + 1
 
   local key = "pui_shared_aura_slot_" .. tostring(sequence)
@@ -77,6 +92,7 @@ function AuraSlotDriver:CreateSlot(unit, filter, options)
     runtime = runtime,
     container = runtime.container,
     unit = unit,
+    host = host,
     key = key,
     slot = slot,
     filter = filter,
@@ -124,9 +140,10 @@ function AuraSlotDriver:SetSlotActive(handle, active)
 end
 
 function AuraSlotDriver:RefreshUnit(unit)
-  local runtime = unitRuntimes[unit]
-  if runtime and runtime.activeSlots > 0 then
-    runtime.container:UpdateAllAuras()
+  for _, runtime in ipairs(runtimes) do
+    if runtime.unit == unit and runtime.activeSlots > 0 then
+      runtime.container:UpdateAllAuras()
+    end
   end
 end
 

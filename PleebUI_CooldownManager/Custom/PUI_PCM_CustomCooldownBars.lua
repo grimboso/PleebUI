@@ -1,321 +1,265 @@
-
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
-
-
 
 local _G = _G
 local UIParent = _G.UIParent
 local InCombatLockdown = _G.InCombatLockdown
 local CreateFrame = _G.CreateFrame
 local C_Spell = _G.C_Spell
+local issecretvalue = _G.issecretvalue
+local ipairs = _G.ipairs
+local pairs = _G.pairs
+local tostring = _G.tostring
+local type = _G.type
 local PCMRuntime = ns.PCMRuntime
-local FrameUtil = ns.FrameUtil
 local BarWidget = ns.BarWidget
 local Presentation = ns.Presentation
 local PCMPresentation = ns.PCMPresentation
+local CustomBars = ns.PCMCustomBars
 local CustomIcons = ns.PCMCustomIcons
 local Pixel = ns.Pixel
 local Round = Pixel.Round
-local Clamp = ns.Util.Clamp
 local UnpackColor = ns.Util.UnpackColor
+
+local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8x8"
 local DEFAULT_BAR_COLOR = { 0.28, 0.67, 0.95, 1 }
-local _SB_RebuildAll
-local _SB_ApplyVisibility
-local _SB_PlayerInCombat = InCombatLockdown()
-local _SB_RuntimeEnabled = false
-local _SB_UpdateQueued = false
-local _SB_UpdateFrame = CreateFrame("Frame")
-_SB_UpdateFrame:Hide()
-local _SB_SpellAvailability = {}
+local INTERPOLATION = Enum.StatusBarInterpolation.None
+local REMAINING_TIME = Enum.StatusBarTimerDirection.RemainingTime
+local BAR_GAP = 6
 
 local Cooldowns = ns.Modules.CooldownManager
-local __PUI_PCM_SpellBars = {
-  bars = {},
-  _cooldownKeys = {},
-}
-
-
-
 local P = select(1, ns.Pleebug:DropIn(Cooldowns, { name = "PCM", bucket = "CustomCooldownBars" }))
 
+local host = {
+  bars = {},
+  keys = {},
+  enabled = false,
+  eventRegistered = false,
+  pendingAvailability = false,
+}
+local updateQueue
 
-function Cooldowns:_SpellBars_OnTalentUpdate(event, unit)
-  if not ns.PCM_IsModuleEnabledFast() then
-    return
+local function _SB_IsLoaded(cfg)
+  if cfg.enabled == false then
+    return false
   end
 
-  if event == "PLAYER_SPECIALIZATION_CHANGED" and unit ~= "player" then
-    return
-  end
-
-  __PUI_PCM_SpellBars.pendingSpecTalentRefresh = true
-end
-
-
-local _PUI_SB_TimerInterpLinear = Enum.StatusBarInterpolation.None
-local _PUI_SB_TimerDirRemaining = Enum.StatusBarTimerDirection.RemainingTime
-
-local function _SB_IsTrackedSpellKnown(cfg)
   local spellID, known = PCMRuntime:ResolveTrackedSpell(Cooldowns.GetTrackedSpellIDForCurrentSpec(cfg))
   return spellID ~= nil and (cfg.forceShow == true or known)
 end
 
-local function _SB_ClearTextDuration(bd)
-  if bd.__puiTextDurationCleared == true then
+local function _SB_ClearText(bar)
+  if bar.textShown == false then
     return
   end
 
-  bd.durationBinding:Disable()
-  bd.text:SetText("")
-  bd.text:Hide()
-  bd.__puiTextDurationCleared = true
+  bar.textShown = false
+  bar.durationBinding:Disable()
+  bar.text:SetText("")
+  bar.text:Hide()
 end
 
-local function _SB_ApplyTextDuration(bd, duration)
-  bd.durationBinding:SetDuration(duration)
-  if bd.__puiTextDurationCleared ~= false then
-    bd.durationBinding:Enable()
-    bd.text:Show()
-    bd.__puiTextDurationCleared = false
+local function _SB_ApplyText(bar, duration)
+  bar.durationBinding:SetDuration(duration)
+  if bar.textShown ~= true then
+    bar.textShown = true
+    bar.durationBinding:Enable()
+    bar.text:Show()
   end
-  bd.durationBinding:UpdateFontString()
+  bar.durationBinding:UpdateFontString()
 end
 
-local function _SB_EnsureBarFrame(id)
-  local bars = __PUI_PCM_SpellBars.bars
-  local bd = bars[id]
-  if bd then
-    return bd
+local function _SB_SetFillDesaturated(bar, desaturated)
+  bar.cooldownBar:GetStatusBarTexture():SetDesaturated(desaturated)
+  bar.readyBar:GetStatusBarTexture():SetDesaturated(desaturated)
+end
+
+-- The spell can become ready without a cooldown event, so a hidden timer reports the end.
+local function _SB_OnCooldownDone(cooldown)
+  local bar = cooldown.customBar
+  if bar.enabled and bar.lastActive == true and bar.eventActive ~= true then
+    bar.eventActive = false
+    updateQueue:Add(bar, true)
+  end
+end
+
+local function _SB_EnsureBar(id)
+  local bar = host.bars[id]
+  if bar then
+    return bar
   end
 
-  local safeId = tostring(id):gsub("[^%w]", "_")
-  local name = "PleebUI_PCM_SpellBar_" .. safeId
-
-  bd = Presentation.Create("PCMBar", UIParent, {
-    name = name,
+  local idText = tostring(id)
+  bar = Presentation.Create("PCMBar", UIParent, {
+    name = "PleebUI_PCM_SpellBar_" .. idText:gsub("[^%w]", "_"),
     kind = "cooldown",
   })
-  bars[id] = bd
+  host.bars[id] = bar
 
-  bd.id = id
-  bd.customIconKey = "cooldown:" .. tostring(id)
-  bd.frame.__puiSpellBarBD = bd
-  bd.status:Show()
-  bd.durationBinding = BarWidget.CreateDurationBinding(bd.valueText)
-  bd.readyBar = CreateFrame("StatusBar", nil, bd.barFrame)
-  bd.readyBar:SetAllPoints(bd.cooldownBar)
-  bd.readyBar:SetFrameStrata(bd.cooldownBar:GetFrameStrata())
-  bd.readyBar:SetFrameLevel(bd.cooldownBar:GetFrameLevel())
-  Pixel.SetStatusBarTexture(bd.readyBar, BarWidget.ResolveStatusBarTexture("Pleebar"))
-  bd.readyBar:SetMinMaxValues(0, 1)
-  bd.readyBar:SetValue(1)
-  bd.cooldownBar:SetFrameLevel(bd.cooldownBar:GetFrameLevel() + 1)
+  bar.id = id
+  bar.trackerKey = "cooldown:" .. idText
+  bar.stateGlowKey = "cooldown-state:" .. idText
+  bar.SetFillDesaturated = _SB_SetFillDesaturated
+  bar.durationBinding = BarWidget.CreateDurationBinding(bar.valueText)
 
-  return bd
+  local fillClip = CreateFrame("Frame", nil, bar.barFrame)
+  fillClip:SetAllPoints(bar.cooldownBar)
+  fillClip:SetFrameLevel(bar.cooldownBar:GetFrameLevel())
+  fillClip:SetClipsChildren(true)
+  bar.fillClip = fillClip
+
+  bar.readyBar = CreateFrame("StatusBar", nil, fillClip)
+  bar.readyBar:SetFrameLevel(bar.cooldownBar:GetFrameLevel())
+  Pixel.SetStatusBarTexture(bar.readyBar, WHITE_TEXTURE)
+  bar.readyBar:SetMinMaxValues(0, 1)
+  bar.readyBar:SetValue(1)
+
+  if ns.Client.IsRetail122 then
+    bar.readyMask = fillClip:CreateMaskTexture()
+    Pixel.SetTexture(bar.readyMask, WHITE_TEXTURE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    bar.readyMask:SetAllPoints(fillClip)
+  end
+
+  -- Parented to UIParent because a hidden timer does not run, and the bar can be hidden.
+  local expiry = CreateFrame("Cooldown", nil, UIParent, "CooldownFrameTemplate")
+  expiry:SetSize(1, 1)
+  expiry:SetPoint("CENTER")
+  expiry:SetDrawSwipe(false)
+  expiry:SetDrawEdge(false)
+  expiry:SetDrawBling(false)
+  expiry:SetHideCountdownNumbers(true)
+  expiry:EnableMouse(false)
+  expiry.customBar = bar
+  expiry:SetScript("OnCooldownDone", _SB_OnCooldownDone)
+  bar.expiry = expiry
+
+  return bar
 end
 
-
-local function _SB_ApplyAnchor(f, cfg, defaultY)
+local function _SB_ApplyAnchor(bar, cfg)
   local pos = cfg.pos
-
-  -- Pixel-snap anchors for crisp borders.
-  f:ClearAllPoints()
+  bar.frame:ClearAllPoints()
   if pos then
-    f:SetPoint(pos.point, UIParent, pos.relPoint, Round(pos.x), Round(pos.y))
+    bar.frame:SetPoint(pos.point, UIParent, pos.relPoint, Round(pos.x), Round(pos.y))
   else
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, Round(defaultY))
+    bar.frame:SetPoint("CENTER", UIParent, "CENTER", 0, Round(bar.defaultY))
   end
 end
 
-local function _SB_SaveAnchor(f, cfg)
-  local x, y = FrameUtil.GetMoverOffsets(f)
+local moverAdapter = {
+  moverPrefix = "PCM_SpellBar_",
+  optionsPrefix = "spell:",
+  groupKey = "cooldownBars",
+  groupLabel = "Custom Cooldown Bars",
+  quickSettingsDescription = "Live cooldown bar settings.",
+  textureKeys = { "texture" },
+  borderColorKey = "borderColor",
+  backgroundColorKey = "backgroundColor",
+  widthMin = 80,
+  heightMin = 6,
+  heightMax = 40,
+  borderMax = 6,
+  fontMin = 8,
+  fontMax = 28,
+}
 
+function moverAdapter.GetFontSizeKey()
+  return "fontSize"
+end
+
+function moverAdapter.GetBorderSize(cfg)
+  return cfg.borderSize
+end
+
+function moverAdapter.SetBorderSize(cfg, size)
+  cfg.borderSize = size
+end
+
+function moverAdapter.GetFrame(id)
+  return host.bars[id] and host.bars[id].frame
+end
+
+function moverAdapter.IsShown(id)
+  local bar = host.bars[id]
+  return bar ~= nil and bar.enabled == true and bar.cfg.presentation == "BAR"
+end
+
+function moverAdapter.SavePosition(id, cfg, x, y)
   cfg.pos = cfg.pos or {}
   cfg.pos.point = "CENTER"
   cfg.pos.rel = "UIParent"
   cfg.pos.relPoint = "CENTER"
-  cfg.pos.x = Round(x)
-  cfg.pos.y = Round(y)
+  cfg.pos.x = x
+  cfg.pos.y = y
+  _SB_ApplyAnchor(host.bars[id], cfg)
 end
 
-local function _SB_RegisterMover(id, f, cfg)
-  local key = "PCM_SpellBar_" .. tostring(id)
-
-  local function SavePosition(frame)
-    _SB_SaveAnchor(frame, cfg)
-    _SB_ApplyAnchor(f, cfg)
-  end
-
-  local moverOpts = {
-    moduleKey = "pcm",
-    moduleLabel = "Cooldown Manager",
-    groupKey = "cooldownBars",
-    groupLabel = "Custom Cooldown Bars",
-    label = Cooldowns.GetCustomBarDisplayName(cfg),
-    optionsString = "CooldownManager,customTrackers,spell:" .. tostring(id),
-    useOverlayDrag = true,
-    liveFrame = function()
-      return f
-    end,
-    shouldShow = function()
-      return cfg.enabled ~= false
-        and cfg.presentation == "BAR"
-        and f.__puiSpellBarBD.__puiSBRuntimeEnabled == true
-    end,
-    savePosition = SavePosition,
-    onDragStop = function()
-      FrameUtil:RefreshGhostMover(key)
-    end,
-    quickSettings = function()
-      local function Refresh(flags)
-        Cooldowns:SpellBars_RefreshBar(id, flags)
-        FrameUtil:RefreshGhostMover(key)
-        FrameUtil.RefreshSmartSnapState(key)
-      end
-
-      return {
-        ownerKey = key,
-        title = Cooldowns.GetCustomBarDisplayName(cfg),
-        description = "Live cooldown bar settings.",
-        controls = {
-          {
-            type = "slider",
-            label = "Width",
-            min = 80,
-            max = 600,
-            step = 1,
-            commitOnRelease = true,
-            get = function() return cfg.width end,
-            set = function(value)
-              cfg.width = Round(value)
-              Refresh({ presentation = true, layout = true })
-            end,
-          },
-          {
-            type = "slider",
-            label = "Height",
-            min = 6,
-            max = 40,
-            step = 1,
-            get = function() return cfg.height end,
-            set = function(value)
-              cfg.height = Round(value)
-              Refresh({ presentation = true, layout = true })
-            end,
-          },
-          {
-            type = "statusbar",
-            label = "Texture",
-            values = ns.OptionsUtil.BuildStatusbarValues(false),
-            get = function() return cfg.texture end,
-            set = function(value)
-              cfg.texture = value
-              Refresh({ presentation = true })
-            end,
-          },
-          {
-            type = "slider",
-            label = "Border size",
-            min = 0,
-            max = 8,
-            step = 1,
-            get = function() return cfg.borderSize end,
-            set = function(value)
-              cfg.borderSize = Round(value)
-              Refresh({ presentation = true })
-            end,
-          },
-          {
-            type = "slider",
-            label = "Font size",
-            min = 8,
-            max = 28,
-            step = 1,
-            get = function() return cfg.fontSize end,
-            set = function(value)
-              cfg.fontSize = Round(value)
-              Refresh({ presentation = true })
-            end,
-          },
-        },
-      }
-    end,
-    smartSnap = {
-      family = "combatBars",
-      syncAxis = "WIDTH",
-      syncWidthMin = 80,
-      syncWidthMax = 600,
-      getSyncWidth = function()
-        return cfg.width
-      end,
-      applySyncWidth = function(width)
-        cfg.width = Round(width)
-        Cooldowns:SpellBars_RefreshBar(id, { presentation = true, layout = true })
-        FrameUtil:RefreshGhostMover(key)
-      end,
-      getDesign = function()
-        return {
-          texture = cfg.texture,
-          borderSize = cfg.borderSize,
-          borderColor = ns.Util.CopyValue(cfg.borderColor),
-          backgroundColor = ns.Util.CopyValue(cfg.backgroundColor),
-        }
-      end,
-      applyDesign = function(design)
-        if design.texture ~= nil then
-          cfg.texture = design.texture
-        end
-        if design.borderSize ~= nil then cfg.borderSize = Round(design.borderSize) end
-        if design.borderColor then cfg.borderColor = ns.Util.CopyColor(design.borderColor) end
-        if design.backgroundColor then cfg.backgroundColor = ns.Util.CopyColor(design.backgroundColor) end
-        Cooldowns:SpellBars_RefreshBar(id, { presentation = true })
-        FrameUtil:RefreshGhostMover(key)
-      end,
-    },
-  }
-
-  FrameUtil:EnsureGhostMover(key, moverOpts)
+function moverAdapter.ResetPosition(id, cfg)
+  cfg.pos = nil
+  Cooldowns:SpellBars_RefreshBar(id, { layout = true })
 end
 
-local function _SB_ApplyBarModeAppearance(bd, cfg)
-  local bar = bd.cooldownBar
-  local readyBar = bd.readyBar
+function moverAdapter.Refresh(id, flags)
+  Cooldowns:SpellBars_RefreshBar(id, flags)
+end
+
+-- In fill mode the timer bar is invisible. Its edge pulls the full-size colored bar into view,
+-- so the background keeps its own opacity.
+local function _SB_LayoutFill(bar, cfg, color)
+  local timerBar = bar.cooldownBar
+  local readyBar = bar.readyBar
   local texture = BarWidget.ResolveStatusBarTexture(cfg.texture)
-  local barR, barG, barB, barA = UnpackColor(cfg.barColor, DEFAULT_BAR_COLOR)
-  local bgR, bgG, bgB = UnpackColor(cfg.backgroundColor)
+  local r, g, b, a = UnpackColor(color, DEFAULT_BAR_COLOR)
   local vertical = cfg.orientation == "vertical"
-  local reverseFill = vertical and cfg.fillDirection ~= "UP"
-    or not vertical and cfg.fillDirection == "LEFT"
-
-  Pixel.SetStatusBarTexture(readyBar, texture)
-  readyBar:SetStatusBarColor(barR, barG, barB, barA)
-  readyBar:SetMinMaxValues(0, 1)
-  readyBar:SetValue(1)
+  local reverseFill = timerBar:GetReverseFill()
 
   if cfg.direction == "drain" then
-    readyBar:Hide()
-    Pixel.SetStatusBarTexture(bar, texture)
-    bar:SetStatusBarColor(barR, barG, barB, barA)
-    bar:SetReverseFill(reverseFill)
-  else
-    readyBar:Show()
-    Pixel.SetStatusBarTexture(bar, "Interface\\Buttons\\WHITE8x8")
-    bar:SetStatusBarColor(bgR, bgG, bgB, 1)
-    bar:SetReverseFill(not reverseFill)
+    bar.fillClip:Hide()
+    Pixel.SetStatusBarTexture(timerBar, texture)
+    timerBar:SetStatusBarColor(r, g, b, a)
+    return
   end
+
+  Pixel.SetStatusBarTexture(timerBar, WHITE_TEXTURE)
+  timerBar:SetStatusBarColor(1, 1, 1, 0)
+  timerBar:SetReverseFill(not reverseFill)
+
+  if bar.maskedTexture then
+    bar.maskedTexture:RemoveMaskTexture(bar.readyMask)
+  end
+  Pixel.SetStatusBarTexture(readyBar, texture)
+  if bar.readyMask then
+    bar.maskedTexture = readyBar:GetStatusBarTexture()
+    bar.maskedTexture:AddMaskTexture(bar.readyMask)
+  end
+  readyBar:SetStatusBarColor(r, g, b, a)
+  readyBar:SetOrientation(vertical and "VERTICAL" or "HORIZONTAL")
+  readyBar:SetSize(bar.contentWidth, bar.contentHeight)
+
+  local edge = timerBar:GetStatusBarTexture()
+  readyBar:ClearAllPoints()
+  if vertical then
+    if reverseFill then
+      readyBar:SetPoint("BOTTOMLEFT", edge, "TOPLEFT", 0, 0)
+    else
+      readyBar:SetPoint("TOPLEFT", edge, "BOTTOMLEFT", 0, 0)
+    end
+  elseif reverseFill then
+    readyBar:SetPoint("TOPLEFT", edge, "TOPRIGHT", 0, 0)
+  else
+    readyBar:SetPoint("TOPRIGHT", edge, "TOPLEFT", 0, 0)
+  end
+  bar.fillClip:Show()
 end
 
-local function _SB_ApplyPresentation(bd, cfg)
-  local width = cfg.width
-  local height = cfg.height
-
-  Presentation.Apply("PCMBar", bd, {
+local function _SB_ApplyPresentation(bar, cfg)
+  local color = CustomBars.GetBarColor(cfg)
+  Presentation.Apply("PCMBar", bar, {
     config = cfg,
     skipVisibility = true,
-    width = width,
-    height = height,
+    width = cfg.width,
+    height = cfg.height,
     showIcon = cfg.showIcon,
-    iconSize = height,
+    iconSize = cfg.height,
     texture = cfg.texture,
     font = {
       font = cfg.font,
@@ -323,798 +267,447 @@ local function _SB_ApplyPresentation(bd, cfg)
       flags = cfg.fontOutline,
       color = cfg.fontColor,
     },
-    color = cfg.barColor,
+    color = color,
   })
+  _SB_LayoutFill(bar, cfg, color)
 
-  _SB_ApplyBarModeAppearance(bd, cfg)
+  PCMPresentation.ConfigureCustomBarBuffGlow(bar.trackerKey, bar.frame, cfg)
+  bar.iconSpellID = nil
+  CustomBars.InvalidateState(bar)
+end
 
-  PCMPresentation.ConfigureCustomBarBuffGlow(
-    "cooldown:" .. tostring(bd.id),
-    bd.frame,
-    cfg
-  )
+local function _SB_GetFrameHeight(cfg)
+  return cfg.orientation == "vertical" and cfg.width or cfg.height
+end
 
+local function _SB_ApplyVisibility(bar, cfg)
+  local alpha = CustomBars.GetVisibilityAlpha(cfg)
+  bar.visibilityAlpha = alpha
+  if cfg.presentation == "BAR" then
+    PCMPresentation.SetCustomBarBuffGlowContextAlpha(bar.trackerKey, alpha)
+    CustomBars.ApplyState(bar, cfg, nil, alpha)
+  else
+    CustomIcons:RefreshVisibility(bar.trackerKey, CustomBars.inCombat)
+  end
+end
+
+local function _SB_ReleaseSpell(bar)
+  bar.runtimeSpellID = nil
+  bar.previousSpellID = nil
+  bar.eventActive = nil
+  bar.lastActive = nil
+  bar.expiry:Clear()
+  CustomBars.ReleaseState(bar)
+  BarWidget.StopTimerBar(bar.cooldownBar)
+  _SB_ClearText(bar)
+end
+
+local function _SB_UpdateBar(bar, cfg)
   local spellID = PCMRuntime:ResolveTrackedSpell(cfg.trackedSpellID)
-  if cfg.showIcon and spellID and bd.__puiIconSpellID ~= spellID then
-    bd.icon:SetTexture(C_Spell.GetSpellTexture(spellID))
-    bd.__puiIconSpellID = spellID
-  end
-
-  return cfg.orientation == "vertical" and width or height
-end
-
-local function _SB_LayoutOne(bd, cfg, y)
-  local frame = bd.frame
-  local frameHeight = _SB_ApplyPresentation(bd, cfg)
-  local defaultY = y - frameHeight * 0.5
-
-  _SB_ApplyAnchor(frame, cfg, defaultY)
-  _SB_RegisterMover(bd.id, frame, cfg)
-
-  return y - (frameHeight + 6)
-end
-
-local function _SB_ReleaseStateAppearance(bd)
-  PCMPresentation.ReleaseCustomTrackerStateGlow("cooldown-state:" .. tostring(bd.id))
-  bd.__puiStateAppearanceMode = nil
-  bd.__puiStateAlpha = nil
-  bd.__puiStateDesaturated = nil
-  bd.__puiStateGlowStyle = nil
-  bd.__puiStateGlowR = nil
-  bd.__puiStateGlowG = nil
-  bd.__puiStateGlowB = nil
-  bd.__puiStateGlowA = nil
-  bd.__puiStateGlowDesign = nil
-end
-
-local function _SB_ApplyStateAppearance(bd, cfg)
-  if cfg.presentation ~= "BAR" then
-    if bd.__puiStateAppearanceMode ~= cfg.presentation then
-      _SB_ReleaseStateAppearance(bd)
-      bd.__puiStateAppearanceMode = cfg.presentation
-    end
-    return
-  end
-
-  local active = bd.__puiCooldownActive
-  if active == nil then
-    return
-  end
-
-  bd.__puiStateAppearanceMode = "BAR"
-
-  local stateAlpha = active and cfg.onCooldownAlpha or cfg.readyAlpha
-  local alpha = stateAlpha / 100 * bd.__puiVisibilityAlpha
-  if bd.__puiStateAlpha ~= alpha then
-    bd.__puiStateAlpha = alpha
-    bd.frame:SetAlpha(alpha)
-  end
-
-  local desaturated = active and cfg.desaturateCooldown == true
-    or not active and cfg.desaturateReady == true
-  if bd.__puiStateDesaturated ~= desaturated then
-    bd.__puiStateDesaturated = desaturated
-    bd.cooldownBar:GetStatusBarTexture():SetDesaturated(desaturated)
-  end
-
-  local style = alpha > 0 and (active and cfg.cooldownGlowStyle or cfg.readyGlowStyle) or "NONE"
-  local color = active and cfg.cooldownGlowColor or cfg.readyGlowColor
-  local design = cfg.readyGlowDesign
-  if active then design = cfg.cooldownGlowDesign end
-  local r, g, b, a = UnpackColor(color)
-
-  if bd.__puiStateGlowStyle ~= style
-    or bd.__puiStateGlowR ~= r
-    or bd.__puiStateGlowG ~= g
-    or bd.__puiStateGlowB ~= b
-    or bd.__puiStateGlowA ~= a
-    or bd.__puiStateGlowDesign ~= design
-  then
-    bd.__puiStateGlowStyle = style
-    bd.__puiStateGlowR = r
-    bd.__puiStateGlowG = g
-    bd.__puiStateGlowB = b
-    bd.__puiStateGlowA = a
-    bd.__puiStateGlowDesign = design
-    PCMPresentation.ApplyCustomTrackerStateGlow(
-      "cooldown-state:" .. tostring(bd.id),
-      bd.frame,
-      style,
-      color,
-      design
-    )
-  end
-end
-
-local _SB_PendingCooldownActivity = {}
-local _SB_FlushingCooldownActivity = {}
-
-local function _SB_UpdateCooldownBar(bd, cfg)
-  local trackedSpellID = cfg.trackedSpellID
-  local spellID = PCMRuntime:ResolveTrackedSpell(trackedSpellID)
-  if trackedSpellID and not spellID then return end
-
-  if bd.__puiTrackedSpellID ~= spellID then
-    bd.previousRuntimeSpellID = bd.__puiTrackedSpellID
-    bd.__puiTrackedSpellID = spellID
-    __PUI_PCM_SpellBars._cooldownSpellIndexGen = nil
-    bd.__puiIconSpellID = nil
-    bd.__puiCooldownActive = nil
-    bd.__puiPresentationMode = nil
-    bd.__puiTextDurationCleared = nil
-    _SB_ReleaseStateAppearance(bd)
-    BarWidget.StopTimerBar(bd.cooldownBar)
-    _SB_ClearTextDuration(bd)
-  end
-
-  local bar = bd.cooldownBar
-  local barEnabled = cfg.presentation == "BAR"
-
-  if bd.__puiPresentationMode ~= cfg.presentation then
-    bd.__puiPresentationMode = cfg.presentation
-    if barEnabled then
-      bar:SetShown(true)
-      bar:SetMinMaxValues(0, 1)
-      bar:SetAlpha(1)
-      bd.__puiTextDurationCleared = nil
-    else
-      bar:SetShown(false)
-      BarWidget.StopTimerBar(bar)
-      _SB_ClearTextDuration(bd)
-      _SB_ReleaseStateAppearance(bd)
-      bd.__puiStateAppearanceMode = cfg.presentation
-    end
-  end
-
   if not spellID then
-    if barEnabled then
-      BarWidget.StopTimerBar(bar)
-      bar:SetValue(0)
-    end
-    _SB_ClearTextDuration(bd)
-    CustomIcons:Release(bd.customIconKey)
     return
   end
 
-  if bd.__puiIconSpellID ~= spellID then
-    if cfg.showIcon then bd.icon:SetTexture(C_Spell.GetSpellTexture(spellID)) end
-    if not barEnabled then CustomIcons:UpdateSpellIdentity(bd.customIconKey, spellID) end
-    bd.__puiIconSpellID = spellID
+  if bar.runtimeSpellID ~= spellID then
+    local previousSpellID = bar.runtimeSpellID
+    if previousSpellID then
+      _SB_ReleaseSpell(bar)
+    end
+    bar.previousSpellID = previousSpellID
+    bar.runtimeSpellID = spellID
+    bar.iconSpellID = nil
+    host.spellIndex = nil
+  end
+
+  local isBar = cfg.presentation == "BAR"
+  if bar.iconSpellID ~= spellID then
+    bar.iconSpellID = spellID
+    if isBar then
+      bar.icon:SetTexture(C_Spell.GetSpellTexture(spellID))
+    else
+      CustomIcons:UpdateSpellIdentity(bar.trackerKey, spellID)
+    end
   end
 
   local duration = C_Spell.GetSpellCooldownDuration(spellID, true)
   if not duration then
-    bd.__puiCooldownActive = nil
     return
   end
+
   local active = PCMRuntime:GetReadableCooldownActivity(duration)
   if active == nil then
-    active = _SB_FlushingCooldownActivity[spellID]
+    active = bar.eventActive
   end
-  bd.__puiCooldownActive = active
-  if barEnabled then
-    bar:SetTimerDuration(duration, _PUI_SB_TimerInterpLinear, _PUI_SB_TimerDirRemaining)
-    if cfg.showText ~= false then
-      _SB_ApplyTextDuration(bd, duration)
-    else
-      _SB_ClearTextDuration(bd)
-    end
-    _SB_ApplyStateAppearance(bd, cfg)
+  bar.eventActive = nil
+  if active ~= nil then
+    bar.lastActive = active
+  end
+  bar.expiry:SetCooldownFromDurationObject(duration, true)
+
+  if not isBar then
+    CustomIcons:UpdateCooldown(bar.trackerKey, duration, active)
+    return
+  end
+
+  bar.cooldownBar:SetTimerDuration(duration, INTERPOLATION, REMAINING_TIME)
+  if cfg.showText then
+    _SB_ApplyText(bar, duration)
   else
-    CustomIcons:UpdateCooldown(bd.customIconKey, duration, active)
+    _SB_ClearText(bar)
   end
+  CustomBars.ApplyState(bar, cfg, active, bar.visibilityAlpha)
 end
 
+_SB_UpdateBar = P:Def("_SB_UpdateBar", _SB_UpdateBar)
+updateQueue = CustomBars.CreateUpdateQueue(host, _SB_UpdateBar)
 
-
-_SB_ApplyVisibility = function(bd, cfg)
-  local alpha = 1
-  if cfg.hideOutOfCombat == true and not _SB_PlayerInCombat then
-    alpha = Clamp(cfg.outOfCombatAlpha, 0, 100) / 100
-  end
-
-  bd.__puiVisibilityAlpha = alpha
-  if cfg.presentation == "BAR" then
-    PCMPresentation.SetCustomBarBuffGlowContextAlpha(
-      "cooldown:" .. tostring(bd.id),
-      alpha
-    )
-  end
-  _SB_ApplyStateAppearance(bd, cfg)
-  CustomIcons:RefreshVisibility("cooldown:" .. tostring(bd.id), _SB_PlayerInCombat)
+local function _SB_DisableBar(bar)
+  bar.enabled = false
+  updateQueue:Remove(bar)
+  PCMPresentation.DisableCustomBarBuffGlow(bar.trackerKey)
+  CustomIcons:Release(bar.trackerKey)
+  _SB_ReleaseSpell(bar)
+  bar.frame:Hide()
 end
 
-local function _SB_UpdateVisibilityAll()
-  for _, bd in pairs(__PUI_PCM_SpellBars.bars) do
-    if bd.__puiSBRuntimeEnabled then
-      bd.frame:SetShown(bd.cfg.presentation == "BAR")
-      _SB_ApplyVisibility(bd, bd.cfg)
-    else
-      bd.frame:Hide()
+local function _SB_ConfigureIcon(bar, cfg, index)
+  local spellID = PCMRuntime:ResolveTrackedSpell(cfg.trackedSpellID)
+  CustomIcons:Configure(bar.trackerKey, cfg, {
+    kind = "cooldown",
+    label = Cooldowns.GetCustomBarDisplayName(cfg) .. " icon",
+    optionsString = "CooldownManager,customTrackers,spell:" .. tostring(bar.id),
+    moverKey = "PCM_CustomCooldownIcon_" .. tostring(bar.id),
+    defaultY = 120 - ((index - 1) * 50),
+    spellID = spellID,
+    texture = C_Spell.GetSpellTexture(spellID),
+    inCombat = CustomBars.inCombat,
+  })
+end
+
+local function _SB_ApplyBar(bar, cfg, index)
+  local isBar = cfg.presentation == "BAR"
+  if isBar then
+    CustomIcons:Release(bar.trackerKey)
+    bar.visibilityAlpha = CustomBars.GetVisibilityAlpha(cfg)
+    _SB_ApplyPresentation(bar, cfg)
+    _SB_ApplyAnchor(bar, cfg)
+    CustomBars.RegisterMover(moverAdapter, bar.id, cfg)
+  else
+    CustomBars.UnregisterMover(moverAdapter, bar.id)
+    PCMPresentation.DisableCustomBarBuffGlow(bar.trackerKey)
+    _SB_ReleaseSpell(bar)
+    _SB_ConfigureIcon(bar, cfg, index)
+  end
+
+  bar.frame:SetShown(isBar)
+  _SB_UpdateBar(bar, cfg)
+  _SB_ApplyVisibility(bar, cfg)
+end
+
+-- Bars without a saved position stack up below the screen center.
+local function _SB_UpdateDefaultPositions()
+  local y = 0
+  for _, key in ipairs(host.keys) do
+    local bar = host.bars[key]
+    local cfg = bar.cfg
+    if cfg.presentation == "BAR" then
+      local height = _SB_GetFrameHeight(cfg)
+      local defaultY = y - height * 0.5
+      y = y - (height + BAR_GAP)
+      if bar.defaultY ~= defaultY then
+        bar.defaultY = defaultY
+        if not cfg.pos and bar.frame:IsShown() then
+          _SB_ApplyAnchor(bar, cfg)
+          CustomBars.RefreshMover(moverAdapter, bar.id)
+        end
+      end
     end
   end
 end
 
-_SB_RebuildAll = function()
-  wipe(_SB_SpellAvailability)
+local function _SB_SetCooldownEventRegistered(enabled)
+  if host.eventRegistered == enabled then
+    return
+  end
+
+  host.eventRegistered = enabled
+  if enabled then
+    Cooldowns:RegisterEvent("SPELL_UPDATE_COOLDOWN", "_SpellBars_OnSpellUpdate")
+  else
+    Cooldowns:UnregisterEvent("SPELL_UPDATE_COOLDOWN")
+  end
+end
+
+-- Without force, only bars whose settings table, spell, view or position in the list changed
+-- are built again.
+local function _SB_BuildBars(force)
   if InCombatLockdown() then
-    __PUI_PCM_SpellBars.pendingSpecTalentRefresh = true
+    host.pendingAvailability = true
   end
 
   local root = Cooldowns.GetSpellBarsDB()
-  local bars = __PUI_PCM_SpellBars.bars
-
-  __PUI_PCM_SpellBars._cfgGen = (__PUI_PCM_SpellBars._cfgGen or 0) + 1
-
-  local sortedKeys = {}
   for key, cfg in pairs(root) do
     Cooldowns.NormalizeSpellBarEntry(cfg, key)
-    sortedKeys[#sortedKeys + 1] = key
   end
 
-  table.sort(sortedKeys, function(a, b)
-    local la, lb = root[a].label, root[b].label
-    if la == lb then
-      return tostring(a) < tostring(b)
-    end
-    return la < lb
-  end)
-
-  local activeSet = {}
-  local cooldownKeys = {}
-
-  local y = 0
-  for i = 1, #sortedKeys do
-    local key = sortedKeys[i]
+  local keys, active, changed = {}, {}, {}
+  for index, key in ipairs(CustomBars.GetSortedKeys(root)) do
     local cfg = root[key]
-    local available = false
-
-    if cfg.enabled ~= false then
-      available = _SB_IsTrackedSpellKnown(cfg)
-      _SB_SpellAvailability[key] = {
-        cfg = cfg,
-        spellID = cfg.trackedSpellID,
-        available = available,
-      }
-    end
-
-    if available then
-      local bd = _SB_EnsureBarFrame(key)
-      bd.cfg = cfg
-      bd.__puiSBRuntimeEnabled = true
-
-      if cfg.presentation == "BUTTON" then
-        FrameUtil:UnregisterMover("PCM_SpellBar_" .. tostring(bd.id))
-        CustomIcons:Configure("cooldown:" .. tostring(bd.id), cfg, {
-          kind = "cooldown",
-          label = Cooldowns.GetCustomBarDisplayName(cfg) .. " icon",
-          optionsString = "CooldownManager,customTrackers,spell:" .. tostring(bd.id),
-          moverKey = "PCM_CustomCooldownIcon_" .. tostring(bd.id),
-          defaultY = 120 - ((i - 1) * 50),
-          spellID = PCMRuntime:ResolveTrackedSpell(cfg.trackedSpellID),
-          texture = C_Spell.GetSpellTexture((PCMRuntime:ResolveTrackedSpell(cfg.trackedSpellID))),
-          inCombat = _SB_PlayerInCombat,
-        })
-      else
-        CustomIcons:Release("cooldown:" .. tostring(bd.id))
+    if _SB_IsLoaded(cfg) then
+      local bar = _SB_EnsureBar(key)
+      if force
+        or bar.enabled ~= true
+        or bar.cfg ~= cfg
+        or bar.builtSpellID ~= cfg.trackedSpellID
+        or bar.builtPresentation ~= cfg.presentation
+        or bar.builtIndex ~= index
+      then
+        changed[key] = index
       end
 
-      activeSet[key] = true
-      cooldownKeys[#cooldownKeys + 1] = key
-
-      local isBar = cfg.presentation == "BAR"
-      bd.frame:SetShown(isBar)
-      _SB_ApplyVisibility(bd, cfg)
-
-      if isBar then
-        y = _SB_LayoutOne(bd, cfg, y)
-      end
-
-      bd.cooldownBar:SetShown(isBar)
-      _SB_UpdateCooldownBar(bd, cfg)
+      bar.cfg = cfg
+      bar.enabled = true
+      bar.builtSpellID = cfg.trackedSpellID
+      bar.builtPresentation = cfg.presentation
+      bar.builtIndex = index
+      active[key] = true
+      keys[#keys + 1] = key
     end
   end
 
-  __PUI_PCM_SpellBars._cooldownKeys = cooldownKeys
-  __PUI_PCM_SpellBars.activeSpecID = Cooldowns:GetCurrentSpecializationID()
+  host.keys = keys
+  host.spellIndex = nil
 
-  for key, bd in pairs(bars) do
-    if not activeSet[key] then
-      PCMPresentation.DisableCustomBarBuffGlow("cooldown:" .. tostring(bd.id))
-      _SB_ReleaseStateAppearance(bd)
-      CustomIcons:Release("cooldown:" .. tostring(bd.id))
-      bd.__puiSBRuntimeEnabled = false
-      bd.cfg = nil
-      _SB_ClearTextDuration(bd)
-      BarWidget.StopTimerBar(bd.cooldownBar)
-
-      bd.cooldownBar:Hide()
-      bd.icon:Hide()
-      bd.iconFrame:Hide()
-      bd.frame:Hide()
-
-      FrameUtil:RefreshGhostMover("PCM_SpellBar_" .. tostring(bd.id))
-    end
-  end
-end
-
-local function _SB_HandleVisibilityCombatEvent(event)
-  if event == "PLAYER_REGEN_DISABLED" then
-    _SB_PlayerInCombat = true
-  elseif event == "PLAYER_REGEN_ENABLED" then
-    _SB_PlayerInCombat = false
-  else
-    return
-  end
-
-  _SB_UpdateVisibilityAll()
-end
-
-function Cooldowns:_SpellBars_OnVisibilityEvent(event)
-  if not ns.PCM_IsModuleEnabledFast() then
-    return
-  end
-
-  _SB_HandleVisibilityCombatEvent(event)
-end
-
-local _SB_DirtyCooldownSpellIDs = {}
-local _SB_DirtyCooldownFlush = {}
-local _SB_FullCooldownUpdate = false
-
-local function _SB_IndexSpell(spellIndex, spellID, bd)
-  local bucket = spellIndex[spellID]
-  if not bucket then
-    bucket = {}
-    spellIndex[spellID] = bucket
-  end
-  bucket[bd] = true
-end
-
-local function _SB_GetCooldownSpellIndex()
-  local host = __PUI_PCM_SpellBars
-  local spellIndex = host._cooldownSpellIndex
-  if spellIndex and host._cooldownSpellIndexGen == host._cfgGen then
-    return spellIndex
-  end
-
-  spellIndex = {}
-
-  for _, key in ipairs(host._cooldownKeys) do
-    local bd = host.bars[key]
-    local trackedSpellID = bd.cfg.trackedSpellID
-
-    if trackedSpellID then
-      for _, spellID in pairs({ trackedSpellID, bd.__puiTrackedSpellID, bd.previousRuntimeSpellID }) do
-        _SB_IndexSpell(spellIndex, spellID, bd)
-        local baseSpellID = C_Spell.GetBaseSpell(spellID)
-        if not issecretvalue(baseSpellID) and type(baseSpellID) == "number" then
-          _SB_IndexSpell(spellIndex, baseSpellID, bd)
-        end
-      end
+  local anyChange = false
+  for key, bar in pairs(host.bars) do
+    if not active[key] and bar.enabled then
+      anyChange = true
+      _SB_DisableBar(bar)
+      CustomBars.RefreshMover(moverAdapter, bar.id)
     end
   end
 
-  host._cooldownSpellIndex = spellIndex
-  host._cooldownSpellIndexGen = host._cfgGen
-  return spellIndex
-end
-
-local function _SB_UpdateCooldownBarsAll(dirtySpellIDs, updateAll)
-  local host = __PUI_PCM_SpellBars
-  if updateAll then
-    for _, key in ipairs(host._cooldownKeys) do
-      local bd = host.bars[key]
-      _SB_UpdateCooldownBar(bd, bd.cfg)
-    end
-    return
-  end
-
-  local spellIndex = _SB_GetCooldownSpellIndex()
-  local seen = host._cooldownDispatchSeen
-  if not seen then
-    seen = {}
-    host._cooldownDispatchSeen = seen
-  else
-    for bd in pairs(seen) do
-      seen[bd] = nil
+  _SB_UpdateDefaultPositions()
+  for _, key in ipairs(keys) do
+    local index = changed[key]
+    if index then
+      anyChange = true
+      _SB_ApplyBar(host.bars[key], root[key], index)
     end
   end
 
-  for spellID in pairs(dirtySpellIDs) do
-    local bucket = spellIndex[spellID]
-    if bucket then
-      for bd in pairs(bucket) do
-        if not seen[bd] then
-          seen[bd] = true
-          _SB_UpdateCooldownBar(bd, bd.cfg)
-        end
-      end
-    end
+  updateQueue:AddAll()
+  _SB_SetCooldownEventRegistered(host.enabled and #keys > 0)
+  if anyChange or force then
+    ns.Modules.PCM_BB:QueueViewerHiddenState()
   end
 end
 
-local function _SB_HasActiveCooldownPresentations()
-  return #__PUI_PCM_SpellBars._cooldownKeys > 0
-end
-
-local function _SB_CaptureCooldownActivity(bd)
-  local runtimeSpellID = bd.__puiTrackedSpellID
-  if not runtimeSpellID then return end
-
-  -- isOnGCD is reliable only during SPELL_UPDATE_COOLDOWN. Keep only the public state for this flush.
-  local info = C_Spell.GetSpellCooldown(runtimeSpellID)
+local function _SB_CaptureActivity(bar)
+  -- isOnGCD is only reliable during SPELL_UPDATE_COOLDOWN, so the state is stored for the next update.
+  local info = C_Spell.GetSpellCooldown(bar.runtimeSpellID)
   if info and info.isOnGCD ~= nil then
-    _SB_PendingCooldownActivity[runtimeSpellID] = info.isActive and not info.isOnGCD
+    bar.eventActive = info.isActive and not info.isOnGCD
   else
-    _SB_PendingCooldownActivity[runtimeSpellID] = nil
+    bar.eventActive = nil
   end
 end
 
-local function _SB_CaptureCooldownEvent(spellID, baseSpellID)
+local function _SB_CaptureAndQueue(bars)
+  for bar in pairs(bars) do
+    _SB_CaptureActivity(bar)
+    updateQueue:Add(bar, true)
+  end
+end
+
+function Cooldowns:_SpellBars_OnSpellUpdate(_, spellID, baseSpellID)
   if issecretvalue(spellID) or type(spellID) ~= "number" then
-    local host = __PUI_PCM_SpellBars
-    for _, key in ipairs(host._cooldownKeys) do
-      _SB_CaptureCooldownActivity(host.bars[key])
+    for _, key in ipairs(host.keys) do
+      _SB_CaptureActivity(host.bars[key])
     end
-    return true
+    updateQueue:AddAll()
+    return
   end
 
-  local spellIndex = _SB_GetCooldownSpellIndex()
-  local direct = spellIndex[spellID]
-  local base = not issecretvalue(baseSpellID) and type(baseSpellID) == "number"
-    and baseSpellID ~= spellID and spellIndex[baseSpellID]
-  if direct then
-    for bd in pairs(direct) do
-      _SB_CaptureCooldownActivity(bd)
-    end
+  local bars = CustomBars.GetBarsForSpell(host, spellID)
+  if bars then
+    _SB_CaptureAndQueue(bars)
   end
-  if base then
-    for bd in pairs(base) do
-      if not direct or not direct[bd] then
-        _SB_CaptureCooldownActivity(bd)
-      end
+  if not issecretvalue(baseSpellID) and type(baseSpellID) == "number" and baseSpellID ~= spellID then
+    bars = CustomBars.GetBarsForSpell(host, baseSpellID)
+    if bars then
+      _SB_CaptureAndQueue(bars)
     end
   end
-  return direct or base
-end
-
-local function _SB_SetCooldownEventRegistered(self, enabled)
-  if enabled then
-    if self.__puiSB_CooldownEventRegistered then
-      return
-    end
-
-    self.__puiSB_CooldownEventRegistered = true
-    self:RegisterEvent("SPELL_UPDATE_COOLDOWN", "_SpellBars_OnSpellUpdate")
-    return
-  end
-
-  if not self.__puiSB_CooldownEventRegistered then
-    return
-  end
-
-  self.__puiSB_CooldownEventRegistered = false
-  self:UnregisterEvent("SPELL_UPDATE_COOLDOWN")
-end
-
-local function _SB_FlushCooldownUpdate()
-  _SB_UpdateFrame:Hide()
-  _SB_UpdateQueued = false
-
-  local dirtySpellIDs = _SB_DirtyCooldownSpellIDs
-  _SB_DirtyCooldownSpellIDs = _SB_DirtyCooldownFlush
-  _SB_DirtyCooldownFlush = dirtySpellIDs
-  _SB_PendingCooldownActivity, _SB_FlushingCooldownActivity = _SB_FlushingCooldownActivity, _SB_PendingCooldownActivity
-
-  for spellID in pairs(_SB_DirtyCooldownSpellIDs) do
-    _SB_DirtyCooldownSpellIDs[spellID] = nil
-  end
-
-  local updateAll = _SB_FullCooldownUpdate
-  _SB_FullCooldownUpdate = false
-
-  if _SB_RuntimeEnabled and _SB_HasActiveCooldownPresentations() then
-    _SB_UpdateCooldownBarsAll(_SB_DirtyCooldownFlush, updateAll)
-  end
-
-  wipe(_SB_FlushingCooldownActivity)
-  wipe(_SB_DirtyCooldownFlush)
-end
-
-local function _SB_ScheduleCooldownUpdate(spellID, baseSpellID)
-  if not _SB_RuntimeEnabled then
-    return
-  end
-
-  if not issecretvalue(spellID) and type(spellID) == "number" then
-    _SB_DirtyCooldownSpellIDs[spellID] = true
-    if not issecretvalue(baseSpellID) and type(baseSpellID) == "number" then
-      _SB_DirtyCooldownSpellIDs[baseSpellID] = true
-    end
-  else
-    _SB_FullCooldownUpdate = true
-  end
-
-  if _SB_UpdateQueued then
-    return
-  end
-
-  _SB_UpdateQueued = true
-  _SB_UpdateFrame:Show()
-end
-
-_SB_UpdateFrame:SetScript("OnUpdate", _SB_FlushCooldownUpdate)
-
-function Cooldowns:_SpellBars_OnSpellUpdate(event, spellID, baseSpellID)
-  if not _SB_RuntimeEnabled or not _SB_HasActiveCooldownPresentations() then
-    return
-  end
-
-  if _SB_CaptureCooldownEvent(spellID, baseSpellID) then
-    _SB_ScheduleCooldownUpdate(spellID, baseSpellID)
-  end
-end
-
-local function _SB_DeleteRuntimeBar(id)
-  local host = __PUI_PCM_SpellBars
-  local bd = host.bars[id]
-  if not bd then
-    return
-  end
-
-  PCMPresentation.ReleaseCustomBarBuffGlow("cooldown:" .. tostring(bd.id))
-  _SB_ReleaseStateAppearance(bd)
-  bd.cfg = nil
-  _SB_ClearTextDuration(bd)
-  BarWidget.StopTimerBar(bd.cooldownBar)
-
-  bd.cooldownBar:Hide()
-  bd.text:SetText("")
-  bd.text:Hide()
-  bd.icon:Hide()
-  bd.iconFrame:Hide()
-  bd.frame:Hide()
-
-  host.bars[id] = nil
-  tDeleteItem(host._cooldownKeys, id)
 end
 
 function Cooldowns:SpellBars_Rebuild()
-  if not ns.PCM_IsModuleEnabledFast() then
-    self:SpellBars_Disable()
-    return
-  end
-
-  _SB_RebuildAll()
-  _SB_SetCooldownEventRegistered(self, _SB_RuntimeEnabled and _SB_HasActiveCooldownPresentations())
-  ns.Modules.PCM_BB:RefreshViewerHiddenState()
-end
-
-function Cooldowns:SpellBars_RefreshBar(id, flags)
-  if not ns.PCM_IsModuleEnabledFast() or not _SB_RuntimeEnabled then
-    return
-  end
-
-  local host = __PUI_PCM_SpellBars
-  local bars = host.bars
-  local bd = bars[id]
-  if not bd or not bd.__puiSBRuntimeEnabled then
-    return
-  end
-
-  if flags.layout == true then
-    local y = 0
-    for _, key in ipairs(host._cooldownKeys) do
-      local current = bars[key]
-      if current.cfg.presentation == "BAR" then
-        y = _SB_LayoutOne(current, current.cfg, y)
-      else
-        FrameUtil:UnregisterMover("PCM_SpellBar_" .. tostring(current.id))
-      end
-
-      _SB_ApplyVisibility(current, current.cfg)
-      _SB_UpdateCooldownBar(current, current.cfg)
-    end
-    return
-  end
-
-  if flags.presentation == true then
-    _SB_ApplyPresentation(bd, bd.cfg)
-    _SB_UpdateCooldownBar(bd, bd.cfg)
-  end
-  if flags.visibility == true then
-    _SB_ApplyVisibility(bd, bd.cfg)
+  if host.enabled then
+    _SB_BuildBars(true)
   end
 end
 
-function Cooldowns:SpellBars_DeleteBar(id)
-  FrameUtil.ClearSmartSnapForKey("PCM_SpellBar_" .. tostring(id))
-  CustomIcons:Delete("cooldown:" .. tostring(id))
-
-  Cooldowns.GetSpellBarsDB()[id] = nil
-  _SB_DeleteRuntimeBar(id)
-  self:SpellBars_Rebuild()
-end
-
-local function _SB_RefreshSpellAvailability()
-  if InCombatLockdown() or ns.PCM_IsTransitionPending() then
-    __PUI_PCM_SpellBars.pendingSpellAvailabilityRefresh = true
-    return false
-  end
-
-  __PUI_PCM_SpellBars.pendingSpellAvailabilityRefresh = nil
-  for _, entry in pairs(_SB_SpellAvailability) do
-    local available = _SB_IsTrackedSpellKnown(entry.cfg)
-    if available ~= entry.available then
-      Cooldowns:ClearSavedSpellKnownCache()
-      Cooldowns:SpellBars_Rebuild()
+local function _SB_HasBarChange()
+  local root = Cooldowns.GetSpellBarsDB()
+  for _, key in ipairs(host.keys) do
+    if not root[key] then
       return true
     end
   end
-
+  for key, cfg in pairs(root) do
+    local bar = host.bars[key]
+    local built = bar ~= nil
+      and bar.enabled == true
+      and bar.cfg == cfg
+      and bar.builtSpellID == Cooldowns.GetTrackedSpellIDForCurrentSpec(cfg)
+    if built ~= _SB_IsLoaded(cfg) then
+      return true
+    end
+  end
   return false
 end
 
 function Cooldowns:SpellBars_ReconcileAvailability()
-  if not ns.PCM_IsModuleEnabledFast() or not _SB_RuntimeEnabled then
+  if not host.enabled then
     return
   end
 
-  if InCombatLockdown() then
-    __PUI_PCM_SpellBars.pendingSpellAvailabilityRefresh = true
+  if InCombatLockdown() or ns.PCM_IsTransitionPending() then
+    host.pendingAvailability = true
+    updateQueue:AddAll()
     return
   end
 
-  local currentSpecID = self:GetCurrentSpecializationID()
-  if currentSpecID ~= __PUI_PCM_SpellBars.activeSpecID then
-    __PUI_PCM_SpellBars.pendingSpecTalentRefresh = false
-    __PUI_PCM_SpellBars.pendingSpellAvailabilityRefresh = nil
-    Cooldowns:ClearSavedSpellKnownCache()
-    self:SpellBars_Rebuild()
+  host.pendingAvailability = false
+  if _SB_HasBarChange() then
+    _SB_BuildBars(false)
+  else
+    updateQueue:AddAll()
+  end
+end
+
+function Cooldowns:SpellBars_RefreshBar(id, flags)
+  local bar = host.bars[id]
+  if not host.enabled or not bar or not bar.enabled then
     return
   end
 
-  __PUI_PCM_SpellBars.pendingSpecTalentRefresh = false
-  _SB_RefreshSpellAvailability()
+  local cfg = bar.cfg
+  if cfg.presentation ~= "BAR" then
+    _SB_ApplyVisibility(bar, cfg)
+    return
+  end
+
+  if flags.layout then
+    _SB_UpdateDefaultPositions()
+  end
+  if flags.layout or flags.presentation then
+    _SB_ApplyPresentation(bar, cfg)
+    if flags.layout then
+      _SB_ApplyAnchor(bar, cfg)
+      CustomBars.RegisterMover(moverAdapter, id, cfg)
+    end
+    _SB_UpdateBar(bar, cfg)
+  end
+  _SB_ApplyVisibility(bar, cfg)
+end
+
+function Cooldowns:SpellBars_DeleteBar(id)
+  Cooldowns.GetSpellBarsDB()[id] = nil
+
+  local bar = host.bars[id]
+  if bar then
+    if bar.enabled then
+      _SB_DisableBar(bar)
+    end
+    PCMPresentation.ReleaseCustomBarBuffGlow(bar.trackerKey)
+    host.bars[id] = nil
+  end
+  CustomIcons:Delete("cooldown:" .. tostring(id))
+  CustomBars.DeleteMover(moverAdapter, id)
+
+  if host.enabled then
+    _SB_BuildBars(false)
+  end
+  ns.Modules.PCM_BB:QueueViewerHiddenState()
 end
 
 local function _SB_RefreshSpellIcon(baseSpellID)
-  if not _SB_HasActiveCooldownPresentations() then return end
-
   if issecretvalue(baseSpellID) or type(baseSpellID) ~= "number" then
-    for _, key in ipairs(__PUI_PCM_SpellBars._cooldownKeys) do
-      __PUI_PCM_SpellBars.bars[key].__puiIconSpellID = nil
+    for _, key in ipairs(host.keys) do
+      host.bars[key].iconSpellID = nil
     end
-    _SB_ScheduleCooldownUpdate()
+    updateQueue:AddAll()
     return
   end
 
-  local bucket = _SB_GetCooldownSpellIndex()[baseSpellID]
-  if bucket then
-    for bd in pairs(bucket) do
-      bd.__puiIconSpellID = nil
+  local bars = CustomBars.GetBarsForSpell(host, baseSpellID)
+  if bars then
+    for bar in pairs(bars) do
+      bar.iconSpellID = nil
+      updateQueue:Add(bar)
     end
-    _SB_ScheduleCooldownUpdate(baseSpellID)
   end
 end
 
 PCMRuntime:RegisterSubscriber("SpellBars", {
   OnLifecycleEvent = function(event, ...)
-    if not _SB_RuntimeEnabled then
-      return
-    end
-
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
-      Cooldowns:_SpellBars_OnVisibilityEvent(event)
-
-      if event == "PLAYER_REGEN_ENABLED"
-        and __PUI_PCM_SpellBars.pendingSpecTalentRefresh
-        and not ns.PCM_IsTransitionPending()
-      then
-        Cooldowns:SpellBars_ReconcileAvailability()
-      elseif event == "PLAYER_REGEN_ENABLED"
-        and __PUI_PCM_SpellBars.pendingSpellAvailabilityRefresh
-      then
-        _SB_RefreshSpellAvailability()
+      CustomBars.UpdateCombatState(event)
+      for _, key in ipairs(host.keys) do
+        local bar = host.bars[key]
+        _SB_ApplyVisibility(bar, bar.cfg)
       end
-    elseif event == "PLAYER_SPECIALIZATION_CHANGED"
-      or event == "ACTIVE_PLAYER_SPECIALIZATION_CHANGED"
-      or event == "PLAYER_TALENT_UPDATE"
-      or event == "ACTIVE_TALENT_GROUP_CHANGED"
-      or event == "TRAIT_CONFIG_UPDATED"
-    then
-      Cooldowns:_SpellBars_OnTalentUpdate(event, ...)
+      if event == "PLAYER_REGEN_ENABLED" and host.pendingAvailability then
+        Cooldowns:SpellBars_ReconcileAvailability()
+      end
     elseif event == "SPELL_UPDATE_ICON" then
       _SB_RefreshSpellIcon(...)
-    elseif event == "SPELLS_CHANGED" or event == "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED" then
-      for _, key in ipairs(__PUI_PCM_SpellBars._cooldownKeys) do
-        local bd = __PUI_PCM_SpellBars.bars[key]
-        bd.__puiIconSpellID = nil
+    elseif event == "SPELLS_CHANGED" then
+      for _, key in ipairs(host.keys) do
+        host.bars[key].iconSpellID = nil
       end
-      _SB_ScheduleCooldownUpdate()
-      if event == "SPELLS_CHANGED" then _SB_RefreshSpellAvailability() end
+      Cooldowns:SpellBars_ReconcileAvailability()
+    elseif event == "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED" then
+      for _, key in ipairs(host.keys) do
+        host.bars[key].iconSpellID = nil
+      end
+      updateQueue:AddAll()
     end
   end,
 })
 
 function Cooldowns:SpellBars_Enable()
-  if not ns.PCM_IsModuleEnabledFast() then
-    return
-  end
-
-  _SB_RuntimeEnabled = true
+  host.enabled = true
+  CustomBars.inCombat = InCombatLockdown()
   PCMRuntime:SetSubscriberEnabled("SpellBars", true)
-  self:SpellBars_Rebuild()
-
-  _SB_SetCooldownEventRegistered(self, _SB_HasActiveCooldownPresentations())
+  _SB_BuildBars(true)
 end
 
 function Cooldowns:SpellBars_Disable()
-  __PUI_PCM_SpellBars.pendingSpellAvailabilityRefresh = nil
-  __PUI_PCM_SpellBars.pendingSpecTalentRefresh = nil
-  wipe(_SB_SpellAvailability)
-  _SB_RuntimeEnabled = false
-  _SB_UpdateQueued = false
-  _SB_UpdateFrame:Hide()
-  wipe(_SB_DirtyCooldownSpellIDs)
-  wipe(_SB_DirtyCooldownFlush)
-  wipe(_SB_PendingCooldownActivity)
-  wipe(_SB_FlushingCooldownActivity)
-  _SB_FullCooldownUpdate = false
+  host.enabled = false
+  host.pendingAvailability = false
   PCMRuntime:SetSubscriberEnabled("SpellBars", false)
-  _SB_SetCooldownEventRegistered(self, false)
+  _SB_SetCooldownEventRegistered(false)
+  updateQueue:Clear()
 
-  for _, bd in pairs(__PUI_PCM_SpellBars.bars) do
-    PCMPresentation.DisableCustomBarBuffGlow("cooldown:" .. tostring(bd.id))
-    _SB_ReleaseStateAppearance(bd)
-    CustomIcons:Release("cooldown:" .. tostring(bd.id))
-    _SB_ClearTextDuration(bd)
-    BarWidget.StopTimerBar(bd.cooldownBar)
-    bd.frame:Hide()
+  for _, bar in pairs(host.bars) do
+    if bar.enabled then
+      _SB_DisableBar(bar)
+      CustomBars.RefreshMover(moverAdapter, bar.id)
+    end
   end
 end
 
-function Cooldowns:_SpellBars_ApplySettings(flags)
-  if flags.profile == true then
-    Cooldowns:ClearSavedSpellKnownCache()
-  end
-end
-
-
-  Cooldowns._SpellBars_OnTalentUpdate = P:Def('Cooldowns:_SpellBars_OnTalentUpdate', Cooldowns._SpellBars_OnTalentUpdate)
-  _SB_RefreshSpellAvailability = P:Def('_SB_RefreshSpellAvailability', _SB_RefreshSpellAvailability)
-  _SB_IsTrackedSpellKnown = P:Def('_SB_IsTrackedSpellKnown', _SB_IsTrackedSpellKnown)
-  _SB_ClearTextDuration = P:Def('_SB_ClearTextDuration', _SB_ClearTextDuration)
-  _SB_ApplyTextDuration = P:Def('_SB_ApplyTextDuration', _SB_ApplyTextDuration)
-  _SB_EnsureBarFrame = P:Def('_SB_EnsureBarFrame', _SB_EnsureBarFrame)
-  _SB_ApplyAnchor = P:Def('_SB_ApplyAnchor', _SB_ApplyAnchor)
-  _SB_SaveAnchor = P:Def('_SB_SaveAnchor', _SB_SaveAnchor)
-  _SB_RegisterMover = P:Def('_SB_RegisterMover', _SB_RegisterMover)
-  _SB_ApplyBarModeAppearance = P:Def('_SB_ApplyBarModeAppearance', _SB_ApplyBarModeAppearance)
-  _SB_ReleaseStateAppearance = P:Def('_SB_ReleaseStateAppearance', _SB_ReleaseStateAppearance)
-  _SB_ApplyStateAppearance = P:Def('_SB_ApplyStateAppearance', _SB_ApplyStateAppearance)
-  _SB_ApplyPresentation = P:Def('_SB_ApplyPresentation', _SB_ApplyPresentation)
-  _SB_LayoutOne = P:Def('_SB_LayoutOne', _SB_LayoutOne)
-  _SB_UpdateCooldownBar = P:Def('_SB_UpdateCooldownBar', _SB_UpdateCooldownBar)
-  _SB_UpdateVisibilityAll = P:Def('_SB_UpdateVisibilityAll', _SB_UpdateVisibilityAll)
-  _SB_HandleVisibilityCombatEvent = P:Def('_SB_HandleVisibilityCombatEvent', _SB_HandleVisibilityCombatEvent)
-  Cooldowns._SpellBars_OnVisibilityEvent = P:Def('Cooldowns:_SpellBars_OnVisibilityEvent', Cooldowns._SpellBars_OnVisibilityEvent)
-  _SB_RefreshSpellIcon = P:Def('_SB_RefreshSpellIcon', _SB_RefreshSpellIcon)
-  _SB_GetCooldownSpellIndex = P:Def('_SB_GetCooldownSpellIndex', _SB_GetCooldownSpellIndex)
-  _SB_UpdateCooldownBarsAll = P:Def('_SB_UpdateCooldownBarsAll', _SB_UpdateCooldownBarsAll)
-  _SB_HasActiveCooldownPresentations = P:Def('_SB_HasActiveCooldownPresentations', _SB_HasActiveCooldownPresentations)
-  _SB_CaptureCooldownEvent = P:Def('_SB_CaptureCooldownEvent', _SB_CaptureCooldownEvent)
-  _SB_SetCooldownEventRegistered = P:Def('_SB_SetCooldownEventRegistered', _SB_SetCooldownEventRegistered)
-  _SB_ScheduleCooldownUpdate = P:Def('_SB_ScheduleCooldownUpdate', _SB_ScheduleCooldownUpdate)
-  Cooldowns._SpellBars_OnSpellUpdate = P:Def('Cooldowns:_SpellBars_OnSpellUpdate', Cooldowns._SpellBars_OnSpellUpdate)
-  _SB_DeleteRuntimeBar = P:Def('_SB_DeleteRuntimeBar', _SB_DeleteRuntimeBar)
-  Cooldowns.SpellBars_Rebuild = P:Def('Cooldowns:SpellBars_Rebuild', Cooldowns.SpellBars_Rebuild)
-  Cooldowns.SpellBars_RefreshBar = P:Def('Cooldowns:SpellBars_RefreshBar', Cooldowns.SpellBars_RefreshBar)
-  Cooldowns.SpellBars_DeleteBar = P:Def('Cooldowns:SpellBars_DeleteBar', Cooldowns.SpellBars_DeleteBar)
-  Cooldowns.SpellBars_ReconcileAvailability = P:Def('Cooldowns:SpellBars_ReconcileAvailability', Cooldowns.SpellBars_ReconcileAvailability)
-  Cooldowns.SpellBars_Enable = P:Def('Cooldowns:SpellBars_Enable', Cooldowns.SpellBars_Enable)
-  Cooldowns.SpellBars_Disable = P:Def('Cooldowns:SpellBars_Disable', Cooldowns.SpellBars_Disable)
-  Cooldowns._SpellBars_ApplySettings = P:Def('Cooldowns:_SpellBars_ApplySettings', Cooldowns._SpellBars_ApplySettings)
-  _SB_ApplyVisibility = P:Def('_SB_ApplyVisibility', _SB_ApplyVisibility)
-  _SB_RebuildAll = P:Def('_SB_RebuildAll', _SB_RebuildAll)
+_SB_ApplyPresentation = P:Def("_SB_ApplyPresentation", _SB_ApplyPresentation)
+_SB_LayoutFill = P:Def("_SB_LayoutFill", _SB_LayoutFill)
+_SB_ApplyBar = P:Def("_SB_ApplyBar", _SB_ApplyBar)
+_SB_ApplyVisibility = P:Def("_SB_ApplyVisibility", _SB_ApplyVisibility)
+_SB_BuildBars = P:Def("_SB_BuildBars", _SB_BuildBars)
+_SB_RefreshSpellIcon = P:Def("_SB_RefreshSpellIcon", _SB_RefreshSpellIcon)
+Cooldowns.IsSpellBarLoaded = _SB_IsLoaded
+Cooldowns._SpellBars_OnSpellUpdate = P:Def("Cooldowns:_SpellBars_OnSpellUpdate", Cooldowns._SpellBars_OnSpellUpdate)
+Cooldowns.SpellBars_Rebuild = P:Def("Cooldowns:SpellBars_Rebuild", Cooldowns.SpellBars_Rebuild)
+Cooldowns.SpellBars_ReconcileAvailability = P:Def("Cooldowns:SpellBars_ReconcileAvailability", Cooldowns.SpellBars_ReconcileAvailability)
+Cooldowns.SpellBars_RefreshBar = P:Def("Cooldowns:SpellBars_RefreshBar", Cooldowns.SpellBars_RefreshBar)
+Cooldowns.SpellBars_DeleteBar = P:Def("Cooldowns:SpellBars_DeleteBar", Cooldowns.SpellBars_DeleteBar)

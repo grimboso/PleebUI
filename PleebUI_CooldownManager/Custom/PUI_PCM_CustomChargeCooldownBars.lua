@@ -1,303 +1,162 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
-
-
 local _G = _G
 local UIParent = _G.UIParent
 local InCombatLockdown = _G.InCombatLockdown
-local PLAYER_CLASS = select(2, _G.UnitClass("player"))
-local C_ClassColor = _G.C_ClassColor
+local CreateFrame = _G.CreateFrame
 local C_Spell = _G.C_Spell
+local issecretvalue = _G.issecretvalue
+local ipairs = _G.ipairs
+local pairs = _G.pairs
+local tostring = _G.tostring
+local type = _G.type
 local Cooldowns = ns.Modules.CooldownManager
 local PCMRuntime = ns.PCMRuntime
-local P = ns.Pleebug:DropIn(Cooldowns, { name = "PCM", bucket = "CustomChargeCooldownBars" })
-
-
-local FrameUtil = ns.FrameUtil
 local BarWidget = ns.BarWidget
 local Presentation = ns.Presentation
 local PCMPresentation = ns.PCMPresentation
+local CustomBars = ns.PCMCustomBars
 local CustomIcons = ns.PCMCustomIcons
-local Pixel = ns.Pixel
-local Round = Pixel.Round
+local Round = ns.Pixel.Round
 local Clamp = ns.Util.Clamp
-local UnpackColor = ns.Util.UnpackColor
-local tostring = _G.tostring
-local _CSB_SpellAvailability = {}
-local _CSB_ClassColorR, _CSB_ClassColorG, _CSB_ClassColorB
 
+local INTERPOLATION = Enum.StatusBarInterpolation.None
+local ELAPSED_TIME = Enum.StatusBarTimerDirection.ElapsedTime
+local REMAINING_TIME = Enum.StatusBarTimerDirection.RemainingTime
 
-local _CSB_InstallOnce
-local _CSB_RebuildAll
-local _CSB_UpdateNextBar
-local _CSB_QueueUpdateAll
-local _CSB_SetChargeEventRegistered
-local _CSB_ApplyVisibility
-local _CSB_UpdateOneBar
+local P = ns.Pleebug:DropIn(Cooldowns, { name = "PCM", bucket = "CustomChargeCooldownBars" })
 
-
-local __PUI_PCM_CooldownStackBars = {
+local host = {
   bars = {},
   keys = {},
-  inCombat = false,
-  chargeEventRegistered = false,
-  nextUpdateIndex = 1,
-  chargeEventFrame = _G.CreateFrame("Frame"),
-  chargeUpdateFrame = _G.CreateFrame("Frame"),
+  enabled = false,
+  eventsRegistered = false,
+  pendingAvailability = false,
 }
-__PUI_PCM_CooldownStackBars.chargeUpdateFrame:Hide()
+local eventFrame = CreateFrame("Frame")
+local updateQueue
 
-local INTERP = Enum.StatusBarInterpolation.None
-local DIR_ELAPSED = Enum.StatusBarTimerDirection.ElapsedTime
-
-
-local function _CSB_GetClassColor()
-  if _CSB_ClassColorR then
-    return _CSB_ClassColorR, _CSB_ClassColorG, _CSB_ClassColorB
-  end
-
-  local c = C_ClassColor.GetClassColor(PLAYER_CLASS)
-  local r, g, b = c.r, c.g, c.b
-
-  _CSB_ClassColorR, _CSB_ClassColorG, _CSB_ClassColorB = r, g, b
-  return r, g, b
+local function _CSB_GetMaxCharges(chargeInfo)
+  return Clamp(chargeInfo.maxCharges, 1, 60)
 end
 
-local function _CSB_IsTrackedSpellKnown(cfg)
-  local _, known = PCMRuntime:ResolveTrackedSpell(Cooldowns.GetTrackedSpellIDForCurrentSpec(cfg))
-  return known
-end
-
-local function _CSB_HideTimerText(barData)
-  barData.timerBinding:Disable()
-  barData.timerText:SetText("")
-  barData.timerText:Hide()
-  barData.timerTextContainer:Hide()
-end
-
-local function _CSB_ForEachChargeSlot(barData, callback)
-  for _, slot in ipairs(barData.chargeSlots) do
-    callback(slot)
-  end
-
-  for _, slot in ipairs(barData.chargeSlotPool) do
-    callback(slot)
+local function _CSB_GetTrackedCharges(cfg)
+  local spellID, known = PCMRuntime:ResolveTrackedSpell(Cooldowns.GetTrackedSpellIDForCurrentSpec(cfg))
+  if known then
+    return C_Spell.GetSpellCharges(spellID)
   end
 end
 
-local function _CSB_DeactivateChargeSlot(slot)
-  BarWidget.StopTimerBar(slot.rechargeBar)
-  slot.rechargeBar:Hide()
-  slot.fullBar:SetValue(0)
-  slot.frame:Hide()
+local function _CSB_IsLoaded(cfg)
+  if cfg.enabled == false then
+    return false
+  end
+
+  return _CSB_GetTrackedCharges(cfg) ~= nil
 end
 
-local function _CSB_EnsureBarFrame(id)
-  local bars = __PUI_PCM_CooldownStackBars.bars
-  local bd = bars[id]
-  if bd then
-    return bd
+local function _CSB_SetFillDesaturated(bar, desaturated)
+  for _, slot in ipairs(bar.chargeSlots) do
+    slot.rechargeBar:GetStatusBarTexture():SetDesaturated(desaturated)
+    slot.fullBar:GetStatusBarTexture():SetDesaturated(desaturated)
+  end
+end
+
+local function _CSB_EnsureBar(id)
+  local bar = host.bars[id]
+  if bar then
+    return bar
   end
 
   local idText = tostring(id)
-  local safeId = idText:gsub("[^%w]", "_")
-  local frameName = "PleebUI_PCM_CooldownStackBar_" .. safeId
-
-  bd = Presentation.Create("PCMBar", UIParent, {
-    name = frameName,
+  bar = Presentation.Create("PCMBar", UIParent, {
+    name = "PleebUI_PCM_CooldownStackBar_" .. idText:gsub("[^%w]", "_"),
     template = "charge",
   })
-  bars[id] = bd
+  host.bars[id] = bar
 
-  bd.id = id
-  bd.customIconKey = "charge:" .. idText
-  bd.stateGlowKey = "charge-state:" .. idText
-  bd.timerBinding = BarWidget.CreateDurationBinding(bd.timerText)
-  bd.hiddenBySpec = false
-
-  return bd
+  bar.id = id
+  bar.trackerKey = "charge:" .. idText
+  bar.stateGlowKey = "charge-state:" .. idText
+  bar.SetFillDesaturated = _CSB_SetFillDesaturated
+  bar.timerBinding = BarWidget.CreateDurationBinding(bar.timerText)
+  return bar
 end
 
-local function _CSB_RegisterMover(barData, cfg)
-  local key = "PCMChargeCooldownBar:" .. tostring(barData.id)
-  local label = Cooldowns.GetCustomBarDisplayName(cfg)
-
-  local function SavePosition(frame)
-    local x, y = FrameUtil.GetMoverOffsets(frame)
-    cfg.posX = Round(x)
-    cfg.posY = Round(y)
-
-    barData.frame:ClearAllPoints()
-    barData.frame:SetPoint("CENTER", UIParent, "CENTER", cfg.posX, cfg.posY)
-  end
-
-  local moverOpts = {
-    moduleKey = "pcm",
-    moduleLabel = "Cooldown Manager",
-    groupKey = "chargeBars",
-    groupLabel = "Custom Charge Bars",
-    label = label,
-    optionsString = "CooldownManager,customTrackers,chargeSpell:" .. tostring(barData.id),
-    useOverlayDrag = true,
-    liveFrame = function()
-      return barData.frame
-    end,
-    shouldShow = function()
-      return cfg.enabled ~= false
-        and cfg.presentation == "BAR"
-        and barData.hiddenBySpec ~= true
-    end,
-    savePosition = SavePosition,
-    onDragStop = function()
-      FrameUtil:RefreshGhostMover(key)
-    end,
-    resetPosition = function()
-      cfg.posX = nil
-      cfg.posY = nil
-      _CSB_RebuildAll()
-      FrameUtil:RefreshGhostMover(key)
-    end,
-    quickSettings = function()
-      local function Refresh(flags)
-        Cooldowns:CooldownStackBars_RefreshBar(barData.id, flags)
-        FrameUtil:RefreshGhostMover(key)
-        FrameUtil.RefreshSmartSnapState(key)
-      end
-
-      return {
-        ownerKey = key,
-        title = label,
-        description = "Live charge bar settings.",
-        controls = {
-          {
-            type = "slider",
-            label = "Width",
-            min = 80,
-            max = 600,
-            step = 1,
-            commitOnRelease = true,
-            get = function() return cfg.width end,
-            set = function(value)
-              cfg.width = Round(value)
-              Refresh({ presentation = true, layout = true })
-            end,
-          },
-          {
-            type = "slider",
-            label = "Height",
-            min = 6,
-            max = 40,
-            step = 1,
-            get = function() return cfg.height end,
-            set = function(value)
-              cfg.height = Round(value)
-              Refresh({ presentation = true, layout = true })
-            end,
-          },
-          {
-            type = "statusbar",
-            label = "Texture",
-            values = ns.OptionsUtil.BuildStatusbarValues(false),
-            get = function() return cfg.texture end,
-            set = function(value)
-              cfg.texture = value
-              Refresh({ presentation = true })
-            end,
-          },
-          {
-            type = "slider",
-            label = "Border size",
-            min = 0,
-            max = 5,
-            step = 1,
-            get = function()
-              if cfg.showSlotBorder ~= true then
-                return 0
-              end
-              return cfg.slotBorderThickness
-            end,
-            set = function(value)
-              local borderSize = Round(value)
-              cfg.slotBorderThickness = borderSize
-              cfg.showSlotBorder = borderSize > 0
-              Refresh({ presentation = true })
-            end,
-          },
-          {
-            type = "slider",
-            label = "Font size",
-            min = 6,
-            max = 30,
-            step = 1,
-            get = function() return cfg.fontSize end,
-            set = function(value)
-              cfg.fontSize = Round(value)
-              Refresh({ presentation = true })
-            end,
-          },
-        },
-      }
-    end,
-    smartSnap = {
-      family = "combatBars",
-      syncAxis = "WIDTH",
-      syncWidthMin = 80,
-      syncWidthMax = 600,
-      getSyncWidth = function()
-        return cfg.width
-      end,
-      applySyncWidth = function(width)
-        cfg.width = Round(width)
-        Cooldowns:CooldownStackBars_RefreshBar(barData.id, { presentation = true, layout = true })
-        FrameUtil:RefreshGhostMover(key)
-      end,
-      getDesign = function()
-        return {
-          texture = cfg.texture,
-          borderSize = cfg.showSlotBorder == true and cfg.slotBorderThickness or 0,
-          borderColor = ns.Util.CopyValue(cfg.slotBorderColor),
-        }
-      end,
-      applyDesign = function(design)
-        if design.texture ~= nil then
-          cfg.texture = design.texture
-        end
-        if design.borderSize ~= nil then
-          local borderSize = Clamp(Round(design.borderSize), 0, 5)
-          cfg.slotBorderThickness = borderSize
-          cfg.showSlotBorder = borderSize > 0
-        end
-        if design.borderColor then cfg.slotBorderColor = ns.Util.CopyColor(design.borderColor) end
-        Cooldowns:CooldownStackBars_RefreshBar(barData.id, { presentation = true })
-        FrameUtil:RefreshGhostMover(key)
-      end,
-    },
-  }
-
-  FrameUtil:EnsureGhostMover(key, moverOpts)
-end
-
-local function _CSB_ApplyPresentation(barData, cfg)
-  barData.__puiChargeActive = nil
-  barData.__puiCSBDurationStateApplied = false
-  barData.__puiCSBDurationStateCleared = nil
-  local color
-  if cfg.useClassColor then
-    local r, g, b = _CSB_GetClassColor()
-    color = { r, g, b, 1 }
+local function _CSB_ApplyAnchor(bar, cfg)
+  bar.frame:ClearAllPoints()
+  if cfg.posX then
+    bar.frame:SetPoint("CENTER", UIParent, "CENTER", Round(cfg.posX), Round(cfg.posY))
   else
-    color = cfg.barColor
+    bar.frame:SetPoint("CENTER", UIParent, "CENTER", 0, Round(180 - ((bar.order - 1) * 44)))
   end
+end
 
-  Presentation.Apply("PCMBar", barData, {
+local moverAdapter = {
+  moverPrefix = "PCMChargeCooldownBar:",
+  optionsPrefix = "chargeSpell:",
+  groupKey = "chargeBars",
+  groupLabel = "Custom Charge Bars",
+  quickSettingsDescription = "Live charge bar settings.",
+  textureKeys = { "texture" },
+  borderColorKey = "slotBorderColor",
+  backgroundColorKey = "slotBackgroundColor",
+  widthMin = 80,
+  heightMin = 6,
+  heightMax = 80,
+  borderMax = 5,
+  fontMin = 8,
+  fontMax = 28,
+}
+
+function moverAdapter.GetFontSizeKey()
+  return "fontSize"
+end
+
+function moverAdapter.GetBorderSize(cfg)
+  return cfg.showSlotBorder and cfg.slotBorderThickness or 0
+end
+
+function moverAdapter.SetBorderSize(cfg, size)
+  cfg.slotBorderThickness = size
+  cfg.showSlotBorder = size > 0
+end
+
+function moverAdapter.GetFrame(id)
+  return host.bars[id] and host.bars[id].frame
+end
+
+function moverAdapter.IsShown(id)
+  local bar = host.bars[id]
+  return bar ~= nil and bar.enabled == true and bar.cfg.presentation == "BAR"
+end
+
+function moverAdapter.SavePosition(id, cfg, x, y)
+  cfg.posX = x
+  cfg.posY = y
+  _CSB_ApplyAnchor(host.bars[id], cfg)
+end
+
+function moverAdapter.ResetPosition(id, cfg)
+  cfg.posX = nil
+  cfg.posY = nil
+  _CSB_ApplyAnchor(host.bars[id], cfg)
+end
+
+function moverAdapter.Refresh(id, flags)
+  Cooldowns:CooldownStackBars_RefreshBar(id, flags)
+end
+
+local function _CSB_ApplyPresentation(bar, cfg)
+  Presentation.Apply("PCMBar", bar, {
     config = cfg,
     skipVisibility = true,
     width = cfg.width,
     height = cfg.height,
     showIcon = cfg.showIcon,
     iconSize = cfg.height,
-    maxCharges = barData.maxCharges,
-    color = color,
+    maxCharges = bar.maxCharges,
+    color = CustomBars.GetBarColor(cfg),
     font = {
       font = cfg.font,
       size = cfg.fontSize,
@@ -306,625 +165,396 @@ local function _CSB_ApplyPresentation(barData, cfg)
     },
   })
 
-  PCMPresentation.ConfigureCustomBarBuffGlow(
-    "charge:" .. tostring(barData.id),
-    barData.frame,
-    cfg
-  )
-
-  local spellID = PCMRuntime:ResolveTrackedSpell(cfg.trackedSpellID)
-  if cfg.showIcon and spellID and barData.__iconSpellID ~= spellID then
-    barData.icon:SetTexture(C_Spell.GetSpellTexture(spellID))
-    barData.__iconSpellID = spellID
-  end
+  PCMPresentation.ConfigureCustomBarBuffGlow(bar.trackerKey, bar.frame, cfg)
+  bar.iconSpellID = nil
+  bar.rechargeShown = nil
+  bar.chargesAtMaximum = nil
+  CustomBars.InvalidateState(bar)
 end
 
-local function _CSB_ApplyLayout(barData, cfg, index)
-  barData.__puiCSBAppliedAlpha = nil
-  barData.__puiCSBAppliedDesaturated = nil
-  _CSB_ApplyPresentation(barData, cfg)
-
-  local frame = barData.frame
-  frame:ClearAllPoints()
-  if cfg.posX then
-    frame:SetPoint("CENTER", UIParent, "CENTER", Round(cfg.posX), Round(cfg.posY))
-  else
-    frame:SetPoint("CENTER", UIParent, "CENTER", 0, Round(180 - ((index - 1) * 44)))
-  end
-
-  _CSB_RegisterMover(barData, cfg)
-end
-
-local function _CSB_GetMaxCharges(chargeInfo)
-  return Clamp(chargeInfo.maxCharges, 1, 60)
-end
-
-local function _CSB_ClearDurationState(barData)
-  if barData.__puiCSBDurationStateCleared == true then
+local function _CSB_ClearRecharge(bar)
+  if bar.rechargeShown == false then
     return
   end
 
-  _CSB_HideTimerText(barData)
-
-  for _, slot in ipairs(barData.chargeSlots) do
+  bar.rechargeShown = false
+  bar.timerBinding:Disable()
+  bar.timerText:SetText("")
+  bar.timerTextContainer:Hide()
+  for _, slot in ipairs(bar.chargeSlots) do
     BarWidget.StopTimerBar(slot.rechargeBar)
     slot.rechargeBar:Hide()
   end
-
-  barData.__puiCSBDurationStateApplied = false
-  barData.__puiCSBDurationStateCleared = true
 end
 
-local function _CSB_ApplyDurationState(barData, cfg, duration)
-  local showText = cfg.showText ~= false
-  local direction = cfg.durationBarFillMode == "drain"
-    and Enum.StatusBarTimerDirection.RemainingTime
-    or DIR_ELAPSED
-  local stateChanged = not barData.__puiCSBDurationStateApplied
-    or barData.__puiCSBShowText ~= showText
-    or barData.__puiCSBDirection ~= direction
-  for _, slot in ipairs(barData.chargeSlots) do
-    slot.rechargeBar:SetTimerDuration(duration, INTERP, direction)
-    if stateChanged then
+local function _CSB_ApplyRecharge(bar, cfg, duration)
+  local showChanged = bar.rechargeShown ~= true
+  local direction = cfg.durationBarFillMode == "drain" and REMAINING_TIME or ELAPSED_TIME
+  for _, slot in ipairs(bar.chargeSlots) do
+    slot.rechargeBar:SetTimerDuration(duration, INTERPOLATION, direction)
+    if showChanged then
       slot.rechargeBar:Show()
     end
   end
 
-  if showText then
-    barData.timerBinding:SetDuration(duration)
-    if stateChanged then
-      barData.timerBinding:Enable()
-      barData.timerText:Show()
-      barData.timerTextContainer:Show()
-    end
-  elseif stateChanged then
-    _CSB_HideTimerText(barData)
+  if cfg.showText then
+    bar.timerBinding:SetDuration(duration)
   end
-
-  if stateChanged then
-    barData.__puiCSBDurationStateApplied = true
-    barData.__puiCSBShowText = showText
-    barData.__puiCSBDirection = direction
-  end
-  barData.__puiCSBDurationStateCleared = nil
-end
-
-local function _CSB_ApplyStateAppearance(barData, cfg)
-  if cfg.presentation ~= "BAR" then
-    if barData.__puiCSBStateAppearanceMode ~= cfg.presentation then
-      PCMPresentation.ReleaseCustomTrackerStateGlow(barData.stateGlowKey)
-      barData.__puiCSBStateAppearanceMode = cfg.presentation
-      barData.__puiCSBGlowStyle = nil
-      barData.__puiCSBGlowR = nil
-      barData.__puiCSBGlowG = nil
-      barData.__puiCSBGlowB = nil
-      barData.__puiCSBGlowA = nil
-      barData.__puiCSBGlowDesign = nil
-    end
-    return
-  end
-
-  barData.__puiCSBStateAppearanceMode = "BAR"
-
-  local active = barData.__puiChargeActive == true
-  local stateAlpha = active and cfg.onCooldownAlpha or cfg.readyAlpha
-  local alpha = stateAlpha / 100 * (barData.__puiCSBAlpha or 1)
-  if barData.__puiCSBAppliedAlpha ~= alpha then
-    barData.__puiCSBAppliedAlpha = alpha
-    barData.frame:SetAlpha(alpha)
-  end
-
-  local desaturated = active and cfg.desaturateCooldown == true
-    or not active and cfg.desaturateReady == true
-  if barData.__puiCSBAppliedDesaturated ~= desaturated then
-    barData.__puiCSBAppliedDesaturated = desaturated
-    for _, slot in ipairs(barData.chargeSlots) do
-      slot.rechargeBar:GetStatusBarTexture():SetDesaturated(desaturated)
-    end
-  end
-
-  local style = alpha > 0 and (active and cfg.cooldownGlowStyle or cfg.readyGlowStyle) or "NONE"
-  local color = active and cfg.cooldownGlowColor or cfg.readyGlowColor
-  local design = cfg.readyGlowDesign
-  if active then design = cfg.cooldownGlowDesign end
-  local r, g, b, a = UnpackColor(color)
-
-  if barData.__puiCSBGlowStyle ~= style
-    or barData.__puiCSBGlowR ~= r
-    or barData.__puiCSBGlowG ~= g
-    or barData.__puiCSBGlowB ~= b
-    or barData.__puiCSBGlowA ~= a
-    or barData.__puiCSBGlowDesign ~= design
-  then
-    barData.__puiCSBGlowStyle = style
-    barData.__puiCSBGlowR = r
-    barData.__puiCSBGlowG = g
-    barData.__puiCSBGlowB = b
-    barData.__puiCSBGlowA = a
-    barData.__puiCSBGlowDesign = design
-    PCMPresentation.ApplyCustomTrackerStateGlow(
-      barData.stateGlowKey,
-      barData.frame,
-      style,
-      color,
-      design
-    )
-  end
-end
-
-_CSB_UpdateOneBar = function(barData, cfg, chargeInfo)
-  local barEnabled = cfg.presentation == "BAR"
-  local trackedSpellID = cfg.trackedSpellID
-  local spellID = PCMRuntime:ResolveTrackedSpell(trackedSpellID)
-  if trackedSpellID and not spellID then return end
-  if not spellID then
-    barData.__puiChargeActive = nil
-    _CSB_ClearDurationState(barData)
-    barData.frame:Hide()
-    CustomIcons:Release(barData.customIconKey)
-    return
-  end
-
-  if barData.hiddenBySpec then
-    _CSB_ClearDurationState(barData)
-    barData.frame:Hide()
-    return
-  end
-
-  if chargeInfo == nil then
-    chargeInfo = C_Spell.GetSpellCharges(spellID)
-  end
-
-  if not chargeInfo then
-    barData.__puiChargeActive = nil
-    _CSB_ClearDurationState(barData)
-    barData.frame:Hide()
-    if barEnabled then
-      PCMPresentation.ApplyChargeCount(barData, 0)
+  if showChanged then
+    bar.rechargeShown = true
+    bar.timerTextContainer:SetShown(cfg.showText)
+    if cfg.showText then
+      bar.timerBinding:Enable()
+      bar.timerText:Show()
     else
-      CustomIcons:UpdateCharge(barData.customIconKey, nil, nil, barData.maxCharges, false)
+      bar.timerBinding:Disable()
+      bar.timerText:SetText("")
+    end
+  end
+end
+
+local function _CSB_UpdateBar(bar, cfg)
+  local spellID = PCMRuntime:ResolveTrackedSpell(cfg.trackedSpellID)
+  if not spellID then
+    return
+  end
+
+  local isBar = cfg.presentation == "BAR"
+  local spellChanged = bar.runtimeSpellID ~= spellID
+  if spellChanged then
+    bar.previousSpellID = bar.runtimeSpellID
+    bar.runtimeSpellID = spellID
+    bar.iconSpellID = nil
+    host.spellIndex = nil
+  end
+
+  local chargeInfo = C_Spell.GetSpellCharges(spellID)
+  if not chargeInfo then
+    _CSB_ClearRecharge(bar)
+    CustomBars.ReleaseState(bar)
+    bar.chargesAtMaximum = nil
+    bar.frame:Hide()
+    if not isBar then
+      CustomIcons:UpdateCharge(bar.trackerKey, nil, nil, bar.maxCharges, false)
     end
     return
   end
-  if barEnabled and ns.Client.IsRetail122 and _CSB_GetMaxCharges(chargeInfo) ~= barData.maxCharges then
-    barData.maxCharges = _CSB_GetMaxCharges(chargeInfo)
-    barData.__puiCSBAppliedDesaturated = nil
-    _CSB_ApplyPresentation(barData, cfg)
+
+  local maxCharges = _CSB_GetMaxCharges(chargeInfo)
+  if maxCharges ~= bar.maxCharges then
+    bar.maxCharges = maxCharges
+    if isBar then
+      _CSB_ApplyPresentation(bar, cfg)
+      PCMPresentation.SetCustomBarBuffGlowContextAlpha(bar.trackerKey, bar.visibilityAlpha)
+    end
+  end
+
+  local iconChanged = bar.iconSpellID ~= spellID
+  if iconChanged then
+    bar.iconSpellID = spellID
+    if isBar then
+      bar.icon:SetTexture(C_Spell.GetSpellTexture(spellID))
+    else
+      CustomIcons:UpdateSpellIdentity(bar.trackerKey, spellID)
+    end
   end
 
   local active = chargeInfo.isActive == true
-  local activeChanged = barData.__puiChargeActive ~= active
-  local chargesAtMaximum = not _G.issecretvalue(chargeInfo.currentCharges)
-    and chargeInfo.currentCharges == barData.maxCharges
-  local unchangedMaximum = chargesAtMaximum and barData.__puiCSBChargesAtMaximum == true
-  barData.__puiCSBChargesAtMaximum = chargesAtMaximum
-  if barData.__iconSpellID ~= spellID then
-    activeChanged = true
-    if cfg.showIcon then barData.icon:SetTexture(C_Spell.GetSpellTexture(spellID)) end
-    if not barEnabled then CustomIcons:UpdateSpellIdentity(barData.customIconKey, spellID) end
-    barData.__iconSpellID = spellID
-  end
-
-  if not active and not activeChanged and unchangedMaximum then
+  local currentCharges = chargeInfo.currentCharges
+  local atMaximum = not active
+    and not issecretvalue(currentCharges)
+    and currentCharges == maxCharges
+  if atMaximum and bar.chargesAtMaximum and not iconChanged then
     return
   end
+  bar.chargesAtMaximum = atMaximum
 
   local duration
   if active then
     duration = C_Spell.GetSpellChargeDuration(spellID)
   end
-  barData.__puiChargeActive = active
-  barData.frame:SetShown(barEnabled)
 
-  if barEnabled then
-    PCMPresentation.ApplyChargeCount(barData, chargeInfo.currentCharges)
-    if duration then
-      _CSB_ApplyDurationState(barData, cfg, duration)
-    else
-      _CSB_ClearDurationState(barData)
-    end
+  if not isBar then
+    CustomIcons:UpdateCharge(bar.trackerKey, duration, currentCharges, maxCharges, active)
+    return
+  end
+
+  bar.frame:Show()
+  PCMPresentation.ApplyChargeCount(bar, currentCharges)
+  if duration then
+    _CSB_ApplyRecharge(bar, cfg, duration)
   else
-    _CSB_ClearDurationState(barData)
-    CustomIcons:UpdateCharge(
-      barData.customIconKey,
-      duration,
-      chargeInfo.currentCharges,
-      barData.maxCharges,
-      active
-    )
+    _CSB_ClearRecharge(bar)
   end
-
-  if activeChanged then
-    _CSB_ApplyStateAppearance(barData, cfg)
-  end
+  CustomBars.ApplyState(bar, cfg, active, bar.visibilityAlpha)
 end
 
+_CSB_UpdateBar = P:Def("_CSB_UpdateBar", _CSB_UpdateBar)
+updateQueue = CustomBars.CreateUpdateQueue(host, _CSB_UpdateBar)
 
-_CSB_ApplyVisibility = function(barData, cfg)
-  local alpha = 1
-  if cfg.hideOutOfCombat == true and not __PUI_PCM_CooldownStackBars.inCombat then
-    alpha = Clamp(cfg.outOfCombatAlpha, 0, 100) / 100
-  end
-
-  barData.__puiCSBAlpha = alpha
+local function _CSB_ApplyVisibility(bar, cfg)
+  local alpha = CustomBars.GetVisibilityAlpha(cfg)
+  bar.visibilityAlpha = alpha
   if cfg.presentation == "BAR" then
-    PCMPresentation.SetCustomBarBuffGlowContextAlpha(
-      "charge:" .. tostring(barData.id),
-      alpha
-    )
+    PCMPresentation.SetCustomBarBuffGlowContextAlpha(bar.trackerKey, alpha)
+    CustomBars.ApplyState(bar, cfg, nil, alpha)
+  else
+    CustomIcons:RefreshVisibility(bar.trackerKey, CustomBars.inCombat)
   end
-  _CSB_ApplyStateAppearance(barData, cfg)
-  CustomIcons:RefreshVisibility("charge:" .. tostring(barData.id), __PUI_PCM_CooldownStackBars.inCombat)
 end
 
-_CSB_RebuildAll = function()
-  wipe(_CSB_SpellAvailability)
+local function _CSB_ReleaseSpell(bar)
+  bar.runtimeSpellID = nil
+  bar.previousSpellID = nil
+  bar.chargesAtMaximum = nil
+  CustomBars.ReleaseState(bar)
+  _CSB_ClearRecharge(bar)
+end
+
+local function _CSB_DisableBar(bar)
+  bar.enabled = false
+  updateQueue:Remove(bar)
+  PCMPresentation.DisableCustomBarBuffGlow(bar.trackerKey)
+  CustomIcons:Release(bar.trackerKey)
+  _CSB_ReleaseSpell(bar)
+  bar.frame:Hide()
+end
+
+local function _CSB_ConfigureIcon(bar, cfg, index)
+  local spellID = PCMRuntime:ResolveTrackedSpell(cfg.trackedSpellID)
+  CustomIcons:Configure(bar.trackerKey, cfg, {
+    kind = "charge",
+    label = Cooldowns.GetCustomBarDisplayName(cfg) .. " icon",
+    optionsString = "CooldownManager,customTrackers,chargeSpell:" .. tostring(bar.id),
+    moverKey = "PCM_CustomChargeIcon_" .. tostring(bar.id),
+    defaultY = 60 - ((index - 1) * 50),
+    spellID = spellID,
+    texture = C_Spell.GetSpellTexture(spellID),
+    inCombat = CustomBars.inCombat,
+  })
+end
+
+local function _CSB_ApplyBar(bar, cfg, index)
+  bar.visibilityAlpha = CustomBars.GetVisibilityAlpha(cfg)
+  bar.chargesAtMaximum = nil
+  if cfg.presentation == "BAR" then
+    CustomIcons:Release(bar.trackerKey)
+    _CSB_ApplyPresentation(bar, cfg)
+    _CSB_ApplyAnchor(bar, cfg)
+    CustomBars.RegisterMover(moverAdapter, bar.id, cfg)
+  else
+    CustomBars.UnregisterMover(moverAdapter, bar.id)
+    PCMPresentation.DisableCustomBarBuffGlow(bar.trackerKey)
+    _CSB_ReleaseSpell(bar)
+    bar.frame:Hide()
+    _CSB_ConfigureIcon(bar, cfg, index)
+  end
+
+  _CSB_UpdateBar(bar, cfg)
+  _CSB_ApplyVisibility(bar, cfg)
+end
+
+local function _CSB_SetEventsRegistered(enabled)
+  if host.eventsRegistered == enabled then
+    return
+  end
+
+  host.eventsRegistered = enabled
+  if enabled then
+    eventFrame:RegisterEvent("SPELL_UPDATE_CHARGES")
+    eventFrame:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+    eventFrame:RegisterEvent("SPELL_UPDATE_USES")
+  else
+    eventFrame:UnregisterAllEvents()
+  end
+end
+
+-- Without force, only bars whose settings table, spell, view or position in the list changed
+-- are built again.
+local function _CSB_BuildBars(force)
   if InCombatLockdown() then
-    __PUI_PCM_CooldownStackBars.pendingSpecTalentRefresh = true
+    host.pendingAvailability = true
   end
 
   local root = Cooldowns.GetCooldownStackBarsDB()
-  local bars = __PUI_PCM_CooldownStackBars.bars
-  local sortedKeys = {}
-
   for key, cfg in pairs(root) do
     Cooldowns.NormalizeCooldownStackBarEntry(cfg, key)
-    sortedKeys[#sortedKeys + 1] = key
   end
 
-  table.sort(sortedKeys, function(a, b)
-    local la, lb = root[a].label, root[b].label
-    if la == lb then
-      return tostring(a) < tostring(b)
-    end
-    return la < lb
-  end)
-
-  local activeKeys = {}
-  local activeSet = {}
+  local keys, active = {}, {}
+  local anyChange = false
   local order = 1
-
-  for i = 1, #sortedKeys do
-    local key = sortedKeys[i]
+  for index, key in ipairs(CustomBars.GetSortedKeys(root)) do
     local cfg = root[key]
-    local chargeInfo
-
-    if cfg.enabled ~= false then
-      if _CSB_IsTrackedSpellKnown(cfg) then
-        chargeInfo = C_Spell.GetSpellCharges((PCMRuntime:ResolveTrackedSpell(cfg.trackedSpellID)))
-      end
-      _CSB_SpellAvailability[key] = {
-        spellID = cfg.trackedSpellID,
-        available = chargeInfo ~= nil,
-        maxCharges = chargeInfo and _CSB_GetMaxCharges(chargeInfo),
-      }
-    end
-
+    local chargeInfo = cfg.enabled ~= false and _CSB_GetTrackedCharges(cfg)
     if chargeInfo then
-      local barData = _CSB_EnsureBarFrame(key)
+      local bar = _CSB_EnsureBar(key)
+      local changed = force
+        or bar.enabled ~= true
+        or bar.cfg ~= cfg
+        or bar.builtSpellID ~= cfg.trackedSpellID
+        or bar.builtPresentation ~= cfg.presentation
+        or bar.builtIndex ~= index
+        or bar.order ~= order
 
-      barData.cfg = cfg
-      barData.__puiChargeActive = nil
-      barData.__order = order
-      barData.hiddenBySpec = false
-      barData.maxCharges = _CSB_GetMaxCharges(chargeInfo)
+      bar.cfg = cfg
+      bar.enabled = true
+      bar.order = order
+      bar.builtSpellID = cfg.trackedSpellID
+      bar.builtPresentation = cfg.presentation
+      bar.builtIndex = index
+      active[key] = true
+      keys[#keys + 1] = key
 
-      if cfg.presentation == "BUTTON" then
-        FrameUtil:UnregisterMover("PCMChargeCooldownBar:" .. tostring(barData.id))
-        CustomIcons:Configure("charge:" .. tostring(barData.id), cfg, {
-          kind = "charge",
-          label = Cooldowns.GetCustomBarDisplayName(cfg) .. " icon",
-          optionsString = "CooldownManager,customTrackers,chargeSpell:" .. tostring(barData.id),
-          moverKey = "PCM_CustomChargeIcon_" .. tostring(barData.id),
-          defaultY = 60 - ((i - 1) * 50),
-          spellID = PCMRuntime:ResolveTrackedSpell(cfg.trackedSpellID),
-          texture = C_Spell.GetSpellTexture((PCMRuntime:ResolveTrackedSpell(cfg.trackedSpellID))),
-          inCombat = __PUI_PCM_CooldownStackBars.inCombat,
-        })
-      else
-        CustomIcons:Release("charge:" .. tostring(barData.id))
+      if changed then
+        anyChange = true
+        bar.maxCharges = _CSB_GetMaxCharges(chargeInfo)
+        _CSB_ApplyBar(bar, cfg, index)
       end
-
-      activeKeys[#activeKeys + 1] = key
-      activeSet[key] = true
-
-      if cfg.presentation == "BAR" then
-        _CSB_ApplyLayout(barData, cfg, order)
-      else
-        barData.frame:Hide()
-      end
-      _CSB_UpdateOneBar(barData, cfg, chargeInfo)
-      _CSB_ApplyVisibility(barData, cfg)
       if cfg.presentation == "BAR" then
         order = order + 1
       end
     end
   end
 
-  __PUI_PCM_CooldownStackBars.keys = activeKeys
-  _CSB_SetChargeEventRegistered(#activeKeys > 0)
+  host.keys = keys
+  host.spellIndex = nil
 
-  for key, barData in pairs(bars) do
-    if not activeSet[key] then
-      PCMPresentation.DisableCustomBarBuffGlow("charge:" .. tostring(barData.id))
-      PCMPresentation.ReleaseCustomTrackerStateGlow("charge-state:" .. tostring(barData.id))
-      CustomIcons:Release("charge:" .. tostring(barData.id))
-      barData.hiddenBySpec = true
-      _CSB_ClearDurationState(barData)
-      barData.frame:Hide()
-
-      FrameUtil:RefreshGhostMover("PCMChargeCooldownBar:" .. tostring(barData.id))
-    end
-  end
-end
-
--- Charge events name no spell, so every bar is checked, one per frame.
-_CSB_UpdateNextBar = function()
-  local host = __PUI_PCM_CooldownStackBars
-  local keys = host.keys
-
-  for _ = 1, #keys do
-    local index = host.nextUpdateIndex
-    if index > #keys then index = 1 end
-    host.nextUpdateIndex = index + 1
-
-    local barData = host.bars[keys[index]]
-    if barData.updatePending then
-      barData.updatePending = nil
-      _CSB_UpdateOneBar(barData, barData.cfg)
-      return
+  for key, bar in pairs(host.bars) do
+    if not active[key] and bar.enabled then
+      anyChange = true
+      _CSB_DisableBar(bar)
+      CustomBars.RefreshMover(moverAdapter, bar.id)
     end
   end
 
-  host.chargeUpdateFrame:Hide()
-end
-
-local function _CSB_QueueBar(barData)
-  barData.updatePending = true
-  __PUI_PCM_CooldownStackBars.chargeUpdateFrame:Show()
-end
-
-_CSB_QueueUpdateAll = function()
-  local host = __PUI_PCM_CooldownStackBars
-  if host.chargeEventRegistered ~= true then
-    return
+  updateQueue:AddAll()
+  _CSB_SetEventsRegistered(host.enabled and #keys > 0)
+  if anyChange or force then
+    ns.Modules.PCM_BB:QueueViewerHiddenState()
   end
+end
 
+local function _CSB_HasBarChange()
+  local root = Cooldowns.GetCooldownStackBarsDB()
   for _, key in ipairs(host.keys) do
-    _CSB_QueueBar(host.bars[key])
+    if not root[key] then
+      return true
+    end
   end
-end
-
-local function _CSB_BarUsesSpell(barData, baseSpellID)
-  local trackedSpellID = barData.cfg.trackedSpellID
-  local runtimeSpellID = barData.__iconSpellID
-  if baseSpellID == trackedSpellID or baseSpellID == runtimeSpellID then
-    return true
-  end
-  for _, spellID in pairs({ trackedSpellID, runtimeSpellID }) do
-    local spellBaseID = C_Spell.GetBaseSpell(spellID)
-    if _G.issecretvalue(spellBaseID) or spellBaseID == baseSpellID then
+  for key, cfg in pairs(root) do
+    local bar = host.bars[key]
+    local built = bar ~= nil
+      and bar.enabled == true
+      and bar.cfg == cfg
+      and bar.builtSpellID == Cooldowns.GetTrackedSpellIDForCurrentSpec(cfg)
+    if built ~= _CSB_IsLoaded(cfg) then
       return true
     end
   end
   return false
 end
 
-local function _CSB_RefreshSpellIcon(baseSpellID)
-  local host = __PUI_PCM_CooldownStackBars
-  if host.chargeEventRegistered ~= true then
+local function _CSB_QueueSpell(spellID)
+  if issecretvalue(spellID) or type(spellID) ~= "number" then
     return
   end
 
-  local updateAll = _G.issecretvalue(baseSpellID) or type(baseSpellID) ~= "number"
-  for _, key in ipairs(host.keys) do
-    local barData = host.bars[key]
-    if updateAll or _CSB_BarUsesSpell(barData, baseSpellID) then
-      barData.__iconSpellID = nil
-      _CSB_QueueBar(barData)
+  local bars = CustomBars.GetBarsForSpell(host, spellID)
+  if bars then
+    for bar in pairs(bars) do
+      updateQueue:Add(bar)
     end
   end
 end
 
-__PUI_PCM_CooldownStackBars.chargeUpdateFrame:SetScript("OnUpdate", function()
-  _CSB_UpdateNextBar()
-end)
-
-_CSB_SetChargeEventRegistered = function(enabled)
-  local host = __PUI_PCM_CooldownStackBars
-  if host.chargeEventRegistered == enabled then
-    return
-  end
-
-  host.chargeEventRegistered = enabled
-  if enabled then
-    host.chargeEventFrame:RegisterEvent("SPELL_UPDATE_CHARGES")
+eventFrame:SetScript("OnEvent", function(_, event, spellID, baseSpellID)
+  if event == "SPELL_UPDATE_CHARGES" then
+    -- This event names no spell, so every bar is checked.
+    updateQueue:AddAll()
   else
-    host.chargeEventFrame:UnregisterEvent("SPELL_UPDATE_CHARGES")
-    host.chargeUpdateFrame:Hide()
-  end
-end
-
-__PUI_PCM_CooldownStackBars.chargeEventFrame:SetScript("OnEvent", function()
-  if ns.PCM_IsModuleEnabledFast() then
-    _CSB_QueueUpdateAll()
+    _CSB_QueueSpell(spellID)
+    _CSB_QueueSpell(baseSpellID)
   end
 end)
-
-local function _CSB_DeleteRuntimeBar(id)
-  local host = __PUI_PCM_CooldownStackBars
-  local barData = host.bars[id]
-  if not barData then
-    return
-  end
-
-  PCMPresentation.ReleaseCustomBarBuffGlow("charge:" .. tostring(barData.id))
-  PCMPresentation.ReleaseCustomTrackerStateGlow("charge-state:" .. tostring(barData.id))
-  barData.cfg = nil
-
-  _CSB_ClearDurationState(barData)
-
-  _CSB_ForEachChargeSlot(barData, function(slot)
-    _CSB_DeactivateChargeSlot(slot)
-    slot.background:Hide()
-    slot.fullBar:Hide()
-    slot.borderFrame:Hide()
-  end)
-
-  barData.iconFrame:Hide()
-  barData.frame:Hide()
-
-  local moverKey = "PCMChargeCooldownBar:" .. tostring(barData.id)
-  local ghost = FrameUtil:RefreshGhostMover(moverKey)
-  if ghost then
-    ghost:Hide()
-  end
-  FrameUtil:UnregisterMover(moverKey)
-
-  host.bars[id] = nil
-  tDeleteItem(host.keys, id)
-end
 
 function Cooldowns:CooldownStackBars_Rebuild()
-  if not ns.PCM_IsModuleEnabledFast() then
-    self:CooldownStackBars_Disable()
+  if host.enabled then
+    _CSB_BuildBars(true)
+  end
+end
+
+function Cooldowns:CooldownStackBars_ReconcileAvailability()
+  if not host.enabled then
     return
   end
 
-  _CSB_RebuildAll()
-  ns.Modules.PCM_BB:RefreshViewerHiddenState()
+  if InCombatLockdown() or ns.PCM_IsTransitionPending() then
+    host.pendingAvailability = true
+    updateQueue:AddAll()
+    return
+  end
+
+  host.pendingAvailability = false
+  if _CSB_HasBarChange() then
+    _CSB_BuildBars(false)
+  else
+    updateQueue:AddAll()
+  end
 end
 
 function Cooldowns:CooldownStackBars_RefreshBar(id, flags)
-  if not ns.PCM_IsModuleEnabledFast() then
+  local bar = host.bars[id]
+  if not host.enabled or not bar or not bar.enabled then
     return
   end
 
-  local barData = __PUI_PCM_CooldownStackBars.bars[id]
-  if not barData or barData.hiddenBySpec then
-    return
-  end
-
-  if flags.layout == true then
-    if barData.cfg.presentation == "BAR" then
-      _CSB_ApplyLayout(barData, barData.cfg, barData.__order)
-    else
-      FrameUtil:UnregisterMover("PCMChargeCooldownBar:" .. tostring(barData.id))
+  local cfg = bar.cfg
+  if cfg.presentation == "BAR" and (flags.layout or flags.presentation) then
+    _CSB_ApplyPresentation(bar, cfg)
+    if flags.layout then
+      _CSB_ApplyAnchor(bar, cfg)
+      CustomBars.RegisterMover(moverAdapter, id, cfg)
     end
-  elseif flags.presentation == true then
-    _CSB_ApplyPresentation(barData, barData.cfg)
+    _CSB_UpdateBar(bar, cfg)
   end
-
-  if flags.presentation == true or flags.layout == true then
-    _CSB_UpdateOneBar(barData, barData.cfg)
-  end
-
-  if flags.visibility == true or flags.layout == true then
-    _CSB_ApplyVisibility(barData, barData.cfg)
-  elseif flags.presentation == true then
-    _CSB_ApplyStateAppearance(barData, barData.cfg)
-  end
+  _CSB_ApplyVisibility(bar, cfg)
 end
 
 function Cooldowns:CooldownStackBars_DeleteBar(id)
-  FrameUtil.ClearSmartSnapForKey("PCMChargeCooldownBar:" .. tostring(id))
-  CustomIcons:Delete("charge:" .. tostring(id))
-
   Cooldowns.GetCooldownStackBarsDB()[id] = nil
-  _CSB_DeleteRuntimeBar(id)
-  self:CooldownStackBars_Rebuild()
-end
 
-function Cooldowns:CooldownStackBars_Enable()
-  if not ns.PCM_IsModuleEnabledFast() then
-    return
-  end
-
-  _CSB_InstallOnce()
-  PCMRuntime:SetSubscriberEnabled("CooldownStackBars", true)
-  self:CooldownStackBars_Rebuild()
-end
-
-function Cooldowns:CooldownStackBars_Disable()
-  __PUI_PCM_CooldownStackBars.pendingSpellAvailabilityRefresh = nil
-  __PUI_PCM_CooldownStackBars.pendingSpecTalentRefresh = nil
-  wipe(_CSB_SpellAvailability)
-  PCMRuntime:SetSubscriberEnabled("CooldownStackBars", false)
-  _CSB_SetChargeEventRegistered(false)
-
-  for _, barData in pairs(__PUI_PCM_CooldownStackBars.bars) do
-    PCMPresentation.DisableCustomBarBuffGlow("charge:" .. tostring(barData.id))
-    PCMPresentation.ReleaseCustomTrackerStateGlow("charge-state:" .. tostring(barData.id))
-    CustomIcons:Release("charge:" .. tostring(barData.id))
-    _CSB_ClearDurationState(barData)
-    _CSB_ForEachChargeSlot(barData, _CSB_DeactivateChargeSlot)
-    barData.frame:Hide()
-  end
-end
-
-function Cooldowns:_CooldownStackBars_OnCombatEvent(event)
-  __PUI_PCM_CooldownStackBars.inCombat = event == "PLAYER_REGEN_DISABLED"
-
-  local keys = __PUI_PCM_CooldownStackBars.keys
-  local bars = __PUI_PCM_CooldownStackBars.bars
-
-  for i = 1, #keys do
-    local barData = bars[keys[i]]
-    _CSB_ApplyVisibility(barData, barData.cfg)
-  end
-end
-
-function Cooldowns:_CooldownStackBars_OnSpecTalentEvent(event, unit)
-  if not ns.PCM_IsModuleEnabledFast() then
-    return
-  end
-
-  if event == "PLAYER_SPECIALIZATION_CHANGED" and unit ~= "player" then
-    return
-  end
-
-  __PUI_PCM_CooldownStackBars.pendingSpecTalentRefresh = true
-end
-
-function Cooldowns:CooldownStackBars_RefreshAfterTalentSwap()
-  if not ns.PCM_IsModuleEnabledFast() then
-    return
-  end
-
-  if InCombatLockdown() then
-    __PUI_PCM_CooldownStackBars.pendingSpecTalentRefresh = true
-    _CSB_QueueUpdateAll()
-    return
-  end
-
-  __PUI_PCM_CooldownStackBars.pendingSpecTalentRefresh = false
-  __PUI_PCM_CooldownStackBars.pendingSpellAvailabilityRefresh = nil
-  Cooldowns:ClearSavedSpellKnownCache()
-  self:CooldownStackBars_Rebuild()
-end
-
-local function _CSB_RefreshSpellAvailability()
-  if InCombatLockdown() or ns.PCM_IsTransitionPending() then
-    __PUI_PCM_CooldownStackBars.pendingSpellAvailabilityRefresh = true
-    return
-  end
-
-  __PUI_PCM_CooldownStackBars.pendingSpellAvailabilityRefresh = nil
-  for _, entry in pairs(_CSB_SpellAvailability) do
-    local spellID, known = PCMRuntime:ResolveTrackedSpell(entry.spellID)
-    local available = known
-    local chargeInfo
-    if available then
-      chargeInfo = C_Spell.GetSpellCharges(spellID)
-      available = chargeInfo ~= nil
+  local bar = host.bars[id]
+  if bar then
+    if bar.enabled then
+      _CSB_DisableBar(bar)
     end
-    local maxCharges
-    if available then
-      maxCharges = _CSB_GetMaxCharges(chargeInfo)
+    PCMPresentation.ReleaseCustomBarBuffGlow(bar.trackerKey)
+    host.bars[id] = nil
+  end
+  CustomIcons:Delete("charge:" .. tostring(id))
+  CustomBars.DeleteMover(moverAdapter, id)
+
+  if host.enabled then
+    _CSB_BuildBars(false)
+  end
+  ns.Modules.PCM_BB:QueueViewerHiddenState()
+end
+
+local function _CSB_RefreshSpellIcon(baseSpellID)
+  if issecretvalue(baseSpellID) or type(baseSpellID) ~= "number" then
+    for _, key in ipairs(host.keys) do
+      host.bars[key].iconSpellID = nil
     end
-    if available ~= entry.available or maxCharges ~= entry.maxCharges then
-      Cooldowns:CooldownStackBars_RefreshAfterTalentSwap()
-      return
+    updateQueue:AddAll()
+    return
+  end
+
+  local bars = CustomBars.GetBarsForSpell(host, baseSpellID)
+  if bars then
+    for bar in pairs(bars) do
+      bar.iconSpellID = nil
+      updateQueue:Add(bar)
     end
   end
 end
@@ -932,89 +562,66 @@ end
 PCMRuntime:RegisterSubscriber("CooldownStackBars", {
   OnLifecycleEvent = function(event, ...)
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
-      Cooldowns:_CooldownStackBars_OnCombatEvent(event)
-
-      if event == "PLAYER_REGEN_ENABLED"
-        and __PUI_PCM_CooldownStackBars.pendingSpecTalentRefresh
-        and not ns.PCM_IsTransitionPending()
-      then
-        Cooldowns:CooldownStackBars_RefreshAfterTalentSwap()
-      elseif event == "PLAYER_REGEN_ENABLED"
-        and __PUI_PCM_CooldownStackBars.pendingSpellAvailabilityRefresh
-      then
-        _CSB_RefreshSpellAvailability()
+      CustomBars.UpdateCombatState(event)
+      for _, key in ipairs(host.keys) do
+        local bar = host.bars[key]
+        _CSB_ApplyVisibility(bar, bar.cfg)
+      end
+      if event == "PLAYER_REGEN_ENABLED" and host.pendingAvailability then
+        Cooldowns:CooldownStackBars_ReconcileAvailability()
       end
     elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
-      if __PUI_PCM_CooldownStackBars.pendingSpecTalentRefresh
-        and not ns.PCM_IsTransitionPending()
-      then
-        Cooldowns:CooldownStackBars_RefreshAfterTalentSwap()
-      elseif ns.Client.IsRetail122 then
-        _CSB_QueueUpdateAll()
+      if ns.Client.IsRetail122 then
+        updateQueue:AddAll()
       end
-    elseif event == "PLAYER_SPECIALIZATION_CHANGED"
-      or event == "ACTIVE_PLAYER_SPECIALIZATION_CHANGED"
-      or event == "PLAYER_TALENT_UPDATE"
-      or event == "ACTIVE_TALENT_GROUP_CHANGED"
-      or event == "TRAIT_CONFIG_UPDATED"
-    then
-      Cooldowns:_CooldownStackBars_OnSpecTalentEvent(event, ...)
     elseif event == "SPELL_UPDATE_ICON" then
       _CSB_RefreshSpellIcon(...)
-    elseif event == "SPELLS_CHANGED" or event == "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED" then
-      for _, key in ipairs(__PUI_PCM_CooldownStackBars.keys) do
-        __PUI_PCM_CooldownStackBars.bars[key].__iconSpellID = nil
+    elseif event == "SPELLS_CHANGED" then
+      for _, key in ipairs(host.keys) do
+        host.bars[key].iconSpellID = nil
       end
-      _CSB_QueueUpdateAll()
-      if event == "SPELLS_CHANGED" then _CSB_RefreshSpellAvailability() end
+      Cooldowns:CooldownStackBars_ReconcileAvailability()
+    elseif event == "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED" then
+      for _, key in ipairs(host.keys) do
+        host.bars[key].iconSpellID = nil
+      end
+      updateQueue:AddAll()
     end
   end,
 })
 
-_CSB_InstallOnce = function()
-  if __PUI_PCM_CooldownStackBars.installed then
-    return
-  end
-  __PUI_PCM_CooldownStackBars.installed = true
-  __PUI_PCM_CooldownStackBars.inCombat = InCombatLockdown()
+function Cooldowns:CooldownStackBars_Enable()
+  host.enabled = true
+  CustomBars.inCombat = InCombatLockdown()
+  PCMRuntime:SetSubscriberEnabled("CooldownStackBars", true)
+  _CSB_BuildBars(true)
 end
 
-function Cooldowns:_CooldownStackBars_ApplySettings(flags)
-  if flags.profile == true then
-    _CSB_ClassColorR, _CSB_ClassColorG, _CSB_ClassColorB = nil, nil, nil
-    Cooldowns:ClearSavedSpellKnownCache()
+function Cooldowns:CooldownStackBars_Disable()
+  host.enabled = false
+  host.pendingAvailability = false
+  PCMRuntime:SetSubscriberEnabled("CooldownStackBars", false)
+  _CSB_SetEventsRegistered(false)
+  updateQueue:Clear()
+
+  for _, bar in pairs(host.bars) do
+    if bar.enabled then
+      _CSB_DisableBar(bar)
+      CustomBars.RefreshMover(moverAdapter, bar.id)
+    end
   end
 end
 
-
-  _CSB_GetClassColor = P:Def('_CSB_GetClassColor', _CSB_GetClassColor)
-  _CSB_RefreshSpellAvailability = P:Def('_CSB_RefreshSpellAvailability', _CSB_RefreshSpellAvailability)
-  _CSB_IsTrackedSpellKnown = P:Def('_CSB_IsTrackedSpellKnown', _CSB_IsTrackedSpellKnown)
-  _CSB_HideTimerText = P:Def('_CSB_HideTimerText', _CSB_HideTimerText)
-  _CSB_ForEachChargeSlot = P:Def('_CSB_ForEachChargeSlot', _CSB_ForEachChargeSlot)
-  _CSB_EnsureBarFrame = P:Def('_CSB_EnsureBarFrame', _CSB_EnsureBarFrame)
-  _CSB_RegisterMover = P:Def('_CSB_RegisterMover', _CSB_RegisterMover)
-  _CSB_ApplyPresentation = P:Def('_CSB_ApplyPresentation', _CSB_ApplyPresentation)
-  _CSB_ApplyLayout = P:Def('_CSB_ApplyLayout', _CSB_ApplyLayout)
-  _CSB_GetMaxCharges = P:Def('_CSB_GetMaxCharges', _CSB_GetMaxCharges)
-  _CSB_DeleteRuntimeBar = P:Def('_CSB_DeleteRuntimeBar', _CSB_DeleteRuntimeBar)
-  Cooldowns.CooldownStackBars_Rebuild = P:Def('Cooldowns:CooldownStackBars_Rebuild', Cooldowns.CooldownStackBars_Rebuild)
-  Cooldowns.CooldownStackBars_RefreshBar = P:Def('Cooldowns:CooldownStackBars_RefreshBar', Cooldowns.CooldownStackBars_RefreshBar)
-  Cooldowns.CooldownStackBars_DeleteBar = P:Def('Cooldowns:CooldownStackBars_DeleteBar', Cooldowns.CooldownStackBars_DeleteBar)
-  Cooldowns.CooldownStackBars_Enable = P:Def('Cooldowns:CooldownStackBars_Enable', Cooldowns.CooldownStackBars_Enable)
-  Cooldowns.CooldownStackBars_Disable = P:Def('Cooldowns:CooldownStackBars_Disable', Cooldowns.CooldownStackBars_Disable)
-  Cooldowns._CooldownStackBars_OnCombatEvent = P:Def('Cooldowns:_CooldownStackBars_OnCombatEvent', Cooldowns._CooldownStackBars_OnCombatEvent)
-  Cooldowns._CooldownStackBars_OnSpecTalentEvent = P:Def('Cooldowns:_CooldownStackBars_OnSpecTalentEvent', Cooldowns._CooldownStackBars_OnSpecTalentEvent)
-  Cooldowns.CooldownStackBars_RefreshAfterTalentSwap = P:Def('Cooldowns:CooldownStackBars_RefreshAfterTalentSwap', Cooldowns.CooldownStackBars_RefreshAfterTalentSwap)
-  Cooldowns._CooldownStackBars_ApplySettings = P:Def('Cooldowns:_CooldownStackBars_ApplySettings', Cooldowns._CooldownStackBars_ApplySettings)
-  _CSB_ClearDurationState = P:Def('_CSB_ClearDurationState', _CSB_ClearDurationState)
-  _CSB_ApplyDurationState = P:Def('_CSB_ApplyDurationState', _CSB_ApplyDurationState)
-  _CSB_UpdateOneBar = P:Def('_CSB_UpdateOneBar', _CSB_UpdateOneBar)
-  _CSB_ApplyStateAppearance = P:Def('_CSB_ApplyStateAppearance', _CSB_ApplyStateAppearance)
-  _CSB_ApplyVisibility = P:Def('_CSB_ApplyVisibility', _CSB_ApplyVisibility)
-  _CSB_RebuildAll = P:Def('_CSB_RebuildAll', _CSB_RebuildAll)
-  _CSB_UpdateNextBar = P:Def('_CSB_UpdateNextBar', _CSB_UpdateNextBar)
-  _CSB_RefreshSpellIcon = P:Def('_CSB_RefreshSpellIcon', _CSB_RefreshSpellIcon)
-  _CSB_QueueUpdateAll = P:Def('_CSB_QueueUpdateAll', _CSB_QueueUpdateAll)
-  _CSB_SetChargeEventRegistered = P:Def('_CSB_SetChargeEventRegistered', _CSB_SetChargeEventRegistered)
-  _CSB_InstallOnce = P:Def('_CSB_InstallOnce', _CSB_InstallOnce)
+_CSB_ApplyPresentation = P:Def("_CSB_ApplyPresentation", _CSB_ApplyPresentation)
+_CSB_ApplyBar = P:Def("_CSB_ApplyBar", _CSB_ApplyBar)
+_CSB_ApplyVisibility = P:Def("_CSB_ApplyVisibility", _CSB_ApplyVisibility)
+_CSB_ApplyRecharge = P:Def("_CSB_ApplyRecharge", _CSB_ApplyRecharge)
+_CSB_BuildBars = P:Def("_CSB_BuildBars", _CSB_BuildBars)
+_CSB_HasBarChange = P:Def("_CSB_HasBarChange", _CSB_HasBarChange)
+_CSB_QueueSpell = P:Def("_CSB_QueueSpell", _CSB_QueueSpell)
+_CSB_RefreshSpellIcon = P:Def("_CSB_RefreshSpellIcon", _CSB_RefreshSpellIcon)
+Cooldowns.IsChargeCooldownBarLoaded = _CSB_IsLoaded
+Cooldowns.CooldownStackBars_Rebuild = P:Def("Cooldowns:CooldownStackBars_Rebuild", Cooldowns.CooldownStackBars_Rebuild)
+Cooldowns.CooldownStackBars_ReconcileAvailability = P:Def("Cooldowns:CooldownStackBars_ReconcileAvailability", Cooldowns.CooldownStackBars_ReconcileAvailability)
+Cooldowns.CooldownStackBars_RefreshBar = P:Def("Cooldowns:CooldownStackBars_RefreshBar", Cooldowns.CooldownStackBars_RefreshBar)
+Cooldowns.CooldownStackBars_DeleteBar = P:Def("Cooldowns:CooldownStackBars_DeleteBar", Cooldowns.CooldownStackBars_DeleteBar)

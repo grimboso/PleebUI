@@ -668,7 +668,6 @@ local function _PCM_BeginTransition(owner, invalidateClassSpellCache, nativeSett
     PCMTransitionState.InvalidateClassSpellCache = true
   end
 
-  owner:ClearSavedSpellKnownCache()
 
   PCMTransitionFlushFrame:Hide()
   if not PCMRuntime:IsDataRestricted() then
@@ -796,9 +795,9 @@ local function _PCM_FinalizeTransition(token, catalogReady)
   end
 
   owner:ConsumableTracker_Rebuild()
-  ns.Modules.PCM_BB.RefreshAfterTalentSwap()
+  ns.Modules.PCM_BB.ReconcileAvailability()
   owner:SpellBars_ReconcileAvailability()
-  owner:CooldownStackBars_RefreshAfterTalentSwap()
+  owner:CooldownStackBars_ReconcileAvailability()
   ns.PCM_RefreshCustomBarsOptionsAfterSpecializationChange()
   owner.RefreshKeybinds(nil)
 
@@ -1840,16 +1839,15 @@ end
 function Cooldowns:_RefreshCustomTrackerLayout()
   if InCombatLockdown() then
     self.__puiPCMCustomTrackerLayoutPending = true
-    self:CooldownStackBars_RefreshAfterTalentSwap()
+    self:CooldownStackBars_ReconcileAvailability()
     return
   end
 
   self.__puiPCMCustomTrackerLayoutPending = nil
 
-  self:ClearSavedSpellKnownCache()
-  self:SpellBars_Rebuild()
-  self:CooldownStackBars_RefreshAfterTalentSwap()
-  ns.Modules.PCM_BB.RefreshAfterTalentSwap()
+  self:SpellBars_ReconcileAvailability()
+  self:CooldownStackBars_ReconcileAvailability()
+  ns.Modules.PCM_BB.ReconcileAvailability()
   ns.PCM_RefreshCustomBarsOptionsAfterSpecializationChange()
 end
 
@@ -1936,7 +1934,6 @@ function Cooldowns:_OnSpellsChanged()
   end
 
   ns.PCMAbilityRuntime:RequestSpellOverrideRefresh()
-  self:ClearSavedSpellKnownCache()
   if _PCM_IsTransitionPending() then
     PCMTransitionState.NativeSettingsOnly = false
     return
@@ -2049,8 +2046,6 @@ function Cooldowns:ApplyRuntimeSettings(flags)
   ns.Modules.PCM_BuffBars:ApplySettings(flags)
   ns.Modules.PCM_BB:ApplySettings(flags)
 
-  self:_SpellBars_ApplySettings(flags)
-  self:_CooldownStackBars_ApplySettings(flags)
   self:_ConsumableTracker_ApplySettings(flags)
 
   if needsAbilityRefresh then
@@ -2134,48 +2129,56 @@ local function _PCM_GetCustomBarInfoSpellSet(info)
   return spellSet
 end
 
-local function _PCM_CustomBarSpellMatches(spellID, wantedSpellID)
-  return not _PCM_IsSecret(spellID) and tonumber(spellID) == wantedSpellID
-end
+local customBarAuraIndex
+local customBarAuraIndexTime
 
-local function _PCM_CustomBarInfoMatchesSpell(info, wantedSpellID)
-  if _PCM_CustomBarSpellMatches(info.spellID, wantedSpellID)
-    or _PCM_CustomBarSpellMatches(info.overrideSpellID, wantedSpellID)
-    or _PCM_CustomBarSpellMatches(info.overrideTooltipSpellID, wantedSpellID)
-  then
-    return true
+-- Several bars look up their aura in the same frame, so one pass over the categories serves them all.
+local function _PCM_GetCustomBarAuraIndex()
+  local now = GetTime()
+  if customBarAuraIndex and customBarAuraIndexTime == now then
+    return customBarAuraIndex
   end
-  local linkedSpellIDs = info.linkedSpellIDs
-  if not _PCM_IsSecret(linkedSpellIDs) and type(linkedSpellIDs) == "table" then
-    for index = 1, #linkedSpellIDs do
-      if _PCM_CustomBarSpellMatches(linkedSpellIDs[index], wantedSpellID) then
-        return true
+
+  local index = {}
+  for categoryIndex = 1, #PCM_CUSTOM_BAR_AURA_CATEGORIES do
+    local cooldownIDs = C_CooldownViewer.GetCooldownViewerCategorySet(PCM_CUSTOM_BAR_AURA_CATEGORIES[categoryIndex], true)
+    if not _PCM_IsSecret(cooldownIDs) and type(cooldownIDs) == "table" then
+      for _, cooldownID in ipairs(cooldownIDs) do
+        if not _PCM_IsSecret(cooldownID) and type(cooldownID) == "number" and cooldownID > 0 then
+          local info = C_CooldownViewer.GetCooldownViewerCooldownInfo(cooldownID)
+          if not _PCM_IsSecret(info) and type(info) == "table" then
+            for spellID in pairs(_PCM_GetCustomBarInfoSpellSet(info)) do
+              index[spellID] = index[spellID] or cooldownID
+            end
+          end
+        end
       end
     end
   end
-  return false
+
+  customBarAuraIndex = index
+  customBarAuraIndexTime = now
+  return index
 end
 
-function Cooldowns:ResolveCustomBarAuraEntry(wantedSpellID, cachedCooldownID, includeSpellSet)
-  if wantedSpellID == nil or _PCM_IsSecret(wantedSpellID) then
+local function _PCM_GetCustomBarAuraSpellSet(cooldownID, wantedSpellID)
+  local info = C_CooldownViewer.GetCooldownViewerCooldownInfo(cooldownID)
+  if _PCM_IsSecret(info) or type(info) ~= "table" then
+    return nil
+  end
+  local spellSet = _PCM_GetCustomBarInfoSpellSet(info)
+  return spellSet[wantedSpellID] and spellSet or nil
+end
+
+function Cooldowns:ResolveCustomBarAuraEntry(wantedSpellID, cachedCooldownID)
+  if _PCM_IsSecret(wantedSpellID) or type(wantedSpellID) ~= "number" or wantedSpellID <= 0 then
     return nil, nil
   end
 
-  wantedSpellID = tonumber(wantedSpellID)
-  if not wantedSpellID or wantedSpellID <= 0 then
-    return nil, nil
-  end
-
-  if cachedCooldownID ~= nil and not _PCM_IsSecret(cachedCooldownID) then
-    cachedCooldownID = tonumber(cachedCooldownID)
-    if cachedCooldownID and cachedCooldownID > 0 then
-      local info = C_CooldownViewer.GetCooldownViewerCooldownInfo(cachedCooldownID)
-      if not _PCM_IsSecret(info) and type(info) == "table" then
-        if _PCM_CustomBarInfoMatchesSpell(info, wantedSpellID) then
-          return cachedCooldownID,
-            includeSpellSet ~= false and _PCM_GetCustomBarInfoSpellSet(info) or nil
-        end
-      end
+  if cachedCooldownID then
+    local spellSet = _PCM_GetCustomBarAuraSpellSet(cachedCooldownID, wantedSpellID)
+    if spellSet then
+      return cachedCooldownID, spellSet
     end
   end
 
@@ -2183,45 +2186,14 @@ function Cooldowns:ResolveCustomBarAuraEntry(wantedSpellID, cachedCooldownID, in
     return nil, nil
   end
 
-  local function FindInCategory(category)
-    local cooldownIDs = C_CooldownViewer.GetCooldownViewerCategorySet(category, true)
-    if _PCM_IsSecret(cooldownIDs) or type(cooldownIDs) ~= "table" then
-      return nil, nil
-    end
-
-    for index = 1, #cooldownIDs do
-      local cooldownID = cooldownIDs[index]
-      if not _PCM_IsSecret(cooldownID)
-        and type(cooldownID) == "number"
-        and cooldownID > 0
-      then
-        local info = C_CooldownViewer.GetCooldownViewerCooldownInfo(cooldownID)
-        if not _PCM_IsSecret(info) and type(info) == "table" then
-          if _PCM_CustomBarInfoMatchesSpell(info, wantedSpellID) then
-            return cooldownID,
-              includeSpellSet ~= false and _PCM_GetCustomBarInfoSpellSet(info) or nil
-          end
-        end
-      end
-    end
-
+  local cooldownID = _PCM_GetCustomBarAuraIndex()[wantedSpellID]
+  if not cooldownID then
     return nil, nil
   end
-
-  for index = 1, #PCM_CUSTOM_BAR_AURA_CATEGORIES do
-    local cooldownID, spellSet = FindInCategory(PCM_CUSTOM_BAR_AURA_CATEGORIES[index])
-    if cooldownID then
-      return cooldownID, spellSet
-    end
-  end
-
-  return nil, nil
+  return cooldownID, _PCM_GetCustomBarAuraSpellSet(cooldownID, wantedSpellID)
 end
 
 
-  Cooldowns.ApplyCustomBarsCDMProfile = P:Def('Cooldowns:ApplyCustomBarsCDMProfile', Cooldowns.ApplyCustomBarsCDMProfile)
-  Cooldowns.ExportCustomBars = P:Def('Cooldowns:ExportCustomBars', Cooldowns.ExportCustomBars)
-  Cooldowns.ImportCustomBarsString = P:Def('Cooldowns:ImportCustomBarsString', Cooldowns.ImportCustomBarsString)
   RoundPixel = P:Def('RoundPixel', RoundPixel)
   _PCM_IsModuleEnabledFast = P:Def('_PCM_IsModuleEnabledFast', _PCM_IsModuleEnabledFast)
   ns.PCM_IsModuleEnabledFast = _PCM_IsModuleEnabledFast
@@ -2308,8 +2280,8 @@ end
   _PCM_QueueTransitionFlush = P:Def('_PCM_QueueTransitionFlush', _PCM_QueueTransitionFlush)
   _PCM_AddCustomBarSpellID = P:Def('_PCM_AddCustomBarSpellID', _PCM_AddCustomBarSpellID)
   _PCM_GetCustomBarInfoSpellSet = P:Def('_PCM_GetCustomBarInfoSpellSet', _PCM_GetCustomBarInfoSpellSet)
-  _PCM_CustomBarSpellMatches = P:Def('_PCM_CustomBarSpellMatches', _PCM_CustomBarSpellMatches)
-  _PCM_CustomBarInfoMatchesSpell = P:Def('_PCM_CustomBarInfoMatchesSpell', _PCM_CustomBarInfoMatchesSpell)
+  _PCM_GetCustomBarAuraIndex = P:Def('_PCM_GetCustomBarAuraIndex', _PCM_GetCustomBarAuraIndex)
+  _PCM_GetCustomBarAuraSpellSet = P:Def('_PCM_GetCustomBarAuraSpellSet', _PCM_GetCustomBarAuraSpellSet)
   Cooldowns.ResolveCustomBarAuraEntry = P:Def('Cooldowns:ResolveCustomBarAuraEntry', Cooldowns.ResolveCustomBarAuraEntry)
   _EnsureViewerDurationCount = P:Def('_EnsureViewerDurationCount', _EnsureViewerDurationCount)
   Cooldowns._RefreshOwnedViewers = P:Def('Cooldowns._RefreshOwnedViewers', Cooldowns._RefreshOwnedViewers)

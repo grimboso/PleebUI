@@ -674,49 +674,6 @@ local function _PCM_IsButtonTracker(cfg)
   return cfg.presentation == "BUTTON"
 end
 
-local function _PCM_IsSpellBarLoaded(cfg)
-  if cfg.enabled == false then
-    return false
-  end
-
-  Cooldowns.NormalizeSpecAssignments(cfg)
-
-  local spellID = Cooldowns.GetTrackedSpellIDForCurrentSpec(cfg)
-  if not spellID then
-    return false
-  end
-
-  if cfg.forceShow == true then
-    return true
-  end
-
-  return Cooldowns.DoesPlayerKnowSavedSpell(spellID) == true
-end
-
-local function _PCM_IsChargeCooldownBarLoaded(cfg)
-  if cfg.enabled == false then
-    return false
-  end
-
-  Cooldowns.NormalizeSpecAssignments(cfg)
-
-  local spellID = Cooldowns.GetTrackedSpellIDForCurrentSpec(cfg)
-  if not spellID then
-    return false
-  end
-
-  return Cooldowns.DoesPlayerKnowSavedSpell(spellID) == true
-end
-
-local function _PCM_IsBuffBarLoaded(cfg)
-  if cfg.enabled == false then
-    return false
-  end
-
-  Cooldowns.NormalizeSpecAssignments(cfg)
-  return ns.Modules.PCM_BB.IsTrackedSpellAvailable(cfg) == true
-end
-
 local function _PCM_SortedCustomBarIds(root)
   local ids = {}
   for id in pairs(root) do
@@ -787,15 +744,15 @@ _PCM_BuildCustomBarsTreeNodes = function(buildLeaves)
   end
 
   for _, id in ipairs(_PCM_SortedCustomBarIds(spellRoot)) do
-    AddNode("spell", id, spellRoot[id], _PCM_IsSpellBarLoaded(spellRoot[id]), Config.BuildSpellBarLeafArgs)
+    AddNode("spell", id, spellRoot[id], Cooldowns.IsSpellBarLoaded(spellRoot[id]), Config.BuildSpellBarLeafArgs)
   end
 
   for _, id in ipairs(_PCM_SortedCustomBarIds(chargeRoot)) do
-    AddNode("chargeSpell", id, chargeRoot[id], _PCM_IsChargeCooldownBarLoaded(chargeRoot[id]), Config.BuildChargeCooldownBarLeafArgs)
+    AddNode("chargeSpell", id, chargeRoot[id], Cooldowns.IsChargeCooldownBarLoaded(chargeRoot[id]), Config.BuildChargeCooldownBarLeafArgs)
   end
 
   for _, id in ipairs(_PCM_SortedCustomBarIds(stackRoot)) do
-    AddNode("bb", id, stackRoot[id], _PCM_IsBuffBarLoaded(stackRoot[id]), Config.BuildBuffBarLeafArgs)
+    AddNode("bb", id, stackRoot[id], Cooldowns.IsBuffBarLoaded(stackRoot[id]), Config.BuildBuffBarLeafArgs)
   end
 
   if unavailableCount > 0 then
@@ -908,12 +865,6 @@ _PCM_IsSpecializationEnabled = P:Def('_PCM_IsSpecializationEnabled', _PCM_IsSpec
 _PCM_SetSpecializationEnabled = P:Def('_PCM_SetSpecializationEnabled', _PCM_SetSpecializationEnabled)
 _PCM_BuildSpecializationSpellGroup = P:Def('_PCM_BuildSpecializationSpellGroup', _PCM_BuildSpecializationSpellGroup)
 _PCM_GetCustomBarSpellList = P:Def('_PCM_GetCustomBarSpellList', _PCM_GetCustomBarSpellList)
-_PCM_IsSpellBarLoaded = P:Def('_PCM_IsSpellBarLoaded', _PCM_IsSpellBarLoaded)
-_PCM_IsChargeCooldownBarLoaded = P:Def('_PCM_IsChargeCooldownBarLoaded', _PCM_IsChargeCooldownBarLoaded)
-_PCM_IsBuffBarLoaded = P:Def('_PCM_IsBuffBarLoaded', _PCM_IsBuffBarLoaded)
-  Cooldowns.IsSpellBarLoaded = _PCM_IsSpellBarLoaded
-  Cooldowns.IsChargeCooldownBarLoaded = _PCM_IsChargeCooldownBarLoaded
-  Cooldowns.IsBuffBarLoaded = _PCM_IsBuffBarLoaded
 _PCM_SortedCustomBarIds = P:Def('_PCM_SortedCustomBarIds', _PCM_SortedCustomBarIds)
 _PCM_BuildCustomBarsManagerArgs = P:Def('_PCM_BuildCustomBarsManagerArgs', _PCM_BuildCustomBarsManagerArgs)
 _PCM_BuildCustomBarsTreeNodes = P:Def('_PCM_BuildCustomBarsTreeNodes', _PCM_BuildCustomBarsTreeNodes)

@@ -225,6 +225,18 @@ local function PCMPreview_ResetCustomBar(bar)
   end
 end
 
+local function PCMPreview_AnchorInlineIcon(iconFrame, frame, anchor, gap)
+  if anchor == "TOP" then
+    iconFrame:SetPoint("BOTTOM", frame, "TOP", 0, gap)
+  elseif anchor == "BOTTOM" then
+    iconFrame:SetPoint("TOP", frame, "BOTTOM", 0, -gap)
+  elseif anchor == "RIGHT" then
+    iconFrame:SetPoint("LEFT", frame, "RIGHT", gap, 0)
+  else
+    iconFrame:SetPoint("RIGHT", frame, "LEFT", -gap, 0)
+  end
+end
+
 local function PCMPreview_LayoutCustomFrame(
   bar,
   config,
@@ -273,49 +285,30 @@ local function PCMPreview_LayoutCustomFrame(
       mainWidth = rawWidth
       mainHeight = math_max(rawHeight, mainIconSize)
     end
-  elseif entry.kind == "duration" then
+  else
     mainWidth = auraGeometry.frameWidth
     mainHeight = auraGeometry.frameHeight
     showDurationIcon = auraGeometry.inlineKind == "duration"
     durationIconSize = auraGeometry.inlineIconSize
-
-    if showDurationIcon then
-      if isVertical then
-        bottomExtent = durationIconSize + gap
-      else
-        leftExtent = durationIconSize + gap
-      end
-    end
-  else
-    mainWidth = auraGeometry.frameWidth
-    mainHeight = auraGeometry.frameHeight
-
-    if auraGeometry.inlineKind == "duration" then
-      showDurationIcon = true
-      durationIconSize = auraGeometry.inlineIconSize
-
-      if isVertical then
-        bottomExtent = durationIconSize + gap
-      elseif auraGeometry.inlineAnchor == "LEFT" then
-        leftExtent = durationIconSize + gap
-      end
-    elseif durationEnabled then
-      local durationHeight = config.durationHeight
-
-      if durationAnchor == "TOP" then
-        topExtent = durationHeight + gap
-      else
-        bottomExtent = durationHeight + gap
-      end
-    end
-
     showMainIcon = auraGeometry.inlineKind == "spell"
-    mainIconSize = showMainIcon and auraGeometry.inlineIconSize or 0
-    if showMainIcon then
-      if isVertical then
-        bottomExtent = math_max(bottomExtent, mainIconSize + gap)
+    mainIconSize = showMainIcon and durationIconSize or 0
+
+    if entry.kind == "stack" and durationEnabled and not showDurationIcon then
+      if durationAnchor == "TOP" then
+        topExtent = config.durationHeight + gap
       else
-        leftExtent = math_max(leftExtent, mainIconSize + gap)
+        bottomExtent = config.durationHeight + gap
+      end
+    end
+
+    if showDurationIcon or showMainIcon then
+      local iconExtent = auraGeometry.inlineIconSize + gap
+      if auraGeometry.inlineAnchor == "TOP" then
+        topExtent = math_max(topExtent, iconExtent)
+      elseif auraGeometry.inlineAnchor == "BOTTOM" then
+        bottomExtent = math_max(bottomExtent, iconExtent)
+      elseif auraGeometry.inlineAnchor == "LEFT" then
+        leftExtent = iconExtent
       end
     end
   end
@@ -376,9 +369,7 @@ local function PCMPreview_LayoutCustomFrame(
 
     if isVertical then
       if showMainIcon then
-        local anchor = entry.kind == "cooldown" and config.iconAnchor or "bottom"
-
-        if anchor == "top" then
+        if config.iconAnchor == "top" then
           bar.iconFrame:SetPoint("TOP", bar.frame, "TOP", 0, 0)
           bar.status:SetPoint("TOP", bar.iconFrame, "BOTTOM", 0, 0)
           bar.chargeRoot:SetPoint("TOP", bar.iconFrame, "BOTTOM", 0, 0)
@@ -398,9 +389,7 @@ local function PCMPreview_LayoutCustomFrame(
       bar.chargeRoot:SetSize(displayThickness, displayBarLength)
     else
       if showMainIcon then
-        local anchor = entry.kind == "cooldown" and config.iconAnchor or "left"
-
-        if anchor == "right" then
+        if config.iconAnchor == "right" then
           bar.iconFrame:SetPoint("RIGHT", bar.frame, "RIGHT", 0, 0)
           bar.status:SetPoint("RIGHT", bar.iconFrame, "LEFT", 0, 0)
           bar.chargeRoot:SetPoint("RIGHT", bar.iconFrame, "LEFT", 0, 0)
@@ -428,24 +417,7 @@ local function PCMPreview_LayoutCustomFrame(
     if showMainIcon then
       local displayIconSize = math_max(1, Round(mainIconSize * zoom))
 
-      if isVertical then
-        bar.iconFrame:SetPoint(
-          "TOP",
-          bar.frame,
-          "BOTTOM",
-          0,
-          -displayGap
-        )
-      else
-        bar.iconFrame:SetPoint(
-          "RIGHT",
-          bar.frame,
-          "LEFT",
-          -displayGap,
-          0
-        )
-      end
-
+      PCMPreview_AnchorInlineIcon(bar.iconFrame, bar.frame, auraGeometry.inlineAnchor, displayGap)
       bar.iconFrame:SetSize(displayIconSize, displayIconSize)
     end
 
@@ -494,32 +466,7 @@ local function PCMPreview_LayoutCustomFrame(
     if showDurationIcon then
       local displayDurationIconSize = math_max(1, Round(durationIconSize * zoom))
 
-      if isVertical then
-        bar.durationIconFrame:SetPoint(
-          "TOP",
-          bar.frame,
-          "BOTTOM",
-          0,
-          -displayGap
-        )
-      elseif entry.kind == "duration" or durationAnchor == "LEFT" then
-        bar.durationIconFrame:SetPoint(
-          "RIGHT",
-          bar.frame,
-          "LEFT",
-          -displayGap,
-          0
-        )
-      else
-        bar.durationIconFrame:SetPoint(
-          "LEFT",
-          bar.frame,
-          "RIGHT",
-          displayGap,
-          0
-        )
-      end
-
+      PCMPreview_AnchorInlineIcon(bar.durationIconFrame, bar.frame, auraGeometry.inlineAnchor, displayGap)
       bar.durationIconFrame:SetSize(
         displayDurationIconSize,
         displayDurationIconSize
@@ -628,20 +575,7 @@ local function PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
     config,
     { 0.28, 0.67, 0.95, 1 }
   )
-  local backgroundColor = entry.kind == "stack"
-    and { 0.12, 0.12, 0.12, 0.95 }
-    or config.backgroundColor
-  local borderColor = entry.kind == "stack"
-    and { 0.20, 0.20, 0.24, 1 }
-    or config.borderColor
-  local bgR, bgG, bgB, bgA = UnpackColor(
-    backgroundColor,
-    { 0.12, 0.12, 0.12, 0.95 }
-  )
-  local borderR, borderG, borderB, borderA = UnpackColor(
-    borderColor,
-    { 0.20, 0.20, 0.24, 1 }
-  )
+  local backgroundColor, borderColor = BuffBars.GetChromeColors(config)
   local borderSize = config.borderSize
 
   if config.durationBarColor then
@@ -696,9 +630,8 @@ local function PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
     )
     PCMPreview_ApplyBackdrop(
       bar.durationFrame,
-      { bgR, bgG, bgB, bgA },
-      borderSize > 0 and { borderR, borderG, borderB, borderA }
-        or { 0, 0, 0, 0 },
+      backgroundColor,
+      borderSize > 0 and borderColor or { 0, 0, 0, 0 },
       math_max(1, borderSize * zoom)
     )
 
@@ -707,13 +640,7 @@ local function PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
   end
 
   if bar.__puiPCMPreviewDurationIconEnabled then
-    local iconBorderR, iconBorderG, iconBorderB, iconBorderA =
-      borderR, borderG, borderB, borderA
-    local iconBorderSize = config.durationIconBorderSize > 0 and config.durationIconBorderSize or borderSize
-
-    if config.durationIconBorderColor then
-      iconBorderR, iconBorderG, iconBorderB, iconBorderA = UnpackColor(config.durationIconBorderColor)
-    end
+    local iconBorderColor, iconBorderSize = BuffBars.GetIconBorder(config, borderColor, borderSize)
 
     bar.durationIcon:SetTexture(entry.texture)
     bar.durationIcon:SetShown(config.durationHideSpellIcon ~= true)
@@ -736,10 +663,8 @@ local function PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
     )
     PCMPreview_ApplyBackdrop(
       bar.durationIconFrame,
-      { bgR, bgG, bgB, bgA },
-      iconBorderSize > 0
-        and { iconBorderR, iconBorderG, iconBorderB, iconBorderA }
-        or { 0, 0, 0, 0 },
+      backgroundColor,
+      iconBorderSize > 0 and iconBorderColor or { 0, 0, 0, 0 },
       math_max(1, iconBorderSize * zoom)
     )
 
@@ -771,20 +696,10 @@ local function PCMPreview_ConfigureCustomBar(
     config,
     { 0.28, 0.67, 0.95, 1 }
   )
-  local backgroundColor = entry.kind == "stack"
-    and { 0.12, 0.12, 0.12, 0.95 }
-    or config.backgroundColor
-  local borderColor = entry.kind == "stack"
-    and { 0.20, 0.20, 0.24, 1 }
-    or config.borderColor
-  local bgR, bgG, bgB, bgA = UnpackColor(
-    backgroundColor,
-    { 0.12, 0.12, 0.12, 0.95 }
-  )
-  local borderR, borderG, borderB, borderA = UnpackColor(
-    borderColor,
-    { 0.20, 0.20, 0.24, 1 }
-  )
+  local backgroundColor, borderColor = config.backgroundColor, config.borderColor
+  if entry.kind == "stack" or entry.kind == "duration" then
+    backgroundColor, borderColor = BuffBars.GetChromeColors(config)
+  end
   local borderSize = config.borderSize or 0
   local previewWidth = config.width * zoom
   local previewHeight = config.height * zoom
@@ -803,8 +718,8 @@ local function PCMPreview_ConfigureCustomBar(
     scale = zoom,
     texture = textureKey,
     color = { r, g, b, a },
-    backgroundColor = { bgR, bgG, bgB, bgA },
-    borderColor = { borderR, borderG, borderB, borderA },
+    backgroundColor = backgroundColor,
+    borderColor = borderColor,
     borderSize = borderSize * zoom,
     applyBackground = entry.kind ~= "charge",
     applyBorder = entry.kind ~= "charge",
@@ -860,9 +775,8 @@ local function PCMPreview_ConfigureCustomBar(
     zoom
   )
 
-  bar.valueText:ClearAllPoints()
-
   if entry.kind == "stack" then
+    bar.valueText:ClearAllPoints()
     bar.valueText:SetPoint(
       "BOTTOM",
       bar.status,
@@ -876,11 +790,15 @@ local function PCMPreview_ConfigureCustomBar(
   elseif entry.kind == "charge" then
     PCMPreview_ConfigureChargeSlots(bar, config, entry.spellID, zoom, entry.texture)
   elseif entry.kind == "duration" then
-    bar.valueText:SetPoint("CENTER", bar.status, "CENTER", 0, 0)
+    PCMPresentation.AnchorBarText(
+      bar.valueText,
+      bar.status,
+      config.textAnchor,
+      config.textOffsetX * zoom,
+      config.textOffsetY * zoom
+    )
     bar.valueText:SetShown(config.showText ~= false and config.durationCountFontSize > 0)
     PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
-  else
-    bar.valueText:SetPoint("CENTER", bar.status, "CENTER", 0, 0)
   end
 
   local auraTracker = entry.kind == "duration" or entry.kind == "stack"

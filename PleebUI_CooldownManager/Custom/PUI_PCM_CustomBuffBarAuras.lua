@@ -18,12 +18,12 @@ local C_StringUtil = _G.C_StringUtil
 local _, PLAYER_CLASS = UnitClass("player")
 local PLAYER_CLASS_COLOR = RAID_CLASS_COLORS[PLAYER_CLASS]
 local BuffBars = ns.PCMCustomBuffBars
-local DEFAULT_BACKGROUND_COLOR = BuffBars.DEFAULT_BACKGROUND_COLOR
-local DEFAULT_BORDER_COLOR = BuffBars.DEFAULT_BORDER_COLOR
-local _CustomBars = BuffBars.CustomBars
+local CustomBars = ns.PCMCustomBars
 local _CustomBars_GetAccentRGBA = BuffBars.GetAccentRGBA
+local _CustomBars_GetChromeColors = BuffBars.GetChromeColors
+local _CustomBars_GetIconBorder = BuffBars.GetIconBorder
 local _CustomBars_ApplyVisibility = BuffBars.ApplyVisibility
-local _CustomBars_IsTrackedSpellAvailable = BuffBars.IsTrackedSpellAvailable
+local _CustomBars_IsLoaded = BuffBars.IsLoaded
 local _CustomBars_CompleteFrameRetirement = BuffBars.CompleteFrameRetirement
 
 local _customBarsAuraDriver
@@ -40,15 +40,15 @@ function _customBarsAuraDriver:IsButtonRestyleLocked()
   return C_Secrets.ShouldAurasBeSecret() == true
 end
 
-function _customBarsAuraDriver:ApplyButtonAlpha(button, f, cfg)
-  if not button:CanBeAccessedInContext() then
-    self.styleDeferred[f] = cfg
-    return
+-- The aura button is not a child of the bar and cannot be changed while auras are restricted. A fully
+-- hidden bar turns its slot off, and a partly visible one fades the frame that holds its container.
+function _customBarsAuraDriver:ApplyContextAlpha(sub, f)
+  local contextAlpha = f.__puiCBBVisAlpha or 1
+  sub.hidden = contextAlpha == 0
+  AuraSlotDriver:SetSlotActive(sub.auraSlot, sub.attached == true and not sub.hidden)
+  if sub.fader then
+    sub.fader:SetAlpha(contextAlpha)
   end
-
-  local activeAlpha = cfg.activeAuraEnabled == true
-    and cfg.activeAlpha / 100 or 1
-  button:SetAlpha((f.__puiCBBVisAlpha or 1) * activeAlpha)
 end
 
 function _customBarsAuraDriver:InvalidateCandidateCache()
@@ -57,7 +57,8 @@ end
 
 function _customBarsAuraDriver:ResolveCandidate(cfg)
   local trackedSpellID = cfg.trackedSpellID
-  local cooldownID = cfg.__puiCooldownID
+  local state = CustomBars.GetAuraState(cfg)
+  local cooldownID = state.cooldownID
   local candidate = self.candidateCache[cfg]
 
   if candidate
@@ -73,7 +74,7 @@ function _customBarsAuraDriver:ResolveCandidate(cfg)
   )
   if resolvedCooldownID then
     cooldownID = resolvedCooldownID
-    cfg.__puiCooldownID = cooldownID
+    state.cooldownID = cooldownID
   end
 
   if not spellIDs then
@@ -102,7 +103,7 @@ function _customBarsAuraDriver:SetSlotAttached(sub, attached)
   end
 
   sub.attached = attached
-  AuraSlotDriver:SetSlotActive(sub.auraSlot, attached)
+  AuraSlotDriver:SetSlotActive(sub.auraSlot, attached and not sub.hidden)
 end
 
 function _customBarsAuraDriver:ApplyFont(target, fontKey, fontSize, fontFlags)
@@ -148,66 +149,16 @@ function _customBarsAuraDriver:GetBarAppearance(cfg, duration)
   return texturePath, orientation, reverseFill, r, g, b, a
 end
 
-function _customBarsAuraDriver:CreateChrome(button)
-  return {
-    background = button:CreateTexture(nil, "BACKGROUND", nil, -8),
-    top = button:CreateTexture(nil, "OVERLAY", nil, 7),
-    bottom = button:CreateTexture(nil, "OVERLAY", nil, 7),
-    left = button:CreateTexture(nil, "OVERLAY", nil, 7),
-    right = button:CreateTexture(nil, "OVERLAY", nil, 7),
-  }
+local function _CustomBars_CreateButtonChrome(button)
+  return CustomBars.CreateChrome(button, "OVERLAY", 7)
 end
 
-function _customBarsAuraDriver:ApplyChrome(chrome, target, bgR, bgG, bgB, bgA, borderR, borderG, borderB, borderA, borderSize, shown)
-  chrome.background:ClearAllPoints()
-  chrome.background:SetAllPoints(target)
-  chrome.background:SetColorTexture(bgR, bgG, bgB, bgA)
-
-  chrome.top:ClearAllPoints()
-  chrome.top:SetPoint("TOPLEFT", target, "TOPLEFT", 0, 0)
-  chrome.top:SetPoint("TOPRIGHT", target, "TOPRIGHT", 0, 0)
-  chrome.top:SetHeight(borderSize)
-  chrome.top:SetColorTexture(borderR, borderG, borderB, borderA)
-
-  chrome.bottom:ClearAllPoints()
-  chrome.bottom:SetPoint("BOTTOMLEFT", target, "BOTTOMLEFT", 0, 0)
-  chrome.bottom:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", 0, 0)
-  chrome.bottom:SetHeight(borderSize)
-  chrome.bottom:SetColorTexture(borderR, borderG, borderB, borderA)
-
-  chrome.left:ClearAllPoints()
-  chrome.left:SetPoint("TOPLEFT", target, "TOPLEFT", 0, 0)
-  chrome.left:SetPoint("BOTTOMLEFT", target, "BOTTOMLEFT", 0, 0)
-  chrome.left:SetWidth(borderSize)
-  chrome.left:SetColorTexture(borderR, borderG, borderB, borderA)
-
-  chrome.right:ClearAllPoints()
-  chrome.right:SetPoint("TOPRIGHT", target, "TOPRIGHT", 0, 0)
-  chrome.right:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", 0, 0)
-  chrome.right:SetWidth(borderSize)
-  chrome.right:SetColorTexture(borderR, borderG, borderB, borderA)
-
-  chrome.background:SetShown(shown)
-  chrome.top:SetShown(shown)
-  chrome.bottom:SetShown(shown)
-  chrome.left:SetShown(shown)
-  chrome.right:SetShown(shown)
-end
-
-function _customBarsAuraDriver:SetExternalChromeShown(background, top, bottom, left, right, shown)
-  background:SetShown(shown)
-  top:SetShown(shown)
-  bottom:SetShown(shown)
-  left:SetShown(shown)
-  right:SetShown(shown)
-end
-
-function _customBarsAuraDriver:GetChromeColors(cfg)
-  local isDuration = cfg.kind == "duration"
-  local bgR, bgG, bgB, bgA = UnpackColor(isDuration and cfg.backgroundColor or DEFAULT_BACKGROUND_COLOR)
-  local borderR, borderG, borderB, borderA = UnpackColor(isDuration and cfg.borderColor or DEFAULT_BORDER_COLOR)
-
-  return bgR, bgG, bgB, bgA, borderR, borderG, borderB, borderA
+local function _CustomBars_AnchorDurationText(text, holder, cfg)
+  if cfg.kind == "duration" then
+    PCMPresentation.AnchorBarText(text, holder, cfg.textAnchor, cfg.textOffsetX, cfg.textOffsetY)
+  else
+    PCMPresentation.AnchorBarText(text, holder, "CENTER", 0, 0)
+  end
 end
 
 function _customBarsAuraDriver:UpdateActivity(f)
@@ -250,7 +201,7 @@ function _customBarsAuraDriver:UpdateActivity(f)
     f.durFrame:SetShown(configured and durationEnabled)
   end
 
-  _CustomBars_ApplyVisibility(f, f.__puiCfg, _CustomBars._lastCombatState)
+  _CustomBars_ApplyVisibility(f, f.__puiCfg)
 end
 
 function _customBarsAuraDriver:ApplyAuraExternalChrome(f, applicationsEnabled, durationEnabled, mode)
@@ -258,39 +209,11 @@ function _customBarsAuraDriver:ApplyAuraExternalChrome(f, applicationsEnabled, d
   local durationBarEnabled = durationEnabled and (mode == "bar" or mode == "bar+icon")
   local durationFrameEnabled = durationEnabled and (mode == "icon" or mode == "bar+icon")
 
-  self:SetExternalChromeShown(
-    f.bg,
-    f.__puiBorderTop,
-    f.__puiBorderBottom,
-    f.__puiBorderLeft,
-    f.__puiBorderRight,
-    not secretVisibility
-  )
-
-  self:SetExternalChromeShown(
-    f.durBG,
-    f.__puiDurBorderTop,
-    f.__puiDurBorderBottom,
-    f.__puiDurBorderLeft,
-    f.__puiDurBorderRight,
-    durationBarEnabled and not secretVisibility
-  )
-
-  self:SetExternalChromeShown(
-    f.durIconBG,
-    f.__puiDurIconBorderTop,
-    f.__puiDurIconBorderBottom,
-    f.__puiDurIconBorderLeft,
-    f.__puiDurIconBorderRight,
-    durationFrameEnabled and not secretVisibility
-  )
-
-  self:SetExternalChromeShown(
-    f.spellIconBG,
-    f.__puiSpellIconBorderTop,
-    f.__puiSpellIconBorderBottom,
-    f.__puiSpellIconBorderLeft,
-    f.__puiSpellIconBorderRight,
+  CustomBars.SetChromeShown(f.chrome, not secretVisibility)
+  CustomBars.SetChromeShown(f.durChrome, durationBarEnabled and not secretVisibility)
+  CustomBars.SetChromeShown(f.durIconChrome, durationFrameEnabled and not secretVisibility)
+  CustomBars.SetChromeShown(
+    f.spellIconChrome,
     applicationsEnabled
       and f.__puiShowSpellIconNextToBar == true
       and not durationFrameEnabled
@@ -328,40 +251,27 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
     or activeOnlySpellIconEnabled and f.spellIconFrame
     or nil
   local auraIconEnabled = durationIconEnabled or activeOnlySpellIconEnabled
-  local bgR, bgG, bgB, bgA, borderR, borderG, borderB, borderA = self:GetChromeColors(cfg)
+  local backgroundColor, borderColor = _CustomBars_GetChromeColors(cfg)
   local borderSize = f.__puiBorderThickness
-
-  self:ApplyChrome(
-    sub.applicationChrome,
-    f,
-    bgR, bgG, bgB, bgA,
-    borderR, borderG, borderB, borderA,
-    borderSize,
-    secretVisibility
-  )
-
-  self:ApplyChrome(
-    sub.durationChrome,
-    f.durFrame,
-    bgR, bgG, bgB, bgA,
-    borderR, borderG, borderB, borderA,
-    borderSize,
-    durationBarEnabled and secretVisibility
-  )
-
-  local iconBorderSize = cfg.durationIconBorderSize > 0 and cfg.durationIconBorderSize or borderSize
-  local iconBorderR, iconBorderG, iconBorderB, iconBorderA = borderR, borderG, borderB, borderA
-  if cfg.durationIconBorderColor then
-    iconBorderR, iconBorderG, iconBorderB, iconBorderA = UnpackColor(cfg.durationIconBorderColor)
+  local iconBorderColor, iconBorderSize = _CustomBars_GetIconBorder(cfg, borderColor, borderSize)
+  if activeOnlySpellIconEnabled then
+    iconBorderColor, iconBorderSize = borderColor, borderSize
   end
 
-  self:ApplyChrome(
+  CustomBars.ApplyChrome(sub.applicationChrome, f, backgroundColor, borderColor, borderSize)
+  CustomBars.SetChromeShown(sub.applicationChrome, secretVisibility)
+  CustomBars.ApplyChrome(sub.durationChrome, f.durFrame, backgroundColor, borderColor, borderSize)
+  CustomBars.SetChromeShown(sub.durationChrome, durationBarEnabled and secretVisibility)
+  CustomBars.ApplyChrome(
     sub.iconChrome,
     auraIconTarget or f.durIconFrame,
-    bgR, bgG, bgB, bgA,
-    iconBorderR, iconBorderG, iconBorderB, iconBorderA,
-    iconBorderSize,
-    (durationFrameEnabled and secretVisibility) or activeOnlySpellIconEnabled
+    backgroundColor,
+    iconBorderColor,
+    iconBorderSize
+  )
+  CustomBars.SetChromeShown(
+    sub.iconChrome,
+    durationFrameEnabled and secretVisibility or activeOnlySpellIconEnabled
   )
 
   if applicationsEnabled then
@@ -605,6 +515,7 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
         cfg.durationOutline
       )
       AuraWidget.ConfigureDurationText(sub, BarWidget.GetDurationFormatter())
+      _CustomBars_AnchorDurationText(sub.durationText, sub.durationTextHolder, cfg)
       if sub.durationTextTarget ~= target then
         sub.durationTextTarget = target
         sub.durationTextHolder:ClearAllPoints()
@@ -685,7 +596,7 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
 
   local activeAppearanceEnabled = cfg.activeAuraEnabled == true
   local activeDesaturated = activeAppearanceEnabled and cfg.desaturateActive == true
-  self:ApplyButtonAlpha(button, f, cfg)
+  sub.button:SetAlpha(activeAppearanceEnabled and cfg.activeAlpha / 100 or 1)
   sub.icon:SetDesaturated(activeDesaturated)
   if sub.applicationBar:GetStatusBarTexture() then
     sub.applicationBar:GetStatusBarTexture():SetDesaturated(activeDesaturated)
@@ -715,9 +626,9 @@ end
 
 function _customBarsAuraDriver:WireCombinedButton(button, f, cfg, sub)
   AuraWidget.BindApplicationDurationButton(button, sub)
-  sub.applicationChrome = self:CreateChrome(button)
-  sub.durationChrome = self:CreateChrome(button)
-  sub.iconChrome = self:CreateChrome(button)
+  sub.applicationChrome = _CustomBars_CreateButtonChrome(button)
+  sub.durationChrome = _CustomBars_CreateButtonChrome(button)
+  sub.iconChrome = _CustomBars_CreateButtonChrome(button)
   sub.applicationDividerFrame = CreateFrame("Frame", nil, button)
   sub.applicationDividerFrame:EnableMouse(false)
 
@@ -785,9 +696,9 @@ function _customBarsAuraDriver:ApplyGroundStyle(f, cfg, duration)
     button:SetAllPoints(f)
     button:SetFrameLevel(f:GetFrameLevel() + 1)
     button:EnableMouse(false)
-    parts.durationChrome = self:CreateChrome(button)
-    parts.iconChrome = self:CreateChrome(button)
-    parts.frameChrome = self:CreateChrome(button)
+    parts.durationChrome = _CustomBars_CreateButtonChrome(button)
+    parts.iconChrome = _CustomBars_CreateButtonChrome(button)
+    parts.frameChrome = _CustomBars_CreateButtonChrome(button)
     parts.glow = Glow.Create(button, f:GetWidth(), f:GetHeight(), "NONE", cfg.buffGlowColor)
     parts.durationBinding = BarWidget.CreateDurationBinding(parts.durationText)
     parts.expiryCooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
@@ -824,6 +735,7 @@ function _customBarsAuraDriver:ApplyGroundStyle(f, cfg, duration)
   local textEnabled = cfg.showText ~= false and cfg.durationCountFontSize > 0
   parts.durationTextHolder:SetShown(textEnabled)
   self:ApplyFont(parts.durationText, cfg.durationFont, cfg.durationCountFontSize, cfg.durationOutline)
+  _CustomBars_AnchorDurationText(parts.durationText, parts.durationTextHolder, cfg)
   parts.icon:ClearAllPoints()
   parts.icon:SetAllPoints(f.durIconFrame)
   parts.icon:SetTexture(C_Spell.GetSpellTexture(cfg.trackedSpellID))
@@ -837,27 +749,19 @@ function _customBarsAuraDriver:ApplyGroundStyle(f, cfg, duration)
     cfg.durationFont, cfg.durationCountFontSize, cfg.durationOutline)
   parts.durationCooldown:SetShown(cfg.durationHideIconFrame ~= true)
 
-  local bgR, bgG, bgB, bgA, edgeR, edgeG, edgeB, edgeA = self:GetChromeColors(cfg)
+  local backgroundColor, borderColor = _CustomBars_GetChromeColors(cfg)
+  local borderSize = f.__puiBorderThickness
+  local iconBorderColor, iconBorderSize = _CustomBars_GetIconBorder(cfg, borderColor, borderSize)
   local activeOnly = f.__puiShowOnlyWhenActive == true
-  self:SetExternalChromeShown(f.bg, f.__puiBorderTop, f.__puiBorderBottom,
-    f.__puiBorderLeft, f.__puiBorderRight, not activeOnly)
-  self:SetExternalChromeShown(f.durBG, f.__puiDurBorderTop, f.__puiDurBorderBottom,
-    f.__puiDurBorderLeft, f.__puiDurBorderRight, false)
-  self:SetExternalChromeShown(f.durIconBG, f.__puiDurIconBorderTop, f.__puiDurIconBorderBottom,
-    f.__puiDurIconBorderLeft, f.__puiDurIconBorderRight, false)
+  CustomBars.SetChromeShown(f.chrome, not activeOnly)
+  CustomBars.SetChromeShown(f.durChrome, false)
+  CustomBars.SetChromeShown(f.durIconChrome, false)
   f.durIconTex:Hide()
-  self:ApplyChrome(parts.frameChrome, f,
-    bgR, bgG, bgB, bgA, edgeR, edgeG, edgeB, edgeA, f.__puiBorderThickness, activeOnly)
-  self:ApplyChrome(parts.durationChrome, f.durFrame,
-    bgR, bgG, bgB, bgA, edgeR, edgeG, edgeB, edgeA, f.__puiBorderThickness, true)
-  local iconEdgeR, iconEdgeG, iconEdgeB, iconEdgeA = edgeR, edgeG, edgeB, edgeA
-  if cfg.durationIconBorderColor then
-    iconEdgeR, iconEdgeG, iconEdgeB, iconEdgeA = UnpackColor(cfg.durationIconBorderColor)
-  end
-  self:ApplyChrome(parts.iconChrome, f.durIconFrame,
-    bgR, bgG, bgB, bgA, iconEdgeR, iconEdgeG, iconEdgeB, iconEdgeA,
-    cfg.durationIconBorderSize > 0 and cfg.durationIconBorderSize or f.__puiBorderThickness,
-    cfg.durationHideIconFrame ~= true)
+  CustomBars.ApplyChrome(parts.frameChrome, f, backgroundColor, borderColor, borderSize)
+  CustomBars.SetChromeShown(parts.frameChrome, activeOnly)
+  CustomBars.ApplyChrome(parts.durationChrome, f.durFrame, backgroundColor, borderColor, borderSize)
+  CustomBars.ApplyChrome(parts.iconChrome, f.durIconFrame, backgroundColor, iconBorderColor, iconBorderSize)
+  CustomBars.SetChromeShown(parts.iconChrome, cfg.durationHideIconFrame ~= true)
   local glowStyle = "NONE"
   if duration ~= nil and cfg.buffGlowEnabled == true
     and (cfg.buffGlowSpellID == nil or cfg.buffGlowSpellID == cfg.trackedSpellID)
@@ -929,7 +833,7 @@ _CustomBars_RefreshDurationSource = function(f, duration, useAura)
     parts.durationCooldown:Clear()
     parts.expiryCooldown:Clear()
   end
-  _CustomBars_ApplyVisibility(f, cfg, _CustomBars._lastCombatState)
+  _CustomBars_ApplyVisibility(f, cfg)
 end
 
 function _customBarsAuraDriver:CreateSlot(unit, filter, candidate, f, cfg, applicationsEnabled, durationEnabled, mode, textEnabled)
@@ -939,7 +843,9 @@ function _customBarsAuraDriver:CreateSlot(unit, filter, candidate, f, cfg, appli
     self.slotCache[f] = frameCache
   end
 
-  local sub = frameCache[unit]
+  local faded = PCMPresentation.FadesOutOfCombat(cfg)
+  local cacheKey = faded and unit .. ":faded" or unit
+  local sub = frameCache[cacheKey]
   if sub then
     sub.unit = unit
     sub.applicationsEnabled = applicationsEnabled
@@ -985,8 +891,9 @@ function _customBarsAuraDriver:CreateSlot(unit, filter, candidate, f, cfg, appli
     durationEnabled = durationEnabled,
     mode = mode,
     textEnabled = textEnabled,
+    fader = faded and CreateFrame("Frame", nil, UIParent) or nil,
   }
-  frameCache[unit] = sub
+  frameCache[cacheKey] = sub
 
   sub.auraSlot = AuraSlotDriver:CreateSlot(unit, filter, {
     candidateFilters = { includeSpellIDs = candidate.spellIDs },
@@ -994,7 +901,7 @@ function _customBarsAuraDriver:CreateSlot(unit, filter, candidate, f, cfg, appli
     initializeFrame = function(button)
       self:WireCombinedButton(button, f, cfg, sub)
     end,
-  })
+  }, sub.fader)
 
   AuraWidget.ConfigureApplicationThresholdSource(
     "CooldownManager", sub, sub.auraSlot, candidate.spellIDs
@@ -1071,7 +978,7 @@ end
 function _customBarsAuraDriver:Attach(f, cfg)
   local applicationsEnabled = cfg.enabled ~= false and cfg.kind ~= "duration"
   local durationEnabled = cfg.enabled ~= false and (cfg.kind == "duration" or cfg.showDuration == true)
-  if (not applicationsEnabled and not durationEnabled) or not _CustomBars_IsTrackedSpellAvailable(cfg) then
+  if (not applicationsEnabled and not durationEnabled) or not _CustomBars_IsLoaded(cfg) then
     self:Detach(f)
     return
   end
@@ -1082,7 +989,9 @@ function _customBarsAuraDriver:Attach(f, cfg)
   local textEnabled = cfg.durationCountFontSize > 0
   local previous = self.attachments[f]
 
-  if previous and previous.slot.unit ~= unit then
+  if previous
+    and (previous.slot.unit ~= unit or (previous.slot.fader ~= nil) ~= PCMPresentation.FadesOutOfCombat(cfg))
+  then
     local oldSub = previous.slot
     AuraWidget.ClearApplicationThresholdBar(oldSub)
     self:SetSlotAttached(oldSub, false)
@@ -1140,15 +1049,12 @@ function _customBarsAuraDriver:DetachAll()
   end
 end
 
+_customBarsAuraDriver.ApplyContextAlpha = P:Def("_customBarsAuraDriver:ApplyContextAlpha", _customBarsAuraDriver.ApplyContextAlpha)
 _customBarsAuraDriver.IsButtonRestyleLocked = P:Def("_customBarsAuraDriver:IsButtonRestyleLocked", _customBarsAuraDriver.IsButtonRestyleLocked)
 _customBarsAuraDriver.InvalidateCandidateCache = P:Def("_customBarsAuraDriver:InvalidateCandidateCache", _customBarsAuraDriver.InvalidateCandidateCache)
 _customBarsAuraDriver.ResolveCandidate = P:Def("_customBarsAuraDriver:ResolveCandidate", _customBarsAuraDriver.ResolveCandidate)
 _customBarsAuraDriver.ApplyFont = P:Def("_customBarsAuraDriver:ApplyFont", _customBarsAuraDriver.ApplyFont)
 _customBarsAuraDriver.GetBarAppearance = P:Def("_customBarsAuraDriver:GetBarAppearance", _customBarsAuraDriver.GetBarAppearance)
-_customBarsAuraDriver.CreateChrome = P:Def("_customBarsAuraDriver:CreateChrome", _customBarsAuraDriver.CreateChrome)
-_customBarsAuraDriver.ApplyChrome = P:Def("_customBarsAuraDriver:ApplyChrome", _customBarsAuraDriver.ApplyChrome)
-_customBarsAuraDriver.SetExternalChromeShown = P:Def("_customBarsAuraDriver:SetExternalChromeShown", _customBarsAuraDriver.SetExternalChromeShown)
-_customBarsAuraDriver.GetChromeColors = P:Def("_customBarsAuraDriver:GetChromeColors", _customBarsAuraDriver.GetChromeColors)
 _customBarsAuraDriver.UpdateActivity = P:Def("_customBarsAuraDriver:UpdateActivity", _customBarsAuraDriver.UpdateActivity)
 _customBarsAuraDriver.ApplyCombinedStyle = P:Def("_customBarsAuraDriver:ApplyCombinedStyle", _customBarsAuraDriver.ApplyCombinedStyle)
 _customBarsAuraDriver.ApplyStyle = P:Def("_customBarsAuraDriver:ApplyStyle", _customBarsAuraDriver.ApplyStyle)

@@ -22,7 +22,7 @@ local GROUP_SECTIONS = {
   slotColors = "layout", ready = "layout", cooldown = "layout",
   active = "layout", whenReady = "layout", whenCooldown = "layout",
   whenActive = "layout", aura = "layout",
-  text = "text", textsFonts = "text", fonts = "text", fontSettings = "text",
+  text = "text", textsFonts = "text", fonts = "text", fontSettings = "text", chargeText = "text",
   visibility = "visibility", behavior = "general", advanced = "advanced",
 }
 
@@ -39,7 +39,7 @@ AssignFields("timer", "forceCooldown cooldownTimerEnabled timerDisplay swipeSour
 AssignFields("visibility", "visibility combatOnly hideOutOfCombat outOfCombatAlpha missingAlpha readyAlpha readyAlphaOverride cooldownAlpha cooldownAlphaOverride onCooldownAlpha activeAlpha activeAuraAlpha auraAlpha auraAlphaOverride alpha opacity showOnlyWhenActive hideWhenInactive hideViewerIcon activeAuraHideViewerIcon")
 AssignFields("layout", "desaturateCooldown")
 AssignFields("layout", "texture barTexture stackTexture durationTexture useClassColor buffBarColor buffBarBgColor backgroundColor durationBarColor desaturateReady activeAuraDesaturate customTextureOverride chromeStyle readySaturationOverride readySaturation cooldownSaturationOverride cooldownSaturation auraSaturationOverride auraSaturation")
-AssignFields("text", "cooldownShow showText showDuration showName countCharge countBuff countVisibility showItemQuality keybindToggle showKeybinds chargeShow keybindShow showCount showPips showStackStrip font fontSize fontColor fontOutline outline countFontSize cooldownFontSize keybindFontSize durationFont durationOutline durationCountFontSize countTextColor durationTextColor showCountdown durationTextScale durationTextAnchor durationTextX durationTextY countTextScale countTextAnchor countTextX countTextY")
+AssignFields("text", "cooldownShow showText showDuration showName countCharge countBuff countVisibility showItemQuality keybindToggle showKeybinds chargeShow keybindShow showCount showPips showStackStrip font fontSize fontColor fontOutline outline countFontSize cooldownFontSize keybindFontSize durationFont durationOutline durationCountFontSize countTextColor durationTextColor showCountdown durationTextScale durationTextAnchor durationTextX durationTextY countTextScale countTextAnchor countTextX countTextY textAnchor textOffsetX textOffsetY fontOffsetX fontOffsetY showChargeText chargeTextSize chargeTextAnchor chargeTextOffsetX chargeTextOffsetY")
 AssignFields("glow", "glowDuringDurationSwipe readyGlowStyle readyGlowColor cooldownGlowStyle cooldownGlowColor auraGlowStyle auraGlowColor activeAuraGlowStyle activeAuraGlowColor glow glowColor activeGlowStyle")
 AssignFields("glow", "refreshGlowStyle refreshGlowColor")
 AssignFields("glow", "cueGlowSpell cueGlowSpellID cueGlowStyle cueGlowColor")

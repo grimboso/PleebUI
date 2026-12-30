@@ -16,7 +16,6 @@ local P = select(1, ns.Pleebug:DropIn(ns, { name = "PCM", bucket = "DB" }))
 local _G = _G
 local Clamp = ns.Util.Clamp
 local UnpackColor = ns.Util.UnpackColor
-local InCombatLockdown = _G.InCombatLockdown
 local math_floor = _G.math.floor
 local RAID_CLASS_COLORS = _G.RAID_CLASS_COLORS
 local _, PLAYER_CLASS = UnitClass("player")
@@ -392,20 +391,36 @@ local function _PCM_DB_Attach(Cooldowns)
   end
 
 
-  local _PCM_SavedSpellKnownCache = {}
-
-  local function _PCM_ClearSavedSpellKnownCache()
-    for key in pairs(_PCM_SavedSpellKnownCache) do
-      _PCM_SavedSpellKnownCache[key] = nil
-    end
-  end
-
   local _PCM_GetCurrentSpecializationID = ns.PCMIconSettings.GetCurrentSpecializationID
 
-  local function _PCM_EnsureSpecAssignments(entry)
-    local assignments = {}
+  local function _PCM_AreSpecAssignmentsValid(assignments)
+    if type(assignments) ~= "table" then
+      return false
+    end
 
-    if type(entry.specAssignments) == "table" then
+    for specID, assignment in pairs(assignments) do
+      if type(specID) ~= "number"
+        or specID <= 0
+        or type(assignment) ~= "table"
+        or type(assignment.enabled) ~= "boolean"
+        or assignment.spellID ~= nil
+          and (type(assignment.spellID) ~= "number" or assignment.spellID <= 0)
+        or assignment.spellName ~= nil and type(assignment.spellName) ~= "string"
+      then
+        return false
+      end
+    end
+    return true
+  end
+
+  local function _PCM_EnsureSpecAssignments(entry)
+    local assignments = entry.specAssignments
+    local valid = _PCM_AreSpecAssignmentsValid(assignments)
+    if not valid then
+      assignments = {}
+    end
+
+    if not valid and type(entry.specAssignments) == "table" then
       for rawSpecID, rawAssignment in pairs(entry.specAssignments) do
         local specID = tonumber(rawSpecID)
         if specID and specID > 0 and type(rawAssignment) == "table" then
@@ -501,23 +516,6 @@ local function _PCM_DB_Attach(Cooldowns)
     return _PCM_GetTrackedSpellIDForCurrentSpec(entry) ~= nil
   end
 
-  local function _PCM_DoesPlayerKnowSavedSpell(spellID)
-    local cacheKey = spellID .. ":" .. (_PCM_GetCurrentSpecializationID() or 0)
-    local cached = _PCM_SavedSpellKnownCache[cacheKey]
-    if cached ~= nil then
-      return cached
-    end
-
-    if InCombatLockdown() then
-      return false
-    end
-
-    local known = C_SpellBook.IsSpellKnown(spellID, Enum.SpellBookSpellBank.Player)
-
-    _PCM_SavedSpellKnownCache[cacheKey] = known
-    return known
-  end
-
   local function _CooldownStackBars_GetProfileBars()
     local cm = ns.PCM_DBExports.GetPCMRoot()
     cm.cooldownStackBars = cm.cooldownStackBars or {}
@@ -558,6 +556,36 @@ local function _PCM_DB_Attach(Cooldowns)
     entry.buffGlowColor = ns.Util.CopyColor(entry.buffGlowColor, DEFAULT_BUFF_GLOW_COLOR)
   end
 
+  local BAR_TEXT_ANCHORS = { CENTER = true, LEFT = true, RIGHT = true, TOP = true, BOTTOM = true }
+
+  local function NormalizeBarOptions(entry, kind)
+    if kind ~= "stack" then
+      if not BAR_TEXT_ANCHORS[entry.textAnchor] then
+        entry.textAnchor = "CENTER"
+      end
+      entry.textOffsetX = ClampWhole(entry.textOffsetX or 0, -200, 200)
+      entry.textOffsetY = ClampWhole(entry.textOffsetY or 0, -200, 200)
+    end
+
+    if kind == "charge" then
+      entry.showChargeText = entry.showChargeText == true
+      if not BAR_TEXT_ANCHORS[entry.chargeTextAnchor] then
+        entry.chargeTextAnchor = "RIGHT"
+      end
+      entry.chargeTextOffsetX = ClampWhole(entry.chargeTextOffsetX or 0, -200, 200)
+      entry.chargeTextOffsetY = ClampWhole(entry.chargeTextOffsetY or 0, -200, 200)
+      entry.chargeTextSize = ClampWhole(entry.chargeTextSize or 14, 8, 28)
+    end
+
+    if entry.orientation == "vertical" then
+      if entry.iconAnchor ~= "top" and entry.iconAnchor ~= "bottom" then
+        entry.iconAnchor = kind == "cooldown" and "top" or "bottom"
+      end
+    elseif entry.iconAnchor ~= "left" and entry.iconAnchor ~= "right" then
+      entry.iconAnchor = "left"
+    end
+  end
+
   local function NormalizeCustomTrackerPresentation(entry, kind)
     entry.readyAlpha = Clamp(entry.readyAlpha or 100, 0, 100)
     entry.onCooldownAlpha = Clamp(entry.onCooldownAlpha or 100, 0, 100)
@@ -578,6 +606,7 @@ local function _PCM_DB_Attach(Cooldowns)
     then
       entry.fillDirection = entry.orientation == "vertical" and "UP" or "RIGHT"
     end
+    NormalizeBarOptions(entry, kind)
 
     entry.width  = tonumber(entry.width)  or 250
     local validStateGlowStyles = { NONE = true, PIXEL = true, AUTOCAST = true, PROC = true }
@@ -894,14 +923,6 @@ local function _PCM_DB_Attach(Cooldowns)
       entry.showIcon = not not entry.showIcon
     end
 
-    if entry.orientation == "vertical" then
-      if entry.iconAnchor ~= "top" and entry.iconAnchor ~= "bottom" then
-        entry.iconAnchor = "top"
-      end
-    elseif entry.iconAnchor ~= "left" and entry.iconAnchor ~= "right" then
-      entry.iconAnchor = "left"
-    end
-
     if type(entry.barColor) ~= "table" then
       entry.barColor = nil
     end
@@ -950,8 +971,6 @@ local function _PCM_DB_Attach(Cooldowns)
   Cooldowns.GetTrackedSpellIDForCurrentSpec = _PCM_GetTrackedSpellIDForCurrentSpec
   Cooldowns.GetCustomBarDisplayName = _PCM_GetCustomBarDisplayName
   Cooldowns.AllowsCurrentSpecialization = _PCM_AllowsCurrentSpec
-  Cooldowns.DoesPlayerKnowSavedSpell = _PCM_DoesPlayerKnowSavedSpell
-  Cooldowns.ClearSavedSpellKnownCache = _PCM_ClearSavedSpellKnownCache
   Cooldowns.GetCooldownStackBarsDB = _CooldownStackBars_GetProfileBars
   Cooldowns.NormalizeCooldownStackBarEntry = NormalizeCooldownStackBarEntry
   Cooldowns._GetWidthModeForViewer = _GetWidthModeForViewer

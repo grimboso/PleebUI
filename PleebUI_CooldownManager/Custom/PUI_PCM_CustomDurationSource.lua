@@ -38,12 +38,13 @@ function DurationSource:GetAuraUnitAndFilter(cfg)
   local mode = cfg.auraTrackMode
   if mode == "automatic" then
     local spellID = tonumber(cfg.trackedSpellID)
+    local cooldownID = ns.PCMCustomBars.GetAuraState(cfg).cooldownID
     local best
     for _, entry in ipairs(ns.PCMCatalog:GetEntries()) do
       if entry.hasAura then
         for _, identity in ipairs(entry.identitySpellIDs) do
           if identity == spellID then
-            if not best or (cfg.__puiCooldownID ~= nil and entry.cooldownID == cfg.__puiCooldownID) then
+            if not best or entry.cooldownID == cooldownID then
               best = entry
             end
             break

@@ -23,19 +23,16 @@ local Theme = ns.Theme
 local Pixel = ns.Pixel
 local Round = Pixel.Round
 local Clamp = ns.Util.Clamp
-local UnpackColor = ns.Util.UnpackColor
-local FrameScale = ns.FrameScale
 local AuraWidget = ns.AuraWidget
-local FrameUtil = ns.FrameUtil
 local PCMRuntime = ns.PCMRuntime
 local PCMPresentation = ns.PCMPresentation
+local CustomBars = ns.PCMCustomBars
 local CustomIcons = ns.PCMCustomIcons
 local DurationSource = ns.PCMCustomDurationSource
 local IsSecret = issecretvalue
 local C_CooldownViewer    = _G.C_CooldownViewer
 local wipe                = _G.wipe
 local InCombatLockdown    = _G.InCombatLockdown
-local UnitAffectingCombat = _G.UnitAffectingCombat
 local C_Spell             = _G.C_Spell
 
 local VIEWER_KEY = "BuffIconCooldownViewer"
@@ -68,14 +65,14 @@ local _CustomBars = {
   barsBySpellID = {},
 }
 
-_CustomBars._lastCombatState = nil
-
 local function EnsureStackBarDefaults(cfg, id)
   cfg.id = cfg.id or id
   if cfg.enabled == nil then cfg.enabled = true end
-  if cfg.hideOutOfCombat == nil then cfg.hideOutOfCombat = false end
+  cfg.hideOutOfCombat = cfg.hideOutOfCombat == true or cfg.hideOutOfCombat == 1
   if cfg.outOfCombatAlpha == nil then cfg.outOfCombatAlpha = 0 end
-  if cfg.showOnlyWhenActive == nil then cfg.showOnlyWhenActive = false end
+  cfg.showOnlyWhenActive = cfg.showOnlyWhenActive == true or cfg.showOnlyWhenActive == 1
+  cfg.__puiCooldownID = nil
+  cfg.__puiTrackedAvailable = nil
   cfg.viewerName = cfg.viewerName or VIEWER_KEY
   cfg.kind = cfg.kind or "stack"
 
@@ -161,6 +158,7 @@ local function _CustomBars_GetLayoutGeometry(cfg)
   local thickness = Round(cfg.height)
   local isVertical = cfg.orientation == "vertical"
   local gap = Round(cfg.durationGap)
+  local iconAnchor = cfg.iconAnchor:upper()
 
   local inlineKind
   local inlineAnchor
@@ -169,7 +167,7 @@ local function _CustomBars_GetLayoutGeometry(cfg)
   if cfg.kind == "duration" then
     if cfg.durationHideIconFrame ~= true then
       inlineKind = "duration"
-      inlineAnchor = isVertical and "BOTTOM" or "LEFT"
+      inlineAnchor = iconAnchor
       requestedIconSize = cfg.durationIconSize or thickness
     end
   else
@@ -179,11 +177,11 @@ local function _CustomBars_GetLayoutGeometry(cfg)
 
     if durationUsesIcon then
       inlineKind = "duration"
-      inlineAnchor = isVertical and "BOTTOM" or durationAnchor
+      inlineAnchor = isVertical and iconAnchor or durationAnchor
       requestedIconSize = cfg.durationIconSize or thickness
     elseif cfg.showSpellIconNextToBar == true then
       inlineKind = "spell"
-      inlineAnchor = isVertical and "BOTTOM" or "LEFT"
+      inlineAnchor = iconAnchor
       requestedIconSize = thickness
     end
   end
@@ -236,6 +234,8 @@ local function _CustomBars_GetAnchorVisualOffset(cfg)
     return -half, 0
   elseif geometry.inlineAnchor == "BOTTOM" then
     return 0, half
+  elseif geometry.inlineAnchor == "TOP" then
+    return 0, -half
   end
 
   return half, 0
@@ -250,89 +250,24 @@ local function _CustomBars_ApplyAnchor(f, cfg)
   f:SetPoint(pos.point, UIParent, pos.relPoint, Round(pos.x + ox), Round(pos.y + oy))
 end
 
-local function _CustomBars_SaveAnchor(f, cfg)
-  local x, y = FrameUtil.GetMoverOffsets(f)
-
-  cfg.pos.point = "CENTER"
-  cfg.pos.rel = "UIParent"
-  cfg.pos.relPoint = "CENTER"
-  cfg.pos.x = Round(x)
-  cfg.pos.y = Round(y)
+local function _CustomBars_GetChromeColors(cfg)
+  return cfg.backgroundColor or DEFAULT_BACKGROUND_COLOR, cfg.borderColor or DEFAULT_BORDER_COLOR
 end
 
-local function _CustomBars_ApplyExternalChrome(
-  background,
-  top,
-  bottom,
-  left,
-  right,
-  backgroundColor,
-  borderColor,
-  borderSize
-)
-  background:SetColorTexture(UnpackColor(backgroundColor))
-
-  local r, g, b, a = UnpackColor(borderColor)
-
-  top:SetHeight(borderSize)
-  top:SetColorTexture(r, g, b, a)
-  bottom:SetHeight(borderSize)
-  bottom:SetColorTexture(r, g, b, a)
-  left:SetWidth(borderSize)
-  left:SetColorTexture(r, g, b, a)
-  right:SetWidth(borderSize)
-  right:SetColorTexture(r, g, b, a)
+local function _CustomBars_GetIconBorder(cfg, borderColor, borderSize)
+  return cfg.durationIconBorderColor or borderColor,
+    cfg.durationIconBorderSize > 0 and cfg.durationIconBorderSize or borderSize
 end
 
 local function _CustomBars_ApplyAppearance(f, cfg)
-  local isDuration = cfg.kind == "duration"
-  local backgroundColor = isDuration and cfg.backgroundColor or DEFAULT_BACKGROUND_COLOR
-  local borderColor = isDuration and cfg.borderColor or DEFAULT_BORDER_COLOR
+  local backgroundColor, borderColor = _CustomBars_GetChromeColors(cfg)
   local borderSize = f.__puiBorderThickness
-  _CustomBars_ApplyExternalChrome(
-    f.bg,
-    f.__puiBorderTop,
-    f.__puiBorderBottom,
-    f.__puiBorderLeft,
-    f.__puiBorderRight,
-    backgroundColor,
-    borderColor,
-    borderSize
-  )
-  _CustomBars_ApplyExternalChrome(
-    f.durBG,
-    f.__puiDurBorderTop,
-    f.__puiDurBorderBottom,
-    f.__puiDurBorderLeft,
-    f.__puiDurBorderRight,
-    backgroundColor,
-    borderColor,
-    borderSize
-  )
+  local iconBorderColor, iconBorderSize = _CustomBars_GetIconBorder(cfg, borderColor, borderSize)
 
-  local iconBorderSize = cfg.durationIconBorderSize > 0 and cfg.durationIconBorderSize or borderSize
-  local iconBorderColor = cfg.durationIconBorderColor or borderColor
-
-  _CustomBars_ApplyExternalChrome(
-    f.durIconBG,
-    f.__puiDurIconBorderTop,
-    f.__puiDurIconBorderBottom,
-    f.__puiDurIconBorderLeft,
-    f.__puiDurIconBorderRight,
-    backgroundColor,
-    iconBorderColor,
-    iconBorderSize
-  )
-  _CustomBars_ApplyExternalChrome(
-    f.spellIconBG,
-    f.__puiSpellIconBorderTop,
-    f.__puiSpellIconBorderBottom,
-    f.__puiSpellIconBorderLeft,
-    f.__puiSpellIconBorderRight,
-    backgroundColor,
-    borderColor,
-    borderSize
-  )
+  CustomBars.ApplyChrome(f.chrome, f, backgroundColor, borderColor, borderSize)
+  CustomBars.ApplyChrome(f.durChrome, f.durFrame, backgroundColor, borderColor, borderSize)
+  CustomBars.ApplyChrome(f.durIconChrome, f.durIconFrame, backgroundColor, iconBorderColor, iconBorderSize)
+  CustomBars.ApplyChrome(f.spellIconChrome, f.spellIconFrame, backgroundColor, borderColor, borderSize)
 
   local texture = f.__puiTrackedSpellID
     and C_Spell.GetSpellTexture(f.__puiTrackedSpellID)
@@ -352,36 +287,8 @@ local function _CustomBars_ApplyAppearance(f, cfg)
 end
 
 local _CustomBars_ApplyVisibility
-local _CustomBars_IsTrackedSpellAvailable
+local _CustomBars_IsLoaded
 local _CustomBars_CompleteFrameRetirement
-
-local function _CustomBars_CreateChrome(frame)
-  local background = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
-  background:SetAllPoints(frame)
-
-  local top = frame:CreateTexture(nil, "BORDER")
-  top:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-  top:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-
-  local bottom = frame:CreateTexture(nil, "BORDER")
-  bottom:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
-  bottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-
-  local left = frame:CreateTexture(nil, "BORDER")
-  left:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-  left:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
-
-  local right = frame:CreateTexture(nil, "BORDER")
-  right:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-  right:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-
-  return background, top, bottom, left, right
-end
-
-local function _CustomBars_CreateNativeAnchor(parent)
-  local frame = CreateFrame("Frame", nil, parent)
-  return frame, _CustomBars_CreateChrome(frame)
-end
 
 local function _CustomBars_EnsureFrame(id)
   local f = _CustomBars.frames[id]
@@ -408,37 +315,19 @@ local function _CustomBars_EnsureFrame(id)
   f:SetClampedToScreen(true)
   f.__puiBorderThickness = 2
 
-  f.bg,
-    f.__puiBorderTop,
-    f.__puiBorderBottom,
-    f.__puiBorderLeft,
-    f.__puiBorderRight = _CustomBars_CreateChrome(f)
+  f.chrome = CustomBars.CreateChrome(f, "BORDER")
 
-  f.durFrame,
-    f.durBG,
-    f.__puiDurBorderTop,
-    f.__puiDurBorderBottom,
-    f.__puiDurBorderLeft,
-    f.__puiDurBorderRight = _CustomBars_CreateNativeAnchor(f)
+  f.durFrame = CreateFrame("Frame", nil, f)
+  f.durChrome = CustomBars.CreateChrome(f.durFrame, "BORDER")
 
-  f.durIconFrame,
-    f.durIconBG,
-    f.__puiDurIconBorderTop,
-    f.__puiDurIconBorderBottom,
-    f.__puiDurIconBorderLeft,
-    f.__puiDurIconBorderRight = _CustomBars_CreateNativeAnchor(f)
-
+  f.durIconFrame = CreateFrame("Frame", nil, f)
+  f.durIconChrome = CustomBars.CreateChrome(f.durIconFrame, "BORDER")
   f.durIconTex = f.durIconFrame:CreateTexture(nil, "ARTWORK")
   f.durIconTex:SetAllPoints(f.durIconFrame)
   f.durIconTex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 
-  f.spellIconFrame,
-    f.spellIconBG,
-    f.__puiSpellIconBorderTop,
-    f.__puiSpellIconBorderBottom,
-    f.__puiSpellIconBorderLeft,
-    f.__puiSpellIconBorderRight = _CustomBars_CreateNativeAnchor(f)
-
+  f.spellIconFrame = CreateFrame("Frame", nil, f)
+  f.spellIconChrome = CustomBars.CreateChrome(f.spellIconFrame, "BORDER")
   f.spellIconTex = f.spellIconFrame:CreateTexture(nil, "ARTWORK")
   f.spellIconTex:SetAllPoints(f.spellIconFrame)
   f.spellIconTex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -455,17 +344,29 @@ _CustomBars_CompleteFrameRetirement = function(f)
 
   f.__puiRetiredBarID = nil
   f.__puiBarId = nil
-  f.__puiCBBVisShown = nil
-  f.__puiCBBVisHidden = true
   f.__puiCBBVisAlpha = nil
   f:Hide()
   f:ClearAllPoints()
   _CustomBars.retiredFrames[#_CustomBars.retiredFrames + 1] = f
 end
 
+local function _CustomBars_AnchorInlineIcon(iconFrame, f, geometry)
+  local anchor, gap, size = geometry.inlineAnchor, geometry.gap, geometry.inlineIconSize
+  iconFrame:ClearAllPoints()
+  if anchor == "TOP" then
+    iconFrame:SetPoint("BOTTOM", f, "TOP", 0, gap)
+  elseif anchor == "BOTTOM" then
+    iconFrame:SetPoint("TOP", f, "BOTTOM", 0, -gap)
+  elseif anchor == "RIGHT" then
+    iconFrame:SetPoint("LEFT", f, "RIGHT", gap, 0)
+  else
+    iconFrame:SetPoint("RIGHT", f, "LEFT", -gap, 0)
+  end
+  iconFrame:SetSize(size, size)
+end
+
 local function _CustomBars_LayoutNativeFrame(f, cfg)
   local geometry = _CustomBars_GetLayoutGeometry(cfg)
-  local isVertical = geometry.isVertical
   local gap = geometry.gap
 
   f:SetSize(geometry.frameWidth, geometry.frameHeight)
@@ -481,21 +382,14 @@ local function _CustomBars_LayoutNativeFrame(f, cfg)
     local hideIconFrame = cfg.durationHideIconFrame == true
     local iconSize = geometry.inlineIconSize
 
-    f.durIconFrame:ClearAllPoints()
     if iconSize > 0 then
-      if isVertical then
-        f.durIconFrame:SetPoint("TOP", f, "BOTTOM", 0, -gap)
-      else
-        f.durIconFrame:SetPoint("RIGHT", f, "LEFT", -gap, 0)
-      end
-      f.durIconFrame:SetSize(iconSize, iconSize)
+      _CustomBars_AnchorInlineIcon(f.durIconFrame, f, geometry)
     end
     f.durIconFrame:SetShown(not hideIconFrame and iconSize > 0)
 
     f.spellIconFrame:Hide()
     f.__puiIsDurationOnly = true
     f.__puiDurEnabled = true
-    f.__puiDurAnchor = "DURATION_ONLY"
     f.__puiDurUseIcon = false
     f.__puiDurHideIconFrame = hideIconFrame
     return
@@ -507,7 +401,6 @@ local function _CustomBars_LayoutNativeFrame(f, cfg)
   local durationAnchor = cfg.durationAnchor
   local durationUsesIcon = geometry.inlineKind == "duration"
   f.__puiDurEnabled = durationEnabled
-  f.__puiDurAnchor = durationAnchor
   f.__puiDurUseIcon = durationUsesIcon
   f.__puiDurHideIconFrame = false
   f.__puiShowSpellIconNextToBar = cfg.showSpellIconNextToBar == true
@@ -527,207 +420,85 @@ local function _CustomBars_LayoutNativeFrame(f, cfg)
     f.durFrame:Hide()
   end
 
-  f.durIconFrame:ClearAllPoints()
   if durationUsesIcon then
-    local iconSize = geometry.inlineIconSize
-
-    if isVertical then
-      f.durIconFrame:SetPoint("TOP", f, "BOTTOM", 0, -gap)
-    elseif geometry.inlineAnchor == "LEFT" then
-      f.durIconFrame:SetPoint("RIGHT", f, "LEFT", -gap, 0)
-    else
-      f.durIconFrame:SetPoint("LEFT", f, "RIGHT", gap, 0)
-    end
-    f.durIconFrame:SetSize(iconSize, iconSize)
-    f.durIconFrame:Show()
-  else
-    f.durIconFrame:Hide()
+    _CustomBars_AnchorInlineIcon(f.durIconFrame, f, geometry)
   end
+  f.durIconFrame:SetShown(durationUsesIcon)
 
-  f.spellIconFrame:ClearAllPoints()
-  if geometry.inlineKind == "spell" then
-    local iconSize = geometry.inlineIconSize
-    if isVertical then
-      f.spellIconFrame:SetPoint("TOP", f, "BOTTOM", 0, -gap)
-    else
-      f.spellIconFrame:SetPoint("RIGHT", f, "LEFT", -gap, 0)
-    end
-    f.spellIconFrame:SetSize(iconSize, iconSize)
-    f.spellIconFrame:Show()
-  else
-    f.spellIconFrame:Hide()
+  local spellIconShown = geometry.inlineKind == "spell"
+  if spellIconShown then
+    _CustomBars_AnchorInlineIcon(f.spellIconFrame, f, geometry)
   end
+  f.spellIconFrame:SetShown(spellIconShown)
 end
 
-local function _CustomBars_RebuildSegments(f, cfg)
-  _CustomBars_LayoutNativeFrame(f, cfg)
-  _CustomBars_ApplyAppearance(f, cfg)
+local moverAdapter = {
+  moverPrefix = "PCM_CustomStackBar_",
+  optionsPrefix = "bb:",
+  groupKey = "buffBars",
+  groupLabel = "Custom Buff Bars",
+  quickSettingsDescription = "Live aura bar settings.",
+  textureKeys = { "stackTexture", "durationTexture" },
+  borderColorKey = "borderColor",
+  backgroundColorKey = "backgroundColor",
+  widthMin = 50,
+  heightMin = 5,
+  heightMax = 80,
+  borderMax = 12,
+  fontMin = 0,
+  fontMax = 32,
+}
+
+function moverAdapter.GetFontSizeKey(cfg)
+  return cfg.kind == "duration" and "durationCountFontSize" or "fontSize"
 end
 
-local function _CustomBars_RegisterMover(id, f, cfg)
-  if not _PCM_BB_Enabled() then
-    return
-  end
-
-  local key = "PCM_CustomStackBar_" .. tostring(id)
-
-  local function SavePosition(frame)
-    _CustomBars_SaveAnchor(frame or f, cfg)
-    _CustomBars_ApplyAnchor(f, cfg)
-  end
-
-  local moverOpts = {
-    moduleKey = "pcm",
-    moduleLabel = "Cooldown Manager",
-    groupKey = "buffBars",
-    groupLabel = "Custom Buff Bars",
-    label = ns.Modules.CooldownManager.GetCustomBarDisplayName(cfg),
-    optionsString = "CooldownManager,customTrackers,bb:" .. tostring(id),
-    liveFrame = function()
-      return f
-    end,
-    shouldShow = function()
-      return cfg.enabled ~= false and _CustomBars_IsTrackedSpellAvailable(cfg)
-    end,
-    savePosition = SavePosition,
-    onDragStop = function()
-      FrameUtil:RefreshGhostMover(key)
-    end,
-    quickSettings = function()
-      local function RefreshGeometry()
-        _CustomBars_RebuildSegments(f, cfg)
-        FrameUtil:RefreshGhostMover(key)
-        FrameUtil.RefreshSmartSnapState(key)
-      end
-
-      local function Rebuild()
-        API.RebuildCustomBars()
-        FrameUtil:RefreshGhostMover(key)
-        FrameUtil.RefreshSmartSnapState(key)
-      end
-
-      return {
-        ownerKey = key,
-        title = ns.Modules.CooldownManager.GetCustomBarDisplayName(cfg),
-        description = "Live aura bar settings.",
-        controls = {
-          {
-            type = "slider",
-            label = "Total width",
-            min = 50,
-            max = 600,
-            step = 1,
-            commitOnRelease = true,
-            get = function() return cfg.width end,
-            set = function(value) cfg.width = value RefreshGeometry() end,
-          },
-          {
-            type = "slider",
-            label = "Height",
-            min = 5,
-            max = 50,
-            step = 1,
-            commitOnRelease = true,
-            get = function() return cfg.height end,
-            set = function(value) cfg.height = value RefreshGeometry() end,
-          },
-          {
-            type = "statusbar",
-            label = "Texture",
-            values = ns.OptionsUtil.BuildStatusbarValues(false),
-            get = function() return cfg.stackTexture end,
-            set = function(value)
-              cfg.stackTexture = value
-              cfg.durationTexture = value
-              Rebuild()
-            end,
-          },
-          {
-            type = "slider",
-            label = "Border size",
-            min = 0,
-            max = 12,
-            step = 1,
-            get = function() return cfg.borderSize end,
-            set = function(value) cfg.borderSize = value Rebuild() end,
-          },
-          {
-            type = "slider",
-            label = "Font size",
-            min = 0,
-            max = 30,
-            step = 1,
-            get = function() return cfg.fontSize end,
-            set = function(value) cfg.fontSize = value Rebuild() end,
-          },
-        },
-      }
-    end,
-    smartSnap = {
-      family = "combatBars",
-      syncAxis = "WIDTH",
-      syncWidthMin = cfg.orientation == "vertical" and 5 or 50,
-      syncWidthMax = cfg.orientation == "vertical" and 50 or 600,
-      getSyncWidth = function()
-        if cfg.orientation == "vertical" then
-          return cfg.height
-        end
-        return cfg.width
-      end,
-      applySyncWidth = function(width)
-        if cfg.orientation == "vertical" then
-          cfg.height = Round(width)
-        else
-          cfg.width = Round(width)
-        end
-        _CustomBars_RebuildSegments(f, cfg)
-        FrameUtil:RefreshGhostMover(key)
-      end,
-      getDesign = function()
-        return {
-          texture = cfg.stackTexture,
-          borderSize = cfg.borderSize,
-          borderColor = ns.Util.CopyValue(cfg.borderColor),
-          backgroundColor = ns.Util.CopyValue(cfg.backgroundColor),
-        }
-      end,
-      applyDesign = function(design)
-        if design.texture ~= nil then
-          cfg.stackTexture = design.texture
-          cfg.durationTexture = design.texture
-        end
-        if design.borderSize ~= nil then cfg.borderSize = Round(design.borderSize) end
-        if design.borderColor then cfg.borderColor = ns.Util.CopyColor(design.borderColor) end
-        if design.backgroundColor then cfg.backgroundColor = ns.Util.CopyColor(design.backgroundColor) end
-        API.RebuildCustomBars()
-        FrameUtil:RefreshGhostMover(key)
-      end,
-    },
-  }
-
-  FrameUtil:EnsureGhostMover(key, moverOpts)
+function moverAdapter.GetBorderSize(cfg)
+  return cfg.borderSize
 end
 
-_CustomBars_ApplyVisibility = function(f, cfg, isInCombat)
-  if isInCombat == nil then
-    isInCombat = UnitAffectingCombat("player") == true
-  end
-  CustomIcons:RefreshVisibility("aura:" .. tostring(f.__puiBarId), isInCombat)
+function moverAdapter.SetBorderSize(cfg, size)
+  cfg.borderSize = size
+end
+
+function moverAdapter.GetFrame(id)
+  return _CustomBars.frames[id]
+end
+
+function moverAdapter.IsShown(id)
+  local f = _CustomBars.frames[id]
+  return f ~= nil and f.__puiCfg ~= nil and f.__puiCfg.presentation == "BAR"
+end
+
+-- The mover covers the bar without its icon, while the saved position is the center of both.
+function moverAdapter.SavePosition(id, cfg, x, y)
+  local offsetX, offsetY = _CustomBars_GetAnchorVisualOffset(cfg)
+  cfg.pos.point = "CENTER"
+  cfg.pos.rel = "UIParent"
+  cfg.pos.relPoint = "CENTER"
+  cfg.pos.x = Round(x - offsetX)
+  cfg.pos.y = Round(y - offsetY)
+  _CustomBars_ApplyAnchor(_CustomBars.frames[id], cfg)
+end
+
+function moverAdapter.ResetPosition(id, cfg)
+  moverAdapter.SavePosition(id, cfg, _CustomBars_GetAnchorVisualOffset(cfg))
+end
+
+function moverAdapter.Refresh(id)
+  API.RefreshCustomBar(id)
+end
+
+_CustomBars_ApplyVisibility = function(f, cfg)
+  CustomIcons:RefreshVisibility("aura:" .. tostring(f.__puiBarId), CustomBars.inCombat)
   if cfg.presentation ~= "BAR" then
     f:Hide()
-    f.__puiCBBVisShown = nil
-    f.__puiCBBVisHidden = true
     return
   end
-
-  if f.__puiCBBVisShown ~= true then
-    f:Show()
-    f.__puiCBBVisShown = true
-    f.__puiCBBVisHidden = nil
-  end
+  f:Show()
 
   local hideWhenInactive = false
-  if f.__puiShowOnlyWhenActive == true then
+  if f.__puiShowOnlyWhenActive then
     if f.__puiIsDurationOnly then
       hideWhenInactive = f.__puiHasActiveDurationObject ~= true
     else
@@ -735,26 +506,14 @@ _CustomBars_ApplyVisibility = function(f, cfg, isInCombat)
     end
   end
 
-  local alpha = 1
-  if hideWhenInactive then
-    alpha = 0
-  elseif cfg.hideOutOfCombat == true or cfg.hideOutOfCombat == 1 then
-    if isInCombat == nil then
-      isInCombat = UnitAffectingCombat("player")
-    end
-    if not isInCombat then
-      alpha = Clamp(cfg.outOfCombatAlpha, 0, 100) / 100
-    end
-  end
-
+  local alpha = hideWhenInactive and 0 or CustomBars.GetVisibilityAlpha(cfg)
   if f.__puiCBBVisAlpha ~= alpha then
     f.__puiCBBVisAlpha = alpha
     f:SetAlpha(alpha)
   end
   local attachment = BuffBars.AuraDriver.attachments[f]
-  local auraButton = attachment and attachment.slot.button
-  if auraButton then
-    BuffBars.AuraDriver:ApplyButtonAlpha(auraButton, f, cfg)
+  if attachment then
+    BuffBars.AuraDriver:ApplyContextAlpha(attachment.slot, f)
   end
   PCMPresentation.SetCustomBarBuffGlowContextAlpha(
     "buff:" .. tostring(f.__puiBarId),
@@ -762,57 +521,37 @@ _CustomBars_ApplyVisibility = function(f, cfg, isInCombat)
   )
 end
 
+local function _CustomBars_ReleaseBar(id, f)
+  DurationSource:Detach(f)
+  BuffBars.AuraDriver:ClearGroundDuration(f)
+  BuffBars.AuraDriver:Detach(f)
+  PCMPresentation.DisableCustomBarBuffGlow("buff:" .. tostring(id))
+  CustomIcons:Release("aura:" .. tostring(id))
+  f.__puiCfg = nil
+  f.__puiIsActive = false
+  f.__puiHasActiveAura = false
+  f.__puiHasActiveDurationObject = false
+  f:Hide()
+  CustomBars.UnregisterMover(moverAdapter, id)
+end
+
 local function _CustomBars_ApplyConfig(id, cfg)
-  local isLoaded = cfg.enabled ~= false
-    and (cfg.presentation == "BAR" or cfg.presentation == "BUTTON")
-    and _CustomBars_IsTrackedSpellAvailable(cfg)
-  if not isLoaded then
-    local f = _CustomBars.frames[id]
-    if f then
-      DurationSource:Detach(f)
-      BuffBars.AuraDriver:ClearGroundDuration(f)
-      PCMPresentation.DisableCustomBarBuffGlow("buff:" .. tostring(id))
-      CustomIcons:Release("aura:" .. tostring(id))
-      BuffBars.AuraDriver:Detach(f)
-      f.__puiCfg = nil
-      f.__puiIsActive = false
-      f.__puiHasActiveAura = false
-      f.__puiHasActiveDurationObject = false
-      f:SetAlpha(0)
-      f:Hide()
-      f.__puiCBBVisHidden = true
-      f.__puiCBBVisShown = nil
-      f.__puiCBBVisAlpha = 0
-    end
-
-    local moverKey = "PCM_CustomStackBar_" .. tostring(id)
-    local ghost = FrameUtil:RefreshGhostMover(moverKey)
-    if ghost then
-      ghost:Hide()
-    end
-    FrameUtil:UnregisterMover(moverKey)
-    return
-  end
-
   local f = _CustomBars_EnsureFrame(id)
   _CustomBars_ApplyAnchor(f, cfg)
 
   f.__puiTrackedSpellID = cfg.trackedSpellID
   f.__puiShowSpellIconNextToBar = cfg.showSpellIconNextToBar == true
   f.__puiDurHideSpellIcon = cfg.durationHideSpellIcon == true
-  f.__puiDurHideIconFrame = cfg.durationHideIconFrame == true
-  f.__puiIsDurationOnly = cfg.kind == "duration"
-  f.__puiDurAnchor = f.__puiIsDurationOnly
-    and "DURATION_ONLY"
-    or cfg.durationAnchor
-  f.__puiDurEnabled = cfg.showDuration ~= false
-  f.__puiShowOnlyWhenActive = cfg.showOnlyWhenActive == true or cfg.showOnlyWhenActive == 1
+  f.__puiShowOnlyWhenActive = cfg.showOnlyWhenActive
   f.__puiCfg = cfg
 
-  _CustomBars_RebuildSegments(f, cfg)
+  _CustomBars_LayoutNativeFrame(f, cfg)
+  _CustomBars_ApplyAppearance(f, cfg)
+
+  local candidate = BuffBars.AuraDriver:ResolveCandidate(cfg)
   if cfg.presentation == "BAR" then
+    CustomIcons:Release("aura:" .. tostring(id))
     if cfg.kind == "duration" then
-      local candidate = BuffBars.AuraDriver:ResolveCandidate(cfg)
       DurationSource:Attach(f, cfg, candidate.spellIDs, BuffBars.RefreshDurationSource)
     else
       DurationSource:Detach(f)
@@ -820,20 +559,15 @@ local function _CustomBars_ApplyConfig(id, cfg)
       PCMPresentation.ConfigureCustomBarBuffGlow("buff:" .. tostring(id), f, cfg)
       BuffBars.AuraDriver:Attach(f, cfg)
     end
-    f:Show()
-    _CustomBars_RegisterMover(id, f, cfg)
+    CustomBars.RegisterMover(moverAdapter, id, cfg)
   else
     PCMPresentation.DisableCustomBarBuffGlow("buff:" .. tostring(id))
     DurationSource:Detach(f)
     BuffBars.AuraDriver:ClearGroundDuration(f)
     BuffBars.AuraDriver:Detach(f)
-    f:Hide()
-    FrameUtil:UnregisterMover("PCM_CustomStackBar_" .. tostring(id))
-  end
+    CustomBars.UnregisterMover(moverAdapter, id)
 
-  if cfg.presentation == "BUTTON" then
     local unit, filter = DurationSource:GetAuraUnitAndFilter(cfg)
-    local candidate = BuffBars.AuraDriver:ResolveCandidate(cfg)
     CustomIcons:ConfigureAura("aura:" .. tostring(id), cfg, {
       auraKind = cfg.kind,
       label = ns.Modules.CooldownManager.GetCustomBarDisplayName(cfg) .. " icon",
@@ -842,17 +576,15 @@ local function _CustomBars_ApplyConfig(id, cfg)
       defaultY = -60 - ((id - 1) * 50),
       spellID = cfg.trackedSpellID,
       texture = C_Spell.GetSpellTexture(cfg.trackedSpellID),
-      inCombat = UnitAffectingCombat("player") == true,
+      inCombat = CustomBars.inCombat,
       unit = unit,
       filter = filter,
       candidateSpellIDs = candidate.spellIDs,
       maximum = cfg.kind == "duration" and 1 or cfg.maxStacks,
     })
-  else
-    CustomIcons:Release("aura:" .. tostring(id))
   end
 
-  _CustomBars_ApplyVisibility(f, cfg, nil)
+  _CustomBars_ApplyVisibility(f, cfg)
 end
 
 local function _CustomBars_AddSourceIndex(index, key, id)
@@ -869,22 +601,30 @@ local function _CustomBars_AddSourceIndex(index, key, id)
   bucket[id] = true
 end
 
-local function _CustomBars_RebuildAll()
+local function _CustomBars_GetBuildKey(cfg)
+  local unit, filter = DurationSource:GetAuraUnitAndFilter(cfg)
+  return cfg.presentation .. unit .. filter .. BuffBars.AuraDriver:ResolveCandidate(cfg).signature
+end
+
+local function _CustomBars_RetireBar(id)
+  local f = _CustomBars.frames[id]
+  PCMPresentation.ReleaseCustomBarBuffGlow("buff:" .. tostring(id))
+  CustomIcons:Delete("aura:" .. tostring(id))
+  f.__puiCfg = nil
+  f.__puiBuildKey = nil
+  f.__puiRetiredBarID = id
+  _CustomBars.frames[id] = nil
+  BuffBars.AuraDriver:Release(f)
+  CustomBars.UnregisterMover(moverAdapter, id)
+end
+
+-- Without force, only bars whose settings table, view or tracked aura changed are built again.
+local function _CustomBars_BuildBars(force)
   local db = _GetStackBarsDB()
+  local anyChange = false
 
   wipe(_CustomBars.barsByCooldownID)
   wipe(_CustomBars.barsBySpellID)
-
-  for id, cfg in pairs(db) do
-    EnsureStackBarDefaults(cfg, id)
-    _CustomBars_ApplyConfig(id, cfg)
-
-    local f = _CustomBars.frames[id]
-    if f and f.__puiCfg == cfg then
-      _CustomBars_AddSourceIndex(_CustomBars.barsByCooldownID, cfg.__puiCooldownID, id)
-      _CustomBars_AddSourceIndex(_CustomBars.barsBySpellID, cfg.trackedSpellID, id)
-    end
-  end
 
   local staleIDs = {}
   for id in pairs(_CustomBars.frames) do
@@ -892,58 +632,89 @@ local function _CustomBars_RebuildAll()
       staleIDs[#staleIDs + 1] = id
     end
   end
-
   for i = 1, #staleIDs do
-    local id = staleIDs[i]
+    anyChange = true
+    _CustomBars_RetireBar(staleIDs[i])
+  end
+
+  for id, cfg in pairs(db) do
+    EnsureStackBarDefaults(cfg, id)
     local f = _CustomBars.frames[id]
-    PCMPresentation.ReleaseCustomBarBuffGlow("buff:" .. tostring(id))
-    CustomIcons:Delete("aura:" .. tostring(id))
-    f.__puiCfg = nil
-    f.__puiRetiredBarID = id
-    _CustomBars.frames[id] = nil
-    BuffBars.AuraDriver:Release(f)
+
+    if _CustomBars_IsLoaded(cfg) then
+      local buildKey = _CustomBars_GetBuildKey(cfg)
+      if force or not f or f.__puiCfg ~= cfg or f.__puiBuildKey ~= buildKey then
+        anyChange = true
+        _CustomBars_ApplyConfig(id, cfg)
+        _CustomBars.frames[id].__puiBuildKey = buildKey
+        ns.FrameUtil.RefreshSmartSnapState(moverAdapter.moverPrefix .. tostring(id))
+      end
+      _CustomBars_AddSourceIndex(_CustomBars.barsByCooldownID, CustomBars.GetAuraState(cfg).cooldownID, id)
+      _CustomBars_AddSourceIndex(_CustomBars.barsBySpellID, cfg.trackedSpellID, id)
+    elseif f and f.__puiCfg then
+      anyChange = true
+      _CustomBars_ReleaseBar(id, f)
+    end
+  end
+
+  if anyChange then
+    BB:QueueViewerHiddenState()
   end
 end
 
 local _glowAuraHiddenBySpellID = {}
 
-_CustomBars_IsTrackedSpellAvailable = function(cfg)
+local function _CustomBars_FindCatalogCooldownID(spellID)
+  for _, entry in ipairs(ns.PCMCatalog:GetEntries()) do
+    if entry.hasAura then
+      for _, identitySpellID in ipairs(entry.identitySpellIDs) do
+        if identitySpellID == spellID then
+          return entry.cooldownID
+        end
+      end
+    end
+  end
+end
+
+_CustomBars_IsLoaded = function(cfg)
+  if cfg.enabled == false then
+    return false
+  end
+
+  local state = CustomBars.GetAuraState(cfg)
   if not ns.Modules.CooldownManager.AllowsCurrentSpecialization(cfg) then
-    cfg.__puiCooldownID = nil
-    cfg.__puiTrackedAvailable = false
+    state.spellID = nil
+    state.cooldownID = nil
     return false
   end
 
   local trackedSpellID = cfg.trackedSpellID
-
-  if InCombatLockdown() then
-    return cfg.__puiTrackedAvailable == true
+  local inCombat = InCombatLockdown()
+  if inCombat and state.spellID == trackedSpellID then
+    return state.available
   end
 
-  local cooldownID = ns.Modules.CooldownManager:ResolveCustomBarAuraEntry(
-    trackedSpellID,
-    cfg.__puiCooldownID
-  )
-  local available = false
+  -- After a reload in combat only entries that are already cataloged can be looked up.
+  local cooldownID = inCombat and _CustomBars_FindCatalogCooldownID(trackedSpellID) or state.cooldownID
+  cooldownID = ns.Modules.CooldownManager:ResolveCustomBarAuraEntry(trackedSpellID, cooldownID)
 
+  local available = false
   if cooldownID then
     local info = C_CooldownViewer.GetCooldownViewerCooldownInfo(cooldownID)
-    if info and info.isKnown ~= nil then
-      available = info.isKnown == true
-    end
+    available = info ~= nil and info.isKnown == true
   end
-
   if not available then
-    available = ns.Modules.CooldownManager.DoesPlayerKnowSavedSpell(trackedSpellID) == true
+    available = select(2, PCMRuntime:ResolveTrackedSpell(trackedSpellID))
   end
 
-  cfg.__puiCooldownID = cooldownID
-  cfg.__puiTrackedAvailable = available
+  if inCombat then
+    BB.__puiPendingTrackedAvailabilityRefresh = true
+  else
+    state.spellID = trackedSpellID
+    state.available = available
+  end
+  state.cooldownID = cooldownID
   return available
-end
-
-local function _BB_ApplyViewerIconHiddenState()
-  ns.PCMAuraRuntime:RefreshBuffIconVisibility()
 end
 
 local function _BB_CustomTrackerUsesAuraGlow(cfg)
@@ -1035,11 +806,7 @@ local function _BB_RefreshViewerHiddenState()
   end
 
   BB.__puiNeedsViewerIdentity = needsViewerIdentity
-  _BB_ApplyViewerIconHiddenState()
-end
-
-function API.RefreshViewerHiddenState()
-  _BB_RefreshViewerHiddenState()
+  ns.PCMAuraRuntime:RefreshBuffIconVisibility()
 end
 
 function API.ShouldHideViewerEntry(entry)
@@ -1075,85 +842,57 @@ function API.ShouldHideViewerEntry(entry)
   return false
 end
 
-local function _CustomBars_DeleteRuntimeBar(id)
-  local f = _CustomBars.frames[id]
-  if not f then
-    return
-  end
-
-  PCMPresentation.ReleaseCustomBarBuffGlow("buff:" .. tostring(id))
-  CustomIcons:Delete("aura:" .. tostring(id))
-  f.__puiCfg = nil
-  f.__puiRetiredBarID = id
-  _CustomBars.frames[id] = nil
-  BuffBars.AuraDriver:Release(f)
-
-  local moverKey = "PCM_CustomStackBar_" .. tostring(id)
-  local ghost = FrameUtil:RefreshGhostMover(moverKey)
-  if ghost then
-    ghost:Hide()
-  end
-  FrameUtil:UnregisterMover(moverKey)
-end
-
--- NOTE: API exports for stack bar creation/defaults are wired after the helper
--- functions are defined (later in this file).
-
-local function _BB_RebuildCustomBars()
-  if not _PCM_BB_Enabled() then
-    return
-  end
-
-  _CustomBars_RebuildAll()
-
-  local db = _GetStackBarsDB()
-  for id, cfg in pairs(db) do
-    if cfg.enabled ~= false then
-      FrameUtil.RefreshSmartSnapState("PCM_CustomStackBar_" .. tostring(id))
-    end
-  end
-
-  _BB_RefreshViewerHiddenState()
-end
-
-API.RebuildCustomBars = _BB_RebuildCustomBars
-
 function API.DeleteCustomBar(id)
-  FrameUtil.ClearSmartSnapForKey("PCM_CustomStackBar_" .. tostring(id))
-
   _GetStackBarsDB()[id] = nil
-  _CustomBars_DeleteRuntimeBar(id)
-  API.RebuildCustomBars()
+  if _CustomBars.frames[id] then
+    _CustomBars_RetireBar(id)
+  end
+  CustomBars.DeleteMover(moverAdapter, id)
+  BB:QueueViewerHiddenState()
 end
 
--- Ensure custom bars are built on reload without needing to open options.
-local _bbStartupDid = false
+function API.RefreshCustomBar(id)
+  local f = _CustomBars.frames[id]
+  local cfg = f and f.__puiCfg
+  if not cfg then
+    return
+  end
+
+  _CustomBars_ApplyConfig(id, cfg)
+  f.__puiBuildKey = _CustomBars_GetBuildKey(cfg)
+end
+
 local _bbRebuildQueued = false
 local _bbAvailabilityRefreshQueued = false
 local _bbDeferredFlushQueued = false
+local _bbHiddenStateQueued = false
 local _bbWorkFrame = _G.CreateFrame("Frame")
 _bbWorkFrame:Hide()
 
-local function _BB_QueueWork()
-  _bbWorkFrame:Show()
+function API.RebuildCustomBars()
+  if _PCM_BB_Enabled() then
+    _CustomBars_BuildBars(true)
+  end
 end
 
-local function _BB_ScheduleRebuildPasses()
-  if _bbRebuildQueued then
+function BB:QueueViewerHiddenState()
+  if self:IsEnabled() then
+    _bbHiddenStateQueued = true
+    _bbWorkFrame:Show()
+  end
+end
+
+function API.ReconcileAvailability()
+  if not _PCM_BB_Enabled() then
+    return
+  end
+  if InCombatLockdown() then
+    BB.__puiPendingTrackedAvailabilityRefresh = true
     return
   end
 
-  _bbRebuildQueued = true
-  _BB_QueueWork()
-end
-
-local function _BB_StartupRebuild()
-  if not _PCM_BB_Enabled() or _bbStartupDid then
-    return
-  end
-
-  _bbStartupDid = true
-  API.RebuildCustomBars()
+  BuffBars.AuraDriver:InvalidateCandidateCache()
+  _CustomBars_BuildBars(false)
 end
 
 function API.RefreshCustomBarStyle(id)
@@ -1162,8 +901,13 @@ function API.RefreshCustomBarStyle(id)
     return
   end
 
-  BuffBars.AuraDriver:ApplyStyle(frame, frame.__puiCfg)
   local cfg = frame.__puiCfg
+  if cfg.presentation ~= "BAR" then
+    CustomIcons:RefreshAuraStyle("aura:" .. tostring(id))
+    return
+  end
+
+  BuffBars.AuraDriver:ApplyStyle(frame, cfg)
   if frame.__puiGroundSelected ~= true
     or (cfg.buffGlowSpellID ~= nil and cfg.buffGlowSpellID ~= cfg.trackedSpellID)
   then
@@ -1193,62 +937,31 @@ end
 
 function BB:RebuildLayout()
   if _PCM_BB_Enabled() then
-    _BB_ScheduleRebuildPasses()
+    _bbRebuildQueued = true
+    _bbWorkFrame:Show()
   end
 end
 
-function BB:_OnVisibilityEvent(event)
-  local isInCombat = event == "PLAYER_REGEN_DISABLED"
-  _CustomBars._lastCombatState = isInCombat
-
+local function _BB_UpdateCombatState(event)
+  CustomBars.UpdateCombatState(event)
   for _, f in pairs(_CustomBars.frames) do
     if f.__puiCfg then
-      _CustomBars_ApplyVisibility(f, f.__puiCfg, isInCombat)
+      _CustomBars_ApplyVisibility(f, f.__puiCfg)
     end
   end
-end
-
-local function _BB_RefreshTrackedSpellAvailability()
-  if not _PCM_BB_Enabled() then
-    return false
-  end
-
-  BuffBars.AuraDriver:InvalidateCandidateCache()
-
-  local db = _GetStackBarsDB()
-  local changed = false
-
-  for _, cfg in pairs(db) do
-    if cfg.enabled ~= false then
-      local previousCooldownID = cfg.__puiCooldownID
-      local previousAvailable = cfg.__puiTrackedAvailable == true
-      local available = _CustomBars_IsTrackedSpellAvailable(cfg)
-
-      if available ~= previousAvailable or cfg.__puiCooldownID ~= previousCooldownID then
-        changed = true
-      end
-    end
-  end
-
-  if changed then
-    API.RebuildCustomBars()
-  end
-
-  return changed
 end
 
 local function _BB_QueueTrackedSpellAvailabilityRefresh()
+  if ns.PCM_IsTransitionPending() then
+    return
+  end
   if InCombatLockdown() then
     BB.__puiPendingTrackedAvailabilityRefresh = true
     return
   end
 
-  if _bbAvailabilityRefreshQueued then
-    return
-  end
-
   _bbAvailabilityRefreshQueued = true
-  _BB_QueueWork()
+  _bbWorkFrame:Show()
 end
 
 _bbWorkFrame:SetScript("OnUpdate", function(frame)
@@ -1256,58 +969,30 @@ _bbWorkFrame:SetScript("OnUpdate", function(frame)
 
   local rebuild = _bbRebuildQueued
   local availability = _bbAvailabilityRefreshQueued
-  local deferred = _bbDeferredFlushQueued
-
   _bbRebuildQueued = false
   _bbAvailabilityRefreshQueued = false
-  _bbDeferredFlushQueued = false
 
-  if rebuild and _PCM_BB_Enabled() then
+  if rebuild then
     API.RebuildCustomBars()
+  elseif availability then
+    API.ReconcileAvailability()
   end
 
-  if availability then
-    _BB_RefreshTrackedSpellAvailability()
-  end
-
-  if deferred then
+  if _bbDeferredFlushQueued then
+    _bbDeferredFlushQueued = false
     BuffBars.AuraDriver:FlushDeferred()
     CustomIcons:FlushAuraStyles()
   end
+
+  if _bbHiddenStateQueued then
+    _bbHiddenStateQueued = false
+    _BB_RefreshViewerHiddenState()
+    frame:Hide()
+  end
 end)
 
-function API.RefreshAfterTalentSwap()
-  BuffBars.AuraDriver:InvalidateCandidateCache()
-  API.RebuildCustomBars()
-end
-
-function BB:_OnPlayerRegenEnabled()
-  self:_OnVisibilityEvent("PLAYER_REGEN_ENABLED")
-
-  if self.__puiPendingTrackedAvailabilityRefresh then
-    self.__puiPendingTrackedAvailabilityRefresh = nil
-    _BB_QueueTrackedSpellAvailabilityRefresh()
-  end
-end
-
-function BB:_OnSpellsChanged()
-  if ns.PCM_IsTransitionPending() then
-    return
-  end
-
-  _BB_QueueTrackedSpellAvailabilityRefresh()
-end
-
-function BB:_OnCooldownViewerDataLoaded()
-  if ns.PCM_IsTransitionPending() then
-    return
-  end
-
-  _BB_QueueTrackedSpellAvailabilityRefresh()
-end
-
 function BB:_OnCooldownViewerSpellOverrideUpdated(baseSpellID, overrideSpellID)
-  if ns.PCM_IsTransitionPending() or IsSecret(baseSpellID) or type(baseSpellID) ~= "number" then
+  if IsSecret(baseSpellID) or type(baseSpellID) ~= "number" then
     return
   end
   if overrideSpellID ~= nil
@@ -1334,33 +1019,26 @@ function BB:_OnCooldownViewerSpellOverrideUpdated(baseSpellID, overrideSpellID)
   end
 end
 
-function BB:_OnCooldownViewerTableHotfixed()
-  if ns.PCM_IsTransitionPending() then
-    return
-  end
-
-  _BB_QueueTrackedSpellAvailabilityRefresh()
-end
-
 PCMRuntime:RegisterSubscriber("CustomBuffBars", {
   OnLifecycleEvent = function(event, ...)
-    if event == "PLAYER_ENTERING_WORLD" then
-      _BB_StartupRebuild()
-    elseif event == "PLAYER_REGEN_DISABLED" then
-      BB:_OnVisibilityEvent(event)
+    if event == "PLAYER_REGEN_DISABLED" then
+      _BB_UpdateCombatState(event)
     elseif event == "PLAYER_REGEN_ENABLED" then
-      BB:_OnPlayerRegenEnabled()
+      _BB_UpdateCombatState(event)
+      if BB.__puiPendingTrackedAvailabilityRefresh then
+        BB.__puiPendingTrackedAvailabilityRefresh = nil
+        _BB_QueueTrackedSpellAvailabilityRefresh()
+      end
     elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
       _bbDeferredFlushQueued = true
-      _BB_QueueWork()
-    elseif event == "SPELLS_CHANGED" then
-      BB:_OnSpellsChanged()
-    elseif event == "COOLDOWN_VIEWER_DATA_LOADED" then
-      BB:_OnCooldownViewerDataLoaded()
+      _bbWorkFrame:Show()
+    elseif event == "SPELLS_CHANGED"
+      or event == "COOLDOWN_VIEWER_DATA_LOADED"
+      or event == "COOLDOWN_VIEWER_TABLE_HOTFIXED"
+    then
+      _BB_QueueTrackedSpellAvailabilityRefresh()
     elseif event == "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED" then
       BB:_OnCooldownViewerSpellOverrideUpdated(...)
-    elseif event == "COOLDOWN_VIEWER_TABLE_HOTFIXED" then
-      BB:_OnCooldownViewerTableHotfixed()
     end
   end,
 })
@@ -1370,23 +1048,17 @@ function BB:OnInitialize()
 end
 
 function BB:OnEnable()
-  if not _PCM_BB_Enabled() then
+  if not ns.PCM_IsModuleEnabledFast() then
     self:Disable()
     return
   end
 
-  if not self.__puiCustomBarsScaleListener then
-    self.__puiCustomBarsScaleListener = function()
-      API.RebuildCustomBars()
-    end
-    FrameScale:RegisterScaleListener(self.__puiCustomBarsScaleListener)
-  end
-
+  CustomBars.inCombat = InCombatLockdown()
   PCMRuntime:SetSubscriberEnabled("CustomBuffBars", true)
   ns.PCMAuraRuntime:SetBuffIconHiddenResolver(function(entry)
     return API.ShouldHideViewerEntry(entry)
   end)
-  _BB_StartupRebuild()
+  API.RebuildCustomBars()
 end
 
 function BB:OnDisable()
@@ -1397,24 +1069,15 @@ function BB:OnDisable()
   _bbRebuildQueued = false
   _bbAvailabilityRefreshQueued = false
   _bbDeferredFlushQueued = false
-  _bbStartupDid = false
+  _bbHiddenStateQueued = false
+  self.__puiPendingTrackedAvailabilityRefresh = nil
 
   wipe(_glowAuraHiddenBySpellID)
   self.__puiNeedsViewerIdentity = nil
-  if self.__puiCustomBarsScaleListener then
-    FrameScale:UnregisterScaleListener(self.__puiCustomBarsScaleListener)
-    self.__puiCustomBarsScaleListener = nil
-  end
-
-  BuffBars.AuraDriver:DetachAll()
-
   for id, f in pairs(_CustomBars.frames) do
-    DurationSource:Detach(f)
-    BuffBars.AuraDriver:ClearGroundDuration(f)
-    PCMPresentation.DisableCustomBarBuffGlow("buff:" .. tostring(id))
-    CustomIcons:Release("aura:" .. tostring(id))
-    f:Hide()
+    _CustomBars_ReleaseBar(id, f)
   end
+  BuffBars.AuraDriver:DetachAll()
 end
 
 local function AddStackBar(cfg)
@@ -1453,27 +1116,14 @@ _CustomBars_GetAccentRGBA = P:Def("_CustomBars_GetAccentRGBA", _CustomBars_GetAc
 _CustomBars_GetLayoutGeometry = P:Def("_CustomBars_GetLayoutGeometry", _CustomBars_GetLayoutGeometry)
 _CustomBars_GetAnchorVisualOffset = P:Def("_CustomBars_GetAnchorVisualOffset", _CustomBars_GetAnchorVisualOffset)
 _CustomBars_ApplyAnchor = P:Def("_CustomBars_ApplyAnchor", _CustomBars_ApplyAnchor)
-_CustomBars_SaveAnchor = P:Def("_CustomBars_SaveAnchor", _CustomBars_SaveAnchor)
-_CustomBars_ApplyExternalChrome = P:Def("_CustomBars_ApplyExternalChrome", _CustomBars_ApplyExternalChrome)
 _CustomBars_ApplyAppearance = P:Def("_CustomBars_ApplyAppearance", _CustomBars_ApplyAppearance)
-_CustomBars_CreateChrome = P:Def("_CustomBars_CreateChrome", _CustomBars_CreateChrome)
-_CustomBars_CreateNativeAnchor = P:Def("_CustomBars_CreateNativeAnchor", _CustomBars_CreateNativeAnchor)
 _CustomBars_EnsureFrame = P:Def("_CustomBars_EnsureFrame", _CustomBars_EnsureFrame)
 _CustomBars_CompleteFrameRetirement = P:Def("_CustomBars_CompleteFrameRetirement", _CustomBars_CompleteFrameRetirement)
 _CustomBars_LayoutNativeFrame = P:Def("_CustomBars_LayoutNativeFrame", _CustomBars_LayoutNativeFrame)
-_CustomBars_RebuildSegments = P:Def("_CustomBars_RebuildSegments", _CustomBars_RebuildSegments)
-_CustomBars_RegisterMover = P:Def("_CustomBars_RegisterMover", _CustomBars_RegisterMover)
 _CustomBars_ApplyVisibility = P:Def("_CustomBars_ApplyVisibility", _CustomBars_ApplyVisibility)
 _CustomBars_ApplyConfig = P:Def("_CustomBars_ApplyConfig", _CustomBars_ApplyConfig)
 _CustomBars_AddSourceIndex = P:Def("_CustomBars_AddSourceIndex", _CustomBars_AddSourceIndex)
-_CustomBars_RebuildAll = P:Def("_CustomBars_RebuildAll", _CustomBars_RebuildAll)
-_CustomBars_IsTrackedSpellAvailable = P:Def("_CustomBars_IsTrackedSpellAvailable", _CustomBars_IsTrackedSpellAvailable)
-_BB_ApplyViewerIconHiddenState = P:Def("_BB_ApplyViewerIconHiddenState", _BB_ApplyViewerIconHiddenState)
-_CustomBars_DeleteRuntimeBar = P:Def("_CustomBars_DeleteRuntimeBar", _CustomBars_DeleteRuntimeBar)
-_BB_RebuildCustomBars = P:Def("_BB_RebuildCustomBars", _BB_RebuildCustomBars)
-_BB_ScheduleRebuildPasses = P:Def("_BB_ScheduleRebuildPasses", _BB_ScheduleRebuildPasses)
-_BB_StartupRebuild = P:Def("_BB_StartupRebuild", _BB_StartupRebuild)
-_BB_RefreshTrackedSpellAvailability = P:Def("_BB_RefreshTrackedSpellAvailability", _BB_RefreshTrackedSpellAvailability)
+_CustomBars_IsLoaded = P:Def("_CustomBars_IsLoaded", _CustomBars_IsLoaded)
 _BB_QueueTrackedSpellAvailabilityRefresh = P:Def("_BB_QueueTrackedSpellAvailabilityRefresh", _BB_QueueTrackedSpellAvailabilityRefresh)
 EnsureStackBarDefaults = P:Def("EnsureStackBarDefaults", EnsureStackBarDefaults)
 CreateNewStackBar = P:Def("CreateNewStackBar", CreateNewStackBar)
@@ -1481,12 +1131,7 @@ CreateNewDurationBar = P:Def("CreateNewDurationBar", CreateNewDurationBar)
 
 BB.ApplySettings = P:Def("BB:ApplySettings", BB.ApplySettings)
 BB.RebuildLayout = P:Def("BB:RebuildLayout", BB.RebuildLayout)
-BB._OnVisibilityEvent = P:Def("BB:_OnVisibilityEvent", BB._OnVisibilityEvent)
-BB._OnPlayerRegenEnabled = P:Def("BB:_OnPlayerRegenEnabled", BB._OnPlayerRegenEnabled)
-BB._OnSpellsChanged = P:Def("BB:_OnSpellsChanged", BB._OnSpellsChanged)
-BB._OnCooldownViewerDataLoaded = P:Def("BB:_OnCooldownViewerDataLoaded", BB._OnCooldownViewerDataLoaded)
 BB._OnCooldownViewerSpellOverrideUpdated = P:Def("BB:_OnCooldownViewerSpellOverrideUpdated", BB._OnCooldownViewerSpellOverrideUpdated)
-BB._OnCooldownViewerTableHotfixed = P:Def("BB:_OnCooldownViewerTableHotfixed", BB._OnCooldownViewerTableHotfixed)
 BB.OnInitialize = P:Def("BB:OnInitialize", BB.OnInitialize)
 BB.OnEnable = P:Def("BB:OnEnable", BB.OnEnable)
 BB.OnDisable = P:Def("BB:OnDisable", BB.OnDisable)
@@ -1495,18 +1140,16 @@ API.EnsureStackBarDefaults = EnsureStackBarDefaults
 API.CreateNewStackBar = CreateNewStackBar
 API.CreateNewDurationBar = CreateNewDurationBar
 API.GetStackBarsDB = _GetStackBarsDB
-API.IsTrackedSpellAvailable = _CustomBars_IsTrackedSpellAvailable
-API.RebuildCustomBars = _BB_RebuildCustomBars
+ns.Modules.CooldownManager.IsBuffBarLoaded = _CustomBars_IsLoaded
 API.RefreshCustomBarStyle = P:Def("API.RefreshCustomBarStyle", API.RefreshCustomBarStyle)
 API.DeleteCustomBar = P:Def("API.DeleteCustomBar", API.DeleteCustomBar)
-API.RefreshViewerHiddenState = P:Def("API.RefreshViewerHiddenState", API.RefreshViewerHiddenState)
 API.ShouldHideViewerEntry = P:Def("API.ShouldHideViewerEntry", API.ShouldHideViewerEntry)
-API.RefreshAfterTalentSwap = P:Def("API.RefreshAfterTalentSwap", API.RefreshAfterTalentSwap)
 
-BuffBars.DEFAULT_BACKGROUND_COLOR = DEFAULT_BACKGROUND_COLOR
-BuffBars.DEFAULT_BORDER_COLOR = DEFAULT_BORDER_COLOR
-BuffBars.CustomBars = _CustomBars
+BuffBars.GetChromeColors = _CustomBars_GetChromeColors
+BuffBars.GetIconBorder = _CustomBars_GetIconBorder
+API.GetChromeColors = _CustomBars_GetChromeColors
+API.GetIconBorder = _CustomBars_GetIconBorder
 BuffBars.GetAccentRGBA = _CustomBars_GetAccentRGBA
 BuffBars.ApplyVisibility = _CustomBars_ApplyVisibility
-BuffBars.IsTrackedSpellAvailable = _CustomBars_IsTrackedSpellAvailable
+BuffBars.IsLoaded = _CustomBars_IsLoaded
 BuffBars.CompleteFrameRetirement = _CustomBars_CompleteFrameRetirement

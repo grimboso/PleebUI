@@ -10,6 +10,7 @@
   <Script file="Viewers\PUI_PCM_AuraLayout.lua"/>
   <Script file="PUI_PCM.lua"/>
   <Script file="PUI_PCM_Keybinds.lua"/>
+  <Script file="Custom\PUI_PCM_CustomBarBase.lua"/>
   <Script file="Custom\PUI_PCM_CustomDurationSource.lua"/>
   <Script file="Viewers\PUI_PCM_AbilityRuntime.lua"/>
   <Script file="Viewers\PUI_PCM_AuraRuntime.lua"/>

@@ -19,6 +19,7 @@ pleebug:RegisterAddon(addonName, "Cooldown Manager", {
   PUI_PCM_GroupManager = "Custom Groups",
   PUI_PCM_BuffsIconViewer = "Buff Icon Viewer",
   PUI_PCM_BuffBarViewer = "Buff Bar Viewer",
+  PUI_PCM_CustomBarBase = "Custom Bar Base",
   PUI_PCM_CustomCooldownBars = "Cooldown Bars",
   PUI_PCM_CustomBuffBars = "Duration and Stack Bars",
   PUI_PCM_CustomBuffBarAuras = "Duration and Stack Bar Auras",

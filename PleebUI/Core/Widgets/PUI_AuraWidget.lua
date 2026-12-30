@@ -435,7 +435,7 @@ local function ConfigureNativeApplicationThreshold(parts, source, index)
         gate.bar:SetStatusBarColor(1, 1, 1, 0)
         gate.texture = gate.bar:CreateTexture(nil, "ARTWORK")
       end,
-    })
+    }, source.slot.host)
   end
 
   AuraSlotDriver:SetSlotFilter(gate.slot, source.slot.filter)
