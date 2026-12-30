@@ -312,6 +312,29 @@ local function AddDropdown(label, values, sorting, value, callback, state)
   return widget
 end
 
+local function AddItemTooltips(dropdown, values)
+  local hovered
+
+  local function HideTooltip()
+    if hovered and GameTooltip:GetOwner() == hovered then GameTooltip:Hide() end
+  end
+
+  for _, item in dropdown.pullout:IterateItems() do
+    local key = item.userdata.value
+    if key ~= "none" then
+      item:SetCallback("OnEnter", function(widget)
+        hovered = widget.frame
+        GameTooltip:SetOwner(hovered, "ANCHOR_RIGHT")
+        GameTooltip:SetText(values[key])
+        GameTooltip:Show()
+      end)
+      item:SetCallback("OnLeave", HideTooltip)
+    end
+  end
+  -- Closing the list can hide a hovered row without an OnLeave.
+  dropdown:SetCallback("OnClosed", HideTooltip)
+end
+
 local function AddEditBox(label, value, callback, state)
   local widget = AceGUI:Create("PUI_EditBox")
   widget:SetUserData("keyboardKey", label)
@@ -414,10 +437,11 @@ local function SetPage(newPage)
     if requireAvailableSpell then values, sorting = spellValues, spellOrder
     else values, sorting = Cooldowns:GetCustomBarSpellDropdown(listKind) end
     values.none = "-- Select --"
-    AddDropdown("Tracked spell", values, sorting, draft.spellID and tostring(draft.spellID) or "none", function(value)
+    local tracked = AddDropdown("Tracked spell", values, sorting, draft.spellID and tostring(draft.spellID) or "none", function(value)
       draft.spellID = value ~= "none" and tonumber(value) or nil
       if requireAvailableSpell then SetPage(3) end
     end, "ACTIVE")
+    AddItemTooltips(tracked, values)
 
     local spellID = AceGUI:Create("PUI_EditBox")
     spellID:SetUserData("keyboardKey", "Spell ID")
@@ -749,7 +773,7 @@ local function BuildFrame()
   window:Hide()
   window:SetSize(WINDOW_WIDTH, WINDOW_HEIGHT)
   window:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-  window:SetFrameStrata("DIALOG")
+  window:SetFrameStrata("FULLSCREEN_DIALOG")
   window:SetFrameLevel(180)
   window:SetClampedToScreen(true)
   window:SetMovable(true)
