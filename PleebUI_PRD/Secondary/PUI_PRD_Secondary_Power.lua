@@ -1,123 +1,145 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
+local M = ns.Modules.PRD
 local Secondary = ns.PRDSecondary
 local P = ns.Pleebug:DropIn({}, { name = "PRD_Secondary_Power" })
 
-local function ReadPowerValues(owner, unit)
-  if ns.Client.IsForever and owner.secondaryType == Enum.PowerType.ComboPoints then
-    local points = GetComboPoints(unit, "target")
+local EMPTY_CHARGED_ALPHA = 0.5
+
+local function UsesTargetComboPoints(bar)
+  return ns.Client.IsForever and bar.definition.powerType == Enum.PowerType.ComboPoints
+end
+
+local function ShowsChargedPoints(bar)
+  return bar.config.perSegment and bar.config.behavior.colorChargedPoints
+end
+
+-- Returns the exact value and the value for the text. Both are nil while the value is secret.
+local function ReadPower(bar)
+  if UsesTargetComboPoints(bar) then
+    local points = GetComboPoints("player", "target")
     if issecretvalue(points) then
-      return nil, owner.secondaryMax
+      return nil
     end
-    return points, owner.secondaryMax, points
+    return points, points
   end
 
-  local current = UnitPower(unit, owner.secondaryType, owner.secondaryPowerPrecise)
-  local divisor = owner.secondaryCurrentDivisor
-  if divisor ~= 1 then
-    current = current / divisor
+  local powerType = bar.definition.powerType
+  if bar.powerDivisor then
+    local current = UnitPower("player", powerType, true) / bar.powerDivisor
+    return current, math.floor(current + 0.0001)
   end
-
-  local displayValue = owner.secondaryDisplayFloor and math.floor(current + 0.0001) or current
-  return current, owner.secondaryMax, displayValue
+  local current = UnitPower("player", powerType)
+  return current, current
 end
 
-local function BuildPower(owner)
-  local cfg = owner.secondaryResourceConfig
-
-  if cfg.perSegment == true then
-    Secondary.BuildSegmented(owner, owner.secondaryMax)
-  else
-    Secondary.BuildContinuous(owner, owner.secondaryMax, owner.secondaryMax)
-  end
-end
-
-local function BuildSecretPower(owner)
-  Secondary.BuildContinuous(owner, 1, nil)
-end
-
-local function UpdatePower(owner, bar, text, unit)
-  local current, maximum, displayValue = ReadPowerValues(owner, unit)
-  local r, g, b, a = owner._puiSecColorR, owner._puiSecColorG, owner._puiSecColorB, owner._puiSecColorA
-
-  local chargedMask = 0
-  if owner.secondaryResourceConfig.behavior.colorChargedPoints
-    and owner.secondaryResourceConfig.perSegment
-  then
-    local points = GetUnitChargedPowerPoints(unit)
+-- One bit for each charged combo point.
+local function ReadChargedPoints(bar)
+  local mask = 0
+  if ShowsChargedPoints(bar) then
+    local points = GetUnitChargedPowerPoints("player")
     if not issecretvalue(points) and points then
       for index = 1, #points do
         local point = points[index]
         if not issecretvalue(point) then
-          chargedMask = chargedMask + 2 ^ (point - 1)
+          mask = bit.bor(mask, bit.lshift(1, point - 1))
         end
       end
     end
   end
-  Secondary.ApplyDiscreteSecondaryBars(owner, current, maximum, r, g, b, a, chargedMask)
-
-  if current == nil then
-    Secondary.SetSecondaryCenterText(text, nil, false)
-    return
-  end
-
-  local displayMaximum = maximum
-  if maximum == math.floor(maximum) then
-    displayMaximum = math.floor(maximum)
-  end
-
-  local value, shouldShow = Secondary.FormatSecondaryText(
-    owner,
-    current,
-    maximum,
-    nil,
-    displayValue,
-    displayMaximum
-  )
-  Secondary.SetSecondaryCenterText(text, value, shouldShow)
+  return mask
 end
 
-local function UpdateSecretPower(owner, bar, text, unit)
-  local def = owner.secondaryDef
-  local statusBar = owner.secondaryStatusBar
+local function DrawPoints(bar, current, chargedMask, r, g, b, a)
+  local config = bar.config
+  local behavior = config.behavior
+  local full = math.floor(current + 0.0001)
 
-  statusBar:SetMinMaxValues(0, UnitPowerMax(unit, def.powerType))
-  statusBar:SetValue(UnitPower(unit, def.powerType))
+  for index = 1, bar.segmentCount do
+    local segment = bar.segments[index]
+    local value = index <= full and 1 or index == full + 1 and math.max(0, current - full) or 0
+    local alpha = value > 0 and 1 or config.inactiveAlpha
 
-  local r, g, b, a = owner._puiSecColorR, owner._puiSecColorG, owner._puiSecColorB, owner._puiSecColorA
-  statusBar:SetStatusBarColor(r, g, b, a)
-  statusBar:Show()
-
-  Secondary.SetSecondaryCenterText(text, nil, false)
+    if bit.band(chargedMask, bit.lshift(1, index - 1)) ~= 0 then
+      Secondary.SetBarColor(segment, unpack(behavior.chargedColor))
+      if value == 0 then
+        value, alpha = 1, EMPTY_CHARGED_ALPHA
+      end
+    elseif behavior.darkenPartial and value > 0 and value < 1 then
+      local partialR, partialG, partialB = Secondary.ShadePartial(r, g, b)
+      Secondary.SetBarColor(segment, partialR, partialG, partialB, a)
+    else
+      Secondary.SetBarColor(segment, r, g, b, a)
+    end
+    Secondary.SetSegmentValue(segment, value)
+    Secondary.SetSegmentAlpha(segment, alpha)
+  end
 end
 
-local function OnEvent(owner, event, _, powerToken)
-  if event == "UNIT_POWER_POINT_CHARGE" or event == "PLAYER_TARGET_CHANGED" or event == "COMBO_TARGET_CHANGED" then
-    owner:UpdateSecondary()
+local function BuildPower(bar)
+  if bar.config.perSegment then
+    Secondary.BuildSegments(bar, bar.maximum)
+  else
+    Secondary.BuildStatus(bar, bar.maximum, bar.maximum)
+  end
+end
+
+local function UpdatePower(bar)
+  local current, displayCurrent = ReadPower(bar)
+  local chargedMask = ReadChargedPoints(bar)
+  local value = current or 0
+  if bar.drawnValue == value and bar.drawnCharged == chargedMask and bar.drawnKnown == (current ~= nil) then
     return
   end
-  if event ~= "ADDON_RESTRICTION_STATE_CHANGED" and powerToken ~= owner.secondaryToken then
+  bar.drawnValue = value
+  bar.drawnCharged = chargedMask
+  bar.drawnKnown = current ~= nil
+
+  local config = bar.config
+  local r, g, b, a = Secondary.ResolveResourceCueColor(config, current, bar.r, bar.g, bar.b, bar.a)
+  Secondary.UpdateResourceThresholdCue(bar.host, config, current)
+  if bar.segmentCount > 0 then
+    DrawPoints(bar, value, chargedMask, r, g, b, a)
+  else
+    bar.status:SetValue(value)
+    Secondary.SetBarColor(bar.status, r, g, b, a)
+  end
+  Secondary.SetText(bar, current and Secondary.FormatResourceText(config, current, bar.maximum, displayCurrent))
+end
+
+local function OnPowerEvent(bar, event, _, powerToken)
+  if (event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER") and powerToken ~= bar.definition.token then
     return
   end
 
   if event == "UNIT_MAXPOWER" or event == "ADDON_RESTRICTION_STATE_CHANGED" then
-    if owner.secondaryAdapter.key == "POWER_SECRET" then
-      owner:UpdateSecondary()
+    local maximum = UnitPowerMax("player", bar.definition.powerType)
+    if not issecretvalue(maximum) and maximum ~= bar.maximum then
+      M._puiSecondaryDefinitionDirty = true
+      M:RebuildSecondary()
       return
     end
-
-    local maximum = UnitPowerMax("player", owner.secondaryType)
-    if issecretvalue(maximum) or maximum == owner.secondaryMax then
-      owner:UpdateSecondary()
-      return
-    end
-
-    owner._puiSecondaryDefinitionDirty = true
-    owner:RebuildSecondary()
-    return
   end
+  UpdatePower(bar)
+end
 
-  owner:UpdateSecondary()
+local function BuildSecretPower(bar)
+  Secondary.BuildStatus(bar, 1, nil)
+end
+
+local function UpdateSecretPower(bar)
+  local powerType = bar.definition.powerType
+  local status = bar.status
+  status:SetMinMaxValues(0, UnitPowerMax("player", powerType))
+  status:SetValue(UnitPower("player", powerType))
+  Secondary.SetBarColor(status, bar.r, bar.g, bar.b, bar.a)
+  Secondary.SetText(bar, nil)
+end
+
+local function OnSecretPowerEvent(bar, _, _, powerToken)
+  if powerToken == bar.definition.token then
+    UpdateSecretPower(bar)
+  end
 end
 
 local POWER_EVENTS = {
@@ -129,7 +151,6 @@ local CHARGED_POWER_EVENTS = {
   UNIT_MAXPOWER = "player",
   UNIT_POWER_POINT_CHARGE = "player",
 }
-
 local FOREVER_COMBO_EVENTS = {
   UNIT_POWER_UPDATE = "player",
   UNIT_MAXPOWER = "player",
@@ -138,24 +159,28 @@ local FOREVER_COMBO_EVENTS = {
   ADDON_RESTRICTION_STATE_CHANGED = true,
 }
 
+local function GetEvents(bar)
+  if UsesTargetComboPoints(bar) then
+    return FOREVER_COMBO_EVENTS
+  end
+  return ShowsChargedPoints(bar) and CHARGED_POWER_EVENTS or POWER_EVENTS
+end
+
+ReadPower = P:Def("Power.Read", ReadPower)
+DrawPoints = P:Def("Power.DrawPoints", DrawPoints)
+UpdatePower = P:Def("Power.Update", UpdatePower)
+UpdateSecretPower = P:Def("PowerSecret.Update", UpdateSecretPower)
+
 Secondary:RegisterAdapter("POWER", {
-  GetEvents = function(owner)
-    if ns.Client.IsForever and owner.secondaryType == Enum.PowerType.ComboPoints then
-      return FOREVER_COMBO_EVENTS
-    end
-    return owner.secondaryResourceConfig.behavior.colorChargedPoints and CHARGED_POWER_EVENTS or POWER_EVENTS
-  end,
+  GetEvents = GetEvents,
   Build = P:Def("Power.Build", BuildPower),
-  OnEvent = P:Def("Power.OnEvent", OnEvent),
-  Update = P:Def("Power.Update", UpdatePower),
+  OnEvent = P:Def("Power.OnEvent", OnPowerEvent),
+  Update = UpdatePower,
 })
 
 Secondary:RegisterAdapter("POWER_SECRET", {
-  events = {
-    UNIT_POWER_UPDATE = "player",
-    UNIT_MAXPOWER = "player",
-  },
+  events = POWER_EVENTS,
   Build = P:Def("PowerSecret.Build", BuildSecretPower),
-  OnEvent = P:Def("PowerSecret.OnEvent", OnEvent),
-  Update = P:Def("PowerSecret.Update", UpdateSecretPower),
+  OnEvent = P:Def("PowerSecret.OnEvent", OnSecretPowerEvent),
+  Update = UpdateSecretPower,
 })

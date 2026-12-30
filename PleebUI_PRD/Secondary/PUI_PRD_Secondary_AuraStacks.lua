@@ -1,544 +1,388 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
+local M = ns.Modules.PRD
 local Secondary = ns.PRDSecondary
 local AuraWidget = ns.AuraWidget
 local AuraSlotDriver = ns.AuraSlotDriver
+local BarWidget = ns.BarWidget
 local Glow = ns.Glow
 local P = ns.Pleebug:DropIn({}, { name = "PRD_Secondary_AuraStacks" })
-local _, PLAYER_CLASS = UnitClass("player")
-local PLAYER_CLASS_COLOR = RAID_CLASS_COLORS[PLAYER_CLASS]
 
+local PLAYER_CLASS_COLOR = RAID_CLASS_COLORS[select(2, UnitClass("player"))]
+local APPLICATION_TEMPLATE = { "PUI_AuraApplicationDurationTemplate" }
+local FIVE_BAR_SEGMENTS = 5
 local OVERFLOW_LAYER_COUNT = 3
-local nativeSpellSets = setmetatable({}, { __mode = "k" })
-local ConfigureOverflowLayers
 
-local function NativeButtonRestricted()
-  return C_Secrets.ShouldAurasBeSecret() == true
+-- Each bar has a track with the aura buttons that draw it. Blizzard fills the buttons, because the
+-- stack count can be secret. A button can only be changed while auras are readable; a change that
+-- comes too early sets track.pending and runs again from the bar's events.
+local function CanStyleButton(track, initializing)
+  if not initializing and C_Secrets.ShouldAurasBeSecret() then
+    track.pending = true
+    return false
+  end
+  return true
 end
 
-local function GetNativeFormatter(owner, track)
-  local config = track.config
-  local textConfig = config.text
-  local mode = textConfig.mode
-  if config.resourceKey ~= "IGNORE_PAIN" and (mode == "PCT" or mode == "CURP") then
-    mode = "CUR"
+local function CreateSlot(track, options)
+  return AuraSlotDriver:CreateSlot(track.unit, track.filter, options)
+end
+
+local function GetFormatter(track)
+  local bar = track.bar
+  local config, maximum = bar.config, bar.maximum
+  local mode = config.text.mode
+  if not config.text.showNumber or mode == "HIDE" then
+    return nil
   end
 
-  local showNumber = textConfig.showNumber ~= false and mode ~= "HIDE"
   local countdown = Secondary.ShouldShowApplicationCountdown(config)
-  local key = showNumber
-    and table.concat({
-      mode,
-      track.maximum,
-      countdown and 1 or 0,
-      config.applicationCountdownMax,
-    }, "|")
-    or "HIDE"
-
+  local key = mode .. "|" .. maximum .. "|" .. tostring(countdown)
   if track.formatterKey == key then
     return track.formatter
   end
 
-  track.formatterKey = key
-
-  if not showNumber then
-    track.formatter = nil
-    return nil
-  end
-
   local formatter = C_StringUtil.CreateNumericRuleFormatter()
-
   if countdown then
-    local countdownMaximum = config.applicationCountdownMax
-    for applications = 0, track.maximum do
+    for applications = 0, maximum do
       formatter:AddBreakpoint({
         threshold = applications,
-        format = Secondary.FormatApplicationCountdown(
-          config,
-          countdownMaximum - applications
-        ),
+        format = Secondary.FormatApplicationCountdown(config, config.applicationCountdownMax - applications),
       })
     end
   else
-    local format = config.resourceKey == "IGNORE_PAIN" and (mode == "PCT" or mode == "CURP")
-      and "%.0f%%" or mode == "BOTH" and ("%.0f / " .. track.maximum) or "%.0f"
+    local format = mode == "PCT" and "%.0f%%" or mode == "BOTH" and "%.0f / " .. maximum or "%.0f"
     formatter:AddBreakpoint({ threshold = 0, format = format })
-    if mode == "BOTH" and track.definition.maximumApplications then
-      for applications = track.maximum + 1, track.definition.maximumApplications do
+    if mode == "BOTH" and bar.definition.maximumApplications then
+      for applications = maximum + 1, bar.definition.maximumApplications do
         formatter:AddBreakpoint({ threshold = applications, format = "%.0f / " .. applications })
       end
     end
   end
 
+  track.formatterKey = key
   track.formatter = formatter
   return formatter
 end
 
-local function GetNativeSpellSet(definition)
-  local set = nativeSpellSets[definition]
-  if set then
-    return set
-  end
-
-  set = {}
-  for i = 1, #definition.auraSpellIDs do
-    set[definition.auraSpellIDs[i]] = true
-  end
-  nativeSpellSets[definition] = set
-  return set
-end
-
-local function CopyNativeTextStyle(source, target)
-  local fontPath, fontSize, fontFlags = ns.Theme.GetRuntimeFont(source)
-  ns.Theme.SetRuntimeFont(target, fontPath, fontSize, fontFlags)
-  target:SetTextColor(source:GetTextColor())
-  target:SetShadowColor(source:GetShadowColor())
-  target:SetShadowOffset(source:GetShadowOffset())
-end
-
-local function HideNativeDividers(track)
-  local dividers = track.dividers
-  if dividers then
-    for i = 1, #dividers do
-      dividers[i]:Hide()
-    end
-  end
-
-  if track.dividerFrame then
-    track.dividerFrame:Hide()
-  end
-  track.nativeDividerLayoutValid = nil
-end
-
-local function LayoutNativeDividers(track)
-  local config = track.config
-  local maximum = track.maximum
-  if config.showDividers == false or maximum <= 1
-    or config.behavior.fillMode == "DURATION" or config.behavior.fiveBarStyle
-  then
-    HideNativeDividers(track)
-    return
-  end
-
-  local pattern = config.stackTickValues
-  if track.nativeTickPattern ~= pattern or track.nativeTickMaximum ~= maximum then
-    track.nativeTickValues = Secondary.GetResourceTickValues(config, maximum)
-    track.nativeTickPattern = pattern
-    track.nativeTickMaximum = maximum
-  end
-
-  local tickValues = track.nativeTickValues
-  if not tickValues then
-    HideNativeDividers(track)
-    return
-  end
-
-  local parent = track.parent
-  local width = parent:GetWidth()
-  if width <= 0 then
-    return
-  end
-
-  local strata = parent:GetFrameStrata()
-  local parentLevel = parent:GetFrameLevel()
-  local level = math.max(
-    parentLevel + 4,
-    (track.applicationThresholdTopFrameLevel or parentLevel + 3) + 1
-  )
-  local dividerSize = Secondary.GetSecondaryDividerSize(config)
-  local dividerR, dividerG, dividerB, dividerA = unpack(config.dividerColor)
-  local geometryChanged = track.nativeDividerParent ~= parent
-    or track.nativeDividerWidth ~= width
-    or track.nativeDividerMaximum ~= maximum
-    or track.nativeDividerPattern ~= pattern
-    or track.nativeDividerSize ~= dividerSize
-  local colorChanged = track.nativeDividerR ~= dividerR
-    or track.nativeDividerG ~= dividerG
-    or track.nativeDividerB ~= dividerB
-    or track.nativeDividerA ~= dividerA
-  local layerChanged = track.nativeDividerStrata ~= strata
-    or track.nativeDividerLevel ~= level
-
-  local dividerFrame = track.dividerFrame
-  if track.nativeDividerLayoutValid
-    and not geometryChanged
-    and not colorChanged
-    and not layerChanged
-    and dividerFrame
-    and dividerFrame:IsShown()
-  then
-    return
-  end
-
-  if not dividerFrame then
-    dividerFrame = CreateFrame("Frame", nil, parent)
-    dividerFrame:EnableMouse(false)
-    track.dividerFrame = dividerFrame
-  elseif dividerFrame:GetParent() ~= parent then
-    dividerFrame:SetParent(parent)
-  end
-
-  if geometryChanged then
-    dividerFrame:ClearAllPoints()
-    dividerFrame:SetAllPoints(parent)
-  end
-  if layerChanged then
-    dividerFrame:SetFrameStrata(strata)
-    dividerFrame:SetFrameLevel(level)
-  end
-  dividerFrame:Show()
-
-  local dividers = track.dividers
-  if not dividers then
-    dividers = {}
-    track.dividers = dividers
-  end
-
-  local dividerCount = #tickValues
-  for i = 1, dividerCount do
-    local divider = dividers[i]
-    if not divider then
-      divider = dividerFrame:CreateTexture(nil, "OVERLAY", nil, 7)
-      dividers[i] = divider
-      divider:SetDrawLayer("OVERLAY", 7)
-      divider:SetColorTexture(dividerR, dividerG, dividerB, dividerA)
-    elseif colorChanged then
-      divider:SetColorTexture(dividerR, dividerG, dividerB, dividerA)
-    end
-
-    if geometryChanged then
-      local x = (width * tickValues[i] / maximum) - (dividerSize / 2)
-      divider:ClearAllPoints()
-      divider:SetWidth(dividerSize)
-      divider:SetPoint("TOPLEFT", dividerFrame, "TOPLEFT", x, 0)
-      divider:SetPoint("BOTTOMLEFT", dividerFrame, "BOTTOMLEFT", x, 0)
-    end
-    divider:Show()
-  end
-
-  for i = dividerCount + 1, #dividers do
-    dividers[i]:Hide()
-  end
-
-  track.nativeDividerParent = parent
-  track.nativeDividerWidth = width
-  track.nativeDividerMaximum = maximum
-  track.nativeDividerPattern = pattern
-  track.nativeDividerSize = dividerSize
-  track.nativeDividerStrata = strata
-  track.nativeDividerLevel = level
-  track.nativeDividerR = dividerR
-  track.nativeDividerG = dividerG
-  track.nativeDividerB = dividerB
-  track.nativeDividerA = dividerA
-  track.nativeDividerLayoutValid = true
-end
-
-local function AttachNativeDividers(owner, track)
-  local view = track.view
-  if view.secondaryDividerFrame then
-    view.secondaryDividerFrame:Hide()
-  end
-
-  local parent = track.parent
-  parent._puiAuraStackDividerTrack = track
-
-  if parent._puiAuraStackDividerHooked ~= true then
-    parent._puiAuraStackDividerHooked = true
-    parent:HookScript("OnSizeChanged", function(frame)
-      local dividerTrack = frame._puiAuraStackDividerTrack
-      LayoutNativeDividers(dividerTrack)
-      if dividerTrack.enabled and dividerTrack.overflowLayers then
-        ConfigureOverflowLayers(dividerTrack)
-      end
-    end)
-  end
-
-  LayoutNativeDividers(track)
-end
-
-local function ConfigureNativeCountdownFallback(track, button, sourceText)
-  local config = track.config
-  local shown = Secondary.ShouldShowApplicationCountdown(config)
-
-  if not shown then
-    if track.countdownFallbackText then
-      track.countdownFallbackText:Hide()
-    end
+-- Without the aura there is no button, so the full countdown is drawn on the bar behind it.
+local function ConfigureCountdownFallback(track)
+  local bar = track.bar
+  local config = bar.config
+  if not Secondary.ShouldShowApplicationCountdown(config) then
     if track.countdownCover then
       track.countdownCover:Hide()
+      track.countdownText:Hide()
     end
     return
   end
 
-  if not track.countdownFallbackText then
-    track.countdownFallbackText = track.parent:CreateFontString(nil, "OVERLAY")
-    track.countdownFallbackText:SetPoint("CENTER", track.parent, "CENTER", 0, 0)
-  end
-
-  local fallbackText = track.countdownFallbackText
-  CopyNativeTextStyle(sourceText, fallbackText)
-  Secondary.ApplyResourceFont(fallbackText, config)
-  fallbackText:SetText(
-    Secondary.FormatApplicationCountdown(
-      config,
-      config.applicationCountdownMax
-    )
-  )
-  fallbackText:Show()
-
   if not track.countdownCover then
-    track.countdownCover = button:CreateTexture(nil, "BACKGROUND", nil, 7)
+    track.countdownCover = track.button:CreateTexture(nil, "BACKGROUND", nil, 7)
+    track.countdownCover:SetAllPoints(track.button)
+    track.countdownText = bar.content:CreateFontString(nil, "OVERLAY")
+    track.countdownText:SetPoint("CENTER", bar.content, "CENTER", 0, 0)
   end
-
-  local background = config.style.bgColor
-  local inset = track.inset or 0
-  local cover = track.countdownCover
-  cover:ClearAllPoints()
-  cover:SetPoint("TOPLEFT", button, "TOPLEFT", inset, -inset)
-  cover:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -inset, inset)
-  cover:SetColorTexture(background[1], background[2], background[3], 1)
-  cover:Show()
+  local r, g, b = unpack(config.style.bgColor)
+  track.countdownCover:SetColorTexture(r, g, b, 1)
+  track.countdownCover:Show()
+  Secondary.StyleResourceText(track.countdownText, config)
+  track.countdownText:SetText(Secondary.FormatApplicationCountdown(config, config.applicationCountdownMax))
+  track.countdownText:Show()
 end
 
-local function CreateNativeResourceView(owner)
-  return {
-    db = owner.db,
-    GetBarBorderThickness = owner.GetBarBorderThickness,
-    GetBarBorderColor = owner.GetBarBorderColor,
-    ApplyBarBorder = owner.ApplyBarBorder,
-  }
-end
-
-local function GetNativeResourceView(owner, resource)
-  if resource.index == 1 then
-    return owner
-  end
-
-  owner._puiAuraStackResourceViews = owner._puiAuraStackResourceViews or {}
-  local views = owner._puiAuraStackResourceViews
-  local resourceKey = resource.definition.resourceKey
-  local view = views[resourceKey]
-
-  if not view then
-    view = CreateNativeResourceView(owner)
-    views[resourceKey] = view
-  end
-
-  view.db = owner.db
-  view.secondary = resource.frame
-  view.secondaryDef = resource.definition
-  view.secondaryAdapter = resource.adapter
-  view.secondaryMax = resource.maximum
-  view.secondaryResolvedMax = resource.maximum
-  view.secondaryPowerPrecise = resource.precisePower == true
-  view.secondaryCurrentDivisor = resource.currentDivisor
-  view.secondaryDisplayFloor = resource.definition.displayFloor == true
-  view.secondaryResourceConfig = resource.config
-  view.secondaryUsesCustom = owner.secondaryUsesCustom
-  view.secondaryCustomEnabled = owner.secondaryCustomEnabled
-  view._puiSecInactiveAlpha = nil
-  view._puiSecColorDirty = true
-  view._puiSecFontsDirty = true
-  resource.view = view
-  return view
-end
-
-local function ConfigureFiveBarButton(track, entry, button, initializing)
-  if initializing ~= true and NativeButtonRestricted() then
-    track.owner._puiAuraStackButtonPending = true
+local function ConfigureText(track, initializing)
+  if not CanStyleButton(track, initializing) then
     return
   end
 
-  local parts = AuraWidget.BindApplicationDurationButton(button)
-  entry.button = button
-  button:ClearAllPoints()
-  button:SetAllPoints(entry.parent)
-  button:SetFrameLevel(track.parent:GetFrameLevel() + (entry.overflow and 3 or 2))
-  button:EnableMouse(false)
-  parts.applicationBar:ClearAllPoints()
-  parts.applicationBar:SetAllPoints(button)
-  parts.applicationBar:SetFrameLevel(button:GetFrameLevel() + 1)
-  parts.applicationBar:SetStatusBarTexture(ns.BarWidget.ResolveStatusBarTexture(track.config.texture))
-  local r, g, b, a = Secondary.ResolveResourceColor(track.config, track.definition)
-  if entry.overflow then
-    r, g, b, a = unpack(track.config.behavior.overflowColor)
+  ConfigureCountdownFallback(track)
+  local parts = track.parts
+  local formatter = GetFormatter(track)
+  if formatter then
+    Secondary.StyleResourceText(parts.applicationText, track.bar.config)
+    AuraWidget.ConfigureApplicationCount(parts, formatter)
+  else
+    parts.applicationText:SetText("")
+    AuraWidget.DisableApplicationCount(parts)
   end
-  parts.applicationBar:SetStatusBarColor(r, g, b, a)
+end
+
+local function GetOverlayFrameLevel(track)
+  return math.max(track.bar.content:GetFrameLevel() + 5, track.topFrameLevel + 2)
+end
+
+local function ConfigureRefreshGlow(track)
+  local bar = track.bar
+  local refreshGlow = bar.config.refreshGlow
+  local width, height = bar.body:GetSize()
+  track.refreshGlow = Glow.ConfigureRefresh(
+    track.refreshGlow,
+    track.button,
+    width,
+    height,
+    refreshGlow.style,
+    refreshGlow.color,
+    refreshGlow.design
+  )
+  if track.refreshGlow then
+    -- The button sits inside the border. The glow goes around it.
+    track.refreshGlow.root:SetAllPoints(bar.body)
+  end
+  track.glowWidth, track.glowHeight = width, height
+end
+
+local function ConfigureButton(track, initializing)
+  if not CanStyleButton(track, initializing) then
+    return
+  end
+
+  local bar, button = track.bar, track.button
+  local config, content = bar.config, bar.content
+  local parts = track.parts
+  if not parts then
+    parts = AuraWidget.BindApplicationDurationButton(button)
+    parts.applicationThresholdParent = content
+    track.parts = parts
+  end
+
+  local level = content:GetFrameLevel() + 1
+  button:ClearAllPoints()
+  button:SetAllPoints(content)
+  button:SetFrameStrata(content:GetFrameStrata())
+  button:SetFrameLevel(level)
+  button:EnableMouse(false)
+  parts.applicationBase:Hide()
+
+  local showsDuration = config.behavior.fillMode == "DURATION"
+  local texture = BarWidget.ResolveStatusBarTexture(config.texture)
+  local fill = showsDuration and parts.durationBar or parts.applicationBar
+  fill:ClearAllPoints()
+  fill:SetAllPoints(button)
+  fill:SetFrameLevel(level + 1)
+  fill:SetStatusBarTexture(texture)
+  fill:SetOrientation("HORIZONTAL")
+  fill:SetReverseFill(false)
+  fill:SetStatusBarColor(bar.r, bar.g, bar.b, bar.a)
+  fill:SetAlpha(1)
+
+  if showsDuration or config.behavior.fiveBarStyle then
+    AuraWidget.ClearApplicationThresholdBar(parts)
+    AuraWidget.DisableApplicationBar(parts)
+  else
+    AuraWidget.ConfigureApplicationThresholds(
+      parts,
+      config.stackColorThresholds,
+      texture,
+      "HORIZONTAL",
+      false,
+      PLAYER_CLASS_COLOR,
+      bar.maximum
+    )
+    AuraWidget.ConfigureApplicationBar(parts, bar.maximum, Enum.StatusBarInterpolation.ExponentialEaseOut)
+  end
+  if showsDuration then
+    AuraWidget.ConfigureDurationBar(
+      parts,
+      Enum.StatusBarInterpolation.ExponentialEaseOut,
+      Enum.StatusBarTimerDirection.RemainingTime
+    )
+  else
+    AuraWidget.DisableDurationBar(parts)
+  end
+  track.topFrameLevel = level + 1 + (parts.applicationThresholdLayerCount or 0)
+
+  local holder, text = parts.applicationHolder, parts.applicationText
+  holder:SetFrameLevel(GetOverlayFrameLevel(track)
+    + (bar.definition.maximumApplications and OVERFLOW_LAYER_COUNT or 0))
+  holder:ClearAllPoints()
+  holder:SetAllPoints(button)
+  text:ClearAllPoints()
+  text:SetPoint("CENTER", holder, "CENTER", 0, 0)
+
+  ConfigureRefreshGlow(track)
+  ConfigureText(track, initializing)
+end
+
+local function ConfigureFiveBarButton(track, entry, initializing)
+  if not CanStyleButton(track, initializing) then
+    return
+  end
+
+  local bar, button = track.bar, entry.button
+  local parts = AuraWidget.BindApplicationDurationButton(button)
+  local fill = parts.applicationBar
+  button:ClearAllPoints()
+  button:SetAllPoints(entry.segment)
+  button:SetFrameLevel(bar.content:GetFrameLevel() + (entry.overflow and 3 or 2))
+  button:EnableMouse(false)
+  fill:ClearAllPoints()
+  fill:SetAllPoints(button)
+  fill:SetFrameLevel(button:GetFrameLevel() + 1)
+  fill:SetStatusBarTexture(BarWidget.ResolveStatusBarTexture(bar.config.texture))
+  if entry.overflow then
+    fill:SetStatusBarColor(unpack(bar.config.behavior.overflowColor))
+  else
+    fill:SetStatusBarColor(bar.r, bar.g, bar.b, bar.a)
+  end
   parts.applicationBase:Hide()
   parts.applicationHolder:Hide()
-  button:SetApplicationBar(parts.applicationBar, {
+  button:SetApplicationBar(fill, {
     minApplications = entry.minimum,
     maxApplications = entry.minimum + 1,
     interpolation = Enum.StatusBarInterpolation.Immediate,
   })
-  parts.applicationBar:Show()
+  fill:Show()
 end
 
-local function LayoutFiveBarSegments(track)
-  local segments = track.fiveBarSegments
-  if not segments then return end
-  local width = track.parent:GetWidth()
-  local height = track.parent:GetHeight()
-  local gap = track.config.showDividers and Secondary.GetSecondaryDividerSize(track.config) or 0
-  local segmentWidth = math.max(1, (width - gap * 4) / 5)
-  for index = 1, 5 do
-    local segment = segments[index]
-    segment:ClearAllPoints()
-    segment:SetPoint("TOPLEFT", track.parent, "TOPLEFT", (index - 1) * (segmentWidth + gap), 0)
-    segment:SetSize(segmentWidth, height)
-    segment:SetShown(track.config.behavior.fiveBarStyle)
-  end
+local function LayoutFiveBars(track)
+  local bar = track.bar
+  Secondary.LayoutSegments(track.fiveBarSegments, FIVE_BAR_SEGMENTS, bar.content, Secondary.GetSegmentGap(bar.config))
 end
 
-local function ConfigureFiveBarSlots(track)
-  local enabled = track.config.behavior.fiveBarStyle
-  if enabled and not track.fiveBarSlots then
-    track.fiveBarSegments = {}
-    track.fiveBarSlots = {}
-    for index = 1, 5 do
-      track.fiveBarSegments[index] = CreateFrame("Frame", nil, track.parent)
-    end
-    track.parent:HookScript("OnSizeChanged", function()
-      if track.auraSlot.active and track.config.behavior.fiveBarStyle then
-        LayoutFiveBarSegments(track)
-      end
-    end)
-    LayoutFiveBarSegments(track)
-    for index = 1, 10 do
-      local entry = {
-        parent = track.fiveBarSegments[(index - 1) % 5 + 1],
-        minimum = index - 1,
-        overflow = index > 5,
-      }
-      track.fiveBarSlots[index] = entry
-      entry.auraSlot = AuraSlotDriver:CreateSlot(track.unit, track.filter, {
-        candidateFilters = { includeSpellIDs = track.candidateSpellIDs },
-        templateNames = { "PUI_AuraApplicationDurationTemplate" },
-        initializeFrame = function(button)
-          ConfigureFiveBarButton(track, entry, button, true)
-        end,
-      })
-    end
-  end
-  for _, entry in ipairs(track.fiveBarSlots or {}) do
-    if enabled and entry.button then
-      ConfigureFiveBarButton(track, entry, entry.button)
-    end
-    AuraSlotDriver:SetSlotActive(entry.auraSlot, enabled)
-  end
-  LayoutFiveBarSegments(track)
-end
-
-local function GetOverlayFrameLevel(track)
-  return math.max(
-    track.parent:GetFrameLevel() + 5,
-    track.applicationThresholdTopFrameLevel + 2
-  )
-end
-
-local function ConfigureTimerButton(track, button, initializing)
-  if initializing ~= true and NativeButtonRestricted() then
-    track.owner._puiAuraStackButtonPending = true
+-- Stacks 1 to 5 fill the segments. Stacks 6 to 10 cover them again in the overflow color.
+local function ConfigureFiveBars(track)
+  if not track.bar.config.behavior.fiveBarStyle then
     return
   end
 
-  local parts = AuraWidget.BindApplicationDurationButton(button)
-  local config = track.config
+  if track.fiveBars then
+    for _, entry in ipairs(track.fiveBars) do
+      ConfigureFiveBarButton(track, entry)
+    end
+    return
+  end
+
+  track.fiveBarSegments = {}
+  track.fiveBars = {}
+  for index = 1, FIVE_BAR_SEGMENTS do
+    track.fiveBarSegments[index] = CreateFrame("Frame", nil, track.bar.content)
+  end
+  LayoutFiveBars(track)
+  for index = 1, FIVE_BAR_SEGMENTS * 2 do
+    local entry = {
+      segment = track.fiveBarSegments[(index - 1) % FIVE_BAR_SEGMENTS + 1],
+      minimum = index - 1,
+      overflow = index > FIVE_BAR_SEGMENTS,
+    }
+    track.fiveBars[index] = entry
+    entry.auraSlot = CreateSlot(track, {
+      candidateFilters = { includeSpellIDs = track.spellIDs },
+      templateNames = APPLICATION_TEMPLATE,
+      initializeFrame = function(button)
+        entry.button = button
+        ConfigureFiveBarButton(track, entry, true)
+      end,
+    })
+  end
+end
+
+local function ConfigureTimerText(track, initializing)
+  if not CanStyleButton(track, initializing) then
+    return
+  end
+
+  local config = track.bar.config
+  local parts = track.timerParts
+  if config.behavior.showTimerText then
+    Secondary.ApplyResourceFont(parts.durationText, config.timerText)
+    AuraWidget.ConfigureDurationText(parts, BarWidget.GetDurationFormatter())
+  else
+    AuraWidget.DisableDurationText(parts)
+  end
+end
+
+local function ConfigureTimerButton(track, initializing)
+  if not CanStyleButton(track, initializing) then
+    return
+  end
+
+  local config = track.bar.config
   local behavior = config.behavior
-  local frame = track.timerFrame
+  local frame, button = track.timerFrame, track.timerButton
   local level = frame:GetFrameLevel() + 1
-  local inset = Secondary.GetBorderThicknessForHeight(behavior.timerBorderSize, config.timerHeight)
+  local inset = Secondary.GetBorderThickness(behavior.timerBorderSize, config.timerHeight)
+  local parts = track.timerParts
+  if not parts then
+    parts = AuraWidget.BindApplicationDurationButton(button)
+    track.timerParts = parts
+    track.timerBackground = button:CreateTexture(nil, "BACKGROUND")
+    track.timerBackground:SetAllPoints(button)
+    track.timerBase = button:CreateTexture(nil, "BORDER")
+    track.timerBorder = CreateFrame("Frame", nil, button, "DisableUntrustedLayoutScriptsTemplate")
+    track.timerBorder:SetAllPoints(button)
+  end
 
   button:ClearAllPoints()
   button:SetAllPoints(frame)
   button:SetFrameStrata(frame:GetFrameStrata())
   button:SetFrameLevel(level)
   button:EnableMouse(false)
-
-  local border = track.timerBorder
-  if not border then
-    track.timerBackground = button:CreateTexture(nil, "BACKGROUND")
-    track.timerBackground:SetAllPoints(button)
-    track.timerBase = button:CreateTexture(nil, "BORDER")
-    border = CreateFrame("Frame", nil, button, "DisableUntrustedLayoutScriptsTemplate")
-    border:SetAllPoints(button)
-    track.timerBorder = border
-  end
   track.timerBackground:SetColorTexture(unpack(config.style.bgColor))
-  border:SetFrameLevel(level + 20)
-  track.view:ApplyBarBorder(border, inset, behavior.timerBorderColor)
+  track.timerBorder:SetFrameLevel(level + 20)
+  M:ApplyBarBorder(track.timerBorder, inset, behavior.timerBorderColor)
 
-  local texture = ns.BarWidget.ResolveStatusBarTexture(config.texture)
+  local texture = BarWidget.ResolveStatusBarTexture(config.texture)
   local r, g, b, a = unpack(behavior.timerColor)
-  local bar = parts.durationBar
-  bar:ClearAllPoints()
-  bar:SetPoint("TOPLEFT", button, "TOPLEFT", inset, -inset)
-  bar:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -inset, inset)
-  bar:SetFrameLevel(level + 1)
-  bar:SetStatusBarTexture(texture)
-  bar:SetStatusBarColor(r, g, b, a)
-  AuraWidget.ConfigureDurationBar(parts, Enum.StatusBarInterpolation.Immediate,
-    Enum.StatusBarTimerDirection.RemainingTime)
+  local fill = parts.durationBar
+  fill:ClearAllPoints()
+  fill:SetPoint("TOPLEFT", button, "TOPLEFT", inset, -inset)
+  fill:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -inset, inset)
+  fill:SetFrameLevel(level + 1)
+  fill:SetStatusBarTexture(texture)
+  fill:SetStatusBarColor(r, g, b, a)
+  AuraWidget.ConfigureDurationBar(
+    parts,
+    Enum.StatusBarInterpolation.Immediate,
+    Enum.StatusBarTimerDirection.RemainingTime
+  )
 
   -- Voidform can be paused without a remaining time; this keeps the bar visible then.
-  track.timerBase:SetAllPoints(bar)
+  track.timerBase:SetAllPoints(fill)
   track.timerBase:SetTexture(texture)
   track.timerBase:SetVertexColor(r, g, b, a * 0.25)
 
-  if behavior.showTimerText then
-    parts.durationTextHolder:SetAllPoints(button)
-    parts.durationTextHolder:SetFrameLevel(level + 21)
-    Secondary.AnchorTimerText(parts.durationText, button, behavior.timerTextPosition)
-    Secondary.ApplyResourceFont(parts.durationText, config.timerText)
-    AuraWidget.ConfigureDurationText(parts, ns.BarWidget.GetDurationFormatter())
-  else
-    AuraWidget.DisableDurationText(parts)
-  end
+  parts.durationTextHolder:SetAllPoints(button)
+  parts.durationTextHolder:SetFrameLevel(level + 21)
+  Secondary.AnchorTimerText(parts.durationText, button, behavior.timerTextPosition)
+  ConfigureTimerText(track, initializing)
 end
 
-local function ConfigureNativeTimer(track)
-  local config = track.config
-  local height = config.timerHeight
-  local frame = track.timerFrame
-
-  if height <= 0 then
+local function ConfigureTimer(track)
+  local bar = track.bar
+  local config = bar.config
+  if config.timerHeight <= 0 then
     return
   end
 
-  local host = track.view.secondary
+  local frame = track.timerFrame
   if not frame then
-    frame = CreateFrame("Frame", nil, host)
-    frame:EnableMouse(false)
+    frame = CreateFrame("Frame", nil, bar.host)
     track.timerFrame = frame
-  elseif frame:GetParent() ~= host then
-    frame:SetParent(host)
   end
-
   local edge = config.behavior.timerPosition == "ABOVE" and "TOP" or "BOTTOM"
   frame:ClearAllPoints()
-  frame:SetPoint(edge .. "LEFT", host, edge .. "LEFT", 0, 0)
-  frame:SetPoint(edge .. "RIGHT", host, edge .. "RIGHT", 0, 0)
-  frame:SetHeight(height)
-  frame:SetFrameLevel(host:GetFrameLevel() + 1)
+  frame:SetPoint(edge .. "LEFT", bar.host, edge .. "LEFT", 0, 0)
+  frame:SetPoint(edge .. "RIGHT", bar.host, edge .. "RIGHT", 0, 0)
+  frame:SetHeight(config.timerHeight)
 
   if track.timerSlot then
-    ConfigureTimerButton(track, track.timerButton)
+    ConfigureTimerButton(track)
   else
-    track.timerSlot = AuraSlotDriver:CreateSlot(track.unit, track.filter, {
-      candidateFilters = { includeSpellIDs = track.definition.timerSpellIDs },
-      templateNames = { "PUI_AuraApplicationDurationTemplate" },
+    track.timerSlot = CreateSlot(track, {
+      candidateFilters = { includeSpellIDs = bar.definition.timerSpellIDs },
+      templateNames = APPLICATION_TEMPLATE,
       initializeFrame = function(button)
         track.timerButton = button
-        ConfigureTimerButton(track, button, true)
+        ConfigureTimerButton(track, true)
       end,
     })
   end
 end
 
-local function ResolveOverflowColor(track, applications)
-  local r, g, b, a = Secondary.ResolveResourceColor(track.config, track.definition)
-  for _, threshold in ipairs(track.config.stackColorThresholds or {}) do
+local function ResolveOverflowColor(bar, applications)
+  local r, g, b, a = bar.r, bar.g, bar.b, bar.a
+  for _, threshold in ipairs(bar.config.stackColorThresholds or {}) do
     if threshold.enabled and threshold.value <= applications then
       r, g, b, a = AuraWidget.ResolveStackColorThresholdColor(threshold, PLAYER_CLASS_COLOR)
     end
@@ -547,12 +391,12 @@ local function ResolveOverflowColor(track, applications)
 end
 
 local function LayoutOverflowDividers(track, layer)
-  local config = track.config
+  local config = track.bar.config
   local applications = layer.applications
-  local tickValues = config.showDividers and Secondary.GetResourceTickValues(config, applications)
-  local count = tickValues and #tickValues or 0
-  local width = track.parent:GetWidth()
-  local size = Secondary.GetSecondaryDividerSize(config)
+  local values = Secondary.GetResourceTickValues(config, applications)
+  local count = values and #values or 0
+  local width = track.bar.content:GetWidth()
+  local size = Secondary.GetDividerSize(config)
 
   for index = 1, count do
     local divider = layer.dividers[index]
@@ -560,7 +404,7 @@ local function LayoutOverflowDividers(track, layer)
       divider = layer.bar:CreateTexture(nil, "OVERLAY")
       layer.dividers[index] = divider
     end
-    local x = width * tickValues[index] / applications - size / 2
+    local x = width * values[index] / applications - size / 2
     divider:ClearAllPoints()
     divider:SetWidth(size)
     divider:SetPoint("TOPLEFT", layer.button, "TOPLEFT", x, 0)
@@ -574,41 +418,40 @@ local function LayoutOverflowDividers(track, layer)
 end
 
 local function ConfigureOverflowButton(track, layer, initializing)
-  if initializing ~= true and NativeButtonRestricted() then
-    track.owner._puiAuraStackButtonPending = true
+  if not CanStyleButton(track, initializing) then
     return
   end
 
-  local button = layer.button
-  local bar = layer.bar
-  if not bar then
-    bar = CreateFrame("StatusBar", nil, button, "DisableUntrustedLayoutScriptsTemplate")
-    bar:SetAllPoints(button)
-    bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-    bar:SetStatusBarColor(1, 1, 1, 0)
-    layer.background = bar:CreateTexture(nil, "BACKGROUND")
+  local bar, button = track.bar, layer.button
+  local fillBar = layer.bar
+  if not fillBar then
+    fillBar = CreateFrame("StatusBar", nil, button, "DisableUntrustedLayoutScriptsTemplate")
+    fillBar:SetAllPoints(button)
+    fillBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    fillBar:SetStatusBarColor(1, 1, 1, 0)
+    layer.background = fillBar:CreateTexture(nil, "BACKGROUND")
     layer.background:SetAllPoints(button)
-    layer.fill = bar:CreateTexture(nil, "ARTWORK")
+    layer.fill = fillBar:CreateTexture(nil, "ARTWORK")
     layer.fill:SetAllPoints(button)
     layer.dividers = {}
-    layer.bar = bar
+    layer.bar = fillBar
   end
 
-  local background = track.config.style.bgColor
+  local r, g, b = unpack(bar.config.style.bgColor)
   button:ClearAllPoints()
-  button:SetAllPoints(track.parent)
-  button:SetFrameStrata(track.parent:GetFrameStrata())
+  button:SetAllPoints(bar.content)
+  button:SetFrameStrata(bar.content:GetFrameStrata())
   button:EnableMouse(false)
-  bar:SetFrameLevel(GetOverlayFrameLevel(track) + layer.index - 1)
-  layer.background:SetColorTexture(background[1], background[2], background[3], 1)
-  layer.fill:SetTexture(ns.BarWidget.ResolveStatusBarTexture(track.config.texture))
-  layer.fill:SetVertexColor(ResolveOverflowColor(track, layer.applications))
+  fillBar:SetFrameLevel(GetOverlayFrameLevel(track) + layer.index - 1)
+  layer.background:SetColorTexture(r, g, b, 1)
+  layer.fill:SetTexture(BarWidget.ResolveStatusBarTexture(bar.config.texture))
+  layer.fill:SetVertexColor(ResolveOverflowColor(bar, layer.applications))
   LayoutOverflowDividers(track, layer)
 
   if layer.boundApplications ~= layer.applications then
     layer.boundApplications = layer.applications
     -- Blizzard shows the bar only from minApplications, which reveals this layout without reading the count.
-    button:SetApplicationBar(bar, {
+    button:SetApplicationBar(fillBar, {
       minApplications = layer.applications,
       maxApplications = layer.applications + 1,
       interpolation = Enum.StatusBarInterpolation.Immediate,
@@ -616,21 +459,18 @@ local function ConfigureOverflowButton(track, layer, initializing)
   end
 end
 
-ConfigureOverflowLayers = function(track)
-  local limit = track.definition.maximumApplications
+-- For resources that can go above the maximum. Every extra stack has a full bar with its own dividers.
+local function ConfigureOverflowLayers(track)
+  local bar = track.bar
+  local limit = bar.definition.maximumApplications
   if not limit then
     return
   end
 
-  local layers = track.overflowLayers
-  if not layers then
-    layers = {}
-    track.overflowLayers = layers
-  end
-
+  track.overflowLayers = track.overflowLayers or {}
   for index = 1, OVERFLOW_LAYER_COUNT do
-    local applications = track.maximum + index
-    local layer = layers[index]
+    local applications = bar.maximum + index
+    local layer = track.overflowLayers[index]
     if applications > limit then
       if layer then
         layer.enabled = false
@@ -641,9 +481,9 @@ ConfigureOverflowLayers = function(track)
       ConfigureOverflowButton(track, layer)
     else
       layer = { index = index, applications = applications, enabled = true }
-      layers[index] = layer
-      layer.auraSlot = AuraSlotDriver:CreateSlot(track.unit, track.filter, {
-        candidateFilters = { includeSpellIDs = track.candidateSpellIDs },
+      track.overflowLayers[index] = layer
+      layer.auraSlot = CreateSlot(track, {
+        candidateFilters = { includeSpellIDs = track.spellIDs },
         initializeFrame = function(button)
           layer.button = button
           ConfigureOverflowButton(track, layer, true)
@@ -653,496 +493,190 @@ ConfigureOverflowLayers = function(track)
   end
 end
 
-local function SetTrackSlotsActive(track, active)
+local function SetSlotsActive(track, active)
+  local config = track.bar.config
   AuraSlotDriver:SetSlotActive(track.auraSlot, active)
   if track.timerSlot then
-    AuraSlotDriver:SetSlotActive(track.timerSlot, active and track.config.timerHeight > 0)
+    AuraSlotDriver:SetSlotActive(track.timerSlot, active and config.timerHeight > 0)
   end
   for _, layer in ipairs(track.overflowLayers or {}) do
     AuraSlotDriver:SetSlotActive(layer.auraSlot, active and layer.enabled)
   end
+  for _, entry in ipairs(track.fiveBars or {}) do
+    AuraSlotDriver:SetSlotActive(entry.auraSlot, active and config.behavior.fiveBarStyle)
+  end
 end
 
-local function ConfigureNativeButton(owner, track, button, initializing, textOnly)
-  local onlyText = textOnly == true
-    and track.parts ~= nil
-    and track.applicationThresholdTopFrameLevel ~= nil
-    and track.nativeButtonParent == track.parent
-    and track.nativeButtonMaximum == track.maximum
-    and owner._puiAuraStackButtonPending ~= true
-  local restricted = initializing ~= true and NativeButtonRestricted()
-  if restricted then
-    owner._puiAuraStackButtonPending = true
-  else
-    owner._puiAuraStackButtonPending = nil
+local function CreateTrack(bar)
+  local definition = bar.definition
+  local spellIDs = {}
+  for index = 1, #definition.auraSpellIDs do
+    spellIDs[definition.auraSpellIDs[index]] = true
   end
 
-  local view = track.view
-  local sourceText = Secondary.PrepareSecondaryText(view, view.secondaryBar)
-  local parts = track.parts
-  if not parts then
-    parts = AuraWidget.BindApplicationDurationButton(button)
-    track.parts = parts
-  end
-  local durationFill = track.config.behavior.fillMode == "DURATION"
-  local engineBar = durationFill and parts.durationBar or parts.applicationBar
-  local textHolder = parts.applicationHolder
-  local text = parts.applicationText
-  local inset = 0
-
-  if not restricted and not onlyText then
-    button:ClearAllPoints()
-    button:SetAllPoints(track.parent)
-    button:SetFrameStrata(track.parent:GetFrameStrata())
-    button:SetFrameLevel(track.parent:GetFrameLevel() + 1)
-    button:EnableMouse(false)
-    parts.applicationBase:Hide()
-
-    engineBar:ClearAllPoints()
-    engineBar:SetPoint("TOPLEFT", button, "TOPLEFT", inset, -inset)
-    engineBar:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -inset, inset)
-    engineBar:SetFrameLevel(button:GetFrameLevel() + 1)
-
-    local texturePath = ns.BarWidget.ResolveStatusBarTexture(track.config.texture)
-    local r, g, b, a = Secondary.ResolveResourceColor(track.config, track.definition)
-
-    view.secondaryStatusBar:Hide()
-    engineBar:SetStatusBarTexture(texturePath)
-    engineBar:SetOrientation("HORIZONTAL")
-    engineBar:SetReverseFill(false)
-    engineBar:SetStatusBarColor(r, g, b, a)
-    engineBar:SetAlpha(1)
-    parts.applicationThresholdParent = track.parent
-    if durationFill or track.config.behavior.fiveBarStyle then
-      AuraWidget.ClearApplicationThresholdBar(parts)
-    else
-      AuraWidget.ConfigureApplicationThresholds(
-        parts,
-        track.config.stackColorThresholds,
-        texturePath,
-        "HORIZONTAL",
-        false,
-        PLAYER_CLASS_COLOR,
-        track.maximum
-      )
-    end
-    track.applicationThresholdTopFrameLevel =
-      engineBar:GetFrameLevel() + (parts.applicationThresholdLayerCount or 0)
-    if durationFill then
-      AuraWidget.DisableApplicationBar(parts)
-      AuraWidget.ConfigureDurationBar(parts, Enum.StatusBarInterpolation.ExponentialEaseOut,
-        Enum.StatusBarTimerDirection.RemainingTime)
-      HideNativeDividers(track)
-    else
-      AuraWidget.DisableDurationBar(parts)
-      if track.config.behavior.fiveBarStyle then
-        AuraWidget.DisableApplicationBar(parts)
-        HideNativeDividers(track)
-      else
-        AuraWidget.ConfigureApplicationBar(parts, track.maximum, Enum.StatusBarInterpolation.ExponentialEaseOut)
-        AttachNativeDividers(owner, track)
-      end
-    end
-    local cues = track.config.cues
-    local barFrame = track.parent:GetParent()
-    track.refreshGlow = Glow.ConfigureRefresh(
-      track.refreshGlow,
-      button,
-      barFrame:GetWidth(),
-      barFrame:GetHeight(),
-      cues.refreshGlowStyle,
-      cues.refreshGlowColor,
-      cues.refreshGlowDesign
-    )
-    if track.refreshGlow then
-      -- The button sits inside the border. The glow goes around it.
-      track.refreshGlow.root:SetAllPoints(barFrame)
-    end
-    track.nativeButtonParent = track.parent
-    track.nativeButtonMaximum = track.maximum
-  elseif restricted and not onlyText then
-    if durationFill or track.config.behavior.fiveBarStyle then
-      HideNativeDividers(track)
-    else
-      AttachNativeDividers(owner, track)
-    end
-  end
-
-  if not restricted then
-    ConfigureNativeCountdownFallback(track, button, sourceText)
-  end
-
-  local formatter = GetNativeFormatter(owner, track)
-  if not restricted then
-    if formatter then
-      CopyNativeTextStyle(sourceText, text)
-      Secondary.ApplyResourceFont(text, track.config)
-      if not onlyText then
-        textHolder:SetFrameLevel(GetOverlayFrameLevel(track)
-          + (track.definition.maximumApplications and OVERFLOW_LAYER_COUNT or 0))
-        textHolder:ClearAllPoints()
-        textHolder:SetAllPoints(button)
-        text:ClearAllPoints()
-        text:SetPoint("CENTER", textHolder, "CENTER", 0, 0)
-      end
-      AuraWidget.ConfigureApplicationCount(parts, formatter)
-    else
-      text:SetText("")
-      text:Hide()
-      textHolder:Hide()
-      AuraWidget.DisableApplicationCount(parts)
-    end
-  end
-
-  sourceText:SetText("")
-  sourceText:Hide()
-
-  return restricted ~= true
-end
-
-local function EnsureNativeTrack(owner, resource, view)
-  owner._puiAuraStackTracks = owner._puiAuraStackTracks or {}
-  local definition = resource.definition
-  local resourceKey = definition.resourceKey
-  local track = owner._puiAuraStackTracks[resourceKey]
-
-  if not track then
-    track = {
-      key = "pui_prd_secondary_" .. resourceKey,
-      resourceKey = resourceKey,
-    }
-    owner._puiAuraStackTracks[resourceKey] = track
-  end
-
-  track.owner = owner
-  track.resource = resource
-  track.view = view
-  track.definition = definition
-  track.maximum = resource.maximum
-  track.parent = view._puiSecondaryContent
-  track.config = resource.config
-  track.enabled = true
-
-  local unit = definition.unit or "player"
-  local filter = definition.filter or "HELPFUL|PLAYER"
-  local spellSet = GetNativeSpellSet(definition)
-
-  if track.auraSlot and track.unit ~= unit then
-    AuraSlotDriver:SetSlotActive(track.auraSlot, false)
-    track.auraSlot = nil
-    track.button = nil
-  end
-
-  track.unit = unit
-
-  if track.auraSlot then
-    if track.filter ~= filter then
-      track.filter = filter
-      AuraSlotDriver:SetSlotFilter(track.auraSlot, filter)
-    end
-
-    if track.candidateSpellIDs ~= spellSet then
-      AuraSlotDriver:SetSlotCandidates(track.auraSlot, { includeSpellIDs = spellSet })
-      track.candidateSpellIDs = spellSet
-    end
-    ConfigureNativeButton(owner, track, track.button)
-  else
-    track.filter = filter
-    track.candidateSpellIDs = spellSet
-    track.auraSlot = AuraSlotDriver:CreateSlot(unit, filter, {
-      candidateFilters = { includeSpellIDs = spellSet },
-      templateNames = { "PUI_AuraApplicationDurationTemplate" },
-      initializeFrame = function(button)
-        track.button = button
-        ConfigureNativeButton(owner, track, button, true)
-      end,
-    })
-    track.candidateSpellIDs = spellSet
-  end
-
-  AuraWidget.ConfigureApplicationThresholdSource(
-    "PRD",
-    track.parts,
-    track.auraSlot,
-    spellSet
-  )
-  ConfigureFiveBarSlots(track)
-  ConfigureOverflowLayers(track)
-  ConfigureNativeTimer(track)
-  SetTrackSlotsActive(track, true)
-  track.active = resource.active
+  local track = {
+    bar = bar,
+    unit = definition.unit or "player",
+    filter = definition.filter or "HELPFUL|PLAYER",
+    spellIDs = spellIDs,
+  }
+  bar.track = track
+  track.auraSlot = CreateSlot(track, {
+    candidateFilters = { includeSpellIDs = spellIDs },
+    templateNames = APPLICATION_TEMPLATE,
+    initializeFrame = function(button)
+      track.button = button
+      ConfigureButton(track, true)
+    end,
+  })
   return track
 end
 
-local function DisableNativeTrack(track)
-  if track.enabled ~= true then
+local function ConfigureParts(track)
+  ConfigureFiveBars(track)
+  ConfigureOverflowLayers(track)
+  ConfigureTimer(track)
+end
+
+local function Build(bar)
+  local track = bar.track
+  if track then
+    track.pending = nil
+    ConfigureButton(track)
+  else
+    track = CreateTrack(bar)
+  end
+  AuraWidget.ConfigureApplicationThresholdSource("PRD", track.parts, track.auraSlot, track.spellIDs)
+  ConfigureParts(track)
+  SetSlotsActive(track, true)
+end
+
+-- Runs after a new build and when the bar gets another size.
+local function Reflow(bar)
+  local track = bar.track
+  local behavior = bar.config.behavior
+  if behavior.fillMode == "DURATION" or behavior.fiveBarStyle then
+    bar.dividerMaximum = nil
+  else
+    bar.dividerMaximum = bar.maximum
+    bar.dividerLevel = math.max(bar.content:GetFrameLevel() + 4, track.topFrameLevel + 1)
+  end
+
+  if behavior.fiveBarStyle then
+    LayoutFiveBars(track)
+  end
+  local width, height = bar.body:GetSize()
+  if (track.glowWidth ~= width or track.glowHeight ~= height) and CanStyleButton(track) then
+    ConfigureRefreshGlow(track)
+    for _, layer in ipairs(track.overflowLayers or {}) do
+      LayoutOverflowDividers(track, layer)
+    end
+  end
+end
+
+local function Activate(bar)
+  SetSlotsActive(bar.track, true)
+end
+
+local function Deactivate(bar)
+  if bar.track then
+    SetSlotsActive(bar.track, false)
+  end
+end
+
+local function RefreshText(bar)
+  local track = bar.track
+  if track and bar.built then
+    ConfigureText(track)
+    if bar.config.timerHeight > 0 then
+      ConfigureTimerText(track)
+    end
+  end
+end
+
+local function Update(bar)
+  if bar.definition.activeOverride then
+    Secondary.SetBarActive(bar, Secondary.IsResourceActive(bar))
+  end
+end
+
+local function HasTalentMaximum(definition)
+  return definition.knownMaxSpellID or definition.maxAuraSpellID
+end
+
+-- Returns true when the bar was rebuilt for another maximum.
+local function RefreshMaximum(bar)
+  local maximum = Secondary.ResolveMaximum(bar.definition, M.secondarySpecID)
+  bar.maximumPending = maximum == nil
+  if maximum == nil or maximum == bar.maximum then
+    return false
+  end
+  M._puiSecondaryDefinitionDirty = true
+  M:RebuildSecondary()
+  return true
+end
+
+local function OnEvent(bar, event)
+  local track = bar.track
+  Update(bar)
+  if HasTalentMaximum(bar.definition)
+    and (event == "SPELLS_CHANGED" or bar.maximumPending)
+    and RefreshMaximum(bar)
+  then
     return
   end
 
-  track.enabled = nil
-  track.active = nil
-  HideNativeDividers(track)
-  for _, segment in ipairs(track.fiveBarSegments or {}) do segment:Hide() end
-  for _, entry in ipairs(track.fiveBarSlots or {}) do
-    AuraSlotDriver:SetSlotActive(entry.auraSlot, false)
-  end
-  SetTrackSlotsActive(track, false)
-end
-
-local function RefreshActiveResources(owner)
-  local tracks = owner._puiAuraStackTracks
-  if not tracks then
-    return
-  end
-
-  for _, resource in ipairs(owner.secondaryResources) do
-    local definition = resource.definition
-    local track = tracks[definition.resourceKey]
-    if definition.activeOverride and track and track.enabled then
-      local active = Secondary.IsResourceActive(resource)
-      resource.active = active
-
-      if track.active ~= active then
-        track.active = active
-        resource.frame:SetShown(active)
-        owner:LayoutAttachedBars()
-        if active then
-          Secondary.ConfigureResourceBuffCue(owner, resource.frame, resource.config)
-        else
-          Secondary.StopResourceCues(owner, resource.frame, resource.config)
-        end
-      end
-    end
+  if track.pending and not C_Secrets.ShouldAurasBeSecret() then
+    track.pending = nil
+    ConfigureButton(track)
+    ConfigureParts(track)
+    Reflow(bar)
   end
 end
 
-local function BuildNative(owner)
-  local activeTracks = {}
-  local resources = owner.secondaryResources or {}
-
-  for index = 1, #resources do
-    local resource = resources[index]
-    local definition = resource.definition
-
-    if resource.visible and definition.adapter == "AURA_STACKS" then
-      local view = GetNativeResourceView(owner, resource)
-      view.secondaryUsesCustom = owner.secondaryUsesCustom
-      view.secondaryCustomEnabled = owner.secondaryCustomEnabled
-
-      Secondary.BuildContinuous(view, resource.maximum, 0)
-      if view ~= owner then
-        Secondary.ApplySecondaryAppearance(view)
-      end
-      EnsureNativeTrack(owner, resource, view)
-      activeTracks[definition.resourceKey] = true
-      resource.frame:SetShown(resource.active)
-    end
-  end
-
-  local tracks = owner._puiAuraStackTracks
-  if tracks then
-    for resourceKey, track in pairs(tracks) do
-      if activeTracks[resourceKey] ~= true then
-        DisableNativeTrack(track)
-      end
-    end
-  end
-end
-
-local NATIVE_EVENTS = {
+local EVENTS = {
   PLAYER_REGEN_ENABLED = true,
   PLAYER_ENTERING_WORLD = true,
   ZONE_CHANGED_NEW_AREA = true,
   ENCOUNTER_END = true,
   ADDON_RESTRICTION_STATE_CHANGED = true,
 }
-
-local NATIVE_SPELL_EVENTS = { SPELLS_CHANGED = true }
-for event in pairs(NATIVE_EVENTS) do
-  NATIVE_SPELL_EVENTS[event] = true
-end
-
-local NATIVE_OVERRIDE_EVENTS = {
+local TALENT_EVENTS = Mixin({ SPELLS_CHANGED = true }, EVENTS)
+local OVERRIDE_EVENTS = Mixin({
   COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED = true,
   SPELL_UPDATE_ICON = true,
-}
-for event in pairs(NATIVE_SPELL_EVENTS) do
-  NATIVE_OVERRIDE_EVENTS[event] = true
+}, TALENT_EVENTS)
+
+local function GetEvents(bar)
+  if bar.definition.activeOverride then
+    return OVERRIDE_EVENTS
+  end
+  return HasTalentMaximum(bar.definition) and TALENT_EVENTS or EVENTS
 end
 
-local function GetNativeEvents(owner)
-  local resources = owner.secondaryResources or {}
-  for index = 1, #resources do
-    local resource = resources[index]
-    local definition = resource.definition
-    if resource.visible and definition.activeOverride then
-      return NATIVE_OVERRIDE_EVENTS
-    end
-    if resource.visible and definition.adapter == "AURA_STACKS"
-      and (definition.knownMaxSpellID or definition.maxAuraSpellID)
-    then
-      return NATIVE_SPELL_EVENTS
-    end
-  end
-  return NATIVE_EVENTS
-end
-
-local function UpdateNative(owner, event)
-  RefreshActiveResources(owner)
-
-  if event == "SPELLS_CHANGED"
-    or (event ~= nil and owner._puiAuraStackSpellRefreshPending)
-  then
-    local resources = owner.secondaryResources
-    local maximumChanged = false
-    local refreshPending = false
-
-    for index = 1, #resources do
-      local resource = resources[index]
-      local definition = resource.definition
-
-      if resource.visible and definition.adapter == "AURA_STACKS"
-        and (definition.knownMaxSpellID or definition.maxAuraSpellID)
-      then
-        local maximum = Secondary.ResolveMaximum(definition, true)
-
-        if maximum == nil then
-          refreshPending = true
-        elseif maximum ~= resource.maximum then
-          maximumChanged = true
-        end
-      end
-    end
-
-    owner._puiAuraStackSpellRefreshPending = refreshPending or nil
-
-    if maximumChanged and not refreshPending then
-      owner._puiSecondaryDefinitionDirty = true
-      owner:RebuildSecondary()
-      return
-    end
-  end
-
-  if owner._puiAuraStackButtonPending and not NativeButtonRestricted() then
-    for _, track in pairs(owner._puiAuraStackTracks or {}) do
-      if track.enabled then
-        ConfigureNativeButton(owner, track, track.button)
-        ConfigureFiveBarSlots(track)
-        ConfigureOverflowLayers(track)
-        ConfigureNativeTimer(track)
-      end
-    end
-    return
-  end
-end
-
-local function DeactivateNative(owner)
-  local tracks = owner._puiAuraStackTracks
-
-  if tracks then
-    for _, track in pairs(tracks) do
-      DisableNativeTrack(track)
-
-      local view = track.view
-      if view and view.secondaryStatusBar then
-        view.secondaryStatusBar:SetValue(0)
-      end
-      if view and view.secondaryBar and view.secondaryBar._puiText then
-        view.secondaryBar._puiText:SetText("")
-        view.secondaryBar._puiText:Hide()
-      end
-      if track.resource and track.resource.frame then
-        track.resource.frame:Hide()
-      end
-    end
-  end
-
-  owner._puiSecondaryBuildPending = true
-end
-
-local function RefreshNativeText(owner)
-  local tracks = owner._puiAuraStackTracks
-  local resources = owner.secondaryResourceByKey
-  if not tracks or not resources then
-    return
-  end
-
-  for resourceKey, track in pairs(tracks) do
-    local resource = resources[resourceKey]
-    if resource
-      and resource.definition.adapter == "AURA_STACKS"
-      and track.enabled
-    then
-      local view = GetNativeResourceView(owner, resource)
-      track.resource = resource
-      track.view = view
-      track.config = resource.config
-      track.maximum = resource.maximum
-      track.parent = view._puiSecondaryContent
-      ConfigureNativeButton(owner, track, track.button, nil, true)
-      ConfigureNativeTimer(track)
-    end
-  end
-end
-
-local function IsNativeStructureReady(owner)
-  local tracks = owner._puiAuraStackTracks
-  local resources = owner.secondaryResources or {}
-  local hasAuraResource = false
-
-  for index = 1, #resources do
-    local resource = resources[index]
-    if resource.visible and resource.definition.adapter == "AURA_STACKS" then
-      hasAuraResource = true
-      local track = tracks and tracks[resource.definition.resourceKey]
-      local view = resource.view or (index == 1 and owner or nil)
-
-      if not track
-        or not track.auraSlot
-        or not view
-        or not view.secondaryStatusBar
-      then
-        return false
-      end
-    end
-  end
-
-  return hasAuraResource
-end
-
-NativeButtonRestricted = P:Def("AuraStacks.NativeButtonRestricted", NativeButtonRestricted)
-GetNativeFormatter = P:Def("AuraStacks.GetNativeFormatter", GetNativeFormatter)
-GetNativeSpellSet = P:Def("AuraStacks.GetNativeSpellSet", GetNativeSpellSet)
-CopyNativeTextStyle = P:Def("AuraStacks.CopyNativeTextStyle", CopyNativeTextStyle)
-HideNativeDividers = P:Def("AuraStacks.HideNativeDividers", HideNativeDividers)
-LayoutNativeDividers = P:Def("AuraStacks.LayoutNativeDividers", LayoutNativeDividers)
-AttachNativeDividers = P:Def("AuraStacks.AttachNativeDividers", AttachNativeDividers)
-CreateNativeResourceView = P:Def("AuraStacks.CreateNativeResourceView", CreateNativeResourceView)
-GetNativeResourceView = P:Def("AuraStacks.GetNativeResourceView", GetNativeResourceView)
-ConfigureNativeCountdownFallback = P:Def("AuraStacks.ConfigureNativeCountdownFallback", ConfigureNativeCountdownFallback)
+GetFormatter = P:Def("AuraStacks.GetFormatter", GetFormatter)
+ConfigureText = P:Def("AuraStacks.ConfigureText", ConfigureText)
+ConfigureRefreshGlow = P:Def("AuraStacks.ConfigureRefreshGlow", ConfigureRefreshGlow)
+ConfigureButton = P:Def("AuraStacks.ConfigureButton", ConfigureButton)
 ConfigureFiveBarButton = P:Def("AuraStacks.ConfigureFiveBarButton", ConfigureFiveBarButton)
-LayoutFiveBarSegments = P:Def("AuraStacks.LayoutFiveBarSegments", LayoutFiveBarSegments)
-ConfigureFiveBarSlots = P:Def("AuraStacks.ConfigureFiveBarSlots", ConfigureFiveBarSlots)
+ConfigureFiveBars = P:Def("AuraStacks.ConfigureFiveBars", ConfigureFiveBars)
 ConfigureTimerButton = P:Def("AuraStacks.ConfigureTimerButton", ConfigureTimerButton)
-ConfigureNativeTimer = P:Def("AuraStacks.ConfigureNativeTimer", ConfigureNativeTimer)
+ConfigureTimer = P:Def("AuraStacks.ConfigureTimer", ConfigureTimer)
+LayoutOverflowDividers = P:Def("AuraStacks.LayoutOverflowDividers", LayoutOverflowDividers)
 ConfigureOverflowButton = P:Def("AuraStacks.ConfigureOverflowButton", ConfigureOverflowButton)
 ConfigureOverflowLayers = P:Def("AuraStacks.ConfigureOverflowLayers", ConfigureOverflowLayers)
-SetTrackSlotsActive = P:Def("AuraStacks.SetTrackSlotsActive", SetTrackSlotsActive)
-ConfigureNativeButton = P:Def("AuraStacks.ConfigureNativeButton", ConfigureNativeButton)
-EnsureNativeTrack = P:Def("AuraStacks.EnsureNativeTrack", EnsureNativeTrack)
-DisableNativeTrack = P:Def("AuraStacks.DisableNativeTrack", DisableNativeTrack)
-RefreshActiveResources = P:Def("AuraStacks.RefreshActiveResources", RefreshActiveResources)
-BuildNative = P:Def("AuraStacks.BuildNative", BuildNative)
-UpdateNative = P:Def("AuraStacks.UpdateNative", UpdateNative)
+SetSlotsActive = P:Def("AuraStacks.SetSlotsActive", SetSlotsActive)
+CreateTrack = P:Def("AuraStacks.CreateTrack", CreateTrack)
+Reflow = P:Def("AuraStacks.Reflow", Reflow)
+Update = P:Def("AuraStacks.Update", Update)
 
 Secondary:RegisterAdapter("AURA_STACKS", {
-  directUpdate = true,
-  GetEvents = P:Def("AuraStacks.GetEvents", GetNativeEvents),
-  Deactivate = P:Def("AuraStacks.Deactivate", DeactivateNative),
-  Suspend = DeactivateNative,
-  RefreshText = P:Def("AuraStacks.RefreshText", RefreshNativeText),
-  IsStructureReady = P:Def("AuraStacks.IsStructureReady", IsNativeStructureReady),
-  Build = BuildNative,
-  OnEvent = UpdateNative,
-  Update = UpdateNative,
+  GetEvents = GetEvents,
+  Build = P:Def("AuraStacks.Build", Build),
+  Activate = P:Def("AuraStacks.Activate", Activate),
+  Deactivate = P:Def("AuraStacks.Deactivate", Deactivate),
+  Reflow = Reflow,
+  RefreshText = P:Def("AuraStacks.RefreshText", RefreshText),
+  OnEvent = P:Def("AuraStacks.OnEvent", OnEvent),
+  Update = Update,
 })

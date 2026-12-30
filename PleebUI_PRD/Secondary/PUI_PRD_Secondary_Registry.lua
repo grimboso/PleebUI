@@ -6,32 +6,19 @@ local Secondary = setmetatable({}, { __index = ns.ResourceSettings })
 ns.PRDSecondary = Secondary
 
 Secondary.Adapters = {}
+M.secondaryResources = {}
+M.secondaryResourceByKey = {}
 
 local P = ns.Pleebug:DropIn({}, { name = "PRD_Secondary_Registry" })
-local function Noop()
-end
 
-local function IsDefaultStructureReady(owner)
-  return owner.secondaryBar ~= nil
-    or owner.secondaryStatusBar ~= nil
-    or owner.secondarySegments and #owner.secondarySegments > 0
-end
-
+-- An adapter draws one resource bar: Build, Update and Deactivate take the bar, OnEvent takes the bar
+-- and the event. Reflow is optional and runs when the size changes without a new build.
 function Secondary:RegisterAdapter(key, adapter)
-  adapter.key = key
-  adapter.Deactivate = adapter.Deactivate or Noop
-  adapter.Suspend = adapter.Suspend or Noop
-  adapter.RefreshText = adapter.RefreshText or Noop
-  adapter.IsStructureReady = adapter.IsStructureReady or IsDefaultStructureReady
   self.Adapters[key] = adapter
-  return adapter
 end
 
 local PLAYER_CLASS = select(2, UnitClass("player"))
 local GetResolvedDefinitionCandidates = ns.ResourceSettings.GetResolvedDefinitionCandidates
-local RESOURCE_NAMES = ns.ResourceSettings.ResourceNames
-local NUMERIC_CUE_RESOURCES = ns.ResourceSettings.NumericCueResources
-local APPLICATION_COUNTDOWN_MAX_BY_RESOURCE = ns.ResourceSettings.ApplicationCountdownMaxByResource
 
 local function IsDefinitionEnabled(definition, profile, specID)
   if definition.isAlternatePower == true then
@@ -42,7 +29,8 @@ local function IsDefinitionEnabled(definition, profile, specID)
   return settings.enabled ~= false
 end
 
-local function ResolveMaximum(definition, deferSecretAuraMaximum, specID)
+-- Returns nil while the maximum is secret.
+local function ResolveMaximum(definition, specID)
   local resolvedMax = definition.max or 0
 
   local behavior = definition.configurableMaximum
@@ -58,9 +46,7 @@ local function ResolveMaximum(definition, deferSecretAuraMaximum, specID)
   elseif definition.maxAuraSpellID then
     local auraMaximum = C_Spell.GetSpellMaxCumulativeAuraApplications(definition.maxAuraSpellID)
     if issecretvalue(auraMaximum) then
-      if deferSecretAuraMaximum then
-        return nil
-      end
+      return nil
     elseif auraMaximum > 0 then
       resolvedMax = auraMaximum
     end
@@ -77,85 +63,43 @@ local function ResolveMaximum(definition, deferSecretAuraMaximum, specID)
   return resolvedMax
 end
 
-local function BuildResourceConfigStateKey(config)
-  local anchor = config.anchor
-  local style = config.style
-  local text = config.text
-  local font = config.font
-  local cues = config.cues
-  local behavior = config.behavior
-  local customColor = config.customColor
-  local defaultColor = config.defaultColor
-  local borderColor = style.borderColor
-  local backgroundColor = style.bgColor
-  local dividerColor = config.dividerColor
-  local glowColor = cues.glowColor
-  local buffGlowColor = cues.buffGlowColor
-  local refreshGlowColor = cues.refreshGlowColor
+-- Text and cues have their own keys. The others only move or hide a bar.
+local SEPARATE_FIELDS = {
+  anchor = true,
+  cues = true,
+  detached = true,
+  font = true,
+  height = true,
+  text = true,
+  timerText = true,
+  visibilityMode = true,
+  width = true,
+}
 
-  return table.concat({
-    config.resourceKey,
-    config.specID,
-    config.detached and 1 or 0,
-    config.height, config.width,
-    anchor.point, anchor.x, anchor.y,
-    config.perSegment and 1 or 0,
-    config.showApplicationsRemaining and 1 or 0,
-    config.applicationCountdownMax,
-    config.texture,
-    config.useCustomColor and 1 or 0,
-    config.useBlizzardPowerColor and 1 or 0,
-    config.useClassColor and 1 or 0,
-    customColor[1], customColor[2], customColor[3], customColor[4],
-    defaultColor[1], defaultColor[2], defaultColor[3], defaultColor[4],
-    style.borderSize,
-    borderColor[1], borderColor[2], borderColor[3], borderColor[4],
-    backgroundColor[1], backgroundColor[2], backgroundColor[3], backgroundColor[4],
-    text.mode, text.showNumber and 1 or 0,
-    font.font or "", font.size, font.flags, font.useGlobalFont and 1 or 0,
-    config.inactiveAlpha, config.showDividers and 1 or 0, config.stackTickValues, config.dividerSize,
-    dividerColor[1], dividerColor[2], dividerColor[3], dividerColor[4],
-    config.showSpellIcon and 1 or 0, config.iconGap,
-    cues.desaturateMode, cues.desaturateThreshold,
-    cues.glowMode, cues.glowThreshold, cues.glowType, ns.Glow.GetDesignKey(cues.glowDesign),
-    glowColor[1], glowColor[2], glowColor[3], glowColor[4],
-    cues.buffGlowSpellID, cues.buffGlowStyle, ns.Glow.GetDesignKey(cues.buffGlowDesign),
-    buffGlowColor[1], buffGlowColor[2], buffGlowColor[3], buffGlowColor[4],
-    cues.refreshGlowStyle, ns.Glow.GetDesignKey(cues.refreshGlowDesign),
-    refreshGlowColor[1], refreshGlowColor[2], refreshGlowColor[3], refreshGlowColor[4],
-    behavior.showRechargeTime and 1 or 0,
-    behavior.showQueuedRuneTime and 1 or 0,
-    behavior.showReadyGlow and 1 or 0,
-    behavior.completionAnimation,
-    behavior.rechargeDirection,
-    behavior.useSeverityColors and 1 or 0,
-    behavior.showSeverityLabel and 1 or 0,
-    behavior.yellowThreshold,
-    behavior.redThreshold,
-    behavior.fillCeiling,
-    behavior.fillMode,
-    behavior.simpleRunes and 1 or 0,
-    behavior.customRechargeColor and 1 or 0,
-    behavior.rechargeColor[1], behavior.rechargeColor[2], behavior.rechargeColor[3], behavior.rechargeColor[4],
-    behavior.darkenPartial and 1 or 0,
-    behavior.colorChargedPoints and 1 or 0,
-    behavior.chargedColor[1], behavior.chargedColor[2], behavior.chargedColor[3], behavior.chargedColor[4],
-    behavior.fiveBarStyle and 1 or 0,
-    behavior.overflowColor[1], behavior.overflowColor[2], behavior.overflowColor[3], behavior.overflowColor[4],
-    config.timerHeight, behavior.timerPosition, behavior.timerBorderSize,
-    behavior.timerBorderColor[1], behavior.timerBorderColor[2], behavior.timerBorderColor[3], behavior.timerBorderColor[4],
-    behavior.timerColor[1], behavior.timerColor[2], behavior.timerColor[3], behavior.timerColor[4],
-    behavior.showTimerText and 1 or 0, behavior.timerTextPosition, config.timerText.font.size,
-  }, "|")
+local function AppendConfigKey(parts, value, skippedFields)
+  if type(value) ~= "table" then
+    parts[#parts + 1] = tostring(value)
+    return
+  end
+
+  local fields = {}
+  for field in pairs(value) do
+    if not skippedFields or not skippedFields[field] then
+      fields[#fields + 1] = field
+    end
+  end
+  table.sort(fields)
+  for index = 1, #fields do
+    local field = fields[index]
+    parts[#parts + 1] = field
+    AppendConfigKey(parts, value[field])
+  end
 end
 
-local function BuildResourceConfigStructureKey(config)
-  return table.concat({
-    config.resourceKey,
-    config.specID,
-    config.perSegment and 1 or 0,
-    config.behavior.fiveBarStyle and 1 or 0,
-  }, "|")
+local function BuildConfigKey(config, skippedFields)
+  local parts = {}
+  AppendConfigKey(parts, config, skippedFields)
+  return table.concat(parts, "|")
 end
 
 local CopyColor = ns.Util.CopyColor
@@ -198,12 +142,22 @@ local function ResolveResourceConfig(profile, definition, specID)
     end
   end
 
+  local textMode = text.mode
+  if definition.percentText and textMode == "CURP" then
+    textMode = "PCT"
+  elseif definition.adapter == "AURA_STACKS" and not definition.percentText and (textMode == "PCT" or textMode == "CURP") then
+    textMode = "CUR"
+  end
+
   local config = {
     resourceKey = definition.resourceKey,
     specID = specID,
     visibilityMode = settings.visibilityMode,
-    resourceName = RESOURCE_NAMES[definition.resourceKey] or definition.resourceKey,
-    thresholdGlowKey = "PUI_PRD_THRESHOLD_" .. definition.resourceKey,
+    resourceName = definition.name,
+    segmentGap = definition.segmentGap or 0,
+    segmentBackground = definition.segmentBackground,
+    timedSegments = definition.timedSegments,
+    fadeGlowDuration = definition.fadeGlowDuration,
     detached = settings.detached == true,
     height = settings.height,
     timerHeight = definition.timerSpellIDs and sourceBehavior.showTimer and ns.Pixel.Round(sourceBehavior.timerHeight) or 0,
@@ -215,8 +169,8 @@ local function ResolveResourceConfig(profile, definition, specID)
     },
     perSegment = settings.perSegment == true,
     showApplicationsRemaining = settings.showApplicationsRemaining == true
-      and APPLICATION_COUNTDOWN_MAX_BY_RESOURCE[definition.resourceKey] ~= nil,
-    applicationCountdownMax = APPLICATION_COUNTDOWN_MAX_BY_RESOURCE[definition.resourceKey] or 0,
+      and definition.applicationCountdownMax ~= nil,
+    applicationCountdownMax = definition.applicationCountdownMax,
     texture = settings.texture,
     useCustomColor = settings.useCustomColor == true,
     useBlizzardPowerColor = settings.useBlizzardPowerColor ~= false,
@@ -229,7 +183,7 @@ local function ResolveResourceConfig(profile, definition, specID)
       bgColor = CopyColor(sourceStyle.bgColor),
     },
     text = {
-      mode = text.mode,
+      mode = textMode,
       showNumber = text.showNumber ~= false,
     },
     font = {
@@ -246,7 +200,7 @@ local function ResolveResourceConfig(profile, definition, specID)
         useGlobalFont = text.useGlobalFont == true,
       },
     },
-    inactiveAlpha = settings.inactiveAlpha,
+    inactiveAlpha = ns.Util.Clamp(settings.inactiveAlpha, 0, 1),
     showDividers = settings.showDividers ~= false,
     stackTickValues = settings.stackTickValues,
     dividerSize = settings.dividerSize,
@@ -293,18 +247,22 @@ local function ResolveResourceConfig(profile, definition, specID)
       buffGlowStyle = sourceCues.buffGlowStyle,
       buffGlowDesign = sourceCues.buffGlowDesign,
       buffGlowColor = CopyColor(sourceCues.buffGlowColor),
-      refreshGlowStyle = sourceCues.refreshGlowStyle or "NONE",
-      refreshGlowDesign = sourceCues.refreshGlowDesign,
-      refreshGlowColor = CopyColor(sourceCues.refreshGlowColor, ns.Glow.REFRESH_COLOR),
     },
-    supportsNumericCues = NUMERIC_CUE_RESOURCES[definition.resourceKey] == true,
+    refreshGlow = {
+      style = sourceCues.refreshGlowStyle or "NONE",
+      design = sourceCues.refreshGlowDesign,
+      color = CopyColor(sourceCues.refreshGlowColor, ns.Glow.REFRESH_COLOR),
+    },
+    supportsNumericCues = definition.numericCues == true,
     defaultColor = CopyColor(
       definition.defaultColorBySpec and definition.defaultColorBySpec[specID] or definition.defaultColor
     ),
   }
 
-  config.stateKey = BuildResourceConfigStateKey(config)
-  config.structureKey = BuildResourceConfigStructureKey(config)
+  config.stateKey = BuildConfigKey(config, SEPARATE_FIELDS)
+  config.placementKey = BuildConfigKey({ config.anchor, config.detached, config.height, config.timerHeight, config.width })
+  config.textKey = BuildConfigKey({ config.text, config.font, config.timerText })
+  config.cueKey = BuildConfigKey(config.cues)
   M._puiResourceConfigCache[cacheKey] = {
     profile = profile,
     definition = definition,
@@ -315,14 +273,23 @@ local function ResolveResourceConfig(profile, definition, specID)
   return config
 end
 
+-- Keeps the maximum the bar already has in this specialization.
+local function GetLastMaximum(definition, specID)
+  local bar = Secondary.bars[definition.resourceKey]
+  if bar and bar.config.specID == specID then
+    return bar.maximum
+  end
+  return definition.max
+end
+
 local function ResolveDefinitions()
   local candidates, specID = GetResolvedDefinitionCandidates()
+  local resources = {}
   if not candidates then
-    return nil, specID
+    return resources, specID
   end
 
   local profile = M.db.profile
-  local resources = {}
 
   for index = 1, #candidates do
     local definition = candidates[index]
@@ -330,51 +297,42 @@ local function ResolveDefinitions()
       or definition.specIDs[specID] == true
 
     if appliesToSpec and IsDefinitionEnabled(definition, profile, specID) then
-      local resolvedMax = ResolveMaximum(definition, false, specID)
+      local resolvedMax = ResolveMaximum(definition, specID)
+      local maximumPending = resolvedMax == nil
+      resolvedMax = resolvedMax or GetLastMaximum(definition, specID)
       local minimum = definition.minRealMax or 0
 
-      if minimum <= 0 or resolvedMax >= minimum then
-        local precisePower = definition.preciseResourceCount == true
-        if definition.preciseResourceCountBySpec then
-          precisePower = definition.preciseResourceCountBySpec[specID] == true
-        end
-
-        local currentDivisor = definition.currentDivisor or 1
-        if definition.currentDivisorBySpec then
-          currentDivisor = definition.currentDivisorBySpec[specID] or currentDivisor
-        end
-
+      if resolvedMax > 0 and resolvedMax >= minimum then
         resources[#resources + 1] = {
+          key = definition.resourceKey,
+          index = #resources + 1,
           definition = definition,
           adapter = Secondary.Adapters[definition.adapter],
           maximum = resolvedMax,
-          precisePower = precisePower == true,
-          currentDivisor = currentDivisor,
+          maximumPending = maximumPending,
+          -- Set for resources that Blizzard counts in fractions of a point.
+          powerDivisor = definition.powerDivisorBySpec and definition.powerDivisorBySpec[specID],
           config = ResolveResourceConfig(profile, definition, specID),
         }
       end
     end
   end
 
-  if #resources == 0 then
-    return nil, specID
-  end
-
   return resources, specID
 end
 
-local function IsResourceVisibilityAllowed(resource)
-  if resource.definition.isAlternatePower == true then
+function Secondary.IsResourceVisible(resource)
+  if resource.definition.isAlternatePower then
     return true
   end
 
   local mode = resource.config.visibilityMode
   if mode == "COMBAT" then
-    return UnitAffectingCombat("player") == true
+    return UnitAffectingCombat("player")
   elseif mode == "TARGET" then
-    return UnitExists("target") == true
+    return UnitExists("target")
   elseif mode == "COMBAT_OR_TARGET" then
-    return UnitAffectingCombat("player") == true or UnitExists("target") == true
+    return UnitAffectingCombat("player") or UnitExists("target")
   end
   return true
 end
@@ -383,7 +341,7 @@ local function IsSpellOverridden(override)
   return C_Spell.GetOverrideSpell(override.spellID) == override.overrideSpellID
 end
 
-local function IsResourceActive(resource)
+function Secondary.IsResourceActive(resource)
   if resource.config.visibilityMode ~= "ACTIVE" then
     return true
   end
@@ -393,104 +351,42 @@ local function IsResourceActive(resource)
     or resource.config.timerHeight > 0 and IsSpellOverridden(definition.timerOverride)
 end
 
-function M:GetSecondaryDefinition()
+function M:ResolveSecondaryResources()
   local profile = self.db.profile
   local revision = self._puiRuntimeConfigRevision or 0
-  local configReady = self._puiSecondaryDefinitionReady == true
-    and self._puiSecondaryDefinitionDirty ~= true
+  if self._puiSecondaryDefinitionDirty == false
     and self._puiSecondaryDefinitionProfile == profile
     and self._puiSecondaryDefinitionRevision == revision
-  if configReady and self._puiSecondaryVisibilityDirty ~= true then
-    return self.secondaryDef
+  then
+    return
   end
 
-  local resources, specID
-  if configReady then
-    resources, specID = self.secondaryResources, self.secondarySpecID
-  else
-    -- Spec events can reach the new profile before its deferred settings refresh.
-    if profile.secondary.__puiSpecResourcesMigrated ~= true then
-      Secondary:NormalizeProfile(profile)
-    end
-    resources, specID = ResolveDefinitions()
-    resources = resources or {}
+  -- Spec events can reach the new profile before its deferred settings refresh.
+  if profile.secondary.__puiSpecResourcesMigrated ~= true then
+    Secondary:NormalizeProfile(profile)
   end
 
-  local hasVisibleResources = false
+  local resources, specID = ResolveDefinitions()
+  local resourceByKey = {}
   for index = 1, #resources do
     local resource = resources[index]
-    resource.visible = IsResourceVisibilityAllowed(resource)
-    resource.active = IsResourceActive(resource)
-    hasVisibleResources = hasVisibleResources or resource.visible
+    resourceByKey[resource.key] = resource
   end
-  self._puiSecondaryHasVisibleResources = hasVisibleResources
-  local primary = resources[1]
-  local definition = primary and primary.definition or nil
 
   self.secondaryResources = resources
-  self.secondaryResourceByKey = {}
-  self.secondaryAdapters = {}
-
-  local seenAdapters = {}
-  for index = 1, #self.secondaryResources do
-    local resource = self.secondaryResources[index]
-    local resourceKey = resource.definition.resourceKey
-    local adapter = resource.adapter
-
-    resource.index = index
-    self.secondaryResourceByKey[resourceKey] = resource
-
-    if resource.visible and seenAdapters[adapter] ~= true then
-      seenAdapters[adapter] = true
-      self.secondaryAdapters[#self.secondaryAdapters + 1] = adapter
-    end
-  end
-
-  self.secondaryDef = definition
+  self.secondaryResourceByKey = resourceByKey
   self.secondarySpecID = specID
-  self.secondaryResolvedMax = primary and primary.maximum or 0
-  self.secondaryPowerPrecise = primary and primary.precisePower == true or false
-  self.secondaryCurrentDivisor = primary and primary.currentDivisor or 1
-  self.secondaryDisplayFloor = definition and definition.displayFloor == true or false
-  self.secondaryAdapter = primary and primary.adapter or nil
-  self.secondaryResourceConfig = primary and primary.config or nil
-  self._puiSecColorDirty = true
-
-  if self.secondary then
-    self:AssignSecondaryResourceFrames()
-  end
-
   self._puiSecondaryDefinitionProfile = profile
   self._puiSecondaryDefinitionRevision = revision
-  self._puiSecondaryDefinitionDirty = nil
-  self._puiSecondaryVisibilityDirty = nil
-  self._puiSecondaryDefinitionReady = true
-
-  return definition
+  self._puiSecondaryDefinitionDirty = false
 end
 
-function M:ResolveSecondaryType()
-  local definition = self:GetSecondaryDefinition()
-  if not definition then
-    return nil, nil, 0
-  end
-
-  return definition.powerType, definition.token, self.secondaryResolvedMax
-end
-
-Secondary.RegisterAdapter = P:Def("RegisterAdapter", Secondary.RegisterAdapter)
 IsDefinitionEnabled = P:Def("IsDefinitionEnabled", IsDefinitionEnabled)
 ResolveMaximum = P:Def("ResolveMaximum", ResolveMaximum)
 Secondary.ResolveMaximum = ResolveMaximum
-IsResourceVisibilityAllowed = P:Def("IsResourceVisibilityAllowed", IsResourceVisibilityAllowed)
-IsResourceActive = P:Def("IsResourceActive", IsResourceActive)
-Secondary.IsResourceActive = IsResourceActive
-BuildResourceConfigStateKey = P:Def("BuildResourceConfigStateKey", BuildResourceConfigStateKey)
-BuildResourceConfigStructureKey = P:Def(
-  "BuildResourceConfigStructureKey",
-  BuildResourceConfigStructureKey
-)
+BuildConfigKey = P:Def("BuildConfigKey", BuildConfigKey)
 ResolveResourceConfig = P:Def("ResolveResourceConfig", ResolveResourceConfig)
 ResolveDefinitions = P:Def("ResolveDefinitions", ResolveDefinitions)
-M.GetSecondaryDefinition = P:Def("GetSecondaryDefinition", M.GetSecondaryDefinition)
-M.ResolveSecondaryType = P:Def("ResolveSecondaryType", M.ResolveSecondaryType)
+Secondary.IsResourceVisible = P:Def("IsResourceVisible", Secondary.IsResourceVisible)
+Secondary.IsResourceActive = P:Def("IsResourceActive", Secondary.IsResourceActive)
+M.ResolveSecondaryResources = P:Def("ResolveSecondaryResources", M.ResolveSecondaryResources)

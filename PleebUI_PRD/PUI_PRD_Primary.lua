@@ -49,7 +49,6 @@ end
 local P = ns.Pleebug:DropIn({}, { name = "PRD_Primary" })
 local _, PLAYER_CLASS = UnitClass("player")
 
-local GetTime = _G.GetTime
 
 local function _PUI_ShouldApply()
   return M.db.profile.enabled and M:IsEnabled()
@@ -92,7 +91,7 @@ local function _PUI_ApplyBackdropStyle(self, target, bg, border, key)
   local st = _PUI_GetStyleForBackdrop(self, key)
   local r, g, b, a = UnpackColor(st.bgColor)
   local thickness = self:GetBarBorderThickness(st, target)
-  local borderColor = self:GetBarBorderColor(st)
+  local borderColor = st.borderColor
   local br, bgc, bb, ba = UnpackColor(borderColor)
 
   local prev = bg.__puiStyleVals
@@ -164,13 +163,6 @@ local function _EnsurePUIBackdrop(self, target, key)
   return bg
 end
 
-local function _PUI_PRD_HidePrimaryTicks(self)
-  local overlay = self._puiPrimaryTickOverlay
-  if overlay then
-    overlay:Hide()
-  end
-end
-
 local function _PUI_PRD_EnsurePrimaryTickOverlay(self)
   local owner = self.primary
   local overlay = self._puiPrimaryTickOverlay
@@ -188,83 +180,67 @@ local function _PUI_PRD_EnsurePrimaryTickOverlay(self)
   return overlay
 end
 
-function M:RefreshPrimaryTicks()
-  local owner = self.primary
-  local resourceSettings = self:GetPrimaryResourceSettings()
-  local tickConfig = resourceSettings and resourceSettings.ticks
-
-  if self.db.profile.hidePrimary == true
-    or not tickConfig
-    or tickConfig.enabled ~= true
-  then
-    _PUI_PRD_HidePrimaryTicks(self)
-    return
-  end
-
-  local maximum = self:GetPrimaryTickMaximum(tickConfig)
-  if not maximum or maximum <= 0 or #tickConfig.entries == 0 then
-    _PUI_PRD_HidePrimaryTicks(self)
-    return
-  end
-
-  local appearance = self:GetBarAppearance("primary")
-  local inset = self:GetBarBorderThickness(appearance.style, owner)
-  local width = math.max(0, owner:GetWidth() - inset * 2)
-  local autoHeight = math.max(1, owner:GetHeight() - inset * 2)
-
-  if width <= 0 then
-    _PUI_PRD_HidePrimaryTicks(self)
-    return
-  end
-
-  local overlay = _PUI_PRD_EnsurePrimaryTickOverlay(self)
-  overlay:ClearAllPoints()
-  overlay:SetPoint("TOPLEFT", owner, "TOPLEFT", inset, -inset)
-  overlay:SetPoint("BOTTOMRIGHT", owner, "BOTTOMRIGHT", -inset, inset)
-
-  local textures = self._puiPrimaryTickTextures
+-- Shared by the live bar and the preview. Ticks above the maximum are left out.
+function M.LayoutPrimaryTicks(overlay, textures, config, maximum, width, autoHeight)
   local shown = 0
+  if config and config.enabled == true and maximum and maximum > 0 and width > 0 then
+    for index = 1, #config.entries do
+      local entry = config.entries[index]
+      local value = entry.value
 
-  for index = 1, #tickConfig.entries do
-    local entry = tickConfig.entries[index]
-    local value = entry.value
+      if value and value >= 0 and value <= maximum then
+        shown = shown + 1
 
-    if value and value >= 0 and value <= maximum then
-      shown = shown + 1
+        local tick = textures[shown]
+        if not tick then
+          tick = overlay:CreateTexture(nil, "OVERLAY", nil, 7)
+          textures[shown] = tick
+        end
 
-      local tick = textures[shown]
-      if not tick then
-        tick = overlay:CreateTexture(nil, "OVERLAY", nil, 7)
-        textures[shown] = tick
+        local height = entry.height or 0
+        tick:ClearAllPoints()
+        tick:SetSize(
+          ns.Pixel.Round(ns.Util.Clamp(entry.width or 2, 1, 50)),
+          height <= 0 and autoHeight or ns.Pixel.Round(ns.Util.Clamp(height, 1, 50))
+        )
+        tick:SetPoint("CENTER", overlay, "LEFT", ns.Pixel.Round(width * value / maximum), 0)
+        tick:SetColorTexture(UnpackColor(entry.color))
+        tick:Show()
       end
-
-      local tickWidth = ns.Pixel.Round(
-        math.max(1, math.min(50, entry.width or 2))
-      )
-      local configuredHeight = entry.height or 0
-      local tickHeight = configuredHeight <= 0
-        and autoHeight
-        or ns.Pixel.Round(math.max(1, math.min(50, configuredHeight)))
-
-      tick:ClearAllPoints()
-      tick:SetSize(tickWidth, tickHeight)
-      tick:SetPoint(
-        "CENTER",
-        overlay,
-        "LEFT",
-        ns.Pixel.Round(width * (value / maximum)),
-        0
-      )
-      tick:SetColorTexture(UnpackColor(entry.color))
-      tick:Show()
     end
   end
 
   for index = shown + 1, #textures do
     textures[index]:Hide()
   end
-
   overlay:SetShown(shown > 0)
+end
+
+function M:RefreshPrimaryTicks()
+  local owner = self.primary
+  local resourceSettings = self:GetPrimaryResourceSettings()
+  local tickConfig = resourceSettings and resourceSettings.ticks
+
+  if self.db.profile.hidePrimary == true or not tickConfig or tickConfig.enabled ~= true then
+    if self._puiPrimaryTickOverlay then
+      self._puiPrimaryTickOverlay:Hide()
+    end
+    return
+  end
+
+  local inset = self:GetBarBorderThickness(self:GetBarAppearance("primary").style, owner)
+  local overlay = _PUI_PRD_EnsurePrimaryTickOverlay(self)
+  overlay:ClearAllPoints()
+  overlay:SetPoint("TOPLEFT", owner, "TOPLEFT", inset, -inset)
+  overlay:SetPoint("BOTTOMRIGHT", owner, "BOTTOMRIGHT", -inset, inset)
+  M.LayoutPrimaryTicks(
+    overlay,
+    self._puiPrimaryTickTextures,
+    tickConfig,
+    self:GetPrimaryTickMaximum(tickConfig),
+    math.max(0, owner:GetWidth() - inset * 2),
+    math.max(1, owner:GetHeight() - inset * 2)
+  )
 end
 
 local function _PUI_PRD_HideNativeAnonymousBackground(bar)
@@ -433,13 +409,17 @@ local function _PUI_PRD_CreatePreviewBar(parent)
   icon:SetAllPoints(iconFrame)
   icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 
-  local leftText = status:CreateFontString(nil, "OVERLAY")
+  local textHolder = CreateFrame("Frame", nil, frame)
+  textHolder:SetAllPoints(status)
+  textHolder:SetFrameLevel(frame:GetFrameLevel() + 30)
+
+  local leftText = textHolder:CreateFontString(nil, "OVERLAY")
   leftText:SetJustifyH("LEFT")
 
-  local rightText = status:CreateFontString(nil, "OVERLAY")
+  local rightText = textHolder:CreateFontString(nil, "OVERLAY")
   rightText:SetJustifyH("RIGHT")
 
-  local centerText = status:CreateFontString(nil, "OVERLAY")
+  local centerText = textHolder:CreateFontString(nil, "OVERLAY")
   centerText:SetJustifyH("CENTER")
 
   return {
@@ -451,8 +431,6 @@ local function _PUI_PRD_CreatePreviewBar(parent)
     leftText = leftText,
     rightText = rightText,
     centerText = centerText,
-    segments = {},
-    dividers = {},
     preview = true,
   }
 end
@@ -501,7 +479,7 @@ function PRDBarPresentation.ApplyStyle(instance, state)
   local appearance = state.appearance
   local style = appearance.style
   local borderSize = M:GetBarBorderThickness(style, instance.frame)
-  local borderColor = M:GetBarBorderColor(style)
+  local borderColor = style.borderColor
   local texture = ns.BarWidget.ResolveStatusBarTexture(appearance.texture)
 
   instance.background:SetColorTexture(UnpackColor(style.bgColor))
@@ -623,13 +601,6 @@ end
 
 
 local function _OnSetupHealthBar(frame)
-  local now = GetTime()
-  local nextAt = M.__puiSetupHealthNextAt or 0
-  if now < nextAt then
-    return
-  end
-  M.__puiSetupHealthNextAt = now + 0.10
-
   if not _PUI_ShouldApply() then return end
 
   local bar = frame.HealthBarsContainer.healthBar
@@ -658,13 +629,6 @@ local function _OnSetupHealthBar(frame)
 end
 
 local function _OnSetupPowerBar(frame)
-  local now = GetTime()
-  local nextAt = M.__puiSetupPowerNextAt or 0
-  if now < nextAt then
-    return
-  end
-  M.__puiSetupPowerNextAt = now + 0.10
-
   if not _PUI_ShouldApply() then return end
   if not _PUI_PrimaryEnabled() then return end
 
@@ -1114,8 +1078,8 @@ end
   _PUI_ApplyNativeBarGeometry = P:Def("_PUI_ApplyNativeBarGeometry", _PUI_ApplyNativeBarGeometry)
   _PUI_ApplyBackdropStyle = P:Def("_PUI_ApplyBackdropStyle", _PUI_ApplyBackdropStyle)
   _EnsurePUIBackdrop = P:Def("_EnsurePUIBackdrop", _EnsurePUIBackdrop)
-  _PUI_PRD_HidePrimaryTicks = P:Def("_PUI_PRD_HidePrimaryTicks", _PUI_PRD_HidePrimaryTicks)
   _PUI_PRD_EnsurePrimaryTickOverlay = P:Def("_PUI_PRD_EnsurePrimaryTickOverlay", _PUI_PRD_EnsurePrimaryTickOverlay)
+  M.LayoutPrimaryTicks = P:Def("LayoutPrimaryTicks", M.LayoutPrimaryTicks)
   M.RefreshPrimaryTicks = P:Def("RefreshPrimaryTicks", M.RefreshPrimaryTicks)
   _PUI_PRD_HideNativeAnonymousBackground = P:Def("_PUI_PRD_HideNativeAnonymousBackground", _PUI_PRD_HideNativeAnonymousBackground)
   _PUI_PRD_GetNativeBarConfig = P:Def("_PUI_PRD_GetNativeBarConfig", _PUI_PRD_GetNativeBarConfig)

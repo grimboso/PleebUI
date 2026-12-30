@@ -1,207 +1,93 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
-local M = ns.Modules.PRD
 local Secondary = ns.PRDSecondary
 local P = ns.Pleebug:DropIn({}, { name = "PRD_Secondary_Stagger" })
-local STAGGER_POLL_INTERVAL = 0.3
 
-local function IsRestricted(value)
-  return issecretvalue(value) == true
+-- Stagger drains without an event of its own.
+local POLL_INTERVAL = 0.3
+local pollBar
+
+local function Build(bar)
+  Secondary.BuildStatus(bar, 1, nil)
 end
 
-local function ResetRuntime(owner)
-  local group = owner._puiStaggerPollGroup
-  if group then
-    group:Stop()
-  end
+local function Update(bar)
+  local status = bar.status
+  local config = bar.config
+  local behavior = config.behavior
+  local stagger = UnitStagger("player")
+  local maxHealth = UnitHealthMax("player")
 
-  local statusBar = owner.secondaryStatusBar
-  if statusBar then
-    statusBar._puiStaggerLastMax = nil
-    statusBar._puiStaggerLastValue = nil
-    statusBar._puiStaggerColorMode = nil
-    statusBar._puiStaggerColorKey = nil
-  end
-
-  owner._puiStaggerTextBucket = nil
-  owner._puiStaggerTextBaseValue = nil
-  owner._puiStaggerTextValue = nil
-end
-
-local function Poll(owner, group)
-  if owner._puiRuntimeStarted ~= true
-    or owner.secondaryUsesCustom ~= true
-    or owner.secondaryAdapter ~= Secondary.Adapters.STAGGER
-  then
-    group:Stop()
-    return
-  end
-
-  owner:UpdateSecondary()
-end
-
-do
-  local driver = CreateFrame("Frame")
-  local group = driver:CreateAnimationGroup()
-  group:SetLooping("REPEAT")
-
-  local animation = group:CreateAnimation("Animation")
-  animation:SetDuration(STAGGER_POLL_INTERVAL)
-
-  group:SetScript("OnLoop", function()
-    Poll(M, group)
-  end)
-
-  M._puiStaggerPollDriver = driver
-  M._puiStaggerPollGroup = group
-end
-
-local function StartPolling(owner)
-  local group = owner._puiStaggerPollGroup
-
-  if not group:IsPlaying() then
-    group:Play()
-  end
-end
-
-local function OnEvent(owner, event, unit)
-  if unit == "player" then
-    owner:UpdateSecondary()
-  end
-end
-
-local function Build(owner)
-  ResetRuntime(owner)
-  Secondary.BuildContinuous(owner, 1, nil)
-end
-
-local function Update(owner, bar, text, unit)
-  StartPolling(owner)
-
-  local statusBar = owner.secondaryStatusBar
-  local stagger = UnitStagger(unit)
-  local maxHealth = UnitHealthMax(unit)
-  local behavior = owner.secondaryResourceConfig.behavior
-  local barMaximum = maxHealth
-  if not IsRestricted(maxHealth) then
-    barMaximum = math.max(1, maxHealth) * behavior.fillCeiling / 100
-  end
-
-  if IsRestricted(stagger) or IsRestricted(maxHealth) then
-    statusBar._puiStaggerLastMax = nil
-    statusBar._puiStaggerLastValue = nil
-    statusBar._puiStaggerColorMode = nil
-    statusBar._puiStaggerColorKey = nil
-    statusBar:SetMinMaxValues(0, barMaximum)
-    statusBar:SetValue(stagger)
-
-    local r, g, b, a = owner._puiSecColorR, owner._puiSecColorG, owner._puiSecColorB, owner._puiSecColorA
-    statusBar:SetStatusBarColor(r, g, b, a)
-    statusBar:Show()
-
-    Secondary.SetSecondaryCenterText(text, nil, false)
-    return
-  end
-
-  if maxHealth <= 0 then
-    maxHealth = 1
-  end
-
-  if statusBar._puiStaggerLastMax ~= barMaximum then
-    statusBar._puiStaggerLastMax = barMaximum
-    statusBar:SetMinMaxValues(0, barMaximum)
-  end
-
-  if statusBar._puiStaggerLastValue ~= stagger then
-    statusBar._puiStaggerLastValue = stagger
-    statusBar:SetValue(stagger)
-  end
-
-  local percentage = stagger / maxHealth * 100
-  local low = behavior.yellowThreshold
-  local high = behavior.redThreshold
-  local bucket = 1
-
-  if percentage >= high then
-    bucket = 3
-  elseif percentage >= low then
-    bucket = 2
-  end
-
-  if behavior.useSeverityColors ~= false then
-    if statusBar._puiStaggerColorMode ~= "SEVERITY"
-      or statusBar._puiStaggerColorKey ~= bucket
-    then
-      statusBar._puiStaggerColorMode = "SEVERITY"
-      statusBar._puiStaggerColorKey = bucket
-
-      if bucket == 3 then
-        statusBar:SetStatusBarColor(1, 0, 0, 1)
-      elseif bucket == 2 then
-        statusBar:SetStatusBarColor(1, 1, 0, 1)
-      else
-        statusBar:SetStatusBarColor(0, 1, 0, 1)
-      end
+  if issecretvalue(stagger) or issecretvalue(maxHealth) then
+    bar.drawnValue = nil
+    if issecretvalue(maxHealth) then
+      status:SetMinMaxValues(0, maxHealth)
+    else
+      status:SetMinMaxValues(0, math.max(1, maxHealth) * behavior.fillCeiling / 100)
     end
+    status:SetValue(stagger)
+    Secondary.SetBarColor(status, bar.r, bar.g, bar.b, bar.a)
+    Secondary.SetText(bar, nil)
+    return
+  end
+
+  maxHealth = math.max(1, maxHealth)
+  if bar.drawnValue == stagger and bar.drawnMaximum == maxHealth then
+    return
+  end
+  bar.drawnValue = stagger
+  bar.drawnMaximum = maxHealth
+
+  local severity = Secondary.GetStaggerSeverity(behavior, stagger / maxHealth * 100)
+  status:SetMinMaxValues(0, maxHealth * behavior.fillCeiling / 100)
+  status:SetValue(stagger)
+  if behavior.useSeverityColors then
+    Secondary.SetBarColor(status, unpack(severity.color))
   else
-    local r, g, b, a = owner._puiSecColorR, owner._puiSecColorG, owner._puiSecColorB, owner._puiSecColorA
-    local colorKey = Secondary.PackResourceColor(r, g, b, a)
-
-    if statusBar._puiStaggerColorMode ~= "RESOURCE"
-      or statusBar._puiStaggerColorKey ~= colorKey
-    then
-      statusBar._puiStaggerColorMode = "RESOURCE"
-      statusBar._puiStaggerColorKey = colorKey
-      statusBar:SetStatusBarColor(r, g, b, a)
-    end
+    Secondary.SetBarColor(status, bar.r, bar.g, bar.b, bar.a)
   end
 
-  local currentDisplay = math.floor(stagger + 0.5)
-  local maximumDisplay = math.floor(maxHealth + 0.5)
-  local value, shouldShow = Secondary.FormatSecondaryText(
-    owner,
+  local text = Secondary.FormatResourceText(
+    config,
     stagger,
     maxHealth,
-    percentage,
-    currentDisplay,
-    maximumDisplay
+    math.floor(stagger + 0.5),
+    math.floor(maxHealth + 0.5)
   )
-
-  if shouldShow and behavior.showSeverityLabel == true then
-    if owner._puiStaggerTextBucket ~= bucket
-      or owner._puiStaggerTextBaseValue ~= value
-    then
-      owner._puiStaggerTextBucket = bucket
-      owner._puiStaggerTextBaseValue = value
-      local label = bucket == 3 and "HIGH" or bucket == 2 and "MED" or "LOW"
-      owner._puiStaggerTextValue = label .. "  " .. value
-    end
-    value = owner._puiStaggerTextValue
-  else
-    owner._puiStaggerTextBucket = nil
-    owner._puiStaggerTextBaseValue = nil
-    owner._puiStaggerTextValue = nil
+  if text and behavior.showSeverityLabel then
+    text = severity.label .. "  " .. text
   end
-
-  Secondary.SetSecondaryCenterText(text, value, shouldShow)
+  Secondary.SetText(bar, text)
 end
 
-
-ResetRuntime = P:Def("Stagger.ResetRuntime", ResetRuntime)
-Poll = P:Def("Stagger.Poll", Poll)
-StartPolling = P:Def("Stagger.StartPolling", StartPolling)
-Build = P:Def("Stagger.Build", Build)
-OnEvent = P:Def("Stagger.OnEvent", OnEvent)
 Update = P:Def("Stagger.Update", Update)
+
+local pollGroup = CreateFrame("Frame"):CreateAnimationGroup()
+pollGroup:SetLooping("REPEAT")
+pollGroup:CreateAnimation("Animation"):SetDuration(POLL_INTERVAL)
+pollGroup:SetScript("OnLoop", function()
+  Update(pollBar)
+end)
+
+local function StartAndUpdate(bar)
+  pollBar = bar
+  if not pollGroup:IsPlaying() then
+    pollGroup:Play()
+  end
+  Update(bar)
+end
+
+local function Deactivate()
+  pollGroup:Stop()
+end
 
 Secondary:RegisterAdapter("STAGGER", {
   events = {
     UNIT_HEALTH = "player",
     UNIT_MAXHEALTH = "player",
   },
-  Deactivate = ResetRuntime,
-  Suspend = ResetRuntime,
-  Build = Build,
-  OnEvent = OnEvent,
-  Update = Update,
+  Build = P:Def("Stagger.Build", Build),
+  Deactivate = P:Def("Stagger.Deactivate", Deactivate),
+  OnEvent = Update,
+  Update = StartAndUpdate,
 })

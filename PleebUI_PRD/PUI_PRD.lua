@@ -85,7 +85,7 @@ local function PRD_BuildCombatBarSmartSnap(owner, getState)
     end,
     getDesign = function()
       local state = getState()
-      return state and PRD_GetSmartSnapDesign(state.appearance) or nil
+      return state and PRD_GetSmartSnapDesign(state.appearances[1]) or nil
     end,
     applyDesign = function(design)
       local state = getState()
@@ -93,7 +93,9 @@ local function PRD_BuildCombatBarSmartSnap(owner, getState)
         return
       end
 
-      PRD_ApplySmartSnapDesign(state.appearance, design)
+      for index = 1, #state.appearances do
+        PRD_ApplySmartSnapDesign(state.appearances[index], design)
+      end
       owner:InvalidateRuntimeConfig()
       owner:RequestRefresh(state.designFlags)
     end,
@@ -140,9 +142,6 @@ end
 function M:InvalidateRuntimeConfig()
   self._puiRuntimeConfigRevision = (self._puiRuntimeConfigRevision or 0) + 1
   wipe(self._puiResourceConfigCache)
-  self._puiSecColorDirty = true
-  self._puiSecInactiveAlpha = nil
-  self._puiSecFontsDirty = true
 end
 
 function M:SeedHidePrimaryBySpec()
@@ -338,11 +337,6 @@ function M:RefreshPrimaryResourceMaximum()
   self._puiPrimaryMaxByResource = self._puiPrimaryMaxByResource or {}
   self._puiPrimaryMaxByResource[resourceKey] = nil
 
-  if InCombatLockdown() then
-    self._puiPrimaryMaxRefreshPending = true
-    return nil
-  end
-
   local maximum = UnitPowerMax("player", powerType)
   if issecretvalue(maximum)
     or type(maximum) ~= "number"
@@ -488,11 +482,10 @@ function M:RunDeferredShutdownCleanup()
     return
   end
 
-  local secondaryStopped = self:CompleteSecondaryShutdown()
   local displayRestored = self:RestoreBlizzardDisplayState()
   local nativeRestored = self:RestoreBlizzardBars()
 
-  if secondaryStopped and displayRestored and nativeRestored then
+  if displayRestored and nativeRestored then
     self._puiShutdownCleanupPending = nil
     self._puiShutdownFrame:UnregisterAllEvents()
   end
@@ -535,6 +528,7 @@ function M:UnregisterAllMovers()
   end
 
   self._puiSecondaryMoverKeys = nil
+  self._puiSecondaryMoverKey = nil
 end
 
 function M:IsPlayerHealthReplacementActive()
@@ -663,10 +657,9 @@ function M:ApplyRequestedFlags(flags)
     return
   end
 
-  local secondaryStructure = flags and flags.secondaryRebuild == true
+  local rebuildsSecondary = flags and (flags.secondary == true or flags.secondaryRebuild == true)
   local secondaryChanged = flags and (
-    flags.secondary == true
-    or secondaryStructure
+    rebuildsSecondary
     or flags.secondaryAppearance == true
     or flags.secondaryLayout == true
     or flags.secondaryUpdate == true
@@ -674,12 +667,6 @@ function M:ApplyRequestedFlags(flags)
     or flags.secondaryVisibility == true
     or flags.secondaryText == true
   )
-  local secondaryAppliesLayout = secondaryStructure
-    or flags and (
-      flags.secondary == true
-      or flags.secondaryAppearance == true
-      or flags.secondaryLayout == true
-    )
 
   if secondaryChanged
     or flags and (flags.all or flags.full or flags.profile or flags.runtime)
@@ -696,8 +683,14 @@ function M:ApplyRequestedFlags(flags)
     self:RefreshVisibility()
   end
 
-  if flags.layout and not secondaryAppliesLayout then
+  local layoutApplied = false
+  if secondaryChanged then
+    layoutApplied = self:RebuildSecondary(rebuildsSecondary)
+  end
+  if (flags.layout or flags.secondaryLayout) and not layoutApplied then
     self:ApplyLayout()
+    self:PrepareHiddenBars()
+    layoutApplied = true
   end
 
   if flags.formManaVisibility then
@@ -724,45 +717,16 @@ function M:ApplyRequestedFlags(flags)
     self:ApplyTextSettings()
   end
 
-  if flags.secondaryText then
-    self._puiSecFontsDirty = true
-  end
-  if flags.secondary == true
-    or flags.secondaryAppearance == true
-    or flags.secondaryUpdate == true
-    or flags.secondaryText == true
-  then
-    self._puiSecColorDirty = true
-    self._puiSecInactiveAlpha = nil
-  end
-
-  if secondaryStructure then
-    self:RebuildSecondary(true)
-  elseif secondaryChanged then
-    self:RebuildSecondary()
-
-    if flags.secondary == true or flags.secondaryAppearance == true then
-      self:RefreshSecondaryAppearance()
-    elseif flags.secondaryLayout == true then
-      self:ApplyLayout()
-      self:AttachMover()
-    elseif flags.secondaryText == true then
-      self:RefreshSecondaryText()
-    end
-  end
-
-  if flags.mover or flags.movers or secondaryStructure then
+  if flags.mover or flags.movers or flags.secondaryLayout then
     self:AttachMover()
   end
 
-  if flags.outerBorder and not flags.layout and not secondaryStructure then
+  if flags.outerBorder and not layoutApplied then
     self:ApplyOuterBorder()
   end
 end
 
 function M:RunPendingRefresh()
-  self._puiPRDRefreshTimer = nil
-
   local flags = self._puiPendingRefreshFlags
   self._puiPendingRefreshFlags = nil
 
@@ -773,28 +737,9 @@ function M:RunPendingRefresh()
   self:ApplyRequestedFlags(flags)
 end
 
-function M:RequestRefresh(flags, delay)
+function M:RequestRefresh(flags)
   self._puiPendingRefreshFlags = _PUI_PRD_CopyFlags(self._puiPendingRefreshFlags, flags)
-
-  local wait = delay or 0
-  if wait <= 0 then
-    if self._puiPRDRefreshTimer then
-      self._puiPRDRefreshTimer:Cancel()
-    end
-
-    self._puiPRDRefreshTimer = nil
-    self._puiRuntimeFrame:Show()
-    return
-  end
-
-  if self._puiPRDRefreshTimer then
-    return
-  end
-
-  self._puiPRDRefreshTimer = C_Timer.NewTimer(wait, function()
-    self._puiPRDRefreshTimer = nil
-    self._puiRuntimeFrame:Show()
-  end)
+  self._puiRuntimeFrame:Show()
 end
 
 function M:RefreshPrimaryResourcePresentation()
@@ -813,7 +758,6 @@ function M:OnPrimaryResourceChanged(event, unit)
   if event == "PLAYER_SPECIALIZATION_CHANGED" then
     self._puiSecondaryDefinitionDirty = true
     self:SeedHidePrimaryBySpec()
-    self:NormalizeStackOrder()
   elseif event == "PLAYER_TALENT_UPDATE" then
     self._puiSecondaryDefinitionDirty = true
   else
@@ -831,6 +775,8 @@ end
 
 function M:RefreshPrimaryResource(event)
   self._puiPrimaryResourceRefreshPending = nil
+  -- A form or specialization can bring a resource that has no place in the order yet.
+  self:NormalizeStackOrder()
   self:RebuildSecondary()
   self:RefreshPrimaryResourcePresentation()
   ns.PRDForeverExtras.RefreshManaVisibility(self)
@@ -853,15 +799,12 @@ function M:RefreshPrimaryResource(event)
   ns.Addon:NotifyOptionsTreeChanged("PRD", targetOptionsPath)
 end
 
-function M:OnPrimaryMaximumChanged(event, unit, powerToken)
+function M:OnPrimaryMaximumChanged(event, unit)
   if unit ~= "player" then
     return
   end
 
-  if not self.secondaryDef or powerToken == self.secondaryToken then
-    self._puiSecondaryDefinitionDirty = true
-  end
-
+  self._puiSecondaryDefinitionDirty = true
   self:RefreshPrimaryResourceMaximum()
   self:RefreshPrimaryTicks()
   ns.PRDPreview.MarkDirty()
@@ -948,6 +891,7 @@ function M:StopRuntime()
 
   self:UnregisterAllEvents()
   self:UnregisterSecondaryEvents()
+  self:StopSecondaryBars()
   self._puiBarTextLayoutRefreshPending = nil
   self._puiNativeGeometryRefresh = nil
   self._puiBlizzardSecondaryShownPending = nil
@@ -959,10 +903,6 @@ function M:StopRuntime()
 
   self._puiPEWFrame:UnregisterEvent("PLAYER_ENTERING_WORLD")
 
-  if self._puiPRDRefreshTimer then
-    self._puiPRDRefreshTimer:Cancel()
-  end
-  self._puiPRDRefreshTimer = nil
   self._puiPendingRefreshFlags = nil
   self._puiPrimaryResourceRefreshPending = nil
 
@@ -978,12 +918,6 @@ function M:StopRuntime()
   end
   if self.health then self.health:Hide() end
   if self.primary then self.primary:Hide() end
-  if self.secondary then self.secondary:Hide() end
-  if self._puiSecondaryExtraFrames then
-    for _, frame in pairs(self._puiSecondaryExtraFrames) do
-      frame:Hide()
-    end
-  end
 
   self:UnregisterAllMovers()
   self:RequestDeferredShutdownCleanup()
@@ -1014,10 +948,6 @@ function M:GetBarBorderThickness(style, owner)
   end
 
   return thickness
-end
-
-function M:GetBarBorderColor(style)
-  return style.borderColor
 end
 
 function M:GetBarAppearance(role)
@@ -1138,46 +1068,7 @@ function M:CreateFrames()
   local primary = CreateFrame("Frame", nil, f, "BackdropTemplate")
   self.primary = primary
 
-  -- The first active secondary resource uses this base host. Additional
-  -- resources get resource-keyed hosts through AssignSecondaryResourceFrames().
-  local secondary = CreateFrame("Frame", nil, f, "BackdropTemplate")
-  self.secondary = secondary
-  self._puiSecondaryExtraFrames = {}
-
-  -- Give each container a themed box (Theme owns visuals)
   return f
-end
-
-function M:AssignSecondaryResourceFrames()
-  local resources = self.secondaryResources or {}
-  local extraFrames = self._puiSecondaryExtraFrames
-  local activeExtraFrames = {}
-
-  for index = 1, #resources do
-    local resource = resources[index]
-    local resourceKey = resource.definition.resourceKey
-    local frame
-
-    if index == 1 then
-      frame = self.secondary
-    else
-      frame = extraFrames[resourceKey]
-      if not frame then
-        frame = CreateFrame("Frame", nil, self.frame, "BackdropTemplate")
-        extraFrames[resourceKey] = frame
-      end
-      activeExtraFrames[resourceKey] = true
-    end
-
-    resource.index = index
-    resource.frame = frame
-  end
-
-  for resourceKey, frame in pairs(extraFrames) do
-    if activeExtraFrames[resourceKey] ~= true then
-      frame:Hide()
-    end
-  end
 end
 
 
@@ -1206,8 +1097,8 @@ function M:NormalizeStackOrder()
   local normalized = {}
   local seen = {}
   local resourceOptions = ns.PRDSecondary:GetResourceOptionsForClass(PLAYER_CLASS)
-  self:GetSecondaryDefinition()
-  local resources = self.secondaryResources or {}
+  self:ResolveSecondaryResources()
+  local resources = self.secondaryResources
   local existing = db.stackOrder
 
   for i = 1, #existing do
@@ -1225,7 +1116,7 @@ function M:NormalizeStackOrder()
     _PRD_AppendStackKey(
       normalized,
       seen,
-      resources[index].definition.resourceKey
+      resources[index].key
     )
   end
 
@@ -1270,11 +1161,6 @@ function M:SwapStackItems(firstKey, secondKey)
   return true
 end
 
-local _PRD_LAYOUT_BARS = {
-  health = {},
-  primary = {},
-}
-
 local function PRD_GetSpacingPairKey(firstKey, secondKey)
   if firstKey > secondKey then firstKey, secondKey = secondKey, firstKey end
   return firstKey .. ":" .. secondKey
@@ -1304,12 +1190,12 @@ function M:GetStackNeighbor(resourceKey, direction)
       local key = neighbor.key
       if key == "health" then return key, "Health" end
       if key == "primary" then return key, "Primary power" end
-      return key, self.secondaryResourceByKey[key].config.resourceName
+      return key, ns.PRDSecondary.bars[key].config.resourceName
     end
   end
 end
 
-local function _AddPRDLayoutSlot(activeStack, count, key, record)
+local function _AddPRDLayoutSlot(activeStack, count, key, frame, height)
   count = count + 1
   local slot = activeStack[count]
   if not slot then
@@ -1318,21 +1204,20 @@ local function _AddPRDLayoutSlot(activeStack, count, key, record)
   end
 
   slot.key = key
-  slot.frame = record.frame
-  slot.height = record.height
-  slot.gapBefore = 0
+  slot.frame = frame
+  slot.height = height
   return count
 end
 
 -- The root keeps its full size while a bar is inactive, so attached movers stay in place.
 function M:LayoutAttachedBars()
-  local resourceByKey = self.secondaryResourceByKey or {}
+  local resourceBars = ns.PRDSecondary.bars
   local count = 0
   local currentTop = 0
   local previousKey
 
   for _, rec in ipairs(_PRD_LAYOUT_ACTIVE) do
-    local resource = resourceByKey[rec.key]
+    local bar = resourceBars[rec.key]
     local top = currentTop
     if previousKey then
       top = top + self:GetStackGap(previousKey, rec.key)
@@ -1345,7 +1230,7 @@ function M:LayoutAttachedBars()
     barFrame:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", 0, -top)
     barFrame:SetHeight(rec.height)
 
-    if not resource or resource.active then
+    if not bar or bar.active then
       currentTop = top + rec.height
       previousKey = rec.key
       count = count + 1
@@ -1358,6 +1243,12 @@ function M:LayoutAttachedBars()
   self:ApplyOuterBorder()
 end
 
+local function LayoutDetachedBar(frame, anchor, width, height)
+  frame:ClearAllPoints()
+  frame:SetPoint(anchor.point, UIParent, anchor.point, anchor.x, anchor.y)
+  frame:SetSize(Pixel.Round(width), height)
+end
+
 function M:ApplyLayout()
   if not self.frame then
     return
@@ -1365,80 +1256,38 @@ function M:ApplyLayout()
 
   local db = self.db.profile
   local size = db.size
-  local healthAppearance = self:GetBarAppearance("health")
-  local primaryAppearance = self:GetBarAppearance("primary")
   local primaryCfg = db.primary
-  local resources = self.secondaryResources or {}
-  local resourceByKey = self.secondaryResourceByKey or {}
+  local resourceBars = ns.PRDSecondary.bars
   local usePlayerHealth = self:IsPlayerHealthReplacementActive()
   local healthDetached = db.detachHealth == true and not usePlayerHealth
-  local primaryDetached = primaryCfg.detached == true
-  local savedStackWidth = Pixel.Round(size.width)
-  local healthHeightPx = Pixel.Round(healthAppearance.height)
-  local primaryHeightPx = Pixel.Round(primaryAppearance.height)
-  local hideHealth = db.hideHealth == true
-  local hidePrimary = db.hidePrimary == true
-  local secondaryOn = self.secondaryUsesCustom == true
-  local ordered = self:GetStackOrder()
-  local bars = _PRD_LAYOUT_BARS
-
-  local hb = bars.health
-  hb.frame = self.health
-  hb.height = healthHeightPx
-  hb.hidden = usePlayerHealth or hideHealth
-  hb.detached = healthDetached
-
-  local pb = bars.primary
-  pb.frame = self.primary
-  pb.height = primaryHeightPx
-  pb.hidden = hidePrimary
-  pb.detached = primaryDetached
-
-  self._puiSecondaryLayoutRecords = self._puiSecondaryLayoutRecords or {}
-  local resourceRecords = self._puiSecondaryLayoutRecords
-
-  for index = 1, #resources do
-    local resource = resources[index]
-    local resourceKey = resource.definition.resourceKey
-    local config = resource.config
-    local record = resourceRecords[resourceKey]
-    if not record then
-      record = {}
-      resourceRecords[resourceKey] = record
-    end
-
-    record.frame = resource.frame
-    record.height = Pixel.Round(config.height) + config.timerHeight
-    record.hidden = not secondaryOn or resource.visible ~= true
-    record.detached = config.detached
-  end
+  local healthHeight = Pixel.Round(self:GetBarAppearance("health").height)
+  local primaryHeight = Pixel.Round(self:GetBarAppearance("primary").height)
+  local showHealth = not usePlayerHealth and db.hideHealth ~= true
+  local showPrimary = db.hidePrimary ~= true
 
   local activeStack = _PRD_LAYOUT_ACTIVE
   local n = 0
 
-  for _, key in ipairs(ordered) do
+  for _, key in ipairs(self:GetStackOrder()) do
     if key == "health" then
-      if not hb.hidden and not hb.detached then
-        n = _AddPRDLayoutSlot(activeStack, n, key, hb)
+      if showHealth and not healthDetached then
+        n = _AddPRDLayoutSlot(activeStack, n, key, self.health, healthHeight)
       end
     elseif key == "primary" then
-      if not pb.hidden and not pb.detached then
-        n = _AddPRDLayoutSlot(activeStack, n, key, pb)
+      if showPrimary and primaryCfg.detached ~= true then
+        n = _AddPRDLayoutSlot(activeStack, n, key, self.primary, primaryHeight)
       end
     else
-      local resource = resourceByKey[key]
-      local record = resource and resourceRecords[key]
-      if record and not record.hidden and not record.detached then
-        n = _AddPRDLayoutSlot(activeStack, n, key, record)
+      local bar = resourceBars[key]
+      if bar and bar.running and not bar.config.detached then
+        local height = Pixel.Round(bar.config.height) + bar.config.timerHeight
+        n = _AddPRDLayoutSlot(activeStack, n, key, bar.host, height)
       end
     end
   end
 
   for i = #activeStack, n + 1, -1 do
     activeStack[i] = nil
-  end
-  for index = 2, n do
-    activeStack[index].gapBefore = self:GetStackGap(activeStack[index - 1].key, activeStack[index].key)
   end
   local swingHeight = 0
   local swingTimer = ns.PRDSwingTimer
@@ -1453,81 +1302,42 @@ function M:ApplyLayout()
   local accessoryHeight = swingHeight + extraHeight
   self._puiAccessoryHeight = accessoryHeight
 
-  local stackWidth = savedStackWidth
   local anchor = db.anchor
   local totalHeight = accessoryHeight
-  for _, rec in ipairs(activeStack) do
-    totalHeight = totalHeight + rec.height + rec.gapBefore
+  for index, rec in ipairs(activeStack) do
+    totalHeight = totalHeight + rec.height
+    if index > 1 then
+      totalHeight = totalHeight + self:GetStackGap(activeStack[index - 1].key, rec.key)
+    end
   end
 
   self.frame:ClearAllPoints()
   self.frame:SetPoint(anchor.point, UIParent, anchor.relPoint, anchor.x, anchor.y)
-  self.frame:SetSize(stackWidth, math.max(1, totalHeight))
+  self.frame:SetSize(Pixel.Round(size.width), math.max(1, totalHeight))
   self.frame:Show()
   self:LayoutAttachedBars()
 
-  if healthDetached then
-    if hideHealth then
-      self.health:Hide()
-    else
-      local hcfg = db.health
-      local healthAnchor = hcfg.anchor
-      local healthWidth = Pixel.Round(hcfg.width or savedStackWidth)
+  if healthDetached and showHealth then
+    LayoutDetachedBar(self.health, db.health.anchor, db.health.width or size.width, healthHeight)
+  end
+  if primaryCfg.detached == true and showPrimary then
+    LayoutDetachedBar(self.primary, primaryCfg.anchor, primaryCfg.width or size.width, primaryHeight)
+  end
+  self.health:SetShown(showHealth)
+  self.primary:SetShown(showPrimary)
 
-      self.health:ClearAllPoints()
-      self.health:SetPoint(healthAnchor.point, UIParent, healthAnchor.point, healthAnchor.x, healthAnchor.y)
-      self.health:SetSize(healthWidth, healthHeightPx)
-      self.health:Show()
+  for _, bar in pairs(resourceBars) do
+    -- A hidden detached bar keeps its place for its mover.
+    if bar.config.detached then
+      local height = Pixel.Round(bar.config.height) + bar.config.timerHeight
+      LayoutDetachedBar(bar.host, bar.config.anchor, bar.config.width, height)
+    end
+    bar.host:SetShown(bar.running == true and bar.active)
+    if bar.running then
+      ns.PRDSecondary.LayoutBar(bar)
     end
   end
 
-  if primaryDetached then
-    if hidePrimary then
-      self.primary:Hide()
-    else
-      local primaryAnchor = primaryCfg.anchor
-      local primaryWidth = Pixel.Round(primaryCfg.width or savedStackWidth)
-
-      self.primary:ClearAllPoints()
-      self.primary:SetPoint(primaryAnchor.point, UIParent, primaryAnchor.point, primaryAnchor.x, primaryAnchor.y)
-      self.primary:SetSize(primaryWidth, primaryHeightPx)
-      self.primary:Show()
-    end
-  end
-
-  for index = 1, #resources do
-    local resource = resources[index]
-    local frame = resource.frame
-    local config = resource.config
-    local record = resourceRecords[resource.definition.resourceKey]
-
-    if config.detached then
-      if record.hidden then
-        frame:Hide()
-      else
-        local resourceAnchor = config.anchor
-
-        frame:ClearAllPoints()
-        frame:SetPoint(resourceAnchor.point, UIParent, resourceAnchor.point, resourceAnchor.x, resourceAnchor.y)
-        frame:SetSize(Pixel.Round(config.width), record.height)
-        frame:Show()
-      end
-    end
-  end
-
-  self.health:SetShown(not hb.hidden)
-  self.primary:SetShown(not pb.hidden)
-
-  for index = 1, #resources do
-    local resource = resources[index]
-    resource.frame:SetShown(secondaryOn and resource.visible == true and resource.active)
-  end
-
-  if self.secondaryUsesCustom == true then
-    ns.PRDSecondary.ApplySecondaryAppearance(self)
-  else
-    ns.PRDSecondary.UpdateTrackedSpellIcons(self)
-  end
   self:RefreshPrimaryTicks()
   self:RefreshBuffGlows()
 
@@ -1595,6 +1405,18 @@ do
     end
   end)
   M._puiMoverRefreshFrame = frame
+end
+
+-- Changes when another set of resources has its own mover.
+function M:GetSecondaryMoverKey()
+  local parts = { self.secondarySpecID or 0 }
+  for index = 1, #self.secondaryResources do
+    local resource = self.secondaryResources[index]
+    if resource.config.detached then
+      parts[#parts + 1] = index .. ":" .. resource.key
+    end
+  end
+  return table.concat(parts, "|")
 end
 
 function M:AttachMover()
@@ -1680,15 +1502,14 @@ function M:AttachMover()
     controls[#controls + 1] = {
       type = "slider",
       label = "Bar height",
-      min = 4,
-      max = 60,
+      min = 6,
+      max = 40,
       step = 1,
       get = function()
-        return GetProfile().appearance.height
+        return self:GetStackHeight()
       end,
       set = function(value)
-        GetProfile().appearance.height = Round(value)
-        self:RequestRefresh({ layout = true, secondaryLayout = true })
+        self:SetStackHeight(value)
       end,
     }
     controls[#controls + 1] = {
@@ -1696,11 +1517,10 @@ function M:AttachMover()
       label = "Texture",
       values = ns.OptionsUtil.BuildStatusbarValues(false),
       get = function()
-        return GetProfile().appearance.texture
+        return self:GetStackTexture()
       end,
       set = function(value)
-        GetProfile().appearance.texture = value
-        self:RequestRefresh({ health = true, primary = true, secondaryAppearance = true })
+        self:SetStackTexture(value)
       end,
     }
     controls[#controls + 1] = {
@@ -1719,24 +1539,19 @@ function M:AttachMover()
     controls[#controls + 1] = {
       type = "slider",
       label = "Font size",
-      min = 6,
+      min = 8,
       max = 32,
       step = 1,
       get = function()
-        return GetProfile().appearance.text.size
+        return self:GetStackFontSize()
       end,
       set = function(value)
-        GetProfile().appearance.text.size = Round(value)
-        self:RequestRefresh({
-          text = true,
-          secondaryText = true,
-        })
+        self:SetStackFontSize(value)
       end,
     }
 
     local attachedKeys = {}
     local attachedValues = {}
-    local resources = self.secondaryResourceByKey or {}
 
     for index = 1, #_PRD_LAYOUT_ACTIVE do
       local key = _PRD_LAYOUT_ACTIVE[index].key
@@ -1747,8 +1562,7 @@ function M:AttachMover()
       elseif key == "primary" then
         label = "Primary resource"
       else
-        local resource = resources[key]
-        label = resource and resource.config.resourceName or key
+        label = ns.PRDSecondary.bars[key].config.resourceName
       end
 
       attachedKeys[index] = key
@@ -1836,7 +1650,7 @@ function M:AttachMover()
         local p = GetProfile()
         return {
           widthOwner = p.size,
-          appearance = p.appearance,
+          appearances = self:GetStackAppearances(),
           sizeFlags = { layout = true, mover = true },
           designFlags = {
             health = true,
@@ -1854,7 +1668,6 @@ function M:AttachMover()
   local healthDetached = profile.detachHealth == true
     and not self:IsPlayerHealthReplacementActive()
   local primaryDetached = profile.primary.detached == true
-  local secondaryResources = self.secondaryResources or {}
 
   local swing = ns.PRDSwingTimer.container
   if swing and swing.active and profile.swingTimer.detached then
@@ -1905,7 +1718,7 @@ function M:AttachMover()
         local p = GetProfile()
         return {
           widthOwner = p.health,
-          appearance = self:GetBarAppearance("health"),
+          appearances = { self:GetBarAppearance("health") },
           sizeFlags = { layout = true, health = true, mover = true },
           designFlags = { health = true, layout = true },
         }
@@ -1943,7 +1756,7 @@ function M:AttachMover()
         local p = GetProfile()
         return {
           widthOwner = p.primary,
-          appearance = self:GetBarAppearance("primary"),
+          appearances = { self:GetBarAppearance("primary") },
           sizeFlags = { layout = true, primary = true, mover = true },
           designFlags = { primary = true, layout = true },
         }
@@ -1959,11 +1772,12 @@ function M:AttachMover()
 
   local previousMoverKeys = self._puiSecondaryMoverKeys or {}
   local activeMoverKeys = {}
+  local moverKey = self:GetSecondaryMoverKey()
 
   local function RegisterSecondaryResourceMover(frame, config, resourceIndex)
     local resourceKey = config.resourceKey
     local moverKey = "PRD_SECONDARY_" .. config.specID .. "_" .. resourceKey
-    if config.detached ~= true then
+    if not config.detached then
       FrameUtil.ClearSmartSnapForKey(moverKey)
       FrameUtil:UnregisterMover(moverKey)
       return
@@ -2007,7 +1821,7 @@ function M:AttachMover()
         local settings = p.secondary.resourceSettings[PLAYER_CLASS][config.specID][resourceKey]
         return {
           widthOwner = settings,
-          appearance = settings,
+          appearances = { settings },
           sizeFlags = { layout = true, secondaryLayout = true, mover = true },
           designFlags = { secondaryAppearance = true, secondaryLayout = true },
         }
@@ -2015,22 +1829,24 @@ function M:AttachMover()
     })
   end
 
-  if self.secondaryUsesCustom == true then
-    for index = 1, #secondaryResources do
-      local resource = secondaryResources[index]
-      if resource.visible then
-        RegisterSecondaryResourceMover(resource.frame, resource.config, index)
-      end
+  for index = 1, #self.secondaryResources do
+    local resource = self.secondaryResources[index]
+    -- The first refresh gives every resource its bar.
+    if resource.bar then
+      RegisterSecondaryResourceMover(resource.bar.host, resource.config, index)
+    else
+      moverKey = nil
     end
   end
 
-  for moverKey in pairs(previousMoverKeys) do
-    if not activeMoverKeys[moverKey] then
-      FrameUtil:UnregisterMover(moverKey)
+  for previousKey in pairs(previousMoverKeys) do
+    if not activeMoverKeys[previousKey] then
+      FrameUtil:UnregisterMover(previousKey)
     end
   end
 
   self._puiSecondaryMoverKeys = activeMoverKeys
+  self._puiSecondaryMoverKey = moverKey
 end
 
 function M:AcquireBlizzardFrames()
@@ -2144,12 +1960,7 @@ function M:RefreshActive()
   self:ApplyTextSettings()
   self:RefreshVisibility()
   self:RebuildSecondary(true)
-  self:ApplyLayout()
   self:AttachMover()
-
-  if not self._puiSecondaryEventsRegistered then
-    self:RegisterSecondaryEvents()
-  end
 end
 
 function M:RefreshIconFonts()
@@ -2158,9 +1969,7 @@ function M:RefreshIconFonts()
   end
 
   self:InvalidateTextCache()
-  self:ApplyTextSettings()
-  self._puiSecFontsDirty = true
-  self:UpdateSecondary()
+  self:RefreshSecondaryFonts()
   ns.PRDPreview.MarkDirty()
 end
 
@@ -2247,9 +2056,10 @@ end
   M.OnPrimaryRestrictionsCleared = P:Def("OnPrimaryRestrictionsCleared", M.OnPrimaryRestrictionsCleared)
   M.StopRuntime = P:Def("StopRuntime", M.StopRuntime)
   M.GetBarBorderThickness = P:Def("GetBarBorderThickness", M.GetBarBorderThickness)
-  M.GetBarBorderColor = P:Def("GetBarBorderColor", M.GetBarBorderColor)
   M.ApplyBarBorder = P:Def("ApplyBarBorder", M.ApplyBarBorder)
   M.ApplyOuterBorder = P:Def("ApplyOuterBorder", M.ApplyOuterBorder)
+  _AddPRDLayoutSlot = P:Def("_AddPRDLayoutSlot", _AddPRDLayoutSlot)
+  LayoutDetachedBar = P:Def("LayoutDetachedBar", LayoutDetachedBar)
   M.LayoutAttachedBars = P:Def("LayoutAttachedBars", M.LayoutAttachedBars)
   M.CreateFrames = P:Def("CreateFrames", M.CreateFrames)
   _PRD_AppendStackKey = P:Def("_PRD_AppendStackKey", _PRD_AppendStackKey)
@@ -2263,6 +2073,7 @@ end
   M.SwapStackItems = P:Def("SwapStackItems", M.SwapStackItems)
   M.ApplyLayout = P:Def("ApplyLayout", M.ApplyLayout)
   M.RefreshVisibility = P:Def("RefreshVisibility", M.RefreshVisibility)
+  M.GetSecondaryMoverKey = P:Def("GetSecondaryMoverKey", M.GetSecondaryMoverKey)
   M.AttachMover = P:Def("AttachMover", M.AttachMover)
   M.AcquireBlizzardFrames = P:Def("AcquireBlizzardFrames", M.AcquireBlizzardFrames)
   M.GetDruidFormKey = P:Def("GetDruidFormKey", M.GetDruidFormKey)
@@ -2291,7 +2102,4 @@ M._puiRuntimeFrame:SetScript("OnUpdate", function(frame)
     M:RefreshPrimaryResource()
   end
   M:RunPendingRefresh()
-  if not M._puiRuntimeStartPending and not M._puiPendingRefreshFlags then
-    frame:Hide()
-  end
 end)

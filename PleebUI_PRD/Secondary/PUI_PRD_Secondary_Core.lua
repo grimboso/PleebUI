@@ -2,248 +2,207 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 local M = ns.Modules.PRD
 local Secondary = ns.PRDSecondary
+local Pixel = ns.Pixel
 local P = ns.Pleebug:DropIn({}, { name = "PRD_Secondary_Core" })
-local function BuildStateKey(owner, hasSecondary)
-  local parts = {
-    tostring(hasSecondary and 1 or 0),
-  }
-  local resources = owner.secondaryResources or {}
 
-  for index = 1, #resources do
-    local resource = resources[index]
-    local definition = resource.definition
-    local config = resource.config
+local eventFrame = CreateFrame("Frame")
+local barsByEvent = {}
 
-    parts[#parts + 1] = definition.resourceKey
-    parts[#parts + 1] = resource.visible and 1 or 0
-    parts[#parts + 1] = definition.adapter
-    parts[#parts + 1] = tostring(resource.maximum)
-    parts[#parts + 1] = config.structureKey
+local function StopBar(bar)
+  if not bar.running then
+    return
   end
-
-  return table.concat(parts, "|")
+  bar.running = nil
+  bar.cueKey = nil
+  if bar.adapter.Deactivate then
+    bar.adapter.Deactivate(bar)
+  end
+  Secondary.StopCues(bar)
+  bar.host:Hide()
 end
 
-local function ResourceHasBuffCue(config)
-  return config.cues.buffGlowSpellID > 0
-end
-
-local function ForEachResourceAdapter(resources, callback)
-  local seen = {}
-
-  for index = 1, #resources do
-    local adapter = resources[index].adapter
-    if seen[adapter] ~= true then
-      seen[adapter] = true
-      callback(adapter)
+-- Returns true when the bar needs a new place in the layout.
+local function AttachResource(bar, resource, forceBuild)
+  local config, definition = resource.config, resource.definition
+  local buildKey = resource.maximum .. "|" .. config.stateKey
+  if forceBuild then
+    bar.layoutKey = nil
+    bar.textKey = nil
+    if bar.cue then
+      bar.cue.styleKey = nil
     end
   end
+  if forceBuild or bar.buildKey ~= buildKey then
+    bar.built = nil
+  end
+  local moved = bar.placementKey ~= config.placementKey
+
+  bar.buildKey = buildKey
+  bar.placementKey = config.placementKey
+  bar.definition = definition
+  bar.adapter = resource.adapter
+  bar.maximum = resource.maximum
+  bar.maximumPending = resource.maximumPending
+  bar.powerDivisor = resource.powerDivisor
+  bar.config = config
+  bar.r, bar.g, bar.b, bar.a = Secondary.ResolveResourceColor(config, definition)
+  return moved
 end
 
-local function ForEachSecondaryAdapter(owner, callback)
-  local adapters = owner.secondaryAdapters
-  if not adapters then
+local function UpdateBar(bar)
+  -- Adapters skip values they have already drawn.
+  bar.drawnValue = nil
+  bar.adapter.Update(bar)
+end
+
+local function StartBar(bar)
+  local config = bar.config
+  if bar.built then
+    if bar.adapter.Activate then
+      bar.adapter.Activate(bar)
+    end
+    if bar.textKey ~= config.textKey then
+      Secondary.RefreshBarText(bar)
+      bar.cueKey = nil
+    end
+  else
+    if bar.textKey ~= config.textKey then
+      Secondary.RefreshBarText(bar)
+    end
+    Secondary.BuildBar(bar)
+    bar.cueKey = nil
+  end
+
+  if not bar.active then
+    Secondary.StopCues(bar)
+    bar.cueKey = nil
+  elseif bar.cueKey ~= config.cueKey then
+    bar.cueKey = config.cueKey
+    Secondary.ConfigureBuffCue(bar)
+  end
+  UpdateBar(bar)
+end
+
+-- Aura buttons cannot be restyled in combat, so a hidden bar is finished before it has to appear.
+local function PrepareHiddenBar(bar)
+  if C_Secrets.ShouldAurasBeSecret() then
     return
   end
 
-  for index = 1, #adapters do
-    callback(adapters[index])
+  local config = bar.config
+  if not config.detached then
+    bar.host:SetSize(M:GetResourceDisplayWidth(), Pixel.Round(config.height) + config.timerHeight)
   end
+  Secondary.LayoutBar(bar)
+
+  local pending = bar.track and bar.track.pending
+  local cueReady = Secondary.IsBuffCueReady(bar)
+  if bar.built and bar.textKey == config.textKey and cueReady and not pending then
+    return
+  end
+
+  if bar.textKey ~= config.textKey then
+    Secondary.RefreshBarText(bar)
+  end
+  if not bar.built or pending then
+    Secondary.BuildBar(bar)
+  end
+  if not cueReady then
+    Secondary.ConfigureBuffCue(bar)
+  end
+  if bar.adapter.Deactivate then
+    bar.adapter.Deactivate(bar)
+  end
+  Secondary.StopCues(bar)
 end
 
-local function HideSecondaryResourceFrames(owner)
-  if owner.secondary then
-    owner.secondary:Hide()
-  end
-
-  local extraFrames = owner._puiSecondaryExtraFrames
-  if extraFrames then
-    for _, frame in pairs(extraFrames) do
-      frame:Hide()
-    end
-  end
-end
-
-local function StopSecondaryCues(owner, resources)
+function M:PrepareHiddenBars()
+  local resources = self.secondaryResources
   for index = 1, #resources do
-    local resource = resources[index]
-    if resource.frame then
-      Secondary.StopResourceCues(owner, resource.frame, resource.config)
+    -- A resource has no bar yet while its settings change is waiting for the next refresh.
+    local bar = resources[index].bar
+    if bar and not bar.running then
+      PrepareHiddenBar(bar)
     end
   end
 end
 
-local function ConfigureSecondaryCues(owner)
-  local resources = owner.secondaryResources or {}
-
-  for index = 1, #resources do
-    local resource = resources[index]
-    local frame = resource.frame
-    local config = resource.config
-
-    if owner.secondaryUsesCustom == true and resource.visible and resource.active and frame then
-      Secondary.ConfigureResourceBuffCue(owner, frame, config)
-    elseif frame then
-      Secondary.StopResourceCues(owner, frame, config)
-    end
+-- For resources that only show while a buff is up. The bar keeps its place in the layout.
+function Secondary.SetBarActive(bar, active)
+  if bar.active == active then
+    return
   end
-end
-
-local function AreSecondaryStructuresReady(owner)
-  local ready = true
-  local hasAdapter = false
-
-  ForEachSecondaryAdapter(owner, function(adapter)
-    hasAdapter = true
-    if not adapter.IsStructureReady(owner) then
-      ready = false
-    end
-  end)
-
-  return hasAdapter and ready
-end
-
-local function SuspendSecondaryAdapters(owner)
-  ForEachSecondaryAdapter(owner, function(adapter)
-    adapter.Suspend(owner)
-  end)
-end
-
-local function DeactivateSecondaryAdapters(owner, resources)
-  ForEachResourceAdapter(resources, function(adapter)
-    adapter.Deactivate(owner)
-  end)
-end
-
-local function BuildSecondaryStructures(owner)
-  owner._puiSecondaryBuildPending = nil
-
-  ForEachSecondaryAdapter(owner, function(adapter)
-    adapter.Build(owner)
-  end)
-
-  if not AreSecondaryStructuresReady(owner) then
-    owner._puiSecondaryBuildPending = true
-    return false
-  end
-
-  owner._puiSecondaryAppearancePending = nil
-  owner._puiSecondaryTextPending = nil
-  Secondary.ApplySecondaryAppearance(owner)
-  return true
-end
-
-local function RegisterAdapterEvents(frame, adapter, owner)
-  local events
-  if adapter.GetEvents then
-    events = adapter.GetEvents(owner)
+  bar.active = active
+  bar.host:SetShown(active)
+  M:LayoutAttachedBars()
+  if active then
+    bar.cueKey = bar.config.cueKey
+    Secondary.ConfigureBuffCue(bar)
   else
-    events = adapter.events
-  end
-  local registered = frame._puiAdapterEvents
-
-  if not registered then
-    registered = {}
-    frame._puiAdapterEvents = registered
-  end
-
-  for event, unit in pairs(events) do
-    local adapters = registered[event]
-
-    if not adapters then
-      adapters = {}
-      registered[event] = adapters
-
-      if unit == true then
-        frame:RegisterEvent(event)
-      else
-        frame:RegisterUnitEvent(event, unit)
-      end
-    end
-
-    if adapters[adapter] ~= true then
-      adapters[adapter] = true
-      adapters[#adapters + 1] = adapter
-    end
+    bar.cueKey = nil
+    Secondary.StopCues(bar)
   end
 end
 
-local function RegisterVisibilityEvents(frame, mode)
-  if mode == "COMBAT" or mode == "COMBAT_OR_TARGET" then
-    frame:RegisterEvent("PLAYER_REGEN_DISABLED")
-    frame:RegisterEvent("PLAYER_REGEN_ENABLED")
-  end
-
-  if mode == "TARGET" or mode == "COMBAT_OR_TARGET" then
-    frame._puiTracksTargetVisibility = true
-    frame:RegisterEvent("PLAYER_TARGET_CHANGED")
-  end
+local function GetAdapterEvents(bar)
+  return bar.adapter.GetEvents and bar.adapter.GetEvents(bar) or bar.adapter.events
 end
 
+-- Changes when other events or another set of bars is needed.
+local function BuildEventKey(resources)
+  local parts = {}
+  for index = 1, #resources do
+    local bar = resources[index].bar
+    parts[#parts + 1] = bar.key
+    parts[#parts + 1] = bar.config.visibilityMode
+    parts[#parts + 1] = bar.running and tostring(GetAdapterEvents(bar)) or "stopped"
+    parts[#parts + 1] = bar.config.cues.buffGlowSpellID
+  end
+  return table.concat(parts, "|")
+end
+
+-- Returns true when the layout was applied.
 function M:RebuildSecondary(forceBuild)
-  local oldResources = self._puiSecondaryRuntimeResources or {}
-  local wasUsingCustom = self.secondaryUsesCustom == true
-  local powerType, token, maximum = self:ResolveSecondaryType()
-  local definition = self.secondaryDef
-  local adapter = self.secondaryAdapter
-  local resources = self.secondaryResources or {}
-  local profile = self.db.profile
-  local hasSecondary = #resources > 0
-    and definition ~= nil
-    and adapter ~= nil
-    and token ~= nil
-    and maximum > 0
-  local useCustom = hasSecondary and self._puiSecondaryHasVisibleResources
+  self:ResolveSecondaryResources()
 
-  self.secondaryType = powerType
-  self.secondaryToken = token
-  self.secondaryMax = maximum
-  self.secondaryCustomEnabled = hasSecondary
+  local bars = Secondary.bars
+  local resources = self.secondaryResources
+  local resourceByKey = self.secondaryResourceByKey
+  local layoutChanged = forceBuild == true
+  local usesCustom = false
 
-  local stateKey = BuildStateKey(self, hasSecondary)
-  local stateChanged = forceBuild == true or self._puiSecondaryStateKey ~= stateKey
-  local visibilityChanged = wasUsingCustom ~= useCustom
-
-  self.secondaryUsesCustom = useCustom
-  self._puiSecondaryStateKey = stateKey
-
-  local eventParts = {
-    tostring(profile.primary.hideAlternateMana ~= true and 1 or 0),
-    tostring(hasSecondary and 1 or 0),
-    tostring(useCustom and 1 or 0),
-  }
+  for key, bar in pairs(bars) do
+    local resource = resourceByKey[key]
+    if bar.running and not (resource and Secondary.IsResourceVisible(resource)) then
+      StopBar(bar)
+      layoutChanged = true
+    end
+  end
 
   for index = 1, #resources do
     local resource = resources[index]
-    eventParts[#eventParts + 1] = resource.definition.resourceKey
-    eventParts[#eventParts + 1] = resource.definition.adapter
-    eventParts[#eventParts + 1] = resource.config.visibilityMode
-    eventParts[#eventParts + 1] = tostring(resource.config.cues.buffGlowSpellID)
+    local bar = Secondary.GetBar(resource.key)
+    resource.bar = bar
+    if AttachResource(bar, resource, forceBuild) then
+      layoutChanged = true
+    end
+
+    local active = Secondary.IsResourceActive(resource)
+    local running = Secondary.IsResourceVisible(resource)
+    if bar.active ~= active or not bar.running and running then
+      layoutChanged = true
+    end
+    bar.active = active
+    bar.running = running or nil
+    usesCustom = usesCustom or running
   end
 
-  local eventKey = table.concat(eventParts, "|")
-  if self._puiSecondaryEventKey ~= eventKey then
-    self._puiSecondaryEventKey = eventKey
-    self:RegisterSecondaryEvents()
-  end
+  self.secondaryCustomEnabled = #resources > 0
+  self.secondaryUsesCustom = usesCustom
 
-  if stateChanged then
-    DeactivateSecondaryAdapters(self, oldResources)
-    StopSecondaryCues(self, oldResources)
-    self._puiSecColorDirty = true
-    self._puiSecInactiveAlpha = nil
-    self._puiSecondaryBuildKey = nil
-    self._puiSecondaryBuildPending = true
-  elseif visibilityChanged and not useCustom then
-    SuspendSecondaryAdapters(self)
-  end
-
-  self._puiSecondaryRuntimeResources = useCustom and resources or {}
-
-  local blizzardState = tostring(profile.primary.hideAlternateMana == true and 1 or 0)
-
-  if self._puiBlizzardSecondaryState ~= blizzardState then
-    self._puiBlizzardSecondaryState = blizzardState
+  local hideAlternateMana = self.db.profile.primary.hideAlternateMana == true
+  if self._puiBlizzardSecondaryState ~= hideAlternateMana then
+    self._puiBlizzardSecondaryState = hideAlternateMana
     self:SetBlizzardSecondaryShown(false)
   end
 
@@ -253,312 +212,163 @@ function M:RebuildSecondary(forceBuild)
     self:SetBlizzardRootGhosted(true)
   end
 
-  local structureReady = not useCustom or AreSecondaryStructuresReady(self)
-
-  if (stateChanged or visibilityChanged)
-    and (
-      not useCustom
-      or structureReady and self._puiSecondaryBuildPending ~= true
-      or not InCombatLockdown()
-    )
-  then
+  if layoutChanged then
     self:ApplyLayout()
   end
+  for index = 1, #resources do
+    local bar = resources[index].bar
+    if bar.running then
+      if not layoutChanged then
+        Secondary.LayoutBar(bar)
+      end
+      StartBar(bar)
+    end
+  end
+  self:PrepareHiddenBars()
 
-  if stateChanged and not forceBuild then
+  local eventKey = BuildEventKey(resources)
+  if self._puiSecondaryEventKey ~= eventKey then
+    self._puiSecondaryEventKey = eventKey
+    self:RegisterSecondaryEvents()
+  end
+
+  local moverKey = self:GetSecondaryMoverKey()
+  if self._puiSecondaryMoverKey ~= moverKey then
     self:AttachMover()
   end
-
-  if useCustom
-    and (self._puiSecondaryBuildPending == true or not structureReady)
-  then
-    structureReady = BuildSecondaryStructures(self)
-    self:RegisterSecondaryEvents()
-  end
-
-  if not structureReady then
-    SuspendSecondaryAdapters(self)
-    HideSecondaryResourceFrames(self)
-    return
-  end
-
-  if useCustom then
-    ConfigureSecondaryCues(self)
-  else
-    StopSecondaryCues(self, resources)
-  end
-
-  if not useCustom then
-    SuspendSecondaryAdapters(self)
-    HideSecondaryResourceFrames(self)
-    self._puiSecondaryBuildPending = nil
-    self._puiSecondaryAppearancePending = nil
-    self._puiSecondaryTextPending = nil
-    self:RegisterSecondaryEvents()
-    return
-  end
-
-  self:UpdateSecondary()
+  return layoutChanged
 end
 
 function M:RefreshSecondaryVisibility()
-  self._puiSecondaryVisibilityDirty = true
-  self:RebuildSecondary()
-  ns.PRDPreview.MarkDirty()
-end
-
-function M:RefreshSecondaryAppearance()
-  if self.secondaryUsesCustom ~= true or #((self.secondaryResources) or {}) == 0 then
-    return
-  end
-
-  self._puiSecondaryAppearancePending = nil
-  self._puiSecondaryBuildKey = nil
-
-  ForEachSecondaryAdapter(self, function(adapter)
-    adapter.Build(self)
-  end)
-
-  if not AreSecondaryStructuresReady(self) then
-    self._puiSecondaryAppearancePending = true
-    self._puiSecondaryBuildPending = true
-    self:RegisterSecondaryEvents()
-    SuspendSecondaryAdapters(self)
-    HideSecondaryResourceFrames(self)
-    return
-  end
-
-  self._puiSecondaryBuildPending = nil
-  self._puiSecondaryTextPending = nil
-  self._puiSecColorDirty = true
-  self._puiSecInactiveAlpha = nil
-  self._puiSecFontsDirty = true
-  ConfigureSecondaryCues(self)
-  self:ApplyLayout()
-  self:UpdateSecondary()
-  self:RegisterSecondaryEvents()
-end
-
-function M:RefreshSecondaryText()
-  if self.secondaryUsesCustom ~= true or #((self.secondaryResources) or {}) == 0 then
-    return
-  end
-
-  self._puiSecondaryTextPending = nil
-  self._puiSecFontsDirty = true
-  if self.secondaryBar then
-    Secondary.PrepareSecondaryText(self, self.secondaryBar)
-  end
-
-  ForEachSecondaryAdapter(self, function(adapter)
-    adapter.RefreshText(self)
-  end)
-
-  self:UpdateSecondary()
-  self:RegisterSecondaryEvents()
-end
-
-function M:UpdateSecondary()
-  if self.secondaryUsesCustom ~= true then
-    return
-  end
-
-  local adapter = self.secondaryAdapter
-
-  if self._puiSecColorDirty == true or self._puiSecColorR == nil then
-    Secondary.ResolveSecondaryColorConfig(self)
-  end
-
-  if self._puiSecInactiveAlpha == nil then
-    Secondary.GetInactiveAlpha(self)
-  end
-
-  local activeAdapters = self.secondaryAdapters
-  if activeAdapters then
-    for index = 1, #activeAdapters do
-      local activeAdapter = activeAdapters[index]
-      if activeAdapter.directUpdate == true then
-        activeAdapter.Update(self)
-      end
-    end
-  end
-
-  if not adapter or adapter.directUpdate == true or self.secondaryResources[1].visible ~= true then
-    return
-  end
-
-  local bar = self.secondaryBar
-  if not bar then
-    return
-  end
-
-  local text = Secondary.PrepareSecondaryText(self, bar)
-  adapter.Update(self, bar, text, "player")
-end
-
-do
-  local frame = CreateFrame("Frame")
-  frame._puiOwner = M
-  frame:SetScript("OnEvent", P:Def("SecondaryEvent.OnEvent", function(eventFrame, event, ...)
-    local currentOwner = eventFrame._puiOwner
-    if currentOwner._puiRuntimeStarted ~= true then
+  local resources = self.secondaryResources
+  for index = 1, #resources do
+    local resource = resources[index]
+    -- A resource has no bar yet while its settings change is waiting for the next refresh.
+    local running = resource.bar and resource.bar.running or false
+    if Secondary.IsResourceVisible(resource) ~= running then
+      self:RebuildSecondary()
       return
     end
+  end
+end
 
-    local visibilityEvent = event == "PLAYER_REGEN_DISABLED"
-      or event == "PLAYER_REGEN_ENABLED"
-      or event == "PLAYER_TARGET_CHANGED" and eventFrame._puiTracksTargetVisibility
-
-    if visibilityEvent then
-      currentOwner:RefreshSecondaryVisibility()
-      if event == "PLAYER_TARGET_CHANGED" then return end
+function M:RefreshSecondaryFonts()
+  for _, bar in pairs(Secondary.bars) do
+    if bar.cue then
+      bar.cue.styleKey = nil
     end
-
-    if event == "PLAYER_REGEN_ENABLED" then
-      if currentOwner._puiSecondaryBuildPending then
-        currentOwner:RebuildSecondary()
-      elseif currentOwner._puiSecondaryAppearancePending then
-        currentOwner:RefreshSecondaryAppearance()
-      elseif currentOwner._puiSecondaryTextPending then
-        currentOwner:RefreshSecondaryText()
-      end
-    elseif event == "ADDON_RESTRICTION_STATE_CHANGED"
-      and currentOwner._puiSecondaryCueStylePending
-    then
-      currentOwner._puiSecondaryCueStylePending = nil
-      ConfigureSecondaryCues(currentOwner)
-      currentOwner:RegisterSecondaryEvents()
+    if bar.running then
+      Secondary.RefreshBarText(bar)
+      Secondary.RefreshBuffCue(bar)
+      UpdateBar(bar)
+    else
+      -- The next start applies the current font.
+      bar.textKey = nil
     end
+  end
+end
 
-    local handler = currentOwner[event]
-    if handler then
-      handler(currentOwner, event, ...)
-      return
+local function RegisterBarEvent(bar, event, unit)
+  local bars = barsByEvent[event]
+  if not bars then
+    bars = {}
+    barsByEvent[event] = bars
+    if unit == true then
+      eventFrame:RegisterEvent(event)
+    else
+      eventFrame:RegisterUnitEvent(event, unit)
     end
-
-    local adapters = eventFrame._puiAdapterEvents
-      and eventFrame._puiAdapterEvents[event]
-    if not adapters then
-      return
-    end
-
-    for index = 1, #adapters do
-      local adapter = adapters[index]
-      if adapter.OnEvent then
-        adapter.OnEvent(currentOwner, event, ...)
-      end
-    end
-  end, nil, nil, false))
-  M._puiSecondaryEventFrame = frame
+  end
+  bars[#bars + 1] = bar
 end
 
 function M:RegisterSecondaryEvents()
-  local frame = self._puiSecondaryEventFrame
-  frame:UnregisterAllEvents()
-  frame._puiAdapterEvents = nil
-  frame._puiTracksTargetVisibility = nil
+  eventFrame:UnregisterAllEvents()
+  barsByEvent = {}
 
-  local hasBuffCue = false
-  for _, resource in ipairs(self.secondaryResources or {}) do
-    if resource.definition.isAlternatePower ~= true then
-      RegisterVisibilityEvents(frame, resource.config.visibilityMode)
+  local tracksCombat, tracksTarget, tracksRestrictions
+  local resources = self.secondaryResources
+  for index = 1, #resources do
+    local bar = resources[index].bar
+    if not bar.definition.isAlternatePower then
+      local mode = bar.config.visibilityMode
+      tracksCombat = tracksCombat or mode == "COMBAT" or mode == "COMBAT_OR_TARGET"
+      tracksTarget = tracksTarget or mode == "TARGET" or mode == "COMBAT_OR_TARGET"
     end
-    if not hasBuffCue and resource.visible and ResourceHasBuffCue(resource.config) then
-      hasBuffCue = true
+    if bar.running then
+      tracksRestrictions = tracksRestrictions or bar.config.cues.buffGlowSpellID > 0
+      for event, unit in pairs(GetAdapterEvents(bar)) do
+        RegisterBarEvent(bar, event, unit)
+      end
     end
   end
 
-  if self._puiSecondaryBuildPending
-    or self._puiSecondaryAppearancePending
-    or self._puiSecondaryTextPending
-  then
-    frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+  eventFrame.tracksCombat = tracksCombat
+  eventFrame.tracksTarget = tracksTarget
+  if tracksCombat then
+    eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
+    eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
   end
-
-  if self._puiSecondaryCueStylePending or hasBuffCue then
-    frame:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
+  if tracksTarget then
+    eventFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
   end
-
-  if self.secondaryUsesCustom == true then
-    ForEachSecondaryAdapter(self, function(adapter)
-      RegisterAdapterEvents(frame, adapter, self)
-    end)
+  if tracksRestrictions or tracksCombat or tracksTarget then
+    eventFrame:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
   end
-
-  self._puiSecondaryEventsRegistered = true
 end
 
-function M:UnregisterSecondaryEvents()
-  local frame = self._puiSecondaryEventFrame
-  if frame then
-    frame:UnregisterAllEvents()
-    frame._puiAdapterEvents = nil
+eventFrame:SetScript("OnEvent", P:Def("SecondaryEvent.OnEvent", function(frame, event, ...)
+  if frame.tracksCombat and (event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED")
+    or frame.tracksTarget and event == "PLAYER_TARGET_CHANGED"
+  then
+    M:RefreshSecondaryVisibility()
+  elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
+    for _, bar in pairs(Secondary.bars) do
+      if bar.running and bar.cue and bar.cue.stylePending then
+        Secondary.RefreshBuffCue(bar)
+      end
+    end
+    if frame.tracksCombat or frame.tracksTarget then
+      M:PrepareHiddenBars()
+    end
   end
 
+  local bars = barsByEvent[event]
+  if bars then
+    for index = 1, #bars do
+      if bars[index].running then
+        bars[index].adapter.OnEvent(bars[index], event, ...)
+      end
+    end
+  end
+end, nil, nil, false))
+
+function M:UnregisterSecondaryEvents()
+  eventFrame:UnregisterAllEvents()
+  barsByEvent = {}
   self.secondaryUsesCustom = false
   self._puiSecondaryEventKey = nil
   self._puiBlizzardSecondaryState = nil
   self._puiBlizzardRootGhosted = nil
-  self._puiSecondaryEventsRegistered = false
 end
 
-function M:CompleteSecondaryShutdown()
-  if self._puiRuntimeStarted == true then
-    return true
+function M:StopSecondaryBars()
+  for _, bar in pairs(Secondary.bars) do
+    StopBar(bar)
   end
-
-  self._puiSecondaryCueStylePending = nil
-  self._puiSecondaryAppearancePending = nil
-  self._puiSecondaryTextPending = nil
-
-  local resources = self._puiSecondaryRuntimeResources or {}
-  DeactivateSecondaryAdapters(self, resources)
-  StopSecondaryCues(self, resources)
-  HideSecondaryResourceFrames(self)
-  self._puiSecondaryRuntimeResources = nil
-
-  return true
 end
 
-BuildStateKey = P:Def("BuildStateKey", BuildStateKey)
-ResourceHasBuffCue = P:Def("ResourceHasBuffCue", ResourceHasBuffCue)
-ForEachResourceAdapter = P:Def("ForEachResourceAdapter", ForEachResourceAdapter)
-ForEachSecondaryAdapter = P:Def("ForEachSecondaryAdapter", ForEachSecondaryAdapter)
-HideSecondaryResourceFrames = P:Def("HideSecondaryResourceFrames", HideSecondaryResourceFrames)
-StopSecondaryCues = P:Def("StopSecondaryCues", StopSecondaryCues)
-ConfigureSecondaryCues = P:Def(
-  "ConfigureSecondaryCues",
-  ConfigureSecondaryCues
-)
-AreSecondaryStructuresReady = P:Def(
-  "AreSecondaryStructuresReady",
-  AreSecondaryStructuresReady
-)
-SuspendSecondaryAdapters = P:Def(
-  "SuspendSecondaryAdapters",
-  SuspendSecondaryAdapters
-)
-DeactivateSecondaryAdapters = P:Def(
-  "DeactivateSecondaryAdapters",
-  DeactivateSecondaryAdapters
-)
-BuildSecondaryStructures = P:Def(
-  "BuildSecondaryStructures",
-  BuildSecondaryStructures
-)
-RegisterAdapterEvents = P:Def("RegisterAdapterEvents", RegisterAdapterEvents)
-RegisterVisibilityEvents = P:Def("RegisterVisibilityEvents", RegisterVisibilityEvents)
+StopBar = P:Def("StopBar", StopBar)
+AttachResource = P:Def("AttachResource", AttachResource)
+StartBar = P:Def("StartBar", StartBar)
+UpdateBar = P:Def("UpdateBar", UpdateBar)
+PrepareHiddenBar = P:Def("PrepareHiddenBar", PrepareHiddenBar)
+BuildEventKey = P:Def("BuildEventKey", BuildEventKey)
+Secondary.SetBarActive = P:Def("SetBarActive", Secondary.SetBarActive)
+M.PrepareHiddenBars = P:Def("PrepareHiddenBars", M.PrepareHiddenBars)
 M.RebuildSecondary = P:Def("RebuildSecondary", M.RebuildSecondary)
 M.RefreshSecondaryVisibility = P:Def("RefreshSecondaryVisibility", M.RefreshSecondaryVisibility)
-M.RefreshSecondaryAppearance = P:Def(
-  "RefreshSecondaryAppearance",
-  M.RefreshSecondaryAppearance
-)
-M.RefreshSecondaryText = P:Def(
-  "RefreshSecondaryText",
-  M.RefreshSecondaryText
-)
-M.UpdateSecondary = P:Def("UpdateSecondary", M.UpdateSecondary)
+M.RefreshSecondaryFonts = P:Def("RefreshSecondaryFonts", M.RefreshSecondaryFonts)
 M.RegisterSecondaryEvents = P:Def("RegisterSecondaryEvents", M.RegisterSecondaryEvents)
 M.UnregisterSecondaryEvents = P:Def("UnregisterSecondaryEvents", M.UnregisterSecondaryEvents)
-M.CompleteSecondaryShutdown = P:Def("CompleteSecondaryShutdown", M.CompleteSecondaryShutdown)
+M.StopSecondaryBars = P:Def("StopSecondaryBars", M.StopSecondaryBars)

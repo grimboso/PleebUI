@@ -4,6 +4,7 @@ pleebug:RegisterAddon(addonName, "Resource Display", {
   PUI_PRD = "Resource Display Core",
   PUI_PRD_Primary = "Primary Bars",
   PUI_PRD_Secondary_Registry = "Resource Definitions",
+  PUI_PRD_Secondary_Drawing = "Resource Drawing",
   PUI_PRD_Secondary = "Secondary Resource Frames",
   PUI_PRD_Secondary_Power = "Class Power",
   PUI_PRD_Secondary_AuraStacks = "Aura Stacks",

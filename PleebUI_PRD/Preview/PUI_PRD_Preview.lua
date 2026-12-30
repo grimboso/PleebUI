@@ -4,6 +4,7 @@ local Presentation = ns.Presentation
 local Theme = ns.Theme
 local AuraWidget = ns.AuraWidget
 local Glow = ns.Glow
+local Secondary = ns.PRDSecondary
 local P = ns.Pleebug:DropIn({})
 local Config = ns.PRDConfig
 local PLAYER_CLASS = Config.PLAYER_CLASS
@@ -32,19 +33,9 @@ local pairs = pairs
 local unpack = unpack
 
 local PRD_PREVIEW_DETACHED_GAP = 12
-local PRD_PREVIEW_SEGMENT_GAP = 0
 
 local Clamp = ns.Util.Clamp
 local UnpackColor = ns.Util.UnpackColor
-
-local function PRDPreview_SetTexture(statusBar, textureKey)
-  statusBar:SetStatusBarTexture(ns.BarWidget.ResolveStatusBarTexture(textureKey))
-
-  local texture = statusBar:GetStatusBarTexture()
-  texture:SetHorizTile(false)
-  texture:SetVertTile(false)
-  texture:SetTexCoord(0, 1, 0, 1)
-end
 
 local function PRDPreview_ResolveClassColor()
   local color = RAID_CLASS_COLORS[PLAYER_CLASS]
@@ -75,20 +66,6 @@ local function PRDPreview_ResolveNativeColor(role, config)
 
   local _, token = UnitPowerType("player")
   return UnpackColor(PowerBarColor[token])
-end
-
-local function PRDPreview_ResolveResourceColor(config, definition)
-  if config.useCustomColor == true then
-    return UnpackColor(config.customColor)
-  elseif config.useClassColor == true then
-    return PRDPreview_ResolveClassColor()
-  elseif config.useBlizzardPowerColor == true and definition.defaultColorBySpec then
-    return unpack(config.defaultColor)
-  elseif config.useBlizzardPowerColor == true then
-    return UnpackColor(PowerBarColor[definition.colorToken or definition.token], config.defaultColor)
-  end
-
-  return 1, 1, 1, 1
 end
 
 local function PRDPreview_ConfigureStackColorSegments(bar, maximum, config)
@@ -428,143 +405,31 @@ end
 
 local function PRDPreview_CreateBar(parent)
   local bar = Presentation.Create("PRDBar", parent)
+  bar.segments = {}
+  bar.content = CreateFrame("Frame", nil, bar.frame)
+  bar.content:SetAllPoints(bar.status)
+  bar.content:SetFrameLevel(bar.frame:GetFrameLevel() + 3)
   bar.interactions = PRDPreview_CreateBarInteractions(bar)
   bar.orderDown = PRDPreview_CreateOrderButton(bar, "Down", "RIGHT", "LEFT", -6)
   bar.orderUp = PRDPreview_CreateOrderButton(bar, "Up", "LEFT", "RIGHT", 6)
   return bar
 end
 
-local function PRDPreview_EnsurePrimaryTick(bar, index)
-  bar.__puiPrimaryTickTextures = bar.__puiPrimaryTickTextures or {}
-
-  local tick = bar.__puiPrimaryTickTextures[index]
-  if not tick then
-    tick = bar.status:CreateTexture(nil, "ARTWORK", nil, 7)
-    bar.__puiPrimaryTickTextures[index] = tick
-  end
-
-  return tick
-end
-
-local function PRDPreview_HidePrimaryTicks(bar, keepCount)
-  local ticks = bar.__puiPrimaryTickTextures
-  if not ticks then
-    return
-  end
-
-  for index = keepCount + 1, #ticks do
-    ticks[index]:Hide()
-  end
-end
-
 local function PRDPreview_LayoutPrimaryTicks(bar, config, maximum)
-  if not config or config.enabled ~= true or not maximum or maximum <= 0 then
-    PRDPreview_HidePrimaryTicks(bar, 0)
-    return
+  if not bar.__puiPrimaryTicks then
+    local overlay = CreateFrame("Frame", nil, bar.frame)
+    overlay:SetAllPoints(bar.status)
+    overlay:SetFrameLevel(bar.frame:GetFrameLevel() + 10)
+    bar.__puiPrimaryTicks = { overlay = overlay, textures = {} }
   end
-
-  local width = bar.status:GetWidth()
-  local autoHeight = math_max(1, bar.status:GetHeight())
-  if width <= 0 then
-    PRDPreview_HidePrimaryTicks(bar, 0)
-    return
-  end
-
-  local shown = 0
-  for index = 1, #config.entries do
-    local entry = config.entries[index]
-    local value = entry.value
-
-    if value and value >= 0 and value <= maximum then
-      shown = shown + 1
-
-      local tick = PRDPreview_EnsurePrimaryTick(bar, shown)
-      local tickWidth = Clamp(entry.width or 2, 1, 50)
-      local configuredHeight = entry.height or 0
-      local tickHeight = configuredHeight <= 0
-        and autoHeight
-        or Clamp(configuredHeight, 1, 50)
-
-      tick:ClearAllPoints()
-      tick:SetSize(tickWidth, tickHeight)
-      tick:SetPoint(
-        "CENTER",
-        bar.status,
-        "LEFT",
-        width * (value / maximum),
-        0
-      )
-      tick:SetColorTexture(UnpackColor(entry.color))
-      tick:Show()
-    end
-  end
-
-  PRDPreview_HidePrimaryTicks(bar, shown)
-end
-
-local function PRDPreview_EnsureSegment(bar, index)
-  local segment = bar.segments[index]
-  if segment then
-    return segment
-  end
-
-  local frame = CreateFrame("Frame", nil, bar.frame)
-  frame:SetFrameLevel(bar.frame:GetFrameLevel() + 3)
-
-  local background = frame:CreateTexture(nil, "BACKGROUND")
-  background:SetAllPoints(frame)
-
-  local fill = CreateFrame("StatusBar", nil, frame)
-  fill:SetAllPoints(frame)
-  fill:SetMinMaxValues(0, 1)
-  fill:SetValue(0)
-  fill:SetFrameLevel(frame:GetFrameLevel() + 1)
-
-  local text = fill:CreateFontString(nil, "OVERLAY")
-  text:SetPoint("CENTER")
-  text:SetJustifyH("CENTER")
-  text:Hide()
-
-  local glow = fill:CreateTexture(nil, "OVERLAY")
-  glow:SetAllPoints(fill)
-  glow:SetBlendMode("ADD")
-  glow:SetAlpha(0)
-
-  segment = {
-    glow = glow,
-    frame = frame,
-    background = background,
-    fill = fill,
-    text = text,
-  }
-
-  bar.segments[index] = segment
-
-  return segment
-end
-
-local function PRDPreview_HideSegments(bar, keepCount)
-  for index = keepCount + 1, #bar.segments do
-    bar.segments[index].frame:Hide()
-  end
-end
-
-local function PRDPreview_EnsureDivider(bar, index)
-  local divider = bar.dividers[index]
-  if divider then
-    return divider
-  end
-
-  divider = bar.frame:CreateTexture(nil, "OVERLAY", nil, 7)
-  bar.dividers[index] = divider
-
-  return divider
-end
-
-local function PRDPreview_HideDividers(bar, keepCount)
-  for index = keepCount + 1, #bar.dividers do
-    bar.dividers[index]:Hide()
-  end
+  ns.Modules.PRD.LayoutPrimaryTicks(
+    bar.__puiPrimaryTicks.overlay,
+    bar.__puiPrimaryTicks.textures,
+    config,
+    maximum,
+    bar.status:GetWidth(),
+    math_max(1, bar.status:GetHeight())
+  )
 end
 
 local function PRDPreview_ApplyBarStyle(
@@ -587,134 +452,10 @@ local function PRDPreview_ApplyBarStyle(
   })
 end
 
-local function PRDPreview_LayoutDividers(bar, maximum, config)
-  if config.showDividers == false or maximum <= 1 then
-    PRDPreview_HideDividers(bar, 0)
-    return
-  end
-
-  local dividerSize = Clamp(
-    config.dividerSize,
-    1,
-    6
-  )
-  local width = bar.status:GetWidth()
-
-  if width <= 0 then
-    return
-  end
-
-  local tickValues = ns.PRDSecondary.GetResourceTickValues(config, maximum)
-  if not tickValues then
-    PRDPreview_HideDividers(bar, 0)
-    return
-  end
-  local count = #tickValues
-
-  for index = 1, count do
-    local divider = PRDPreview_EnsureDivider(bar, index)
-    local x = width * tickValues[index] / maximum - dividerSize * 0.5
-
-    divider:ClearAllPoints()
-    divider:SetPoint(
-      "TOPLEFT",
-      bar.status,
-      "TOPLEFT",
-      x,
-      0
-    )
-    divider:SetPoint(
-      "BOTTOMLEFT",
-      bar.status,
-      "BOTTOMLEFT",
-      x,
-      0
-    )
-    divider:SetWidth(dividerSize)
-    divider:SetColorTexture(unpack(config.dividerColor))
-    divider:Show()
-  end
-
-  PRDPreview_HideDividers(bar, count)
-end
-
-local function PRDPreview_LayoutSegments(
-  bar,
-  maximum,
-  config,
-  textureKey,
-  color
-)
-  if maximum <= 0 then
-    PRDPreview_HideSegments(bar, 0)
-    return
-  end
-
-  local gap = maximum > 1 and (config.resourceKey == "RUNES" and 2
-    or config.behavior.fiveBarStyle and config.showDividers and ns.PRDSecondary.GetSecondaryDividerSize(config)
-    or PRD_PREVIEW_SEGMENT_GAP) or 0
-  local width = bar.status:GetWidth()
-  local height = bar.status:GetHeight()
-
-  if width <= 0 or height <= 0 then
-    return
-  end
-
-  local segmentWidth = (
-    width - gap * (maximum - 1)
-  ) / maximum
-
-  local inactiveAlpha = Clamp(
-    config.inactiveAlpha,
-    0,
-    1
-  )
-
-  for index = 1, maximum do
-    local segment = PRDPreview_EnsureSegment(bar, index)
-
-    segment.frame:ClearAllPoints()
-    segment.frame:SetPoint(
-      "TOPLEFT",
-      bar.status,
-      "TOPLEFT",
-      (index - 1) * (segmentWidth + gap),
-      0
-    )
-    segment.frame:SetSize(segmentWidth, height)
-
-    if config.resourceKey == "RUNES" then
-      segment.background:SetColorTexture(unpack(config.style.bgColor))
-    else
-      segment.background:SetTexture(ns.BarWidget.ResolveStatusBarTexture(textureKey))
-      segment.background:SetVertexColor(color[1], color[2], color[3], color[4])
-    end
-    segment.background:SetAlpha(inactiveAlpha)
-    segment.background:SetShown(config.resourceKey ~= "ESSENCE")
-
-    PRDPreview_SetTexture(segment.fill, textureKey)
-    segment.fill:SetStatusBarColor(
-      color[1],
-      color[2],
-      color[3],
-      color[4]
-    )
-
-    segment.glow:SetTexture(ns.BarWidget.ResolveStatusBarTexture(textureKey))
-    segment.__puiWasFull = nil
-    segment.__puiReadyTime = nil
-    ns.PRDSecondary.ApplyResourceFont(segment.text, config)
-
-    segment.frame:Show()
-  end
-
-  PRDPreview_HideSegments(bar, maximum)
+local function PRDPreview_LayoutSegments(bar, count, config)
+  Secondary.PrepareSegments(bar.segments, count, bar.content, config)
+  Secondary.LayoutSegments(bar.segments, count, bar.content, Secondary.GetSegmentGap(config))
   bar.status:SetAlpha(0)
-end
-
-local function PRDPreview_SetContinuousMode(bar)
-  bar.status:SetAlpha(1)
-  PRDPreview_HideSegments(bar, 0)
 end
 
 local function PRDPreview_FormatPercent(fraction)
@@ -811,163 +552,100 @@ local function PRDPreview_UpdateSecondaryText(
   maximum,
   config
 )
-  local text = config.text
-  local mode = text.mode
-  if config.resourceKey ~= "IGNORE_PAIN" and bar.__puiPreviewDefinition.adapter == "AURA_STACKS" and (mode == "PCT" or mode == "CURP") then
-    mode = "CUR"
-  end
-  local show = text.showNumber ~= false and mode ~= "HIDE"
-  local value = ""
-  local percentage = maximum > 0
-    and current / maximum
-    or 0
+  local adapter = bar.__puiPreviewDefinition.adapter
+  local value
 
-  if ns.PRDSecondary.ShouldShowApplicationCountdown(config) then
-    local applications = math_floor(current + 0.5)
-    local remaining
-
-    if bar.__puiApplicationCountdownReady == true then
-      remaining = 0
-    else
-      remaining = math_max(
-        0,
-        config.applicationCountdownMax - applications
-      )
+  if Secondary.ShouldShowApplicationCountdown(config) then
+    local remaining = bar.__puiApplicationCountdownReady and 0
+      or math_max(0, config.applicationCountdownMax - math_floor(current + 0.5))
+    value = Secondary.FormatApplicationCountdown(config, remaining)
+  elseif adapter ~= "POWER_SECRET"
+    and adapter ~= "SPELL_COUNT"
+    and (adapter ~= "RUNES" or config.behavior.simpleRunes)
+  then
+    value = Secondary.FormatResourceText(
+      config,
+      current,
+      maximum,
+      math_floor(current + 0.5),
+      math_floor(maximum + 0.5)
+    )
+    if value and adapter == "STAGGER" and config.behavior.showSeverityLabel then
+      value = Secondary.GetStaggerSeverity(config.behavior, current / maximum * 100).label .. "  " .. value
     end
-
-    value = ns.PRDSecondary.FormatApplicationCountdown(config, remaining)
-  elseif mode == "BOTH" then
-    value =
-      PRDPreview_FormatWhole(current)
-      .. " / "
-      .. PRDPreview_FormatWhole(maximum)
-  elseif mode == "CURP" then
-    value =
-      PRDPreview_FormatWhole(current)
-      .. " / "
-      .. PRDPreview_FormatPercent(percentage)
-  elseif mode == "PCT" then
-    value = PRDPreview_FormatPercent(percentage)
-  else
-    value = PRDPreview_FormatWhole(current)
   end
 
   bar.leftText:Hide()
   bar.rightText:Hide()
-  if bar.__puiPreviewDefinition.adapter == "STAGGER" and config.behavior.showSeverityLabel == true then
-    local behavior = config.behavior
-    local percentage = current / maximum * 100
-    local label = percentage >= behavior.redThreshold and "HIGH"
-      or percentage >= behavior.yellowThreshold and "MED" or "LOW"
-    value = label .. "  " .. value
-  end
-  if bar.__puiPreviewDefinition.adapter == "POWER_SECRET"
-    or bar.__puiPreviewDefinition.adapter == "RUNES" and config.behavior.simpleRunes ~= true
-    or bar.__puiPreviewDefinition.adapter == "SPELL_COUNT"
-  then
-    show = false
-  end
-  bar.centerText:SetText(value)
-  bar.centerText:SetShown(show)
+  bar.centerText:SetText(value or "")
+  bar.centerText:SetShown(value ~= nil)
   PRDPreview_SetTextInteractionVisibility(bar)
 end
 
-local function PRDPreview_ApplySegmentValues(
-  bar,
-  values,
-  maximum,
-  config,
-  color,
-  now
-)
-  local current = 0
-
-  for index = 1, maximum do
-    local segment = bar.segments[index]
-    local value = Clamp(
-      values[index] or 0,
-      0,
-      1
-    )
-
-    local behavior = config.behavior
-    local timed = config.resourceKey == "RUNES" or config.resourceKey == "ESSENCE"
-    if config.resourceKey == "RUNES" and behavior.simpleRunes then
-      value = value >= 1 and 1 or 0
-    end
-    current = current + (timed and (value >= 1 and 1 or 0) or value)
-
-    segment.fill:SetMinMaxValues(0, 1)
-    segment.fill:SetValue(value)
-    segment.fill:SetAlpha(1)
-    local inactiveAlpha = Clamp(config.inactiveAlpha, 0, 1)
-    local fullAlpha = config.resourceKey == "RUNES"
-      or config.resourceKey == "ESSENCE" and behavior.completionAnimation == "FADE"
-      or value > 0
-    segment.frame:SetAlpha(fullAlpha and 1 or inactiveAlpha)
-    local direction = timed and behavior.rechargeDirection or "LTR"
-    segment.fill:SetOrientation((direction == "TTB" or direction == "BTT") and "VERTICAL" or "HORIZONTAL")
-    local reverse = direction == "RTL" or direction == "BTT"
-    if config.resourceKey == "RUNES" then
-      reverse = direction == "RTL" or direction == "TTB"
-    end
-    segment.fill:SetReverseFill(reverse)
-    local full = value >= 1
-    local readyGlow = timed and behavior.showReadyGlow ~= false and behavior.simpleRunes ~= true
-    local completionGlow = timed and (config.resourceKey == "ESSENCE" or readyGlow)
-    local pulse = completionGlow and full and segment.__puiWasFull == false
-    if pulse then
-      segment.__puiReadyTime = now
-    end
-    segment.__puiWasFull = full
-    local duration = config.resourceKey == "ESSENCE" and 0.25
-      or behavior.completionAnimation == "PULSE" and 0.25 or 0.45
-    local strength = behavior.completionAnimation == "PULSE" and 0.80 or 0.45
-    local base = readyGlow and full and config.resourceKey == "ESSENCE" and 0.25 or 0
-    local age = now - (segment.__puiReadyTime or -10)
-    segment.glow:SetAlpha(math_min(1, base + (completionGlow and full and age < duration and strength * (1 - age / duration) or 0)))
-
-    if timed
-      and behavior.simpleRunes ~= true
-      and behavior.showRechargeTime ~= false
-      and (value > 0
-        or config.resourceKey == "RUNES"
-          and behavior.showQueuedRuneTime == true
-          and (values[index] or 0) < 0)
-      and value < 1
-    then
-      segment.text:SetText(
-        tostring(
-          math_max(
-            1,
-            math_floor((1 - (values[index] or 0)) * (config.resourceKey == "RUNES" and 3.2 or 4) + 0.5)
-          )
-        )
-      )
-      segment.text:Show()
-    else
-      segment.text:SetText("")
-      segment.text:Hide()
+-- Runes and Essence: a segment below 1 recharges, a rune below 0 waits for its turn.
+local function PRDPreview_ApplyTimedSegment(segment, value, config, isEssence)
+  local behavior = config.behavior
+  local simple = behavior.simpleRunes
+  local ready = value >= 1
+  local state = ready and "READY" or "CHARGING"
+  if segment.state ~= state then
+    local wasDrawn = segment.state ~= nil
+    segment.state = state
+    Secondary.SetSegmentGlow(segment, ready and isEssence and behavior.showReadyGlow and 0.25 or 0)
+    if ready and wasDrawn and (isEssence or behavior.showReadyGlow and not simple) then
+      Secondary.PlaySegmentGlow(segment, config)
     end
   end
 
-  ns.PRDSecondary.UpdateResourceThresholdCue(bar.frame, config, current)
-  local r, g, b, a = ns.PRDSecondary.ResolveResourceCueColor(config, current, unpack(color))
+  local showsTime = behavior.showRechargeTime and not simple and not ready
+    and (value > 0 or value < 0 and behavior.showQueuedRuneTime)
+  segment.timeText:SetShown(showsTime)
+  if showsTime then
+    local duration = isEssence and 4 or 3.2
+    segment.timeText:SetText(math_max(1, math_floor((1 - value) * duration + 0.5)))
+  end
+  Secondary.SetSegmentValue(segment, ready and 1 or simple and 0 or math_max(0, value))
+end
+
+local function PRDPreview_ApplySegmentValues(bar, values, maximum, config)
+  local adapter = bar.__puiPreviewDefinition.adapter
+  local isRunes, isEssence = adapter == "RUNES", adapter == "ESSENCE"
+  local behavior = config.behavior
+  local current = 0
   for index = 1, maximum do
-    local sr, sg, sb, sa = r, g, b, a
-    local value = values[index] or 0
-    if config.resourceKey == "RUNES" and value < 1 and config.behavior.customRechargeColor then
-      sr, sg, sb, sa = unpack(config.behavior.rechargeColor)
-    elseif config.behavior.darkenPartial and value > 0 and value < 1 then
-      sr, sg, sb = r * 0.75, g * 0.75, b * 0.75
+    local value = values[index]
+    current = current + (config.timedSegments and (value >= 1 and 1 or 0) or value)
+  end
+
+  local color = bar.__puiPreviewColor
+  local r, g, b, a = Secondary.ResolveResourceCueColor(config, current, unpack(color))
+  Secondary.UpdateResourceThresholdCue(bar.frame, config, current)
+  for index = 1, maximum do
+    local segment, value = bar.segments[index], values[index]
+    local filled = value > 0
+    local alpha = (filled or isRunes or isEssence and behavior.completionAnimation == "FADE")
+      and 1 or config.inactiveAlpha
+
+    if behavior.colorChargedPoints and index == math_min(3, maximum) then
+      Secondary.SetBarColor(segment, unpack(behavior.chargedColor))
+      alpha = filled and 1 or 0.5
+      value = filled and value or 1
+    elseif isRunes and value < 1 and behavior.customRechargeColor then
+      Secondary.SetBarColor(segment, unpack(behavior.rechargeColor))
+    elseif not isRunes and behavior.darkenPartial and filled and value < 1 then
+      local partialR, partialG, partialB = Secondary.ShadePartial(r, g, b)
+      Secondary.SetBarColor(segment, partialR, partialG, partialB, a)
+    else
+      Secondary.SetBarColor(segment, r, g, b, a)
     end
-    if config.behavior.colorChargedPoints and index == math_min(3, maximum) then
-      sr, sg, sb, sa = unpack(config.behavior.chargedColor)
-      bar.segments[index].fill:SetValue(1)
-      bar.segments[index].frame:SetAlpha(value > 0 and 1 or 0.5)
+
+    Secondary.SetSegmentAlpha(segment, alpha)
+    if config.timedSegments then
+      Secondary.SetSegmentGlowColor(segment, r, g, b)
+      PRDPreview_ApplyTimedSegment(segment, value, config, isEssence)
+    else
+      Secondary.SetSegmentValue(segment, value)
     end
-    bar.segments[index].fill:SetStatusBarColor(sr, sg, sb, sa)
-    bar.segments[index].glow:SetVertexColor(r, g, b, 1)
   end
 
   return current
@@ -1089,7 +767,7 @@ local function PRDPreview_LayoutTimer(bar, config)
   timer:SetHeight(config.timerHeight)
   timer.background:SetColorTexture(unpack(config.style.bgColor))
 
-  local inset = ns.PRDSecondary.GetBorderThicknessForHeight(behavior.timerBorderSize, config.timerHeight)
+  local inset = Secondary.GetBorderThickness(behavior.timerBorderSize, config.timerHeight)
   timer.inset = inset
   timer.fill:ClearAllPoints()
   timer.fill:SetPoint("TOPLEFT", timer, "TOPLEFT", inset, -inset)
@@ -1104,8 +782,8 @@ local function PRDPreview_LayoutTimer(bar, config)
   timer.base:SetTexture(texture)
   timer.base:SetVertexColor(r, g, b, a * 0.25)
   timer.textHolder:SetFrameLevel(bar.frame:GetFrameLevel() + 30)
-  ns.PRDSecondary.AnchorTimerText(timer.text, timer, behavior.timerTextPosition)
-  ns.PRDSecondary.ApplyResourceFont(timer.text, config.timerText)
+  Secondary.AnchorTimerText(timer.text, timer, behavior.timerTextPosition)
+  Secondary.ApplyResourceFont(timer.text, config.timerText)
   timer.text:SetShown(behavior.showTimerText)
   ns.Modules.PRD:ApplyBarBorder(timer, inset, behavior.timerBorderColor)
   timer:Show()
@@ -1158,154 +836,76 @@ local function PRDPreview_UpdateSecondaryBar(
   sample
 )
   local adapter = definition.adapter
-  local color = {
-    PRDPreview_ResolveResourceColor(
-      config,
-      definition
-    ),
-  }
   local values = bar.__puiPreviewValues or {}
-
   bar.__puiPreviewValues = values
   bar.__puiApplicationCountdownReady = nil
 
   local current
 
-  if config.behavior.fiveBarStyle then
-    current = math_floor((sample or PRDPreview_Triangle(now, 7)) * maximum)
-    for index = 1, 5 do values[index] = index <= current and 1 or 0 end
-    PRDPreview_ApplySegmentValues(bar, values, 5, config, color, now)
-    for index = 1, math_min(5, math_max(0, current - 5)) do
-      bar.segments[index].fill:SetStatusBarColor(unpack(config.behavior.overflowColor))
-    end
-  elseif adapter == "RUNES" then
-    PRDPreview_BuildRuneValues(
-      now,
-      maximum,
-      values
-    )
-
-    if sample ~= nil then
-      for index = 1, maximum do
-        values[index] = index <= math_floor(sample * maximum) and 1 or 0
+  if bar.__puiPreviewSegmented then
+    if config.behavior.fiveBarStyle then
+      current = math_floor((sample or PRDPreview_Triangle(now, 7)) * maximum)
+      for index = 1, 5 do
+        values[index] = index <= current and 1 or 0
       end
-    end
-    current = PRDPreview_ApplySegmentValues(
-      bar,
-      values,
-      maximum,
-      config,
-      color,
-      now
-    )
-  elseif adapter == "ESSENCE" then
-    PRDPreview_BuildEssenceValues(
-      now,
-      maximum,
-      values
-    )
-
-    if sample ~= nil then
-      for index = 1, maximum do
-        values[index] = index <= math_floor(sample * maximum) and 1 or 0
+      PRDPreview_ApplySegmentValues(bar, values, 5, config)
+      for index = 1, math_min(5, current - 5) do
+        Secondary.SetBarColor(bar.segments[index], unpack(config.behavior.overflowColor))
       end
-    end
-    current = PRDPreview_ApplySegmentValues(
-      bar,
-      values,
-      maximum,
-      config,
-      color,
-      now
-    )
-  elseif config.perSegment == true
-    and definition.forceContinuous ~= true
-    and adapter ~= "AURA_STACKS"
-  then
-    local fraction = sample or PRDPreview_Triangle(now, 7)
-    local exact = fraction * maximum
-
-    for index = 1, maximum do
-      values[index] = Clamp(
-        exact - (index - 1),
-        0,
-        1
-      )
-    end
-
-    if sample ~= nil then
-      for index = 1, maximum do
-        values[index] = index <= math_floor(sample * maximum) and 1 or 0
+    else
+      if sample then
+        for index = 1, maximum do
+          values[index] = index <= math_floor(sample * maximum) and 1 or 0
+        end
+      elseif adapter == "RUNES" then
+        PRDPreview_BuildRuneValues(now, maximum, values)
+      elseif adapter == "ESSENCE" then
+        PRDPreview_BuildEssenceValues(now, maximum, values)
+      else
+        local exact = PRDPreview_Triangle(now, 7) * maximum
+        for index = 1, maximum do
+          values[index] = Clamp(exact - (index - 1), 0, 1)
+        end
       end
+      current = PRDPreview_ApplySegmentValues(bar, values, maximum, config)
     end
-    current = PRDPreview_ApplySegmentValues(
-      bar,
-      values,
-      maximum,
-      config,
-      color,
-      now
-    )
   else
     if adapter == "AURA_STACKS" then
       local cycle = now % 9
-      local countdownReady = ns.PRDSecondary.ShouldShowApplicationCountdown(config)
-        and cycle < 1
-
-      bar.__puiApplicationCountdownReady = countdownReady
-
-      if cycle < 1 then
-        current = countdownReady and 0 or maximum
+      local countdown = Secondary.ShouldShowApplicationCountdown(config)
+      if sample then
+        current = math_floor(sample * maximum)
+        bar.__puiApplicationCountdownReady = countdown and sample == 1
+      elseif cycle < 1 then
+        current = countdown and 0 or maximum
+        bar.__puiApplicationCountdownReady = countdown
       else
-        local fraction = 1 - Clamp(
-          (cycle - 1) / 7,
-          0,
-          1
-        )
-
-        current = math_floor(fraction * maximum + 0.5)
+        current = math_floor((1 - Clamp((cycle - 1) / 7, 0, 1)) * maximum + 0.5)
       end
     else
-      local fraction
-
-      if adapter == "STAGGER" then
-        fraction =
-          0.15
-          + PRDPreview_Triangle(now, 8) * 0.75
-      else
-        fraction = PRDPreview_Triangle(now, 7)
-      end
-
+      local fraction = sample
+        or adapter == "STAGGER" and 0.15 + PRDPreview_Triangle(now, 8) * 0.75
+        or PRDPreview_Triangle(now, 7)
       current = fraction * maximum
     end
 
-    if sample ~= nil then
-      current = adapter == "AURA_STACKS" and math_floor(sample * maximum) or sample * maximum
-      bar.__puiApplicationCountdownReady = adapter == "AURA_STACKS" and sample == 1
-        and ns.PRDSecondary.ShouldShowApplicationCountdown(config)
-    end
-    ns.PRDSecondary.UpdateResourceThresholdCue(bar.frame, config, current)
-    local r, g, b, a = ns.PRDSecondary.ResolveResourceCueColor(config, current, unpack(color))
-    if adapter == "STAGGER" and config.behavior.useSeverityColors ~= false then
-      local percentage = current / maximum * 100
-      if percentage >= config.behavior.redThreshold then
-        r, g, b, a = 1, 0, 0, 1
-      elseif percentage >= config.behavior.yellowThreshold then
-        r, g, b, a = 1, 1, 0, 1
-      else
-        r, g, b, a = 0, 1, 0, 1
+    Secondary.UpdateResourceThresholdCue(bar.frame, config, current)
+    local r, g, b, a = Secondary.ResolveResourceCueColor(config, current, unpack(bar.__puiPreviewColor))
+    local barMaximum = maximum
+    if adapter == "STAGGER" then
+      barMaximum = maximum * config.behavior.fillCeiling / 100
+      if config.behavior.useSeverityColors then
+        r, g, b, a = unpack(Secondary.GetStaggerSeverity(config.behavior, current / maximum * 100).color)
       end
     end
     bar.status:SetStatusBarColor(r, g, b, a)
-    local barMaximum = adapter == "STAGGER" and maximum * config.behavior.fillCeiling / 100 or maximum
-    bar.status:SetMinMaxValues(0, barMaximum)
     if config.behavior.fillMode == "DURATION" then
       bar.status:SetMinMaxValues(0, 1)
       bar.status:SetValue(sample or 1 - (now % 7) / 7)
     else
+      bar.status:SetMinMaxValues(0, barMaximum)
       bar.status:SetValue(current)
     end
-
   end
 
   local buffActive = config.cues.buffGlowSpellID > 0
@@ -1319,7 +919,7 @@ local function PRDPreview_UpdateSecondaryBar(
     timer.fill:SetWidth(math_max(1, (timer:GetWidth() - timer.inset * 2) * remaining))
     timer.text:SetFormattedText("%.0f", remaining * 20)
   end
-  if buffActive and ns.PRDSecondary.ShouldShowApplicationCountdown(config) then
+  if buffActive and Secondary.ShouldShowApplicationCountdown(config) then
     bar.__puiApplicationCountdownReady = true
   end
   PRDPreview_UpdateSecondaryText(
@@ -1330,62 +930,40 @@ local function PRDPreview_UpdateSecondaryBar(
   )
 end
 
-local function PRDPreview_ConfigureSecondaryMode(
-  bar,
-  definition,
-  maximum,
-  config
-)
+local function PRDPreview_ConfigureSecondaryMode(bar, definition, maximum, config)
   local adapter = definition.adapter
-  local color = {
-    PRDPreview_ResolveResourceColor(
-      config,
-      definition
-    ),
-  }
+  local behavior = config.behavior
+  local segmented = config.timedSegments
+    or behavior.fiveBarStyle
+    or adapter == "POWER" and config.perSegment
+  local showsDuration = behavior.fillMode == "DURATION"
+  bar.__puiPreviewSegmented = segmented
 
   PRDPreview_LayoutTimer(bar, config)
-
-  local segmented =
-    config.behavior.fiveBarStyle
-    or adapter == "RUNES"
-    or adapter == "ESSENCE"
-    or (
-      config.perSegment == true
-      and definition.forceContinuous ~= true
-      and adapter ~= "AURA_STACKS"
-    )
-
   if segmented then
-    PRDPreview_LayoutSegments(
-      bar,
-      config.behavior.fiveBarStyle and 5 or maximum,
-      config,
-      config.texture,
-      color
-    )
-    if adapter == "RUNES" or config.behavior.fiveBarStyle then
-      PRDPreview_HideDividers(bar, 0)
-    else
-      PRDPreview_LayoutDividers(bar, maximum, config)
-    end
-
-    if bar.__puiStackColorParts then
-      PRDPreview_ConfigureStackColorSegments(bar, maximum, nil)
-    end
+    PRDPreview_LayoutSegments(bar, behavior.fiveBarStyle and 5 or maximum, config)
   else
-    PRDPreview_SetContinuousMode(bar)
-    if config.behavior.fillMode == "DURATION" then
-      PRDPreview_HideDividers(bar, 0)
-    else
-      PRDPreview_LayoutDividers(bar, maximum, config)
-    end
+    bar.status:SetAlpha(1)
+    Secondary.HideSegments(bar.segments, 0)
+  end
 
-    if adapter == "AURA_STACKS" and config.behavior.fillMode ~= "DURATION" then
-      PRDPreview_ConfigureStackColorSegments(bar, maximum, config)
-    elseif bar.__puiStackColorParts then
-      PRDPreview_ConfigureStackColorSegments(bar, maximum, nil)
-    end
+  if adapter == "RUNES" or behavior.fiveBarStyle or showsDuration then
+    Secondary.HideDividers(bar)
+  else
+    Secondary.LayoutDividers(
+      bar,
+      bar.content,
+      config,
+      maximum,
+      bar.frame:GetFrameLevel() + 15,
+      segmented and bar.segments or nil
+    )
+  end
+
+  if not segmented and adapter == "AURA_STACKS" and not showsDuration then
+    PRDPreview_ConfigureStackColorSegments(bar, maximum, config)
+  elseif bar.__puiStackColorParts then
+    PRDPreview_ConfigureStackColorSegments(bar, maximum, nil)
   end
 end
 
@@ -1464,10 +1042,7 @@ end
 local function PRDPreview_HideAllBars(box)
   for _, bar in pairs(box.__puiPRDPreviewBars) do
     bar.frame:Hide()
-    local config = bar.__puiPreviewConfig
-    if config then
-      ns.PRDSecondary.UpdateResourceThresholdCue(bar.frame, config, nil)
-    end
+    Secondary.HideThresholdGlow(bar.frame)
   end
 end
 
@@ -1475,7 +1050,7 @@ local function PRDPreview_RefreshLayout(box)
   box.__puiPRDPreviewDirty = nil
   local PRD = ns.Modules.PRD
   local profile = PRD.db.profile
-  PRD:GetSecondaryDefinition()
+  PRD:ResolveSecondaryResources()
   local resources = PRD.secondaryResources
   local resourceByKey = PRD.secondaryResourceByKey
   local stackWidth = Clamp(profile.size.width, 120, 600)
@@ -1554,7 +1129,7 @@ local function PRDPreview_RefreshLayout(box)
         or stackWidth
       local height = Clamp(config.height, 6, 40)
       local color = {
-        PRDPreview_ResolveResourceColor(config, definition),
+        Secondary.ResolveResourceColor(config, definition),
       }
       local iconSpellID = config.showSpellIcon and config.iconSpellID or nil
       local resourceKey = definition.resourceKey
@@ -1573,6 +1148,7 @@ local function PRDPreview_RefreshLayout(box)
       bar.__puiPreviewDefinition = definition
       bar.__puiPreviewMaximum = maximum
       bar.__puiPreviewConfig = config
+      bar.__puiPreviewColor = color
       local cues = config.cues
       PRDPreview_ConfigureGlow(
         bar,
@@ -1588,9 +1164,9 @@ local function PRDPreview_RefreshLayout(box)
         "__puiRefreshGlow",
         width,
         height,
-        definition.adapter == "AURA_STACKS" and cues.refreshGlowStyle or "NONE",
-        cues.refreshGlowColor,
-        cues.refreshGlowDesign
+        definition.adapter == "AURA_STACKS" and config.refreshGlow.style or "NONE",
+        config.refreshGlow.color,
+        config.refreshGlow.design
       )
       PRDPreview_ConfigureBarInteractions(
         box,
@@ -1751,7 +1327,7 @@ local function PRDPreview_RefreshLayout(box)
     PRDPreview_ConfigureSecondaryMode(
       entry.bar,
       resource.definition,
-      resource.maximum,
+      entry.bar.__puiPreviewMaximum,
       resource.config
     )
     resourceLabels[#resourceLabels + 1] = resource.config.resourceName
@@ -1984,10 +1560,7 @@ local function PRDPreview_EnsureContents(box)
 
   box:HookScript("OnHide", function()
     for _, bar in pairs(box.__puiPRDPreviewBars) do
-      local config = bar.__puiPreviewConfig
-      if config then
-        ns.PRDSecondary.UpdateResourceThresholdCue(bar.frame, config, nil)
-      end
+      Secondary.HideThresholdGlow(bar.frame)
     end
   end)
 

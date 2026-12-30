@@ -10,16 +10,27 @@ local FOREVER_CLASS_SETTINGS = 0
 local COMBO_POINTS = {
   adapter = "POWER",
   resourceKey = "COMBO_POINTS",
+  name = "Combo Points",
+  category = "CLASS_RESOURCE",
+  numericCues = true,
   powerType = Enum.PowerType.ComboPoints,
   token = "COMBO_POINTS",
   maxFromPowerType = Enum.PowerType.ComboPoints,
   minRealMax = 2,
 }
 
+local ROGUE_COMBO_POINTS = CreateFromMixins(COMBO_POINTS, {
+  behaviorDefaults = {
+    colorChargedPoints = false,
+    chargedColor = { 0.44, 0.77, 1, 1 },
+  },
+})
+
 local ALTERNATE_MANA = {
   adapter = "POWER_SECRET",
   isAlternatePower = true,
   resourceKey = "ALTERNATE_MANA",
+  name = "Alternate Mana",
   powerType = Enum.PowerType.Mana,
   token = "MANA",
   colorToken = "MANA",
@@ -27,72 +38,19 @@ local ALTERNATE_MANA = {
   forceContinuous = true,
 }
 
-local RESOURCE_NAMES = {
-  SOUL_SHARDS = "Soul Shards",
-  HOLY_POWER = "Holy Power",
-  STAGGER = "Stagger",
-  CHI = "Chi",
-  COMBO_POINTS = "Combo Points",
-  SOUL_FRAGMENTS_VENGEANCE = "Soul Fragments (Vengeance)",
-  SOUL_FRAGMENTS_DEVOURER = "Soul Fragments (Devourer)",
-  ALTERNATE_MANA = "Alternate Mana",
-  ARCANE_CHARGES = "Arcane Charges",
-  ARCANE_SALVO = "Arcane Salvo",
-  ICICLES = "Icicles",
-  FREEZING = "Freezing",
-  TIP_OF_THE_SPEAR = "Tip of the Spear",
-  SHINING_LIGHT = "Shining Light",
-  MAELSTROM_WEAPON = "Maelstrom Weapon",
-  ESSENCE = "Essence",
-  RUNES = "Runes",
-  BONE_SHIELD = "Bone Shield",
-  FINGERS_OF_FROST = "Fingers of Frost",
-  HAILSTORM = "Hailstorm",
-  OVERFLOWING_MAELSTROM = "Overflowing Maelstrom",
-  SHEILUNS_GIFT = "Sheilun's Gift",
-  LIGHTWEAVER = "Lightweaver",
-  VOID_VOLLEY = "Void Volley",
-  SWEEPING_STRIKES = "Sweeping Strikes",
-  IRONFUR = "Ironfur",
-  WHIRLWIND_STACKS = "Whirlwind stacks",
-  IGNORE_PAIN = "Ignore Pain",
-}
-
-local NUMERIC_CUE_RESOURCES = {
-  SOUL_SHARDS = true,
-  HOLY_POWER = true,
-  CHI = true,
-  COMBO_POINTS = true,
-  ARCANE_CHARGES = true,
-  ESSENCE = true,
-  RUNES = true,
-}
-
-local STACK_COLOR_SHIFT_DISABLED_RESOURCES = {
-  SHINING_LIGHT = true,
-  SHEILUNS_GIFT = true,
-  SWEEPING_STRIKES = true,
-}
-
-local APPLICATION_COUNTDOWN_MAX_BY_RESOURCE = {
-  SHINING_LIGHT = 3,
-}
-
 local DEFINITIONS = {
   WARLOCK = {
     adapter = "POWER",
     resourceKey = "SOUL_SHARDS",
+    name = "Soul Shards",
+    category = "CLASS_RESOURCE",
+    numericCues = true,
     powerType = Enum.PowerType.SoulShards,
     token = "SOUL_SHARDS",
     maxFromPowerType = Enum.PowerType.SoulShards,
     minRealMax = 2,
-    preciseResourceCountBySpec = {
-      [267] = true,
-    },
-    currentDivisorBySpec = {
-      [267] = 10,
-    },
-    displayFloor = true,
+    -- Destruction counts tenths of a shard.
+    powerDivisorBySpec = { [267] = 10 },
   },
 
   PALADIN = {
@@ -100,6 +58,9 @@ local DEFINITIONS = {
       {
         adapter = "POWER",
         resourceKey = "HOLY_POWER",
+        name = "Holy Power",
+        category = "CLASS_RESOURCE",
+        numericCues = true,
         powerType = Enum.PowerType.HolyPower,
         token = "HOLY_POWER",
         maxFromPowerType = Enum.PowerType.HolyPower,
@@ -108,6 +69,11 @@ local DEFINITIONS = {
       {
         adapter = "AURA_STACKS",
         resourceKey = "SHINING_LIGHT",
+        name = "Shining Light",
+        category = "TRACKED_EFFECT",
+        stackColorShift = false,
+        applicationCountdownMax = 3,
+        buffGlowSpellID = 327510,
         token = "SHINING_LIGHT",
         unit = "player",
         filter = "HELPFUL|PLAYER",
@@ -129,6 +95,17 @@ local DEFINITIONS = {
       [268] = {
         adapter = "STAGGER",
         resourceKey = "STAGGER",
+        name = "Stagger",
+        category = "CLASS_RESOURCE",
+        behaviorDefaults = {
+          useSeverityColors = true,
+          showSeverityLabel = false,
+        },
+        behaviorLimits = {
+          yellowThreshold = { 0, 99, 30 },
+          redThreshold = { 1, 100, 60 },
+          fillCeiling = { 1, 500, 100 },
+        },
         token = "STAGGER",
         max = 1,
         defaultColor = { 0.52, 1, 0.52, 1 },
@@ -136,6 +113,9 @@ local DEFINITIONS = {
       [269] = {
         adapter = "POWER",
         resourceKey = "CHI",
+        name = "Chi",
+        category = "CLASS_RESOURCE",
+        numericCues = true,
         powerType = Enum.PowerType.Chi,
         token = "CHI",
         maxFromPowerType = Enum.PowerType.Chi,
@@ -144,6 +124,9 @@ local DEFINITIONS = {
       [270] = {
         adapter = "SPELL_COUNT",
         resourceKey = "SHEILUNS_GIFT",
+        name = "Sheilun's Gift",
+        category = "TRACKED_EFFECT",
+        stackColorShift = false,
         token = "SHEILUNS_GIFT",
         defaultColor = { 0.30, 0.85, 0.65, 1.00 },
         max = 10,
@@ -157,13 +140,15 @@ local DEFINITIONS = {
     },
   },
 
-  ROGUE = COMBO_POINTS,
+  ROGUE = ns.Client.IsForever and COMBO_POINTS or ROGUE_COMBO_POINTS,
 
   DEMONHUNTER = {
     bySpec = {
       [581] = {
         adapter = ns.Client.IsRetail122 and "AURA_STACKS" or "SPELL_COUNT",
         resourceKey = "SOUL_FRAGMENTS_VENGEANCE",
+        name = "Soul Fragments (Vengeance)",
+        category = "CLASS_RESOURCE",
         auraSpellIDs = ns.Client.IsRetail122 and { 203981 } or nil,
         token = "SOUL_FRAGMENTS_VENGEANCE",
         colorToken = "FURY",
@@ -177,6 +162,8 @@ local DEFINITIONS = {
       [1480] = {
         adapter = "AURA_STACKS",
         resourceKey = "SOUL_FRAGMENTS_DEVOURER",
+        name = "Soul Fragments (Devourer)",
+        category = "TRACKED_EFFECT",
         token = "SOUL_FRAGMENTS",
         unit = "player",
         filter = "HELPFUL|PLAYER",
@@ -206,6 +193,10 @@ local DEFINITIONS = {
           [104] = {
             adapter = "AURA_STACKS",
             resourceKey = "IRONFUR",
+            name = "Ironfur",
+            category = "TRACKED_EFFECT",
+            behaviorDefaults = { fillMode = "DURATION" },
+            behaviorLimits = { stackCeiling = { 1, 50, 10 } },
             configurableMaximum = true,
             token = "IRONFUR",
             unit = "player",
@@ -231,6 +222,9 @@ local DEFINITIONS = {
           {
             adapter = "POWER",
             resourceKey = "ARCANE_CHARGES",
+            name = "Arcane Charges",
+            category = "CLASS_RESOURCE",
+            numericCues = true,
             powerType = Enum.PowerType.ArcaneCharges,
             token = "ARCANE_CHARGES",
             maxFromPowerType = Enum.PowerType.ArcaneCharges,
@@ -239,6 +233,9 @@ local DEFINITIONS = {
           {
             adapter = "AURA_STACKS",
             resourceKey = "ARCANE_SALVO",
+            name = "Arcane Salvo",
+            category = "TRACKED_EFFECT",
+            buffGlowSpellID = 1223797,
             token = "ARCANE_SALVO",
             unit = "player",
             filter = "HELPFUL|PLAYER",
@@ -263,6 +260,8 @@ local DEFINITIONS = {
           {
             adapter = "AURA_STACKS",
             resourceKey = "ICICLES",
+            name = "Icicles",
+            category = "TRACKED_EFFECT",
             token = "ICICLES",
             unit = "player",
             filter = "HELPFUL|PLAYER",
@@ -276,6 +275,9 @@ local DEFINITIONS = {
           {
             adapter = "AURA_STACKS",
             resourceKey = "FREEZING",
+            name = "Freezing",
+            category = "TRACKED_EFFECT",
+            buffGlowSpellID = 1247730,
             token = "FREEZING",
             unit = "target",
             filter = "HARMFUL|PLAYER",
@@ -289,6 +291,8 @@ local DEFINITIONS = {
           {
             adapter = "AURA_STACKS",
             resourceKey = "FINGERS_OF_FROST",
+            name = "Fingers of Frost",
+            category = "TRACKED_EFFECT",
             token = "FINGERS_OF_FROST",
             unit = "player",
             filter = "HELPFUL|PLAYER",
@@ -312,6 +316,8 @@ local DEFINITIONS = {
       [255] = {
         adapter = "AURA_STACKS",
         resourceKey = "TIP_OF_THE_SPEAR",
+        name = "Tip of the Spear",
+        category = "TRACKED_EFFECT",
         token = "TIP_OF_THE_SPEAR",
         unit = "player",
         filter = "HELPFUL|PLAYER",
@@ -330,6 +336,8 @@ local DEFINITIONS = {
       [257] = {
         adapter = "AURA_STACKS",
         resourceKey = "LIGHTWEAVER",
+        name = "Lightweaver",
+        category = "TRACKED_EFFECT",
         token = "LIGHTWEAVER",
         unit = "player",
         filter = "HELPFUL|PLAYER",
@@ -349,6 +357,24 @@ local DEFINITIONS = {
           {
             adapter = "AURA_STACKS",
             resourceKey = "VOID_VOLLEY",
+            name = "Void Volley",
+            category = "TRACKED_EFFECT",
+            defaultVisibilityMode = "ACTIVE",
+            behaviorDefaults = {
+              autoMaximum = true,
+              showTimer = true,
+              timerPosition = "BELOW",
+              timerBorderSize = 1,
+              timerBorderColor = { 0.20, 0.20, 0.24, 1 },
+              timerColor = { 0.90, 0.75, 1, 1 },
+              showTimerText = true,
+              timerTextPosition = "RIGHT",
+            },
+            behaviorLimits = {
+              stackCeiling = { 1, 10, 5 },
+              timerHeight = { 1, 20, 5 },
+              timerTextSize = { 6, 32, 10 },
+            },
             configurableMaximum = true,
             token = "VOID_VOLLEY",
             unit = "player",
@@ -380,6 +406,12 @@ local DEFINITIONS = {
           {
             adapter = "AURA_STACKS",
             resourceKey = "MAELSTROM_WEAPON",
+            name = "Maelstrom Weapon",
+            category = "TRACKED_EFFECT",
+            behaviorDefaults = {
+              fiveBarStyle = false,
+              overflowColor = { 1, 0.6, 0.2, 1 },
+            },
             token = "MAELSTROM_WEAPON",
             unit = "player",
             filter = "HELPFUL|PLAYER",
@@ -391,6 +423,8 @@ local DEFINITIONS = {
           {
             adapter = "AURA_STACKS",
             resourceKey = "HAILSTORM",
+            name = "Hailstorm",
+            category = "TRACKED_EFFECT",
             token = "HAILSTORM",
             unit = "player",
             filter = "HELPFUL|PLAYER",
@@ -407,6 +441,8 @@ local DEFINITIONS = {
           {
             adapter = "AURA_STACKS",
             resourceKey = "OVERFLOWING_MAELSTROM",
+            name = "Overflowing Maelstrom",
+            category = "TRACKED_EFFECT",
             token = "OVERFLOWING_MAELSTROM",
             unit = "player",
             filter = "HELPFUL|PLAYER",
@@ -428,6 +464,16 @@ local DEFINITIONS = {
   EVOKER = {
     adapter = "ESSENCE",
     resourceKey = "ESSENCE",
+    name = "Essence",
+    category = "CLASS_RESOURCE",
+    numericCues = true,
+    segmentBackground = "NONE",
+    timedSegments = true,
+    fadeGlowDuration = 0.25,
+    behaviorDefaults = {
+      showRechargeTime = true,
+      showReadyGlow = true,
+    },
     powerType = Enum.PowerType.Essence,
     token = "ESSENCE",
     defaultColor = { 100 / 255, 173 / 255, 206 / 255, 1.00 },
@@ -441,6 +487,9 @@ local DEFINITIONS = {
         legacySpecID = 71,
         adapter = ns.Client.IsRetail122 and "AURA_STACKS" or "SPELL_COUNT",
         resourceKey = "SWEEPING_STRIKES",
+        name = "Sweeping Strikes",
+        category = "TRACKED_EFFECT",
+        stackColorShift = false,
         auraSpellIDs = ns.Client.IsRetail122 and { 260708 } or nil,
         token = "SWEEPING_STRIKES",
         defaultColor = { 0.78, 0.61, 0.43, 1.00 },
@@ -458,6 +507,8 @@ local DEFINITIONS = {
         legacySpecID = 72,
         adapter = "AURA_STACKS",
         resourceKey = "WHIRLWIND_STACKS",
+        name = "Whirlwind stacks",
+        category = "TRACKED_EFFECT",
         token = "WHIRLWIND_STACKS",
         unit = "player",
         filter = "HELPFUL|PLAYER",
@@ -471,6 +522,10 @@ local DEFINITIONS = {
         legacySpecID = 73,
         adapter = "AURA_STACKS",
         resourceKey = "IGNORE_PAIN",
+        name = "Ignore Pain",
+        category = "TRACKED_EFFECT",
+        percentText = true,
+        defaultDividers = false,
         token = "IGNORE_PAIN",
         unit = "player",
         filter = "HELPFUL|PLAYER",
@@ -488,6 +543,21 @@ local DEFINITIONS = {
       {
         adapter = "RUNES",
         resourceKey = "RUNES",
+        name = "Runes",
+        category = "CLASS_RESOURCE",
+        numericCues = true,
+        segmentGap = 2,
+        segmentBackground = "COLOR",
+        timedSegments = true,
+        fadeGlowDuration = 0.45,
+        behaviorDefaults = {
+          simpleRunes = false,
+          customRechargeColor = false,
+          rechargeColor = { 0.5, 0.5, 0.5, 1 },
+          showRechargeTime = true,
+          showQueuedRuneTime = false,
+          showReadyGlow = true,
+        },
         powerType = Enum.PowerType.RunicPower,
         token = "RUNIC_POWER",
         defaultColor = { 1, 0, 0, 1 },
@@ -500,6 +570,8 @@ local DEFINITIONS = {
       {
         adapter = "AURA_STACKS",
         resourceKey = "BONE_SHIELD",
+        name = "Bone Shield",
+        category = "TRACKED_EFFECT",
         token = "BONE_SHIELD",
         unit = "player",
         filter = "HELPFUL|PLAYER",
@@ -517,8 +589,6 @@ local DEFINITIONS = {
     },
   },
 }
-
-Secondary.Definitions = DEFINITIONS
 
 local RESOURCE_DEFINITIONS_BY_CLASS = {}
 
@@ -670,84 +740,44 @@ function Secondary:SetResourceDisplayMode(resourceKey, mode)
   end
 end
 
-local RESOURCE_OPTIONS_BY_CLASS = {
-  WARLOCK = {
-    { key = "SOUL_SHARDS", name = "Soul Shards", category = "CLASS_RESOURCE" },
-  },
-  PALADIN = {
-    { key = "HOLY_POWER", name = "Holy Power", category = "CLASS_RESOURCE" },
-    { key = "SHINING_LIGHT", name = "Shining Light", category = "TRACKED_EFFECT", specIDs = { [66] = true } },
-  },
-  MONK = {
-    { key = "STAGGER", name = "Stagger", category = "CLASS_RESOURCE", specIDs = { [268] = true } },
-    { key = "CHI", name = "Chi", category = "CLASS_RESOURCE", specIDs = { [269] = true } },
-    { key = "SHEILUNS_GIFT", name = "Sheilun's Gift", category = "TRACKED_EFFECT", specIDs = { [270] = true } },
-  },
-  ROGUE = {
-    { key = "COMBO_POINTS", name = "Combo Points", category = "CLASS_RESOURCE" },
-  },
-  DEMONHUNTER = {
-    { key = "SOUL_FRAGMENTS_VENGEANCE", name = "Soul Fragments (Vengeance)", category = "CLASS_RESOURCE", specIDs = { [581] = true } },
-    { key = "SOUL_FRAGMENTS_DEVOURER", name = "Soul Fragments (Devourer)", category = "TRACKED_EFFECT", specIDs = { [1480] = true } },
-  },
-  DRUID = {
-    { key = "COMBO_POINTS", name = "Combo Points", category = "CLASS_RESOURCE" },
-    { key = "IRONFUR", name = "Ironfur", category = "TRACKED_EFFECT", specIDs = { [104] = true } },
-  },
-  MAGE = {
-    { key = "ARCANE_CHARGES", name = "Arcane Charges", category = "CLASS_RESOURCE", specIDs = { [62] = true } },
-    { key = "ARCANE_SALVO", name = "Arcane Salvo", category = "TRACKED_EFFECT", specIDs = { [62] = true } },
-    { key = "ICICLES", name = "Icicles", category = "TRACKED_EFFECT", specIDs = { [64] = true } },
-    { key = "FREEZING", name = "Freezing", category = "TRACKED_EFFECT", specIDs = { [64] = true } },
-    { key = "FINGERS_OF_FROST", name = "Fingers of Frost", category = "TRACKED_EFFECT", specIDs = { [64] = true } },
-  },
-  HUNTER = {
-    { key = "TIP_OF_THE_SPEAR", name = "Tip of the Spear", category = "TRACKED_EFFECT", specIDs = { [255] = true } },
-  },
-  PRIEST = {
-    { key = "LIGHTWEAVER", name = "Lightweaver", category = "TRACKED_EFFECT", specIDs = { [257] = true } },
-    { key = "VOID_VOLLEY", name = "Void Volley", category = "TRACKED_EFFECT", specIDs = { [258] = true } },
-  },
-  SHAMAN = {
-    { key = "MAELSTROM_WEAPON", name = "Maelstrom Weapon", category = "TRACKED_EFFECT", specIDs = { [263] = true } },
-    { key = "HAILSTORM", name = "Hailstorm", category = "TRACKED_EFFECT", specIDs = { [263] = true } },
-    { key = "OVERFLOWING_MAELSTROM", name = "Overflowing Maelstrom", category = "TRACKED_EFFECT", specIDs = { [263] = true } },
-  },
-  EVOKER = {
-    { key = "ESSENCE", name = "Essence", category = "CLASS_RESOURCE" },
-  },
-  WARRIOR = {
-    { key = "SWEEPING_STRIKES", name = "Sweeping Strikes", category = "TRACKED_EFFECT" },
-    { key = "WHIRLWIND_STACKS", name = "Whirlwind stacks", category = "TRACKED_EFFECT" },
-    { key = "IGNORE_PAIN", name = "Ignore Pain", category = "TRACKED_EFFECT" },
-  },
-  DEATHKNIGHT = {
-    { key = "RUNES", name = "Runes", category = "CLASS_RESOURCE" },
-    { key = "BONE_SHIELD", name = "Bone Shield", category = "TRACKED_EFFECT", specIDs = { [250] = true } },
-  },
-}
+-- Forms with a resource of their own, in the order of the settings list.
+local FORMS_WITH_OPTIONS = { DRUID_CAT_FORM, DRUID_BEAR_FORM }
+
+local function AppendResourceOptions(options, entry, specID)
+  if entry.adapter then
+    if not entry.isAlternatePower and (not entry.specIDs or entry.specIDs[specID]) then
+      options[#options + 1] = {
+        key = entry.resourceKey, name = entry.name, category = entry.category, specID = specID,
+      }
+    end
+  elseif entry.resources then
+    for _, definition in ipairs(entry.resources) do
+      AppendResourceOptions(options, definition, specID)
+    end
+  elseif entry.byForm then
+    for _, form in ipairs(FORMS_WITH_OPTIONS) do
+      AppendResourceOptions(options, entry.byForm[form], specID)
+    end
+  elseif entry.bySpec[specID] then
+    AppendResourceOptions(options, entry.bySpec[specID], specID)
+  end
+end
 
 local RESOURCE_OPTIONS_BY_SPEC = {}
 local NO_RESOURCE_OPTIONS = {}
 for classToken, specs in pairs(SPECIALIZATIONS_BY_CLASS) do
   local bySpec = {}
   RESOURCE_OPTIONS_BY_SPEC[classToken] = bySpec
-  for _, spec in ipairs(specs) do
-    local options = {}
-    bySpec[spec.id] = options
-    for _, resource in ipairs(RESOURCE_OPTIONS_BY_CLASS[classToken] or NO_RESOURCE_OPTIONS) do
-      if not resource.specIDs or resource.specIDs[spec.id] then
-        options[#options + 1] = {
-          key = resource.key, name = resource.name, category = resource.category, specID = spec.id,
-        }
-      end
+  if DEFINITIONS[classToken] then
+    for _, spec in ipairs(specs) do
+      bySpec[spec.id] = {}
+      AppendResourceOptions(bySpec[spec.id], DEFINITIONS[classToken], spec.id)
     end
   end
 end
 
-local FOREVER_COMBO_POINT_OPTIONS = {
-  { key = "COMBO_POINTS", name = "Combo Points", category = "CLASS_RESOURCE", specID = FOREVER_CLASS_SETTINGS },
-}
+local FOREVER_COMBO_POINT_OPTIONS = {}
+AppendResourceOptions(FOREVER_COMBO_POINT_OPTIONS, COMBO_POINTS, FOREVER_CLASS_SETTINGS)
 
 function Secondary:GetResourceOptionsForClass(classToken, specID)
   if ns.Client.IsForever then
@@ -757,6 +787,36 @@ function Secondary:GetResourceOptionsForClass(classToken, specID)
     return NO_RESOURCE_OPTIONS
   end
   return RESOURCE_OPTIONS_BY_SPEC[classToken][specID or GetPlayerSpecID()] or NO_RESOURCE_OPTIONS
+end
+
+local function NormalizeBehavior(behavior, definition)
+  if behavior.darkenPartial == nil then behavior.darkenPartial = false end
+  for field, value in pairs(definition.behaviorDefaults or {}) do
+    if behavior[field] == nil then
+      behavior[field] = ns.Util.CopyValue(value)
+    end
+  end
+  for field, limit in pairs(definition.behaviorLimits or {}) do
+    behavior[field] = math.max(limit[1], math.min(limit[2], tonumber(behavior[field]) or limit[3]))
+  end
+
+  if definition.timedSegments then
+    if behavior.completionAnimation ~= "FADE" and behavior.completionAnimation ~= "PULSE" then
+      behavior.completionAnimation = "FADE"
+    end
+    if behavior.rechargeDirection ~= "LTR"
+      and behavior.rechargeDirection ~= "RTL"
+      and behavior.rechargeDirection ~= "TTB"
+      and behavior.rechargeDirection ~= "BTT"
+    then
+      behavior.rechargeDirection = "LTR"
+    end
+  end
+  if definition.adapter == "RUNES" then
+    behavior.rechargeAnimation = nil
+  elseif definition.adapter == "STAGGER" then
+    behavior.redThreshold = math.max(behavior.redThreshold, behavior.yellowThreshold)
+  end
 end
 
 function Secondary:GetResourceSettings(profile, resourceKey, classToken, specID)
@@ -781,85 +841,17 @@ function Secondary:GetResourceSettings(profile, resourceKey, classToken, specID)
     specSettings[resourceKey] = settings
   end
 
+  local definition = RESOURCE_DEFINITIONS_BY_CLASS[classToken][resourceKey]
   if settings.enabled == nil then
-    local definition = RESOURCE_DEFINITIONS_BY_CLASS[classToken][resourceKey]
     settings.enabled = definition.defaultEnabled ~= false
       and (not definition.legacySpecID or definition.legacySpecID == specID)
   end
   if settings.visibilityMode == nil then
-    settings.visibilityMode = resourceKey == "VOID_VOLLEY" and "ACTIVE" or "ALWAYS"
+    settings.visibilityMode = definition.defaultVisibilityMode or "ALWAYS"
   end
 
   settings.behavior = settings.behavior or {}
-  local behavior = settings.behavior
-  if behavior.darkenPartial == nil then behavior.darkenPartial = false end
-  if resourceKey == "COMBO_POINTS" and classToken == "ROGUE" and not ns.Client.IsForever then
-    if behavior.colorChargedPoints == nil then behavior.colorChargedPoints = false end
-    if behavior.chargedColor == nil then behavior.chargedColor = { 0.44, 0.77, 1, 1 } end
-  elseif resourceKey == "MAELSTROM_WEAPON" then
-    if behavior.fiveBarStyle == nil then behavior.fiveBarStyle = false end
-    if behavior.overflowColor == nil then behavior.overflowColor = { 1, 0.6, 0.2, 1 } end
-  elseif resourceKey == "IRONFUR" then
-    if behavior.fillMode == nil then behavior.fillMode = "DURATION" end
-    behavior.stackCeiling = math.max(1, math.min(50, tonumber(behavior.stackCeiling) or 10))
-  elseif resourceKey == "VOID_VOLLEY" then
-    behavior.stackCeiling = math.max(1, math.min(10, tonumber(behavior.stackCeiling) or 5))
-    if behavior.autoMaximum == nil then behavior.autoMaximum = true end
-    if behavior.showTimer == nil then behavior.showTimer = true end
-    if behavior.timerPosition == nil then behavior.timerPosition = "BELOW" end
-    if behavior.timerBorderSize == nil then behavior.timerBorderSize = 1 end
-    if behavior.timerBorderColor == nil then behavior.timerBorderColor = { 0.20, 0.20, 0.24, 1 } end
-    behavior.timerHeight = math.max(1, math.min(20, tonumber(behavior.timerHeight) or 5))
-    if behavior.timerColor == nil then behavior.timerColor = { 0.90, 0.75, 1, 1 } end
-    if behavior.showTimerText == nil then behavior.showTimerText = true end
-    if behavior.timerTextPosition == nil then behavior.timerTextPosition = "RIGHT" end
-    behavior.timerTextSize = math.max(6, math.min(32, tonumber(behavior.timerTextSize) or 10))
-  end
-
-  if resourceKey == "RUNES" then
-    behavior.rechargeAnimation = nil
-    if behavior.simpleRunes == nil then behavior.simpleRunes = false end
-    if behavior.customRechargeColor == nil then behavior.customRechargeColor = false end
-    if behavior.rechargeColor == nil then behavior.rechargeColor = { 0.5, 0.5, 0.5, 1 } end
-    if behavior.showRechargeTime == nil then behavior.showRechargeTime = true end
-    if behavior.showQueuedRuneTime == nil then behavior.showQueuedRuneTime = false end
-    if behavior.showReadyGlow == nil then behavior.showReadyGlow = true end
-    if behavior.completionAnimation == nil then behavior.completionAnimation = "FADE" end
-  elseif resourceKey == "ESSENCE" then
-    if behavior.showRechargeTime == nil then behavior.showRechargeTime = true end
-    if behavior.showReadyGlow == nil then behavior.showReadyGlow = true end
-    if behavior.completionAnimation == nil then behavior.completionAnimation = "FADE" end
-    if behavior.rechargeDirection == nil then behavior.rechargeDirection = "LTR" end
-  elseif resourceKey == "STAGGER" then
-    if behavior.useSeverityColors == nil then behavior.useSeverityColors = true end
-    if behavior.showSeverityLabel == nil then behavior.showSeverityLabel = false end
-    if behavior.yellowThreshold == nil then behavior.yellowThreshold = 30 end
-    if behavior.redThreshold == nil then behavior.redThreshold = 60 end
-    behavior.fillCeiling = math.max(1, math.min(500, tonumber(behavior.fillCeiling) or 100))
-  end
-
-  if resourceKey == "RUNES" or resourceKey == "ESSENCE" then
-    if behavior.completionAnimation ~= "FADE" and behavior.completionAnimation ~= "PULSE" then
-      behavior.completionAnimation = "FADE"
-    end
-  end
-
-  if (resourceKey == "RUNES" or resourceKey == "ESSENCE")
-    and behavior.rechargeDirection ~= "LTR"
-    and behavior.rechargeDirection ~= "RTL"
-    and behavior.rechargeDirection ~= "TTB"
-    and behavior.rechargeDirection ~= "BTT"
-  then
-    behavior.rechargeDirection = "LTR"
-  end
-
-  if resourceKey == "STAGGER" then
-    behavior.yellowThreshold = math.max(0, math.min(99, tonumber(behavior.yellowThreshold) or 30))
-    behavior.redThreshold = math.max(1, math.min(100, tonumber(behavior.redThreshold) or 60))
-    if behavior.redThreshold < behavior.yellowThreshold then
-      behavior.redThreshold = behavior.yellowThreshold
-    end
-  end
+  NormalizeBehavior(settings.behavior, definition)
 
   if settings.detached == nil then settings.detached = secondary.detached == true end
   settings.useSharedAppearance = nil
@@ -883,7 +875,7 @@ function Secondary:GetResourceSettings(profile, resourceKey, classToken, specID)
   settings.text = settings.text or {}
   local secondaryText = profile.text.secondary
   if settings.text.mode == nil then
-    settings.text.mode = resourceKey == "IGNORE_PAIN" and "PCT" or secondaryText.mode
+    settings.text.mode = definition.percentText and "PCT" or secondaryText.mode
   end
   if settings.text.showNumber == nil then settings.text.showNumber = secondaryText.showNumber ~= false end
   if settings.text.size == nil then settings.text.size = secondaryText.size end
@@ -900,19 +892,17 @@ function Secondary:GetResourceSettings(profile, resourceKey, classToken, specID)
 
   if settings.inactiveAlpha == nil then settings.inactiveAlpha = secondary.inactiveAlpha end
   if settings.showDividers == nil then
-    settings.showDividers = resourceKey ~= "IGNORE_PAIN" and secondary.showDividers ~= false
+    settings.showDividers = definition.defaultDividers ~= false and secondary.showDividers ~= false
   end
   if settings.stackTickValues == nil then settings.stackTickValues = "ALL" end
   if settings.dividerSize == nil then settings.dividerSize = secondary.dividerSize end
   if settings.dividerColor == nil then settings.dividerColor = CopyColor(secondary.dividerColor) end
   if settings.showSpellIcon == nil then settings.showSpellIcon = false end
   if settings.iconGap == nil then settings.iconGap = 2 end
-  if APPLICATION_COUNTDOWN_MAX_BY_RESOURCE[resourceKey]
-    and settings.showApplicationsRemaining == nil
-  then
+  if definition.applicationCountdownMax and settings.showApplicationsRemaining == nil then
     settings.showApplicationsRemaining = false
   end
-  if STACK_COLOR_SHIFT_DISABLED_RESOURCES[resourceKey] then
+  if definition.stackColorShift == false then
     settings.stackColorThresholds = nil
   end
 
@@ -924,17 +914,7 @@ function Secondary:GetResourceSettings(profile, resourceKey, classToken, specID)
   if cues.glowThreshold == nil then cues.glowThreshold = 0 end
   if cues.glowType == nil then cues.glowType = "PIXEL" end
   if cues.glowColor == nil then cues.glowColor = { 1, 0.82, 0, 1 } end
-  if cues.buffGlowSpellID == nil then
-    if resourceKey == "SHINING_LIGHT" then
-      cues.buffGlowSpellID = 327510
-    elseif resourceKey == "ARCANE_SALVO" then
-      cues.buffGlowSpellID = 1223797
-    elseif resourceKey == "FREEZING" then
-      cues.buffGlowSpellID = 1247730
-    else
-      cues.buffGlowSpellID = 0
-    end
-  end
+  if cues.buffGlowSpellID == nil then cues.buffGlowSpellID = definition.buffGlowSpellID or 0 end
   if cues.buffGlowEnabled == nil then
     cues.buffGlowEnabled = cues.buffGlowSpellID > 0
   end
@@ -1020,19 +1000,16 @@ function Secondary:NormalizeProfile(profile)
 end
 
 function Secondary:ResourceSupportsNumericCues(resourceKey)
-  return NUMERIC_CUE_RESOURCES[resourceKey] == true
+  return self:GetResourceDefinition(resourceKey).numericCues == true
 end
 
 function Secondary:ResourceSupportsStackColorShifts(resourceKey)
-  return STACK_COLOR_SHIFT_DISABLED_RESOURCES[resourceKey] ~= true
+  return self:GetResourceDefinition(resourceKey).stackColorShift ~= false
 end
 
 function Secondary:GetApplicationCountdownMax(resourceKey)
-  return APPLICATION_COUNTDOWN_MAX_BY_RESOURCE[resourceKey]
+  return self:GetResourceDefinition(resourceKey).applicationCountdownMax
 end
 
 Secondary.GetPlayerSpecialization = GetPlayerSpecID
 Secondary.GetResolvedDefinitionCandidates = GetResolvedDefinitionCandidates
-Secondary.ResourceNames = RESOURCE_NAMES
-Secondary.NumericCueResources = NUMERIC_CUE_RESOURCES
-Secondary.ApplicationCountdownMaxByResource = APPLICATION_COUNTDOWN_MAX_BY_RESOURCE

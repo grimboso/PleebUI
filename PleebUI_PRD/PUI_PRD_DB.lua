@@ -329,13 +329,61 @@ local function PRD_GetMainStackAppearanceTargets(s)
   return targets
 end
 
+local function PRD_GetAppearanceText(s, target)
+  if target == s.primaryCfg then
+    return s.primaryResourceCfg and s.primaryResourceCfg.text or s.db.appearance.text
+  end
+  return target.text
+end
+
+function PRD:GetStackAppearances()
+  return PRD_GetMainStackAppearanceTargets(GetPRDState())
+end
+
+function PRD:GetStackHeight()
+  return self:GetStackAppearances()[1].height
+end
+
+function PRD:SetStackHeight(value)
+  local height = Clamp(value, 6, 40)
+  for _, target in ipairs(self:GetStackAppearances()) do
+    target.height = height
+  end
+  Addon:ApplyOptionsChange("PRD", { layout = true, secondaryLayout = true })
+end
+
+function PRD:GetStackTexture()
+  return self:GetStackAppearances()[1].texture
+end
+
+function PRD:SetStackTexture(texture)
+  for _, target in ipairs(self:GetStackAppearances()) do
+    target.texture = texture
+  end
+  Addon:ApplyOptionsChange("PRD", { health = true, primary = true, secondaryAppearance = true })
+end
+
+function PRD:GetStackFontSize()
+  local s = GetPRDState()
+  return PRD_GetAppearanceText(s, PRD_GetMainStackAppearanceTargets(s)[1]).size
+end
+
+function PRD:SetStackFontSize(value)
+  local size = Clamp(value, 8, 32)
+  local s = GetPRDState()
+  for _, target in ipairs(PRD_GetMainStackAppearanceTargets(s)) do
+    PRD_GetAppearanceText(s, target).size = size
+  end
+  Addon:ApplyOptionsChange("PRD", { text = true, secondaryText = true })
+end
+
 function PRD:GetStackBorderSize()
-  return PRD_GetMainStackAppearanceTargets(GetPRDState())[1].style.borderSize
+  return self:GetStackAppearances()[1].style.borderSize
 end
 
 function PRD:SetStackBorderSize(value)
   local borderSize = Clamp(value, 0, 12)
-  for _, target in ipairs(PRD_GetMainStackAppearanceTargets(GetPRDState())) do
+  for _, target in ipairs(self:GetStackAppearances()) do
     target.style.borderSize = borderSize
   end
   Addon:ApplyOptionsChange("PRD", { health = true, primary = true, secondaryAppearance = true, layout = true })
