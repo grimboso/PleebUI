@@ -3,6 +3,7 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 local NativeBridge = {}
 ns.PCMNativeBridge = NativeBridge
 
+local Hooks = ns.PCMHooks
 local issecretvalue = issecretvalue
 
 local GROUPS = {
@@ -22,10 +23,36 @@ local function GetDevNativeViewerAlpha()
   return ns.Addon.db.char.pcmDevNativeViewerAlpha or 0
 end
 
+-- Transparent icons still open tooltips and block mouseover, and Blizzard turns their mouse back on
+-- whenever it lays them out or applies its tooltip setting.
+local function DisableItemMouse(viewer, itemFrame)
+  if originalAlpha[viewer] ~= nil then
+    itemFrame:SetMouseMotionEnabled(false)
+  end
+end
+
+local function DisableViewerMouse(viewer)
+  if originalAlpha[viewer] == nil then
+    return
+  end
+  for itemFrame in viewer.itemFramePool:EnumerateActive() do
+    itemFrame:SetMouseMotionEnabled(false)
+  end
+end
+
+local function RestoreViewerMouse(viewer)
+  for itemFrame in viewer.itemFramePool:EnumerateActive() do
+    itemFrame:SetMouseMotionEnabled(viewer.tooltipsShown)
+  end
+end
+
 local function HideViewer(viewer)
   if originalAlpha[viewer] == nil then
     local alpha = viewer:GetAlpha()
     originalAlpha[viewer] = issecretvalue(alpha) and 1 or alpha
+    Hooks.HookMethod(viewer, "OnAcquireItemFrame", "PCM_NativeMouse", DisableItemMouse)
+    Hooks.HookMethod(viewer, "SetTooltipsShown", "PCM_NativeMouse", DisableViewerMouse)
+    DisableViewerMouse(viewer)
   end
   viewer:SetAlpha(GetDevNativeViewerAlpha())
 end
@@ -37,6 +64,7 @@ local function RestoreViewer(viewer)
   end
   viewer:SetAlpha(alpha)
   originalAlpha[viewer] = nil
+  RestoreViewerMouse(viewer)
 end
 
 local function SetGroupNativeVisible(group, visible)
@@ -92,10 +120,9 @@ end
 function NativeBridge:Disable()
   ns.PCMAbilityRuntime:SetPresentationActive(false)
   ns.PCMAuraRuntime:SetPresentationActive(false)
-  for viewer, alpha in pairs(originalAlpha) do
-    viewer:SetAlpha(alpha)
+  for viewer in pairs(originalAlpha) do
+    RestoreViewer(viewer)
   end
-  wipe(originalAlpha)
 end
 
 function NativeBridge:GetDevNativeViewerAlpha()
