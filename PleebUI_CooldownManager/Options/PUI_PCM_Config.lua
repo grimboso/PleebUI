@@ -19,7 +19,7 @@ _PCM_BuildDeveloperTabArgs = function()
   return {
     help = {
       type = "description",
-      name = "PleebUI automatically enables Blizzard's Cooldown Manager when its reminder sounds or stack colors need it, and disables it when they do not. Blizzard's own icons stay hidden unless you raise the comparison opacity below.",
+      name = "PleebUI automatically enables Blizzard's Cooldown Manager when you use its reminder sounds, and disables it when you do not. Blizzard's own icons stay hidden unless you raise the comparison opacity below.",
       order = 1,
     },
     nativeState = {
