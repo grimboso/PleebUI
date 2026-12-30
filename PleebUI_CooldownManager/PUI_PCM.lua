@@ -162,8 +162,6 @@ local function _PCM_ReconcileNativeCDM()
   return requiresNative
 end
 
-ns.PCM_ReconcileNativeCDM = _PCM_ReconcileNativeCDM
-
 
 local P = ns.Pleebug:DropIn(Cooldowns, { name = "PCM", bucket = "Core" })
 

@@ -550,7 +550,6 @@ local function _PCM_BuildStackColorThresholdArgs(id, cfg)
     ns.Modules.PCM_BB.RefreshCustomBarStyle(id)
     ns.PCMCustomIcons:FlushAuraStyles()
     _PCM_RefreshPreview()
-    ns.PCM_ReconcileNativeCDM()
 
     if rebuildOptions then
       _PCM_RefreshCustomTrackerOptions("bb:" .. tostring(id))

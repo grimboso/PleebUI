@@ -933,11 +933,6 @@ function M:StartRuntime()
 
   self:RequestRefresh({ all = true })
   self:RequestInitialSettleRefresh()
-
-  if ns.Modules.CooldownManager then
-    ns.PCM_ReconcileNativeCDM()
-  end
-
 end
 
 function M:StopRuntime()
@@ -2177,9 +2172,6 @@ function M:ApplySettings(flags)
   end
 
   local wantEnabled = self:SyncEnabledState()
-  if ns.Modules.CooldownManager then
-    ns.PCM_ReconcileNativeCDM()
-  end
   if not wantEnabled then
     return
   end
@@ -2211,9 +2203,6 @@ end
 
 function M:OnDisable()
   self:StopRuntime()
-  if ns.Modules.CooldownManager then
-    ns.PCM_ReconcileNativeCDM()
-  end
 end
 
   M.NormalizeDruidFormPrimary = P:Def("NormalizeDruidFormPrimary", M.NormalizeDruidFormPrimary)
