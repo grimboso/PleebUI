@@ -31,3 +31,6 @@ jobs:
 
       - name: Package and release
         uses: BigWigsMods/packager@v2
+        with:
+          # Tags containing "alpha" only create a GitHub pre-release, without a CurseForge upload.
+          args: ${{ contains(inputs.tag || github.ref_name, 'alpha') && '-L' || '' }}
