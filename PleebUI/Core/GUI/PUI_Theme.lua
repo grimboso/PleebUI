@@ -560,14 +560,32 @@ function Theme.ApplyPluginOptionsFont(fs, role, size)
 end
 Theme.ApplyPluginOptionsFont = PUI_OptionsProfiler:Def("Theme.ApplyPluginOptionsFont", Theme.ApplyPluginOptionsFont)
 
+-- The shadow outlines are names of our own: the game gets the plain outline and a shadow.
 local function RuntimeFontFlags(flags)
-  flags = flags or ""
+  flags = flags:gsub("^SHADOW", "")
   if Addon:GetMediaDB().runtimeFontSlug == true and not flags:find("SLUG", 1, true) then
     return flags == "" and "SLUG" or flags .. ", SLUG"
   end
   return flags
 end
 RuntimeFontFlags = PUI_OptionsProfiler:Def("RuntimeFontFlags", RuntimeFontFlags)
+
+local function SetRuntimeShadow(target, font, wantShadow)
+  if wantShadow then
+    if not font.originalShadow then
+      local r, g, b, a = target:GetShadowColor()
+      local x, y = target:GetShadowOffset()
+      font.originalShadow = canaccessallvalues(r, g, b, a, x, y) and { r, g, b, a, x, y } or { 0, 0, 0, 0, 0, 0 }
+    end
+    target:SetShadowColor(0, 0, 0, 1)
+    target:SetShadowOffset(1, -1)
+  elseif font.originalShadow then
+    target:SetShadowColor(unpack(font.originalShadow, 1, 4))
+    target:SetShadowOffset(unpack(font.originalShadow, 5, 6))
+    font.originalShadow = nil
+  end
+end
+SetRuntimeShadow = PUI_OptionsProfiler:Def("SetRuntimeShadow", SetRuntimeShadow)
 
 function Theme.SetRuntimeFont(target, path, size, flags)
   Theme._AppliedFonts[target] = nil
@@ -578,6 +596,7 @@ function Theme.SetRuntimeFont(target, path, size, flags)
   end
   font.path, font.size, font.flags = path, size, flags or ""
   font.appliedFlags = RuntimeFontFlags(font.flags)
+  SetRuntimeShadow(target, font, font.flags:find("^SHADOW") ~= nil)
   return target:SetFont(path, size, font.appliedFlags)
 end
 Theme.SetRuntimeFont = PUI_OptionsProfiler:Def("Theme.SetRuntimeFont", Theme.SetRuntimeFont)
@@ -593,7 +612,11 @@ end
 Theme.GetRuntimeFont = PUI_OptionsProfiler:Def("Theme.GetRuntimeFont", Theme.GetRuntimeFont)
 
 function Theme.RestoreRuntimeFont(target, path, size, flags)
-  runtimeFonts[target] = nil
+  local font = runtimeFonts[target]
+  if font then
+    SetRuntimeShadow(target, font, false)
+    runtimeFonts[target] = nil
+  end
   target:SetFont(path, size, flags)
 end
 Theme.RestoreRuntimeFont = PUI_OptionsProfiler:Def("Theme.RestoreRuntimeFont", Theme.RestoreRuntimeFont)
@@ -659,6 +682,37 @@ function Theme.SetIconTextGlobalFlags(flags)
   Theme.iconTextGlobal.flags = Theme.NormalizeOutlineFlags(flags) or "OUTLINE"
 end
 Theme.SetIconTextGlobalFlags = PUI_OptionsProfiler:Def("Theme.SetIconTextGlobalFlags", Theme.SetIconTextGlobalFlags)
+
+-- Returns the saved outline, STANDARD_OUTLINE_KEY when it follows the global outline, or nil when nothing is saved.
+-- Following the global outline is saved under its own key, because an empty outline gets its default back on load.
+function Theme.ReadOutline(settings, key)
+  if settings[key .. "UseGlobal"] == true then
+    return Theme.STANDARD_OUTLINE_KEY
+  end
+  return Theme.NormalizeOutlineFlags(settings[key])
+end
+Theme.ReadOutline = PUI_OptionsProfiler:Def("Theme.ReadOutline", Theme.ReadOutline)
+
+function Theme.WriteOutline(settings, key, outline)
+  local useGlobal = outline == Theme.STANDARD_OUTLINE_KEY
+  settings[key .. "UseGlobal"] = useGlobal or nil
+  settings[key] = not useGlobal and Theme.NormalizeOutlineFlags(outline) or nil
+end
+Theme.WriteOutline = PUI_OptionsProfiler:Def("Theme.WriteOutline", Theme.WriteOutline)
+
+-- Turns the result of ReadOutline into the flags to draw with.
+function Theme.ResolveOutline(outline)
+  if outline == nil or outline == Theme.STANDARD_OUTLINE_KEY then
+    return Theme.iconTextGlobal.flags
+  end
+  return Theme.NormalizeOutlineFlags(outline)
+end
+Theme.ResolveOutline = PUI_OptionsProfiler:Def("Theme.ResolveOutline", Theme.ResolveOutline)
+
+function Theme.GetOutlineFlags(settings, key)
+  return Theme.ResolveOutline(Theme.ReadOutline(settings, key))
+end
+Theme.GetOutlineFlags = PUI_OptionsProfiler:Def("Theme.GetOutlineFlags", Theme.GetOutlineFlags)
 
 function Theme.ResolveIconTextRole(role)
   local roleDef = Theme.iconText[role]

@@ -185,6 +185,9 @@ function Options.IsEnabled(name)
 end
 
 function Options:GetOptions()
+  local OptionsUtil = ns.OptionsUtil
+  local skins = OptionsUtil.NewBuilder({ Get = GetSettings })
+  local motion = OptionsUtil.NewBuilder({ Get = function() return Addon:GetOptionsDB() end })
   local settings = {
     type = "group", name = "Blizzard windows",
     args = {
@@ -192,28 +195,22 @@ function Options:GetOptions()
         type = "description", order = 2,
         name = "Choose which game windows use PleebUI skins. Each toggle includes its related dialogs. Changes, including profile changes, take effect after a reload.",
       },
-      enabled = {
-        type = "toggle", name = "Skin Blizzard windows", order = 3, width = "full",
-        get = function() return GetSettings().enabled ~= false end,
-        set = function(_, value) GetSettings().enabled = value end,
-      },
-      animate = {
-        type = "toggle", name = "Animate Blizzard windows", order = 5, width = "full",
+      enabled = skins:Toggle("enabled", { name = "Skin Blizzard windows", order = 3, width = "full", default = true }),
+      animate = motion:Toggle("animateBlizzardWindows", {
+        name = "Animate Blizzard windows", order = 5, width = "full",
         desc = "Fade in skinned windows and their menus outside of combat.",
-        get = function() return ns.BlizzardWindowMotion.IsEnabled() end,
-        set = function(_, enabled)
-          Addon:GetOptionsDB().animateBlizzardWindows = enabled
+        read = function() return ns.BlizzardWindowMotion.IsEnabled() end,
+        write = function(settings, enabled)
+          settings.animateBlizzardWindows = enabled
           ns.BlizzardWindowMotion.Refresh()
         end,
-      },
-      fadeSpeed = {
-        type = "select", name = "Window fade speed", order = 6,
+      }),
+      fadeSpeed = motion:Select("blizzardWindowFadeSpeed", {
+        name = "Window fade speed", order = 6, default = "normal",
         values = { slow = "Slower", normal = "Normal", fast = "Faster" },
         sorting = { "slow", "normal", "fast" },
         disabled = function() return not ns.BlizzardWindowMotion.IsEnabled() end,
-        get = function() return Addon:GetOptionsDB().blizzardWindowFadeSpeed or "normal" end,
-        set = function(_, speed) Addon:GetOptionsDB().blizzardWindowFadeSpeed = speed end,
-      },
+      }),
       reload = {
         type = "execute", name = "Reload to apply", order = 4,
         disabled = function() return InCombatLockdown() end,
@@ -234,16 +231,15 @@ function Options:GetOptions()
     settings.args[category] = group
     for name, entry in pairs(registered) do
       if entry.category == category then
-        group.args[name] = {
-          type = "toggle",
-          name = function()
-            return entry.label .. (HasMixedFamilySettings(GetSettings(), name) and " (mixed)" or "")
+        group.args[name] = skins:Toggle(name, {
+          name = function(saved)
+            return entry.label .. (HasMixedFamilySettings(saved, name) and " (mixed)" or "")
           end,
           desc = "Changing this toggle applies to every window in the group. Mixed groups keep your existing window choices until you change them.",
-          get = function() return GetSettings()[name] ~= false end,
-          set = function(_, value) SetFamilyEnabled(name, value) end,
-          disabled = function() return GetSettings().enabled == false end,
-        }
+          default = true,
+          disabled = function(saved) return saved.enabled == false end,
+          write = function(_, value) SetFamilyEnabled(name, value) end,
+        })
       end
     end
   end

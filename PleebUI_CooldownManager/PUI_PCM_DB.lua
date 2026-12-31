@@ -15,12 +15,47 @@ local P = select(1, ns.Pleebug:DropIn(ns, { name = "PCM", bucket = "DB" }))
 
 local _G = _G
 local Clamp = ns.Util.Clamp
+local ClampField = ns.Util.ClampField
 local UnpackColor = ns.Util.UnpackColor
 local math_floor = _G.math.floor
 local RAID_CLASS_COLORS = _G.RAID_CLASS_COLORS
 local _, PLAYER_CLASS = UnitClass("player")
 local DEFAULT_BUFF_GLOW_COLOR = { 0.25, 0.75, 1, 1 }
 local DEFAULT_BAR_BACKGROUND_COLOR = { 0.12, 0.12, 0.12, 0.955 }
+
+local BORDER_SIZE, FONT_SIZE = ns.OptionsUtil.BORDER_SIZE, ns.OptionsUtil.FONT_SIZE
+-- 0 uses the font size of the theme.
+local BUFF_BAR_FONT_SIZE = { name = "Font size", min = 0, max = FONT_SIZE.max }
+
+local function BuildBarFields(minWidth, minHeight, maxHeight, borderSize, fontSize)
+  return {
+    width = { name = "Total width", quickName = "Width", min = minWidth, max = 600 },
+    height = { name = "Bar height", quickName = "Height", min = minHeight, max = maxHeight },
+    borderSize = borderSize,
+    fontSize = fontSize,
+  }
+end
+
+local BUFF_BAR_FIELDS = BuildBarFields(50, 5, 80, BORDER_SIZE, BUFF_BAR_FONT_SIZE)
+
+local FIELDS = {
+  viewerIconSize = { name = "Icon size", min = 8, max = 96 },
+  viewerSpacing = { name = "Icon spacing", min = -20, max = 40 },
+  viewerWidth = { name = "Width", min = 1, max = 1000 },
+  viewerBorderSize = { name = "Border thickness", min = 0, max = 8 },
+  customBars = {
+    cooldown = BuildBarFields(80, 6, 40, BORDER_SIZE, FONT_SIZE),
+    charge = BuildBarFields(80, 6, 80, { name = "Slot border thickness", quickName = "Border thickness", min = 0, max = 5 },
+      FONT_SIZE),
+    stack = BUFF_BAR_FIELDS,
+    duration = BUFF_BAR_FIELDS,
+  },
+  customIconSize = { name = "Button size", min = 20, max = 96 },
+  customIconOpacity = { min = 0, max = 100 },
+  consumableIconSize = { name = "Icon size", min = 16, max = 86 },
+  consumableSpacing = { name = "Spacing", min = 0, max = 16 },
+}
+ns.PCMFields = FIELDS
 
 local function ClampWhole(value, minimum, maximum)
   return Clamp(math_floor(value + 0.5), minimum, maximum)
@@ -52,18 +87,18 @@ local function _PCM_DB_Attach(Cooldowns)
       w = 400
     end
 
-    return Clamp(w, 1, 1000)
+    return ClampField(w, FIELDS.viewerWidth)
   end
 
 
   local function _GetIconSizeForViewer(viewerKey, style)
     style = style or ns.PCM_DBExports.GetStyleDB()
-    return Clamp(style.viewerSizes[viewerKey] or style.iconSize, 8, 96)
+    return ClampField(style.viewerSizes[viewerKey] or style.iconSize, FIELDS.viewerIconSize)
   end
 
   local function _GetIconSpacingForViewer(viewerKey, style)
     style = style or ns.PCM_DBExports.GetStyleDB()
-    return Clamp(style.viewerSpacing[viewerKey] or style.iconSpacing, -20, 40)
+    return ClampField(style.viewerSpacing[viewerKey] or style.iconSpacing, FIELDS.viewerSpacing)
   end
 
 
@@ -128,7 +163,7 @@ local function _PCM_DB_Attach(Cooldowns)
       return false
     end
 
-    if cfg.font or cfg.size or cfg.flags or cfg.color or cfg.point then
+    if cfg.font or cfg.size or cfg.flags or cfg.flagsUseGlobal or cfg.color or cfg.point then
       return true
     end
     if cfg.offsetX ~= nil or cfg.offsetY ~= nil then
@@ -178,7 +213,7 @@ local function _PCM_DB_Attach(Cooldowns)
       end
     end
 
-    local flags = (cfg.flags and cfg.flags ~= "") and cfg.flags or nil
+    local flags = Theme.GetOutlineFlags(cfg, "flags")
 
     local color1, color2, color3, color4 = nil, nil, nil, nil
     if cfg.color then
@@ -307,7 +342,7 @@ local function _PCM_DB_Attach(Cooldowns)
       end
     end
 
-    thickness = Clamp(thickness, 0, 8)
+    thickness = ClampField(thickness, FIELDS.viewerBorderSize)
 
     local color1, color2, color3, color4 = UnpackColor(color)
 
@@ -355,7 +390,7 @@ local function _PCM_DB_Attach(Cooldowns)
   end
 
   local function SetViewerBorderThickness(viewerKey, v)
-    _GetViewerBorderDB(viewerKey).thickness = Clamp(v, 0, 8)
+    _GetViewerBorderDB(viewerKey).thickness = ClampField(v, FIELDS.viewerBorderSize)
   end
 
   local function SetViewerBorderColor(viewerKey, r, g, b, a)
@@ -574,7 +609,7 @@ local function _PCM_DB_Attach(Cooldowns)
       end
       entry.chargeTextOffsetX = ClampWhole(entry.chargeTextOffsetX or 0, -200, 200)
       entry.chargeTextOffsetY = ClampWhole(entry.chargeTextOffsetY or 0, -200, 200)
-      entry.chargeTextSize = ClampWhole(entry.chargeTextSize or 14, 8, 28)
+      entry.chargeTextSize = ClampWhole(entry.chargeTextSize or 14, 6, 48)
     end
 
     if entry.orientation == "vertical" then
@@ -630,7 +665,7 @@ local function _PCM_DB_Attach(Cooldowns)
 
     entry.icon = type(entry.icon) == "table" and entry.icon or {}
     local icon = entry.icon
-    icon.size = Clamp(icon.size or 40, 20, 96)
+    icon.size = ClampField(icon.size or 40, FIELDS.customIconSize)
     icon.pos = type(icon.pos) == "table" and icon.pos or {}
 
     if icon.visibility ~= "ACTIVE" and icon.visibility ~= "INACTIVE" then
@@ -656,13 +691,13 @@ local function _PCM_DB_Attach(Cooldowns)
     icon.showStackStrip = icon.showStackStrip == true
     icon.showTooltip = icon.showTooltip == true
 
-    icon.borderSize = ClampWhole(icon.borderSize or 2, 0, 8)
+    icon.borderSize = ClampWhole(icon.borderSize or 2, 0, 12)
     icon.borderColor = type(icon.borderColor) == "table" and icon.borderColor or { 0.10, 0.10, 0.12, 1 }
     icon.backgroundColor = type(icon.backgroundColor) == "table" and icon.backgroundColor or { 0.03, 0.03, 0.04, 1 }
-    icon.fontSize = ClampWhole(icon.fontSize or 14, 8, 28)
-    icon.countFontSize = ClampWhole(icon.countFontSize or 13, 8, 28)
+    icon.fontSize = ClampWhole(icon.fontSize or 14, 6, 48)
+    icon.countFontSize = ClampWhole(icon.countFontSize or 13, 6, 48)
     icon.font = type(icon.font) == "string" and icon.font ~= "" and icon.font or nil
-    icon.outline = type(icon.outline) == "string" and icon.outline ~= "" and icon.outline or "OUTLINE"
+    icon.outline = type(icon.outline) == "string" and icon.outline or "OUTLINE"
 
     local validAnchors = {
       CENTER = true,
@@ -677,10 +712,10 @@ local function _PCM_DB_Attach(Cooldowns)
     }
     if not validAnchors[icon.durationTextAnchor] then icon.durationTextAnchor = "CENTER" end
     if not validAnchors[icon.countTextAnchor] then icon.countTextAnchor = "BOTTOMRIGHT" end
-    icon.durationTextX = ClampWhole(icon.durationTextX or 0, -50, 50)
-    icon.durationTextY = ClampWhole(icon.durationTextY or 0, -50, 50)
-    icon.countTextX = ClampWhole(icon.countTextX or -2, -50, 50)
-    icon.countTextY = ClampWhole(icon.countTextY or 2, -50, 50)
+    icon.durationTextX = ClampWhole(icon.durationTextX or 0, -200, 200)
+    icon.durationTextY = ClampWhole(icon.durationTextY or 0, -200, 200)
+    icon.countTextX = ClampWhole(icon.countTextX or -2, -200, 200)
+    icon.countTextY = ClampWhole(icon.countTextY or 2, -200, 200)
     icon.durationTextScale = ClampWhole(icon.durationTextScale or 100, 50, 200)
     icon.countTextScale = ClampWhole(icon.countTextScale or 100, 50, 200)
     icon.durationTextColor = type(icon.durationTextColor) == "table" and icon.durationTextColor or { 1, 1, 1, 1 }
@@ -735,8 +770,8 @@ local function _PCM_DB_Attach(Cooldowns)
 
     _PCM_EnsureSpecAssignments(entry)
 
-    entry.width = Clamp(entry.width or 250, 80, 600)
-    entry.height = Clamp(entry.height or 25, 6, 80)
+    entry.width = ClampField(entry.width or 250, FIELDS.customBars.charge.width)
+    entry.height = ClampField(entry.height or 25, FIELDS.customBars.charge.height)
 
     entry.texture = (type(entry.texture) == "string" and entry.texture ~= "") and entry.texture or "Pleebar"
 
@@ -764,13 +799,13 @@ local function _PCM_DB_Attach(Cooldowns)
       entry.showText = not not entry.showText
     end
 
-    entry.fontSize = Clamp(entry.fontSize or 14, 8, 28)
+    entry.fontSize = ClampField(entry.fontSize or 14, FONT_SIZE)
 
     if type(entry.font) ~= "string" or entry.font == "" then
       entry.font = Theme.GetFont("cooldown")
     end
 
-    if type(entry.fontOutline) ~= "string" or entry.fontOutline == "" then
+    if type(entry.fontOutline) ~= "string" then
       entry.fontOutline = Theme.GetFontRoleInfo("cooldown").outline
     end
 
@@ -797,7 +832,7 @@ local function _PCM_DB_Attach(Cooldowns)
       entry.slotBorderColor = { 0.20, 0.20, 0.24, 1.00 }
     end
 
-    entry.slotBorderThickness = Clamp(entry.slotBorderThickness or 2, 0, 5)
+    entry.slotBorderThickness = ClampField(entry.slotBorderThickness or 2, FIELDS.customBars.charge.borderSize)
     entry.slotSpacing = Clamp(entry.slotSpacing, 0, 20)
 
     if type(entry.slotBackgroundColor) ~= "table" then
@@ -868,8 +903,8 @@ local function _PCM_DB_Attach(Cooldowns)
 
     _PCM_EnsureSpecAssignments(entry)
 
-    entry.width = Clamp(entry.width or 250, 80, 600)
-    entry.height = Clamp(entry.height or 25, 6, 40)
+    entry.width = ClampField(entry.width or 250, FIELDS.customBars.cooldown.width)
+    entry.height = ClampField(entry.height or 25, FIELDS.customBars.cooldown.height)
 
     if entry.mode ~= "charge_cooldown" then
       entry.mode = "cooldown"
@@ -883,7 +918,7 @@ local function _PCM_DB_Attach(Cooldowns)
 
     entry.texture = (type(entry.texture) == "string" and entry.texture ~= "") and entry.texture or "Pleebar"
 
-    entry.fontSize = Clamp(entry.fontSize or 14, 8, 28)
+    entry.fontSize = ClampField(entry.fontSize or 14, FONT_SIZE)
 
     if entry.showText == nil then
       entry.showText = true
@@ -901,7 +936,7 @@ local function _PCM_DB_Attach(Cooldowns)
       entry.font = Theme.GetFont("cooldown")
     end
 
-    if type(entry.fontOutline) ~= "string" or entry.fontOutline == "" then
+    if type(entry.fontOutline) ~= "string" then
       entry.fontOutline = Theme.GetFontRoleInfo("cooldown").outline
     end
 
@@ -930,7 +965,7 @@ local function _PCM_DB_Attach(Cooldowns)
       entry.borderColor = nil
     end
 
-    entry.borderSize = Clamp(entry.borderSize or 2, 0, 6)
+    entry.borderSize = ClampField(entry.borderSize or 2, BORDER_SIZE)
 
     if type(entry.backgroundColor) ~= "table" then
       entry.backgroundColor = ns.Util.CopyColor(entry.borderColor, DEFAULT_BAR_BACKGROUND_COLOR)

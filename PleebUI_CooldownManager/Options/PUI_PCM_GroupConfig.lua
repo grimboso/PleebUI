@@ -6,6 +6,8 @@ local DB = ns.PCM_DBExports
 local GetPCMRoot = DB.GetConfiguredRoot
 local Options = ns.PCMOptions
 local Config = ns.PCMConfig
+local OptionsUtil = ns.OptionsUtil
+local CustomRows = OptionsUtil.CustomRows
 local _PCM_NavigateAfterAceExecute = Config.NavigateAfterAceExecute
 local _PCM_RefreshBuffIconViewer = Config.RefreshBuffIconViewer
 local _PCM_BuildIconOverrideArgs = Config.BuildIconOverrideArgs
@@ -74,6 +76,32 @@ local function _PCM_IsGroupStructureLocked()
   return ns.PCMGroupManager:IsStructureLocked()
 end
 
+-- Chooses the group of an icon, bar or consumable. context: order and GetGroupID.
+local function _PCM_BuildGroupSelect(kind, record, context)
+  local recordKey = record.entry.catalogKey
+  return CustomRows:Select("group", {
+    name = "Group",
+    order = context.order,
+    values = function() return _PCM_GetGroupValues(kind, record) end,
+    sorting = function() return _PCM_GetGroupSorting(kind, record) end,
+    disabled = _PCM_IsGroupStructureLocked,
+    read = context.GetGroupID,
+    write = function(_, value)
+      local changed
+      if value == PCM_CONSUMABLE_TRACKER_VALUE then
+        changed = ns.PCMGroupManager:ClearRecordAssignment(recordKey)
+      elseif value == PCM_CREATE_GROUP_VALUE then
+        changed = ns.PCMGroupManager:CreateGroupForRecord(recordKey)
+      else
+        changed = ns.PCMGroupManager:MoveRecord(recordKey, value)
+      end
+      if changed and record.viewerKey == "ConsumableTracker" then
+        Cooldowns:ConsumableTracker_Rebuild()
+      end
+    end,
+  })
+end
+
 local function _PCM_AddEntryCueGlowOptions(args, viewerKey, entry, order)
   local function Refresh()
     Cooldowns:RefreshIndividualIconSettings(viewerKey)
@@ -95,8 +123,7 @@ local function _PCM_AddEntryCueGlowOptions(args, viewerKey, entry, order)
     return key and not values[key] and key or nil
   end
 
-  args.cueGlowSpell = {
-    type = "select",
+  args.cueGlowSpell = CustomRows:Select("cueGlowSpell", {
     name = "Glow while a buff is active",
     desc = "Glows while you have this buff. Buffs not currently shown in the Cooldown Manager are grey.",
     order = order,
@@ -118,16 +145,13 @@ local function _PCM_AddEntryCueGlowOptions(args, viewerKey, entry, order)
       end
       return sorting
     end,
-    get = function()
+    read = function()
       local spellID = GetSpellID()
       return spellID and tostring(spellID) or "none"
     end,
-    set = function(_, value)
-      SetSpellID(value ~= "none" and tonumber(value) or nil)
-    end,
-  }
-  args.cueGlowSpellID = {
-    type = "input",
+    write = function(_, value) SetSpellID(tonumber(value)) end,
+  })
+  args.cueGlowSpellID = CustomRows:Input("cueGlowSpellID", {
     name = "Buff spell ID",
     desc = "For a buff that is not in the list. Leave empty for no glow.",
     order = order + 0.1,
@@ -141,14 +165,9 @@ local function _PCM_AddEntryCueGlowOptions(args, viewerKey, entry, order)
       end
       return C_Spell.GetSpellName(spellID) and true or "Spell not found. Check the spell ID."
     end,
-    get = function()
-      local spellID = GetSpellID()
-      return spellID and tostring(spellID) or ""
-    end,
-    set = function(_, value)
-      SetSpellID(tonumber(value))
-    end,
-  }
+    read = GetSpellID,
+    write = function(_, value) SetSpellID(tonumber(value)) end,
+  })
   _PCM_AddCueGlowOptions(args, order + 0.2, {
     shared = DB.GetViewerCueGlowDB(viewerKey),
     sharedLabel = "Use " .. ICON_SETTING_SOURCES[viewerKey] .. " settings",
@@ -166,38 +185,10 @@ local function _PCM_BuildGroupEntryArgs(groupID, record, order)
   local groupData = ns.PCMGroupManager:GetGroups().byID[groupID]
   local groupManager = ns.PCMGroupManager
   local placementArgs = {
-    group = {
-      type = "select",
-      name = "Group",
+    group = _PCM_BuildGroupSelect(kind, record, {
       order = 1,
-      values = function()
-        return _PCM_GetGroupValues(kind, record)
-      end,
-      sorting = function()
-        return _PCM_GetGroupSorting(kind, record)
-      end,
-      get = function()
-        return record.__puiPCMGroupID
-      end,
-      disabled = _PCM_IsGroupStructureLocked,
-      set = function(_, value)
-        if record.viewerKey == "ConsumableTracker" and value == PCM_CONSUMABLE_TRACKER_VALUE then
-          if ns.PCMGroupManager:ClearRecordAssignment(recordKey) then
-            Cooldowns:ConsumableTracker_Rebuild()
-          end
-          return
-        end
-        if value == PCM_CREATE_GROUP_VALUE then
-          if ns.PCMGroupManager:CreateGroupForRecord(recordKey) and record.viewerKey == "ConsumableTracker" then
-            Cooldowns:ConsumableTracker_Rebuild()
-          end
-          return
-        end
-        if ns.PCMGroupManager:MoveRecord(recordKey, value) and record.viewerKey == "ConsumableTracker" then
-          Cooldowns:ConsumableTracker_Rebuild()
-        end
-      end,
-    },
+      GetGroupID = function() return record.__puiPCMGroupID end,
+    }),
   }
 
   if not groupManager:CanReorderRecord(groupData, record) then
@@ -397,147 +388,81 @@ local function _PCM_BuildGroupEntryArgs(groupID, record, order)
 end
 
 local function _PCM_BuildCustomGroupSettings(groupID, group)
-  local layout = group.layout
+  local layout = OptionsUtil.NewBuilder({
+    Get = function() return group.layout end,
+    Changed = function() ns.PCMGroupManager:RequestLayout() end,
+  })
   local args = {
-    name = {
-      type = "input",
+    name = CustomRows:Input("name", {
       name = "Group name",
       order = 1,
       disabled = _PCM_IsGroupStructureLocked,
-      get = function() return group.name end,
-      set = function(_, value) ns.PCMGroupManager:RenameGroup(groupID, value) end,
-    },
+      read = function() return group.name end,
+      write = function(_, value) ns.PCMGroupManager:RenameGroup(groupID, value) end,
+    }),
   }
-
   if group.kind == "ICON" then
-    args.iconSize = {
-      type = "range",
-      name = "Icon size",
-      order = 10,
-      min = 8,
-      max = 96,
-      step = 1,
-      disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.iconSize end,
-      set = function(_, value) layout.iconSize = Round(value) ns.PCMGroupManager:RequestLayout() end,
-    }
-    args.spacing = {
-      type = "range",
-      name = "Spacing",
-      order = 11,
-      min = -20,
-      max = 40,
-      step = 1,
-      disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.spacing end,
-      set = function(_, value) layout.spacing = Round(value) ns.PCMGroupManager:RequestLayout() end,
-    }
-    args.columns = {
-      type = "range",
-      name = "Icons per row",
-      order = 12,
-      min = 0,
-      max = 40,
-      step = 1,
-      disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.columns end,
-      set = function(_, value) layout.columns = Round(value) ns.PCMGroupManager:RequestLayout() end,
-    }
-    args.growth = {
-      type = "select",
+    args.iconSize = layout:Range("iconSize", {
+      name = "Icon size", order = 10, min = 8, max = 96, disabled = _PCM_IsGroupStructureLocked,
+    })
+    args.spacing = layout:Range("spacing", {
+      name = "Spacing", order = 11, min = -20, max = 40, disabled = _PCM_IsGroupStructureLocked,
+    })
+    args.columns = layout:Range("columns", {
+      name = "Icons per row", order = 12, min = 0, max = 40, disabled = _PCM_IsGroupStructureLocked,
+    })
+    args.growth = layout:Select("growth", {
       name = "Horizontal growth",
       order = 13,
       values = { LEFT = "Left", CENTER = "Centered", RIGHT = "Right" },
       sorting = { "LEFT", "CENTER", "RIGHT" },
       disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.growth end,
-      set = function(_, value) layout.growth = value ns.PCMGroupManager:RequestLayout() end,
-    }
-    args.rowGrowth = {
-      type = "select",
+    })
+    args.rowGrowth = layout:Select("rowGrowth", {
       name = "Row growth",
       order = 14,
       values = { UP = "Up", DOWN = "Down" },
       sorting = { "UP", "DOWN" },
       disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.rowGrowth end,
-      set = function(_, value) layout.rowGrowth = value ns.PCMGroupManager:RequestLayout() end,
-    }
+    })
   else
-    args.width = {
-      type = "range",
-      name = "Bar width",
-      order = 10,
-      min = 120,
-      max = 500,
-      step = 1,
-      disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.width end,
-      set = function(_, value) layout.width = Round(value) ns.PCMGroupManager:RequestLayout() end,
-    }
-    args.height = {
-      type = "range",
-      name = "Bar height",
-      order = 11,
-      min = 8,
-      max = 40,
-      step = 1,
-      disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.height end,
-      set = function(_, value) layout.height = Round(value) ns.PCMGroupManager:RequestLayout() end,
-    }
-    args.spacing = {
-      type = "range",
-      name = "Bar spacing",
-      order = 12,
-      min = -20,
-      max = 40,
-      step = 1,
-      disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.rowSpacing end,
-      set = function(_, value) layout.rowSpacing = Round(value) ns.PCMGroupManager:RequestLayout() end,
-    }
-    args.layoutMode = {
-      type = "select",
+    args.width = layout:Range("width", {
+      name = "Bar width", order = 10, min = 120, max = 500, disabled = _PCM_IsGroupStructureLocked,
+    })
+    args.height = layout:Range("height", {
+      name = "Bar height", order = 11, min = 8, max = 40, disabled = _PCM_IsGroupStructureLocked,
+    })
+    args.spacing = layout:Range("rowSpacing", {
+      name = "Bar spacing", order = 12, min = -20, max = 40, disabled = _PCM_IsGroupStructureLocked,
+    })
+    args.layoutMode = layout:Select("layoutMode", {
       name = "Bar layout",
       order = 13,
       values = { FIXED = "Fixed positions", GROW = "Grow active bars" },
       sorting = { "FIXED", "GROW" },
+      default = "FIXED",
       disabled = _PCM_IsGroupStructureLocked,
-      get = function() return layout.layoutMode == "GROW" and "GROW" or "FIXED" end,
-      set = function(_, value)
-        layout.layoutMode = value
-        ns.PCMGroupManager:RequestLayout()
-      end,
-    }
-    args.growthDirection = {
-      type = "select",
+    })
+    args.growthDirection = layout:Select("growthDirection", {
       name = "Grow from",
       order = 14,
-      hidden = function() return layout.layoutMode ~= "GROW" end,
-      values = function()
-        if layout.orientation == "VERTICAL" then
-          return { RIGHT = "Left", LEFT = "Right" }
-        end
-        return { DOWN = "Top", UP = "Bottom" }
+      hidden = function(settings) return settings.layoutMode ~= "GROW" end,
+      values = function(settings)
+        return settings.orientation == "VERTICAL" and { RIGHT = "Left", LEFT = "Right" }
+          or { DOWN = "Top", UP = "Bottom" }
       end,
-      sorting = function()
-        return layout.orientation == "VERTICAL" and { "RIGHT", "LEFT" } or { "DOWN", "UP" }
+      sorting = function(settings)
+        return settings.orientation == "VERTICAL" and { "RIGHT", "LEFT" } or { "DOWN", "UP" }
       end,
       disabled = _PCM_IsGroupStructureLocked,
-      get = function()
-        if layout.orientation == "VERTICAL" then
-          return layout.growthDirection == "LEFT" and "LEFT" or "RIGHT"
+      read = function(settings)
+        if settings.orientation == "VERTICAL" then
+          return settings.growthDirection == "LEFT" and "LEFT" or "RIGHT"
         end
-        return layout.growthDirection == "UP" and "UP" or "DOWN"
+        return settings.growthDirection == "UP" and "UP" or "DOWN"
       end,
-      set = function(_, value)
-        layout.growthDirection = value
-        ns.PCMGroupManager:RequestLayout()
-      end,
-    }
+    })
   end
-
   args.delete = {
     type = "execute",
     name = "Delete group",
@@ -568,19 +493,15 @@ local function _PCM_BuildDefaultGroupSettings(group)
     args.timer = {
       type = "group", name = "Timer", order = 15,
       args = {
-        swipeDuration = {
-          type = "toggle", name = "Show duration swipe", order = 1,
-          get = function() return DB.GetViewerSwipeDB(viewerKey).duration ~= false end,
-          set = function(_, value)
-            DB.GetViewerSwipeDB(viewerKey).duration = value == true
-            _PCM_RefreshBuffIconViewer(viewerKey)
-          end,
-        },
-        countDuration = {
-          type = "toggle", name = "Show duration countdown", order = 2,
-          get = function() return Cooldowns:GetDurationCountEnabled(viewerKey) end,
-          set = function(_, value) Cooldowns:SetDurationCountEnabled(viewerKey, value == true) end,
-        },
+        swipeDuration = OptionsUtil.NewBuilder({
+          Get = function() return DB.GetViewerSwipeDB(viewerKey) end,
+          Changed = function() _PCM_RefreshBuffIconViewer(viewerKey) end,
+        }):Toggle("duration", { name = "Show duration swipe", order = 1 }),
+        countDuration = CustomRows:Toggle("countDuration", {
+          name = "Show duration countdown", order = 2,
+          read = function() return Cooldowns:GetDurationCountEnabled(viewerKey) end,
+          write = function(_, enabled) Cooldowns:SetDurationCountEnabled(viewerKey, enabled) end,
+        }),
       },
     }
   else
@@ -590,17 +511,16 @@ local function _PCM_BuildDefaultGroupSettings(group)
   _PCM_AddViewerRefreshGlowOptions(args.glow.args, viewerKey, 20)
   _PCM_AddViewerCueGlowOptions(args.glow.args, viewerKey, 30)
   args.tracking = args.tracking or { type = "group", name = "Tracking", order = 1, args = {} }
-  args.tracking.args.arrangeWith = {
-    type = "select", name = "Arrange with", order = 8,
+  args.tracking.args.arrangeWith = CustomRows:Select("arrangeWith", {
+    name = "Arrange with",
     desc = "Choose PleebUI to rearrange entries in the preview.",
+    order = 8,
     values = { BLIZZARD = "Blizzard Cooldown Manager", PLEEBUI = "PleebUI" },
     sorting = { "BLIZZARD", "PLEEBUI" },
     disabled = _PCM_IsGroupStructureLocked,
-    get = function() return group.arrangeWithPleebUI and "PLEEBUI" or "BLIZZARD" end,
-    set = function(_, value)
-      ns.PCMGroupManager:SetDefaultArrangement(group.id, value == "PLEEBUI")
-    end,
-  }
+    read = function() return group.arrangeWithPleebUI and "PLEEBUI" or "BLIZZARD" end,
+    write = function(_, value) ns.PCMGroupManager:SetDefaultArrangement(group.id, value == "PLEEBUI") end,
+  })
   args.tracking.args.nativeTracking = {
     type = "execute", name = "Edit tracked spells", order = 10,
     desc = "Open Blizzard's tracking and reminder sound settings.",
@@ -679,16 +599,16 @@ local function _PCM_BuildUnifiedManagerArgs(activeKey, activePath)
   if activeKey == "overview" then
     overviewArgs = CreateGroupArgs()
     overviewArgs.addon = Addon:GetChildAddonControl("PleebUI_CooldownManager")
-    overviewArgs.enabled = {
-      type = "toggle", name = "Enable Cooldown Manager", order = 1,
-      disabled = InCombatLockdown,
-      get = function() return Cooldowns:IsModuleEnabledByUser() end,
-      set = function(_, value)
-        if Cooldowns:SetModuleEnabled(value == true) then
+    overviewArgs.enabled = CustomRows:Toggle("enabled", {
+      name = "Enable Cooldown Manager", order = 1,
+      disabled = function() return InCombatLockdown() end,
+      read = function() return Cooldowns:IsModuleEnabledByUser() end,
+      write = function(_, enabled)
+        if Cooldowns:SetModuleEnabled(enabled) then
           ns.PCMHooks.RefreshRuntimeState()
         end
       end,
-    }
+    })
     overviewArgs.addTracker = {
       type = "execute", name = "Add tracker", order = 4,
       func = function() ns.PCMCustomTrackerInstaller:Open() end,
@@ -802,10 +722,7 @@ local function _PCM_BuildUnifiedManagerArgs(activeKey, activePath)
 end
 
 Config.CONSUMABLE_TRACKER_VALUE = PCM_CONSUMABLE_TRACKER_VALUE
-Config.CREATE_GROUP_VALUE = PCM_CREATE_GROUP_VALUE
-Config.GetGroupValues = _PCM_GetGroupValues
-Config.GetGroupSorting = _PCM_GetGroupSorting
-Config.IsGroupStructureLocked = _PCM_IsGroupStructureLocked
+Config.BuildGroupSelect = _PCM_BuildGroupSelect
 Config.BuildCustomGroupSettings = _PCM_BuildCustomGroupSettings
 Config.BuildDefaultGroupSettings = _PCM_BuildDefaultGroupSettings
 Config.BuildUnifiedManagerArgs = _PCM_BuildUnifiedManagerArgs

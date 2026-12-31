@@ -14,6 +14,7 @@ local Round = ns.Pixel.Round
 
 local GetQ = API.GetDB
 local Clamp = ns.Util.Clamp
+local ClampField = ns.Util.ClampField
 local SeedAnchorDefaults = API.SeedAnchorDefaults
 local POSITION_DEFAULTS = API.RaidPositionDefaults
 
@@ -244,13 +245,10 @@ BRLWidget_UpdateGhostMover = function()
         controls = {
           {
             type = "slider",
-            label = "Icon size",
-            min = 16,
-            max = 64,
-            step = 1,
+            field = API.Fields.bresLustWidgetIconSize,
             get = function() return qq.bresLustWidgetIconSize end,
             set = function(value)
-              qq.bresLustWidgetIconSize = Clamp(value, 16, 64)
+              qq.bresLustWidgetIconSize = ClampField(value, API.Fields.bresLustWidgetIconSize)
               BRLWidgetFrame.__puiApplyLayout()
               BRLWidget_UpdateGhostMover()
             end,
@@ -1501,10 +1499,7 @@ local function RaidUtility_BuildQuickSettings(kind)
     },
     {
       type = "slider",
-      label = "Opacity",
-      min = 0,
-      max = 1,
-      step = 0.05,
+      field = ns.OptionsUtil.OPACITY,
       get = function() return q[spec.alphaKey] end,
       set = function(value)
         q[spec.alphaKey] = Clamp(value, 0, 1)
@@ -1513,10 +1508,8 @@ local function RaidUtility_BuildQuickSettings(kind)
     },
     {
       type = "slider",
+      field = ns.OptionsUtil.OPACITY,
       label = "Hidden opacity",
-      min = 0,
-      max = 1,
-      step = 0.05,
       disabled = function() return q[spec.mouseoverKey] ~= true end,
       get = function() return q[spec.fadeOutAlphaKey] end,
       set = function(value)
@@ -1526,19 +1519,16 @@ local function RaidUtility_BuildQuickSettings(kind)
     },
     {
       type = "slider",
-      label = "Fade-out time",
-      min = 0,
-      max = 10,
-      step = 0.5,
+      field = API.Fields.fadeOutDuration,
       disabled = function() return q[spec.mouseoverKey] ~= true end,
       get = function() return q[spec.fadeOutDurationKey] end,
       set = function(value)
-        q[spec.fadeOutDurationKey] = Clamp(value, 0, 10)
+        q[spec.fadeOutDurationKey] = ClampField(value, API.Fields.fadeOutDuration)
       end,
     },
     {
       type = "toggle",
-      label = "Enable free moving",
+      label = "Allow dragging",
       get = function() return q[spec.freeMoveKey] end,
       set = function(value)
         q[spec.freeMoveKey] = value == true
@@ -1549,13 +1539,10 @@ local function RaidUtility_BuildQuickSettings(kind)
   if spec.buttonSizeKey then
     controls[#controls + 1] = {
       type = "slider",
-      label = "Button size",
-      min = 18,
-      max = 40,
-      step = 1,
+      field = API.Fields.markerButtonSize,
       get = function() return q[spec.buttonSizeKey] end,
       set = function(value)
-        q[spec.buttonSizeKey] = Clamp(value, 18, 40)
+        q[spec.buttonSizeKey] = ClampField(value, API.Fields.markerButtonSize)
         RaidUtility_Refresh()
       end,
     }
@@ -1984,7 +1971,7 @@ function Module.BuildBresLustOptions(options)
       disabled = function(q) return not q.bresWidgetEnable and LustOff(q) end,
     }),
     bresLustWidgetIconSize = options:Range("bresLustWidgetIconSize", {
-      name = "Icon size", order = 4, min = 16, max = 64,
+      field = API.Fields.bresLustWidgetIconSize, order = 4,
       disabled = function(q) return not q.bresWidgetEnable and LustOff(q) end,
     }),
     lustGlowStyle = options:Select("lustGlowStyle", {
@@ -2023,22 +2010,22 @@ function Module.BuildRaidUtilityOptions(options)
         name = "Show on mouseover", order = 2,
         desc = "Shows the window at its configured opacity while hovered. This can be combined with Hide in combat.",
       }),
-      alpha = options:Range(spec.alphaKey, {
-        name = "Opacity", order = 3, min = 0, max = 1, step = 0.05,
+      alpha = options:Opacity(spec.alphaKey, {
+        order = 3,
         desc = "Opacity while the window is shown or hovered.",
       }),
-      fadeOutAlpha = options:Range(spec.fadeOutAlphaKey, {
-        name = "Hidden opacity", order = 4, min = 0, max = 1, step = 0.05, disabled = MouseoverOff,
+      fadeOutAlpha = options:Opacity(spec.fadeOutAlphaKey, {
+        name = "Hidden opacity", order = 4, disabled = MouseoverOff,
         desc = "Opacity while Show on mouseover is enabled and the window is not hovered.",
       }),
       fadeOutDuration = options:Range(spec.fadeOutDurationKey, {
-        name = "Fade-out time (seconds)", order = 5, min = 0, max = 10, step = 0.5, disabled = MouseoverOff,
+        field = API.Fields.fadeOutDuration, order = 5, disabled = MouseoverOff,
         desc = "How long the window takes to return to its hidden opacity.",
       }),
       freeMove = options:Toggle(spec.freeMoveKey, { name = "Allow dragging", order = 6 }),
     }
     if spec.buttonSizeKey then
-      args.buttonSize = options:Range(spec.buttonSizeKey, { name = "Button size", order = 7, min = 18, max = 40 })
+      args.buttonSize = options:Range(spec.buttonSizeKey, { field = API.Fields.markerButtonSize, order = 7 })
     end
     return ns.OptionsUtil.InlineGroup(name, order, args)
   end

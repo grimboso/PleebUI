@@ -23,6 +23,11 @@ local _PRD_LAYOUT_ACTIVE = {}
 
 ns.Modules.PRD = M
 
+M.FIELDS = {
+  width = { name = "Width", min = 120, max = 600 },
+  height = { name = "Height", quickName = "Bar height", min = 6, max = 40 },
+}
+
 local P = ns.Pleebug:DropIn({}, {
   name = "PRD",
   bucket = "PRD",
@@ -67,8 +72,8 @@ local function PRD_BuildCombatBarSmartSnap(owner, getState)
         and getState() ~= nil
     end,
     syncAxis = "WIDTH",
-    syncWidthMin = 120,
-    syncWidthMax = 600,
+    syncWidthMin = M.FIELDS.width.min,
+    syncWidthMax = M.FIELDS.width.max,
     getSyncWidth = function()
       local state = getState()
       return state and state.widthOwner.width
@@ -551,14 +556,7 @@ end
 
 function M:SetResourceDisplayWidth(width)
   local size = self.db.profile.size
-  local resolvedWidth = Round(width)
-  if resolvedWidth < 120 then
-    resolvedWidth = 120
-  elseif resolvedWidth > 600 then
-    resolvedWidth = 600
-  end
-
-  size.width = resolvedWidth
+  size.width = ns.Util.ClampField(Round(width), self.FIELDS.width)
   self:InvalidateRuntimeConfig()
   self:RequestRefresh({ layout = true, mover = true })
   FrameUtil.RefreshSmartSnapState("PRD")
@@ -925,7 +923,7 @@ end
 
 
 function M:GetBarBorderThickness(style, owner)
-  local thickness = Round(ns.Util.Clamp(style.borderSize, 0, 12))
+  local thickness = Round(ns.Util.ClampField(style.borderSize, ns.OptionsUtil.BORDER_SIZE))
   if thickness <= 0 then
     return 0
   end
@@ -995,56 +993,23 @@ end
 function M:ApplyBarBorder(frame, thickness, color)
   local border = frame.__puiPRDBorder
   if not border then
-    local function CreateEdge()
-      return frame:CreateTexture(nil, "OVERLAY", nil, 7)
-    end
-
-    border = {
-      top = CreateEdge(),
-      bottom = CreateEdge(),
-      left = CreateEdge(),
-      right = CreateEdge(),
-    }
+    border = ns.Pixel.CreateEdges(frame, "OVERLAY", 7)
     frame.__puiPRDBorder = border
   end
 
   if thickness <= 0 then
-    border.top:Hide()
-    border.bottom:Hide()
-    border.left:Hide()
-    border.right:Hide()
+    for _, edge in pairs(border) do
+      edge:Hide()
+    end
     return
   end
 
   local r, g, b, a = ns.Util.UnpackColor(color)
-
-  border.top:ClearAllPoints()
-  border.top:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-  border.top:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-  border.top:SetHeight(thickness)
-  border.top:SetColorTexture(r, g, b, a)
-  border.top:Show()
-
-  border.bottom:ClearAllPoints()
-  border.bottom:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
-  border.bottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-  border.bottom:SetHeight(thickness)
-  border.bottom:SetColorTexture(r, g, b, a)
-  border.bottom:Show()
-
-  border.left:ClearAllPoints()
-  border.left:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-  border.left:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
-  border.left:SetWidth(thickness)
-  border.left:SetColorTexture(r, g, b, a)
-  border.left:Show()
-
-  border.right:ClearAllPoints()
-  border.right:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-  border.right:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-  border.right:SetWidth(thickness)
-  border.right:SetColorTexture(r, g, b, a)
-  border.right:Show()
+  ns.Pixel.LayoutEdges(border, frame, thickness, 0, 0)
+  for _, edge in pairs(border) do
+    edge:SetColorTexture(r, g, b, a)
+    edge:Show()
+  end
 end
 
 
@@ -1470,10 +1435,7 @@ function M:AttachMover()
 
     controls[#controls + 1] = {
       type = "slider",
-      label = "Width",
-      min = 120,
-      max = 600,
-      step = 1,
+      field = self.FIELDS.width,
       commitOnRelease = true,
       get = function()
         return self:GetResourceDisplayWidth()
@@ -1501,10 +1463,7 @@ function M:AttachMover()
     }
     controls[#controls + 1] = {
       type = "slider",
-      label = "Bar height",
-      min = 6,
-      max = 40,
-      step = 1,
+      field = self.FIELDS.height,
       get = function()
         return self:GetStackHeight()
       end,
@@ -1525,10 +1484,8 @@ function M:AttachMover()
     }
     controls[#controls + 1] = {
       type = "slider",
+      field = ns.OptionsUtil.BORDER_SIZE,
       label = "Bar border thickness",
-      min = 0,
-      max = 12,
-      step = 1,
       get = function()
         return self:GetStackBorderSize()
       end,
@@ -1538,10 +1495,7 @@ function M:AttachMover()
     }
     controls[#controls + 1] = {
       type = "slider",
-      label = "Font size",
-      min = 8,
-      max = 32,
-      step = 1,
+      field = ns.OptionsUtil.FONT_SIZE,
       get = function()
         return self:GetStackFontSize()
       end,

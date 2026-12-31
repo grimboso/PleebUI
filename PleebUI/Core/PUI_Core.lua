@@ -1244,8 +1244,8 @@ function Addon:RefreshIconFonts(atWorldEntry, profileRefresh)
 end
 
 Addon:RegisterEvent("PLAYER_ENTERING_WORLD", function()
-  Addon:RefreshIconFonts(true)
   if not runtimeFontSlugWorldEntered then
+    Addon:RefreshIconFonts(true)
     runtimeFontSlugWorldEntered = true
     Addon:ShowRuntimeFontSlugNotice()
   end

@@ -7,6 +7,7 @@ local RefreshOptionsTypography = ThemeShared.RefreshOptionsTypography
 local COLOR_PRESET_PREVIEW_KEYS = ThemeShared.COLOR_PRESET_PREVIEW_KEYS
 local _PUI_ThemeRegistry_SetColorOverride = ThemeShared.ThemeRegistry_SetColorOverride
 local Theme = ns.Theme
+local CustomRows = ns.OptionsUtil.CustomRows
 
 local function OptionsFontGroup(role, order)
   local defaults = Theme.OptionsFontRoles[role]
@@ -14,47 +15,53 @@ local function OptionsFontGroup(role, order)
     type = "group", name = "Options text: " .. defaults.name, order = order, inline = true,
     arg = { puiExplicit = true },
     args = {
-      defaults = {
-        type = "toggle", name = "Use defaults", order = 1,
+      defaults = CustomRows:Toggle("defaults", {
+        name = "Use defaults",
+        order = 1,
         desc = "Restore the curated font, base size, outline, shadow, and rendering for this category. Editing a setting turns this off.",
-        get = PUI_OptionsProfiler:DefCallback("OptionsFontGroup > get", function()
-          local fonts = Addon:GetOptionsDB().optionsFonts
-          return not (fonts and fonts[role])
-        end),
-        set = PUI_OptionsProfiler:DefCallback("OptionsFontGroup > set", function(_, value) Theme.SetOptionsFontDefaults(role, value) end),
-      },
-      font = {
-        type = "select", name = "Font", order = 2, dialogControl = "LSM30_Font",
+        read = function() return not (Addon:GetOptionsDB().optionsFonts and Addon:GetOptionsDB().optionsFonts[role]) end,
+        write = function(_, value) Theme.SetOptionsFontDefaults(role, value) end,
+      }),
+      font = CustomRows:Select("font", {
+        name = "Font",
+        order = 2,
+        dialogControl = "LSM30_Font",
         values = Theme.BuildGlobalFontList,
-        get = PUI_OptionsProfiler:DefCallback("OptionsFontGroup > get #2", function() return Theme.GetOptionsFontSettings(role).font end),
-        set = PUI_OptionsProfiler:DefCallback("OptionsFontGroup > set #2", function(_, value) Theme.SetOptionsFontSetting(role, "font", value) end),
-      },
-      size = {
-        type = "range", name = "Base size", order = 3, min = 8, max = 32, step = 1,
+        read = function() return Theme.GetOptionsFontSettings(role).font end,
+        write = function(_, value) Theme.SetOptionsFontSetting(role, "font", value) end,
+      }),
+      size = CustomRows:Range("size", {
+        name = "Base size",
+        order = 3,
+        min = 8,
+        max = 32,
         desc = "The overall text size adjustment and any enabled global font size adjustment also apply.",
         arg = { puiRefreshOnRelease = true },
-        get = PUI_OptionsProfiler:DefCallback("OptionsFontGroup > get #3", function() return Theme.GetOptionsFontSettings(role).size end),
-        set = PUI_OptionsProfiler:DefCallback("OptionsFontGroup > set #3", function(_, value) Theme.SetOptionsFontSetting(role, "size", value) end),
-      },
-      outline = {
-        type = "select", name = "Outline", order = 4,
+        read = function() return Theme.GetOptionsFontSettings(role).size end,
+        write = function(_, value) Theme.SetOptionsFontSetting(role, "size", value) end,
+      }),
+      outline = CustomRows:Select("outline", {
+        name = "Outline",
+        order = 4,
         values = { [""] = "None", OUTLINE = "Outline", THICKOUTLINE = "Thick outline" },
-        get = PUI_OptionsProfiler:DefCallback("OptionsFontGroup > get #4", function() return Theme.GetOptionsFontSettings(role).outline end),
-        set = PUI_OptionsProfiler:DefCallback("OptionsFontGroup > set #4", function(_, value) Theme.SetOptionsFontSetting(role, "outline", value) end),
-      },
-      fontSlug = {
-        type = "toggle", name = "SLUG rendering", order = 5,
+        read = function() return Theme.GetOptionsFontSettings(role).outline end,
+        write = function(_, value) Theme.SetOptionsFontSetting(role, "outline", value) end,
+      }),
+      fontSlug = CustomRows:Toggle("fontSlug", {
+        name = "SLUG rendering",
+        order = 5,
         desc = "Use SLUG rendering for this text category. The all-options toggle takes precedence while enabled.",
-        disabled = PUI_OptionsProfiler:DefCallback("OptionsFontGroup > disabled", function() return Addon:GetOptionsDB().optionsFontSlug == true end),
+        disabled = function() return Addon:GetOptionsDB().optionsFontSlug == true end,
         arg = { puiDisabledReason = "SLUG is enabled for all options text." },
-        get = PUI_OptionsProfiler:DefCallback("OptionsFontGroup > get #5", function() return Addon:GetOptionsDB().optionsFontSlug == true or Theme.GetOptionsFontSettings(role).fontSlug == true end),
-        set = PUI_OptionsProfiler:DefCallback("OptionsFontGroup > set #5", function(_, value) Theme.SetOptionsFontSetting(role, "fontSlug", value == true) end),
-      },
-      shadow = {
-        type = "toggle", name = "Shadow", order = 6,
-        get = PUI_OptionsProfiler:DefCallback("OptionsFontGroup > get #6", function() return Theme.GetOptionsFontSettings(role).shadow end),
-        set = PUI_OptionsProfiler:DefCallback("OptionsFontGroup > set #6", function(_, value) Theme.SetOptionsFontSetting(role, "shadow", value) end),
-      },
+        read = function() return Addon:GetOptionsDB().optionsFontSlug == true or Theme.GetOptionsFontSettings(role).fontSlug == true end,
+        write = function(_, value) Theme.SetOptionsFontSetting(role, "fontSlug", value == true) end,
+      }),
+      shadow = CustomRows:Toggle("shadow", {
+        name = "Shadow",
+        order = 6,
+        read = function() return Theme.GetOptionsFontSettings(role).shadow end,
+        write = function(_, value) Theme.SetOptionsFontSetting(role, "shadow", value) end,
+      }),
     },
   }
 end
@@ -144,8 +151,7 @@ local ThemeFontsProvider
 local UIScaleProvider
 
 local function OptionsWindowScaleOption()
-  return {
-    type = "range",
+  return CustomRows:Range("optionsUIScale", {
     name = "Options window scale",
     desc = "Resizes only the PleebUI options window.",
     order = 1,
@@ -154,13 +160,11 @@ local function OptionsWindowScaleOption()
     step = Theme.OptionsUIScaleRange.step,
     isPercent = true,
     arg = { puiRefreshOnRelease = true },
-    get = PUI_OptionsProfiler:DefCallback("OptionsWindowScaleOption > get", function()
-      return Theme.GetOptionsUIScale()
-    end),
-    set = PUI_OptionsProfiler:DefCallback("OptionsWindowScaleOption > set", function(_, value)
+    read = function() return Theme.GetOptionsUIScale() end,
+    write = function(_, value)
       Theme.SetOptionsUIScale(value)
-    end),
-  }
+    end,
+  })
 end
 OptionsWindowScaleOption = PUI_OptionsProfiler:Def("OptionsWindowScaleOption", OptionsWindowScaleOption)
 
@@ -308,18 +312,20 @@ local function AccessibilityOptionsProvider()
         controls = {
           type = "group", name = "Controls and motion", order = 4,
           args = {
-            keyboardNavigation = {
-              type = "toggle", name = "Keyboard navigation", order = 1,
+            keyboardNavigation = CustomRows:Toggle("keyboardNavigation", {
+              name = "Keyboard navigation",
+              order = 1,
               desc = "Use Tab, arrow keys, and Enter to navigate options and dialogs. Mouse clicks clear navigation focus. Keyboard Edit Mode keeps its own preference.",
-              get = ns.KeyboardNavigation.IsEnabled,
-              set = PUI_OptionsProfiler:DefCallback("AccessibilityOptionsProvider > provider.GetOptions > set", function(_, enabled) ns.KeyboardNavigation.SetEnabled(enabled) end),
-            },
-            keyboardMovement = {
-              type = "toggle", name = "Keyboard movement in Edit Mode", order = 2,
+              read = ns.KeyboardNavigation.IsEnabled,
+              write = function(_, enabled) ns.KeyboardNavigation.SetEnabled(enabled) end,
+            }),
+            keyboardMovement = CustomRows:Toggle("keyboardMovement", {
+              name = "Keyboard movement in Edit Mode",
+              order = 2,
               desc = "Prefer keyboard movement when opening Edit Mode with /pe. Use /pek to open keyboard Edit Mode for one session.",
-              get = PUI_OptionsProfiler:DefCallback("AccessibilityOptionsProvider > provider.GetOptions > get", function() return ns.FrameUtil._GetEditModeDB().keyboardMoveEnabled == true end),
-              set = PUI_OptionsProfiler:DefCallback("AccessibilityOptionsProvider > provider.GetOptions > set #2", function(_, enabled) ns.FrameUtil.SetKeyboardMovementEnabled(enabled) end),
-            },
+              read = function() return ns.FrameUtil._GetEditModeDB().keyboardMoveEnabled == true end,
+              write = function(_, enabled) ns.FrameUtil.SetKeyboardMovementEnabled(enabled) end,
+            }),
             help = {
               type = "execute", name = "Keyboard help", order = 3,
               func = PUI_OptionsProfiler:DefCallback("AccessibilityOptionsProvider > provider.GetOptions > func #3", function() ns.KeyboardNavigation.ToggleHelp(Addon._OptionsWindow) end),
@@ -345,19 +351,16 @@ local function AccessibilityOptionsProvider()
           order = 1,
           width = "full",
         },
-        selected = {
-          type = "select",
+        selected = CustomRows:Select("selected", {
           name = "Color preset",
           order = 2,
           values = presetValues,
-          get = PUI_OptionsProfiler:DefCallback("AccessibilityOptionsProvider > provider.GetOptions > get #2", function()
-            return selectedAccessibilityPreset
-          end),
-          set = PUI_OptionsProfiler:DefCallback("AccessibilityOptionsProvider > provider.GetOptions > set #3", function(_, key)
+          read = function() return selectedAccessibilityPreset end,
+          write = function(_, key)
             selectedAccessibilityPreset = key
             ns.OptionsLifecycle.RefreshModel({ "Accessibility" })
-          end),
-        },
+          end,
+        }),
         sample = {
           type = "description",
           dialogControl = "PUI_PalettePreview",
@@ -399,23 +402,25 @@ local function AccessibilityOptionsProvider()
     }
 
     local controls = options.args.controls.args
-    controls.largerPointerTargets = {
-      type = "toggle", name = "Larger pointer targets", order = 5,
+    controls.largerPointerTargets = CustomRows:Toggle("largerPointerTargets", {
+      name = "Larger pointer targets",
+      order = 5,
       desc = "Make small options controls easier to click. Expands controls and spacing while keeping small icons compact.",
-      get = PUI_OptionsProfiler:DefCallback("AccessibilityOptionsProvider > provider.GetOptions > get #3", function() return Addon:GetOptionsDB().largerPointerTargets == true end),
-      set = PUI_OptionsProfiler:DefCallback("AccessibilityOptionsProvider > provider.GetOptions > set #4", function(_, enabled)
+      read = function() return Addon:GetOptionsDB().largerPointerTargets == true end,
+      write = function(_, enabled)
         Addon:GetOptionsDB().largerPointerTargets = enabled == true
         Addon:RefreshOptionsTheme()
         ns.OptionsLifecycle.RefreshModel()
-      end),
-    }
+      end,
+    })
 
-    controls.animateOptions = {
-      type = "toggle", name = "Animate options", order = 6,
+    controls.animateOptions = CustomRows:Toggle("animateOptions", {
+      name = "Animate options",
+      order = 6,
       desc = "Fade in the options window, pages, and dropdowns, and soften navigation highlights.",
-      get = ns.OptionsMotion.IsEnabled,
-      set = PUI_OptionsProfiler:DefCallback("AccessibilityOptionsProvider > provider.GetOptions > set #5", function(_, enabled) ns.OptionsMotion.SetEnabled(enabled) end),
-    }
+      read = ns.OptionsMotion.IsEnabled,
+      write = function(_, enabled) ns.OptionsMotion.SetEnabled(enabled) end,
+    })
 
     return options
   end
@@ -458,39 +463,41 @@ local function UIThemeOptionsProvider()
           inline = true,
           args = {
             optionsUIScale = OptionsWindowScaleOption(),
-            optionsWidgetColumns = {
-              type = "select",
-              name = "Widget columns",
-              order = 2,
-              values = {
-                [2] = "2 columns",
-                [3] = "3 columns",
-                [4] = "4 columns",
-                [5] = "5 columns",
-              },
-              get = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > get", function()
-                return Theme.GetOptionsWidgetColumns()
-              end),
-              set = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > set", function(_, value)
+            optionsWidgetColumns = CustomRows:Select("optionsWidgetColumns", {
+              name = "Columns",
+              order = 3,
+              desc = "How many settings to show side by side. Automatic picks what fits. A narrow page shows fewer than you choose, so sliders stay usable.",
+              arg = { puiShowsColumnFit = true },
+              values = function()
+                local values = { auto = "Automatic" }
+                local fitting = ns.OptionsUI.State.fittingColumns or 5
+                for columns = 1, 5 do
+                  local label = columns == 1 and "1 column" or columns .. " columns"
+                  if columns > fitting then
+                    label = label .. (fitting == 1 and " (1 fits here)" or " (" .. fitting .. " fit here)")
+                  end
+                  values[columns] = label
+                end
+                return values
+              end,
+              read = function() return Theme.GetConfiguredOptionsWidgetColumns() end,
+              write = function(_, value)
                 Theme.SetOptionsWidgetColumns(value)
 
                 local activePath = ns._PUIActiveOptionsPath
                 local activeRoot = type(activePath) == "table" and activePath[1] or nil
                 Addon:NotifyOptionsTreeChanged(activeRoot, activePath)
-              end),
-            },
-            widgetRowBackgrounds = {
-              type = "toggle",
+              end,
+            }),
+            widgetRowBackgrounds = CustomRows:Toggle("widgetRowBackgrounds", {
               name = "Show widget backgrounds",
               desc = "Show alternating shaded boxes behind option controls.",
               order = 3,
-              get = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > get #2", function()
-                return Theme.GetWidgetRowBackgroundsEnabled()
-              end),
-              set = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > set #2", function(_, value)
+              read = function() return Theme.GetWidgetRowBackgroundsEnabled() end,
+              write = function(_, value)
                 Theme.SetWidgetRowBackgroundsEnabled(value)
-              end),
-            },
+              end,
+            }),
           },
         },
       },
@@ -513,20 +520,6 @@ local function UIThemeOptionsProvider()
     layoutArgs.optionsUIScale.name = "Options window scale"
     layoutArgs.optionsUIScale.desc =
       "Resizes only the PleebUI options window."
-    layoutArgs.optionsWidgetColumns.name = "Columns"
-    layoutArgs.optionsWidgetColumns.order = 3
-    layoutArgs.optionsWidgetColumns.values = {
-      auto = "Automatic",
-      [1] = "1 column",
-      [2] = "2 columns",
-      [3] = "3 columns",
-      [4] = "4 columns",
-      [5] = "5 columns",
-    }
-    layoutArgs.optionsWidgetColumns.get = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > layoutArgs.optionsWidgetColumns.get", function()
-      return Theme.GetConfiguredOptionsWidgetColumns()
-    end)
-
     layoutArgs.widgetRowBackgrounds.name = "Shaded backgrounds"
     layoutArgs.widgetRowBackgrounds.order = 4
     options.args.themeColors.order = 2
@@ -541,15 +534,16 @@ local function UIThemeOptionsProvider()
     sections.fonts.args = {
       font = fonts.iconTextGlobalFont,
       outline = fonts.iconTextGlobalFlags,
-      fontSlug = {
-        type = "toggle", name = "SLUG rendering: runtime text", order = 30,
+      fontSlug = CustomRows:Toggle("fontSlug", {
+        name = "SLUG rendering: runtime text",
+        order = 30,
         desc = "Use SLUG for all text styled by PleebUI outside options, including custom fonts. Turning this off preserves individual SLUG settings.",
-        get = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > get #3", function() return Addon:GetMediaDB().runtimeFontSlug == true end),
-        set = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > set #3", function(_, enabled)
+        read = function() return Addon:GetMediaDB().runtimeFontSlug == true end,
+        write = function(_, enabled)
           Addon:GetMediaDB().runtimeFontSlug = enabled == true
           Addon:RefreshIconFonts()
-        end),
-      },
+        end,
+      }),
       fontSizeOffset = fonts.fontSizeOffset,
       applyTo = fonts.fontSizeScopes,
     }
@@ -597,36 +591,48 @@ local function UIThemeOptionsProvider()
       type = "group", name = "Window size and position (all profiles)", order = 15, inline = true,
       arg = { puiExplicit = true },
       args = {
-        width = {
-          type = "range", name = "Width", order = 1, min = minWidth, max = maxWidth, step = 1,
+        width = CustomRows:Range("width", {
+          name = "Width",
+          order = 1,
+          min = minWidth,
+          max = maxWidth,
           arg = { puiRefreshOnRelease = true, puiStableDrag = true, puiLivePreview = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > puiLivePreview", function(value)
             if value ~= nil then Addon:PreviewOptionsWindowSize(value) end
           end) },
-          get = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > get #4", function() local width = Addon:GetOptionsWindowGeometry(); return width end),
-          set = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > set #4", function(_, value) Addon:SetOptionsWindowGeometry(value) end),
-        },
-        height = {
-          type = "range", name = "Height", order = 2, min = minHeight, max = maxHeight, step = 1,
+          read = function() return Addon:GetOptionsWindowGeometry() end,
+          write = function(_, value) Addon:SetOptionsWindowGeometry(value) end,
+        }),
+        height = CustomRows:Range("height", {
+          name = "Height",
+          order = 2,
+          min = minHeight,
+          max = maxHeight,
           arg = { puiRefreshOnRelease = true, puiStableDrag = true, puiLivePreview = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > puiLivePreview #2", function(value)
             if value ~= nil then Addon:PreviewOptionsWindowSize(nil, value) end
           end) },
-          get = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > get #5", function() local _, height = Addon:GetOptionsWindowGeometry(); return height end),
-          set = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > set #5", function(_, value) Addon:SetOptionsWindowGeometry(nil, value) end),
-        },
-        x = {
-          type = "range", name = "Horizontal position", order = 3, min = -maxX, max = maxX, step = 1,
+          read = function() local _, height = Addon:GetOptionsWindowGeometry(); return height end,
+          write = function(_, value) Addon:SetOptionsWindowGeometry(nil, value) end,
+        }),
+        x = CustomRows:Range("x", {
+          name = "Horizontal position",
+          order = 3,
+          min = -maxX,
+          max = maxX,
           desc = "Offset from the screen center. Positive values move right.",
           arg = { puiRefreshOnRelease = true },
-          get = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > get #6", function() local _, _, x = Addon:GetOptionsWindowGeometry(); return x end),
-          set = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > set #6", function(_, value) Addon:SetOptionsWindowGeometry(nil, nil, value) end),
-        },
-        y = {
-          type = "range", name = "Vertical position", order = 4, min = -maxY, max = maxY, step = 1,
+          read = function() local _, _, x = Addon:GetOptionsWindowGeometry(); return x end,
+          write = function(_, value) Addon:SetOptionsWindowGeometry(nil, nil, value) end,
+        }),
+        y = CustomRows:Range("y", {
+          name = "Vertical position",
+          order = 4,
+          min = -maxY,
+          max = maxY,
           desc = "Offset from the screen center. Positive values move up.",
           arg = { puiRefreshOnRelease = true },
-          get = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > get #7", function() local _, _, _, y = Addon:GetOptionsWindowGeometry(); return y end),
-          set = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > set #7", function(_, value) Addon:SetOptionsWindowGeometry(nil, nil, nil, value) end),
-        },
+          read = function() local _, _, _, y = Addon:GetOptionsWindowGeometry(); return y end,
+          write = function(_, value) Addon:SetOptionsWindowGeometry(nil, nil, nil, value) end,
+        }),
         center = {
           type = "execute", name = "Center window", order = 5,
           func = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > func #2", function() Addon:SetOptionsWindowGeometry(nil, nil, 0, 0) end),
@@ -646,15 +652,16 @@ local function UIThemeOptionsProvider()
         options = { type = "group", name = "Options text", order = 35, inline = true,
           arg = { puiExplicit = true }, args = {
             size = optionsText,
-            fontSlug = {
-              type = "toggle", name = "SLUG rendering: all options text", order = 20,
+            fontSlug = CustomRows:Toggle("fontSlug", {
+              name = "SLUG rendering: all options text",
+              order = 20,
               desc = "Use SLUG for every options text category. Turning this off restores each category's rendering setting.",
-              get = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > get #8", function() return Addon:GetOptionsDB().optionsFontSlug == true end),
-              set = PUI_OptionsProfiler:DefCallback("UIThemeOptionsProvider > provider.GetOptions > set #8", function(_, enabled)
+              read = function() return Addon:GetOptionsDB().optionsFontSlug == true end,
+              write = function(_, enabled)
                 Addon:GetOptionsDB().optionsFontSlug = enabled == true
                 RefreshOptionsTypography()
-              end),
-            },
+              end,
+            }),
           },
         },
       } },
@@ -715,20 +722,14 @@ local PUI_THEME_COLOR_OPTIONS = {
 }
 
 local function PUI_ThemeColorOption(key, name, description, order)
-  return {
-    type = "color",
+  return CustomRows:Color(key, {
     name = name,
     desc = description,
     descStyle = "tooltip",
     order = order,
-    hasAlpha = true,
-    get = PUI_OptionsProfiler:DefCallback("PUI_ThemeColorOption > get", function()
-      return unpack(Theme.GetColors()[COLOR_PRESET_PREVIEW_KEYS[key]])
-    end),
-    set = PUI_OptionsProfiler:DefCallback("PUI_ThemeColorOption > set", function(_, r, g, b, a)
-      _PUI_ThemeRegistry_SetColorOverride(key, r, g, b, a)
-    end),
-  }
+    read = function() return Theme.GetColors()[COLOR_PRESET_PREVIEW_KEYS[key]] end,
+    write = function(_, color) _PUI_ThemeRegistry_SetColorOverride(key, unpack(color)) end,
+  })
 end
 PUI_ThemeColorOption = PUI_OptionsProfiler:Def("PUI_ThemeColorOption", PUI_ThemeColorOption)
 
@@ -789,6 +790,26 @@ ThemeFontsProvider = PUI_OptionsProfiler:Def("ThemeFontsProvider", function()
   local provider = {}
 
   function provider:GetOptions()
+    local scopes = {
+      all = CustomRows:Toggle("all", {
+        name = "All PleebUI",
+        order = 1,
+        width = "full",
+        read = function() return Theme.GetAllFontSizeScopes() end,
+        write = function(_, value) Theme.SetAllFontSizeScopes(value) end,
+      }),
+    }
+    for index, definition in ipairs(Theme.FontSizeScopes) do
+      local scope = definition.key
+      scopes[scope] = CustomRows:Toggle(scope, {
+        name = definition.label,
+        order = index + 1,
+        width = 0.5,
+        read = function() return Theme.GetFontSizeScope(scope) end,
+        write = function(_, value) Theme.SetFontSizeScope(scope, value) end,
+      })
+    end
+
     return {
       type = "group",
       name = "Fonts",
@@ -799,37 +820,30 @@ ThemeFontsProvider = PUI_OptionsProfiler:Def("ThemeFontsProvider", function()
           name = "Fonts",
           order = 1,
         },
-        iconTextGlobalFont = {
-          type = "select",
+        iconTextGlobalFont = CustomRows:Select("iconTextGlobalFont", {
           dialogControl = "LSM30_Font",
           name = "Global font",
           order = 2,
-          values = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > values", function()
+          values = function()
             return Theme.BuildGlobalFontList()
-          end),
-          get = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > get", function()
-            return Theme.GetGlobalUIFont()
-          end),
-          set = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > set", function(_, value)
+          end,
+          read = function() return Theme.GetGlobalUIFont() end,
+          write = function(_, value)
             Theme.SetGlobalUIFont(value)
-          end),
-        },
-        iconTextGlobalFlags = {
-          type = "select",
+          end,
+        }),
+        iconTextGlobalFlags = CustomRows:Select("iconTextGlobalFlags", {
           name = "Global outline",
           order = 3,
-          values = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > values #2", function()
+          values = function()
             return Theme.GetOutlineList()
-          end),
-          get = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > get #2", function()
-            return Theme.GetGlobalUIOutline()
-          end),
-          set = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > set #2", function(_, value)
+          end,
+          read = function() return Theme.GetGlobalUIOutline() end,
+          write = function(_, value)
             Theme.SetGlobalUIOutline(value)
-          end),
-        },
-        fontSizeOffset = {
-          type = "range",
+          end,
+        }),
+        fontSizeOffset = CustomRows:Range("fontSizeOffset", {
           name = "Global font size adjustment",
           desc = "Adds or removes text size in the selected PleebUI areas of the current profile. When Options is selected, this adjustment is added to the options text size.",
           order = 4,
@@ -837,119 +851,29 @@ ThemeFontsProvider = PUI_OptionsProfiler:Def("ThemeFontsProvider", function()
           max = Theme.FontSizeOffsetRange.max,
           step = Theme.FontSizeOffsetRange.step,
           arg = { puiRefreshOnRelease = true },
-          get = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > get #3", function()
-            return Theme.GetFontSizeOffset()
-          end),
-          set = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > set #3", function(_, value)
+          read = function() return Theme.GetFontSizeOffset() end,
+          write = function(_, value)
             Theme.SetFontSizeOffset(value)
-          end),
-        },
+          end,
+        }),
         fontSizeScopes = {
           type = "group",
           name = "Apply to",
           order = 5,
           inline = true,
-          args = {
-            all = {
-              type = "toggle",
-              name = "All PleebUI",
-              order = 1,
-              width = "full",
-              get = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > get #4", function()
-                return Theme.GetAllFontSizeScopes()
-              end),
-              set = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > set #4", function(_, value)
-                Theme.SetAllFontSizeScopes(value)
-              end),
-            },
-            general = {
-              type = "toggle",
-              name = "General UI",
-              order = 2,
-              width = 0.5,
-              get = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > get #5", function() return Theme.GetFontSizeScope("general") end),
-              set = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > set #5", function(_, value) Theme.SetFontSizeScope("general", value) end),
-            },
-            options = {
-              type = "toggle",
-              name = "Options",
-              order = 3,
-              width = 0.5,
-              get = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > get #6", function() return Theme.GetFontSizeScope("options") end),
-              set = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > set #6", function(_, value) Theme.SetFontSizeScope("options", value) end),
-            },
-            unitFrames = {
-              type = "toggle",
-              name = "Unit Frames",
-              order = 4,
-              width = 0.5,
-              get = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > get #7", function() return Theme.GetFontSizeScope("unitFrames") end),
-              set = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > set #7", function(_, value) Theme.SetFontSizeScope("unitFrames", value) end),
-            },
-            actionBars = {
-              type = "toggle",
-              name = "Action Bars",
-              order = 5,
-              width = 0.5,
-              get = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > get #8", function() return Theme.GetFontSizeScope("actionBars") end),
-              set = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > set #8", function(_, value) Theme.SetFontSizeScope("actionBars", value) end),
-            },
-            cooldownManager = {
-              type = "toggle",
-              name = "Cooldown Manager",
-              order = 6,
-              width = 0.5,
-              get = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > get #9", function() return Theme.GetFontSizeScope("cooldownManager") end),
-              set = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > set #9", function(_, value) Theme.SetFontSizeScope("cooldownManager", value) end),
-            },
-            resourceDisplay = {
-              type = "toggle",
-              name = "Resource Display",
-              order = 7,
-              width = 0.5,
-              get = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > get #10", function() return Theme.GetFontSizeScope("resourceDisplay") end),
-              set = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > set #10", function(_, value) Theme.SetFontSizeScope("resourceDisplay", value) end),
-            },
-            playerBuffs = {
-              type = "toggle",
-              name = "Player Buffs",
-              order = 8,
-              width = 0.5,
-              get = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > get #11", function() return Theme.GetFontSizeScope("playerBuffs") end),
-              set = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > set #11", function(_, value) Theme.SetFontSizeScope("playerBuffs", value) end),
-            },
-            minimap = {
-              type = "toggle",
-              name = "Minimap",
-              order = 9,
-              width = 0.5,
-              get = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > get #12", function() return Theme.GetFontSizeScope("minimap") end),
-              set = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > set #12", function(_, value) Theme.SetFontSizeScope("minimap", value) end),
-            },
-            qualityOfLife = {
-              type = "toggle",
-              name = "Combat Tools and Convenience",
-              order = 10,
-              width = 0.5,
-              get = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > get #13", function() return Theme.GetFontSizeScope("qualityOfLife") end),
-              set = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > set #13", function(_, value) Theme.SetFontSizeScope("qualityOfLife", value) end),
-            },
-          },
+          args = scopes,
         },
-        puiOptionsFontSize = {
-          type = "range",
+        puiOptionsFontSize = CustomRows:Range("puiOptionsFontSize", {
           name = "Options font size",
           order = 6,
           min = Theme.OptionsFontSizeRange.min,
           max = Theme.OptionsFontSizeRange.max,
           step = Theme.OptionsFontSizeRange.step,
-          get = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > get #14", function()
-            return Theme.GetOptionsFontSize()
-          end),
-          set = PUI_OptionsProfiler:DefCallback("ThemeFontsProvider > provider.GetOptions > set #14", function(_, value)
+          read = function() return Theme.GetOptionsFontSize() end,
+          write = function(_, value)
             Theme.SetOptionsFontSize(value)
-          end),
-        },
+          end,
+        }),
       },
     }
   end
@@ -980,8 +904,7 @@ UIScaleProvider = PUI_OptionsProfiler:Def("UIScaleProvider", function()
           order = 2,
           fontSize = "medium",
         },
-        UIScale = {
-          type = "range",
+        UIScale = CustomRows:Range("UIScale", {
           name = "UI scale (all characters)",
           desc = "Changes the scale of the whole game interface. This setting applies across characters, not just the current profile.",
           order = 3,
@@ -991,13 +914,11 @@ UIScaleProvider = PUI_OptionsProfiler:Def("UIScaleProvider", function()
           step = 0.000000000000001,
           isPercent = true,
           arg = { puiRefreshOnRelease = true },
-          get = PUI_OptionsProfiler:DefCallback("UIScaleProvider > provider.GetOptions > get", function()
-            return _PUI_ThemeRegistry_GetUIScaleValue()
-          end),
-          set = PUI_OptionsProfiler:DefCallback("UIScaleProvider > provider.GetOptions > set", function(_, value)
+          read = function() return _PUI_ThemeRegistry_GetUIScaleValue() end,
+          write = function(_, value)
             _PUI_ThemeRegistry_TryUIScale(value)
-          end),
-        },
+          end,
+        }),
         Scale1080p = {
           type = "execute",
           name = "1080p",

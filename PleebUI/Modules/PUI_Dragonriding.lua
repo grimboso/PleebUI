@@ -10,6 +10,8 @@ ns.Registry.Modules.Dragonriding = Dragonriding
 local P = ns.Pleebug:DropIn(Dragonriding, { name = "Modules.Dragonriding" })
 
 local MOVER_KEY = "Dragonriding"
+local WIDTH_FIELD = { name = "Width", min = 120, max = 800 }
+local HEIGHT_FIELD = { name = "Height", min = 6, max = 60 }
 local BLANK_TEXTURE = "Interface\\Buttons\\WHITE8x8"
 local VIGOR_SPELL_ID = 372608
 local SECOND_WIND_SPELL_ID = 425782
@@ -276,9 +278,9 @@ end
 
 local function BuildQuickSettings()
   local db = GetDB()
-  local function Slider(label, key, minimum, maximum)
+  local function Slider(key, field)
     return {
-      type = "slider", label = label, min = minimum, max = maximum, step = 1,
+      type = "slider", field = field,
       get = function() return db[key] end,
       set = function(value)
         db[key] = math.floor(value)
@@ -291,8 +293,8 @@ local function BuildQuickSettings()
     title = "Skyriding",
     description = "Live Skyriding bar settings.",
     controls = {
-      Slider("Width", "width", 120, 800),
-      Slider("Height", "height", 6, 60),
+      Slider("width", WIDTH_FIELD),
+      Slider("height", HEIGHT_FIELD),
       {
         type = "statusbar", label = "Texture",
         values = ns.OptionsUtil.BuildStatusbarValues(false),
@@ -467,8 +469,8 @@ local function BuildOptions()
         showSpeedText = options:Toggle("showSpeedText", { name = "Show speed text", order = 50 }),
       }),
       vigor = InlineGroup("Vigor bar", 20, {
-        width = options:Range("width", { name = "Width", order = 10, min = 120, max = 800 }),
-        height = options:Range("height", { name = "Height", order = 20, min = 6, max = 60 }),
+        width = options:Range("width", { field = WIDTH_FIELD, order = 10 }),
+        height = options:Range("height", { field = HEIGHT_FIELD, order = 20 }),
         texture = options:Texture("texture", { name = "Texture", order = 30 }),
         barColor = options:Color("barColor", { name = "Color", order = 40 }),
         showSegments = options:Toggle("showSegments", { name = "Show segments", order = 50 }),

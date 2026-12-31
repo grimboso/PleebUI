@@ -18,8 +18,6 @@ local tonumber = _G.tonumber
 local tostring = _G.tostring
 local math_max = _G.math.max
 
-local WHITE8 = "Interface\\Buttons\\WHITE8x8"
-
 local function HideEditBoxTexture(texture)
   if texture then
     Pixel.SetTexture(texture, nil)
@@ -216,17 +214,6 @@ local PUI_EDITBOX_VERSION = 1
 local PUI_MULTILINE_EDITBOX_TYPE = "PUI_MultiLineEditBox"
 local PUI_MULTILINE_EDITBOX_VERSION = 1
 
-local function PUI_EditBox_SetTextureColor(texture, color, alphaMultiplier)
-  Pixel.SetColorTexture(texture,
-    color[1],
-    color[2],
-    color[3],
-    (color[4] or 1) * (alphaMultiplier or 1)
-  )
-end
-PUI_EditBox_SetTextureColor = PUI_OptionsProfiler:Def("PUI_EditBox_SetTextureColor", PUI_EditBox_SetTextureColor)
-
-
 local function PUI_EditBox_InstallButtonStateHooks(widget, refresh)
   local button = widget.button
   button:HookScript("OnEnter", PUI_OptionsProfiler:DefCallback("PUI_EditBox_InstallButtonStateHooks > button.HookScript OnEnter", function(self)
@@ -261,70 +248,6 @@ local function PUI_EditBox_InstallButtonStateHooks(widget, refresh)
   end))
 end
 PUI_EditBox_InstallButtonStateHooks = PUI_OptionsProfiler:Def("PUI_EditBox_InstallButtonStateHooks", PUI_EditBox_InstallButtonStateHooks)
-
-
-local function PUI_EditBox_CreateChrome(parent)
-  local background = parent:CreateTexture(nil, "BACKGROUND")
-  Pixel.SetTexture(background, WHITE8)
-
-  local border = {
-    top = parent:CreateTexture(nil, "BORDER"),
-    bottom = parent:CreateTexture(nil, "BORDER"),
-    left = parent:CreateTexture(nil, "BORDER"),
-    right = parent:CreateTexture(nil, "BORDER"),
-  }
-
-  for _, texture in pairs(border) do
-    Pixel.SetTexture(texture, WHITE8)
-  end
-
-  return {
-    background = background,
-    border = border,
-  }
-end
-PUI_EditBox_CreateChrome = PUI_OptionsProfiler:Def("PUI_EditBox_CreateChrome", PUI_EditBox_CreateChrome)
-
-
-local function PUI_EditBox_LayoutChrome(parent, chrome)
-  local edge = Theme.ControlBorderSize
-  local border = chrome.border
-
-  chrome.background:ClearAllPoints()
-  Pixel.Point(chrome.background, "TOPLEFT", parent, "TOPLEFT", edge, -edge)
-  Pixel.Point(chrome.background, "BOTTOMRIGHT", parent, "BOTTOMRIGHT", -edge, edge)
-
-  border.top:ClearAllPoints()
-  Pixel.Point(border.top, "TOPLEFT", parent, "TOPLEFT")
-  Pixel.Point(border.top, "TOPRIGHT", parent, "TOPRIGHT")
-  Pixel.Height(border.top, edge)
-
-  border.bottom:ClearAllPoints()
-  Pixel.Point(border.bottom, "BOTTOMLEFT", parent, "BOTTOMLEFT")
-  Pixel.Point(border.bottom, "BOTTOMRIGHT", parent, "BOTTOMRIGHT")
-  Pixel.Height(border.bottom, edge)
-
-  border.left:ClearAllPoints()
-  Pixel.Point(border.left, "TOPLEFT", parent, "TOPLEFT", 0, -edge)
-  Pixel.Point(border.left, "BOTTOMLEFT", parent, "BOTTOMLEFT", 0, edge)
-  Pixel.Width(border.left, edge)
-
-  border.right:ClearAllPoints()
-  Pixel.Point(border.right, "TOPRIGHT", parent, "TOPRIGHT", 0, -edge)
-  Pixel.Point(border.right, "BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, edge)
-  Pixel.Width(border.right, edge)
-end
-PUI_EditBox_LayoutChrome = PUI_OptionsProfiler:Def("PUI_EditBox_LayoutChrome", PUI_EditBox_LayoutChrome)
-
-
-local function PUI_EditBox_SetChromeColors(chrome, backgroundColor, borderColor, alphaMultiplier)
-  PUI_EditBox_SetTextureColor(chrome.background, backgroundColor, alphaMultiplier)
-
-  for _, texture in pairs(chrome.border) do
-    PUI_EditBox_SetTextureColor(texture, borderColor, alphaMultiplier)
-  end
-end
-PUI_EditBox_SetChromeColors = PUI_OptionsProfiler:Def("PUI_EditBox_SetChromeColors", PUI_EditBox_SetChromeColors)
 
 
 local function PUI_EditBox_InsertLink(text)
@@ -397,8 +320,8 @@ local function PUI_EditBox_Layout(widget, width)
   Pixel.Point(widget.button, "BOTTOMRIGHT", widget.editbox, "BOTTOMRIGHT", -2, 2)
   Pixel.Width(widget.button, geom.buttonWidth)
 
-  PUI_EditBox_LayoutChrome(widget.editbox, widget.editboxChrome)
-  PUI_EditBox_LayoutChrome(widget.button, widget.buttonChrome)
+  Theme.LayoutControlChrome(widget.editbox, widget.editboxChrome)
+  Theme.LayoutControlChrome(widget.button, widget.buttonChrome)
   widget.editbox:SetTextInsets(4, widget.buttonPending and geom.buttonWidth + 6 or 4, 0, 0)
   Pixel.Width(widget.frame, frameWidth)
 end
@@ -413,8 +336,8 @@ local function PUI_EditBox_RefreshVisualState(widget)
     not widget.button:IsEnabled(), widget.button.__puiHovered == true, widget.button.__puiPressed == true
   )
 
-  PUI_EditBox_SetChromeColors(widget.editboxChrome, controlColor, borderColor, 1)
-  PUI_EditBox_SetChromeColors(
+  Theme.SetControlChromeColors(widget.editboxChrome, controlColor, borderColor, 1)
+  Theme.SetControlChromeColors(
     widget.buttonChrome,
     buttonColor,
     buttonBorder,
@@ -685,10 +608,10 @@ local function PUI_EditBox_Constructor()
     frame = frame,
     label = label,
     editbox = editbox,
-    editboxChrome = PUI_EditBox_CreateChrome(editbox),
+    editboxChrome = Theme.CreateControlChrome(editbox),
     button = button,
     buttonText = buttonText,
-    buttonChrome = PUI_EditBox_CreateChrome(button),
+    buttonChrome = Theme.CreateControlChrome(button),
     alignoffset = 0,
   }
 
@@ -740,8 +663,8 @@ local function PUI_MultiLine_Layout(widget)
   Pixel.Point(widget.scrollBar, "TOPRIGHT", widget.scrollBG, "TOPRIGHT", -2, -scrollbarInset)
   Pixel.Point(widget.scrollBar, "BOTTOMRIGHT", widget.scrollBG, "BOTTOMRIGHT", -2, scrollbarInset)
 
-  PUI_EditBox_LayoutChrome(widget.scrollBG, widget.scrollChrome)
-  PUI_EditBox_LayoutChrome(widget.button, widget.buttonChrome)
+  Theme.LayoutControlChrome(widget.scrollBG, widget.scrollChrome)
+  Theme.LayoutControlChrome(widget.button, widget.buttonChrome)
 end
 PUI_MultiLine_Layout = PUI_OptionsProfiler:Def("PUI_MultiLine_Layout", PUI_MultiLine_Layout)
 
@@ -765,8 +688,8 @@ local function PUI_MultiLine_RefreshVisualState(widget)
     not widget.button:IsEnabled(), widget.button.__puiHovered == true, widget.button.__puiPressed == true
   )
 
-  PUI_EditBox_SetChromeColors(widget.scrollChrome, controlColor, borderColor, 1)
-  PUI_EditBox_SetChromeColors(widget.buttonChrome, buttonColor, buttonBorder, 1)
+  Theme.SetControlChromeColors(widget.scrollChrome, controlColor, borderColor, 1)
+  Theme.SetControlChromeColors(widget.buttonChrome, buttonColor, buttonBorder, 1)
 
   widget.label:SetTextColor(textColor[1], textColor[2], textColor[3], textColor[4])
   widget.editBox:SetTextColor(textColor[1], textColor[2], textColor[3], textColor[4])
@@ -1138,9 +1061,9 @@ local function PUI_MultiLine_Constructor()
     label = label,
     button = button,
     buttonText = buttonText,
-    buttonChrome = PUI_EditBox_CreateChrome(button),
+    buttonChrome = Theme.CreateControlChrome(button),
     scrollBG = scrollBG,
-    scrollChrome = PUI_EditBox_CreateChrome(scrollBG),
+    scrollChrome = Theme.CreateControlChrome(scrollBG),
     scrollFrame = scrollFrame,
     scrollBar = scrollBar,
     editBox = editBox,

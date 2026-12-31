@@ -299,35 +299,21 @@ local function EditModeOptionsProvider()
   local provider = {}
   function provider:GetOptions()
     local util = ns.FrameUtil
-    local function Setting(name, field, default, setter, order, minimum, maximum, step, description)
-      return {
-        type = minimum and "range" or "toggle", name = name, order = order,
-        desc = description, min = minimum, max = maximum, step = step,
-        disabled = field == "dimAlpha" and function()
-          return util._GetEditModeDB().disableDimming == true
-        end or field == "snapTolerance" and function()
-          local db = util._GetEditModeDB()
-          return db.snapToFrame ~= true and db.smartSnapEnabled == false
-        end or nil,
-        arg = minimum and { puiRefreshOnRelease = true } or nil,
-        get = function()
-          local value = util._GetEditModeDB()[field]
-          if value == nil then return default end
-          return value
-        end,
-        set = function(_, value)
-          util._InitEditModeConfig()
-          local history = util.BeginEditHistory("Change " .. name)
-          setter(value)
-          util.CommitEditHistory(history)
-          ns.TestMode:QueueToolbarRefresh()
-          ns.OptionsLifecycle.RefreshModel({ "EditMode" })
-        end,
-      }
+    local settings = ns.OptionsUtil.NewBuilder({ Get = util._GetEditModeDB })
+    local function Setting(method, name, field, default, setter, order, description, option)
+      option = option or {}
+      option.name, option.order, option.desc, option.default = name, order, description, default
+      option.arg = method == "Range" and { puiRefreshOnRelease = true } or nil
+      option.write = function(_, value)
+        util._InitEditModeConfig()
+        local history = util.BeginEditHistory("Change " .. name)
+        setter(value)
+        util.CommitEditHistory(history)
+        ns.TestMode:QueueToolbarRefresh()
+        ns.OptionsLifecycle.RefreshModel({ "EditMode" })
+      end
+      return settings[method](settings, field, option)
     end
-    local gridSize = Setting("Grid size", "gridSize", 16, util.SetGridSize, 6)
-    gridSize.type = "select"
-    gridSize.values = { [8] = "8 px", [16] = "16 px", [32] = "32 px", [64] = "64 px" }
     return {
       type = "group", name = "Edit Mode", childGroups = "tab", order = 17,
       args = {
@@ -341,10 +327,12 @@ local function EditModeOptionsProvider()
             open = { type = "execute", name = "Open Edit Mode", order = 3,
               disabled = function() return InCombatLockdown() or Addon:IsBlizzardEditModeActive() end,
               func = function() Addon:SetEditMode(true) end },
-            keyboardNavigation = { type = "toggle", name = "Keyboard navigation", order = 4,
+            keyboardNavigation = ns.OptionsUtil.CustomRows:Toggle("keyboardNavigation", {
+              name = "Keyboard navigation", order = 4,
               desc = "Use Tab, arrow keys, and Enter in options and dialogs. Keyboard mover selection has its own preference.",
-              get = ns.KeyboardNavigation.IsEnabled,
-              set = function(_, value) ns.KeyboardNavigation.SetEnabled(value) end },
+              read = ns.KeyboardNavigation.IsEnabled,
+              write = function(_, value) ns.KeyboardNavigation.SetEnabled(value) end,
+            }),
           },
         },
         settings = {
@@ -353,37 +341,45 @@ local function EditModeOptionsProvider()
             movement = {
               type = "group", name = "Movement", order = 1, inline = true, arg = { puiExplicit = true },
               args = {
-                keyboard = Setting("Keyboard movement", "keyboardMoveEnabled", false, util.SetKeyboardMovementEnabled, 1, nil, nil, nil,
+                keyboard = Setting("Toggle", "Keyboard movement", "keyboardMoveEnabled", false, util.SetKeyboardMovementEnabled, 1,
                   "Prefer keyboard movement when opening /pe. /pek uses keyboard movement for one session."),
-                nudge = Setting("Nudge step", "nudgeStep", 1, util._SetNudgeStepFromSlider, 2, 1, 10, 1,
-                  "Distance moved by each arrow press, in pixels."),
+                nudge = Setting("Range", "Nudge step", "nudgeStep", 1, util._SetNudgeStepFromSlider, 2,
+                  "Distance moved by each arrow press, in pixels.", { min = 1, max = 10 }),
               },
             },
             snapping = {
               type = "group", name = "Snapping and grid", order = 2, inline = true, arg = { puiExplicit = true },
               args = {
-                frames = Setting("Snap to frames", "snapToFrame", false, util.SetEditFrameSnap, 1, nil, nil, nil,
+                frames = Setting("Toggle", "Snap to frames", "snapToFrame", false, util.SetEditFrameSnap, 1,
                   "Align nearby frame edges while dragging."),
-                smart = Setting("Smart Snap", "smartSnapEnabled", true, util.SetSmartSnapEnabled, 2, nil, nil, nil,
+                smart = Setting("Toggle", "Smart Snap", "smartSnapEnabled", true, util.SetSmartSnapEnabled, 2,
                   "Link supported movers so they move and arrange together."),
-                tolerance = Setting("Snap distance", "snapTolerance", 8, util.SetSnapTolerance, 3, 2, 20, 1,
-                  "How close movers must be before frame snapping or Smart Snap activates."),
-                snapGrid = Setting("Snap to grid", "snapToGrid", false, util.SetEditGridSnap, 4, nil, nil, nil,
+                tolerance = Setting("Range", "Snap distance", "snapTolerance", 8, util.SetSnapTolerance, 3,
+                  "How close movers must be before frame snapping or Smart Snap activates.", {
+                    min = 2, max = 20,
+                    disabled = function(db) return db.snapToFrame ~= true and db.smartSnapEnabled == false end,
+                  }),
+                snapGrid = Setting("Toggle", "Snap to grid", "snapToGrid", false, util.SetEditGridSnap, 4,
                   "Align movers with the grid while dragging."),
-                showGrid = Setting("Show grid", "showGrid", false, util.ShowGrid, 5, nil, nil, nil,
+                showGrid = Setting("Toggle", "Show grid", "showGrid", false, util.ShowGrid, 5,
                   "Show the grid during Edit Mode. This does not enable snapping."),
-                gridSize = gridSize,
+                gridSize = Setting("Select", "Grid size", "gridSize", 16, util.SetGridSize, 6, nil, {
+                  values = { [8] = "8 px", [16] = "16 px", [32] = "32 px", [64] = "64 px" },
+                }),
               },
             },
             appearance = {
               type = "group", name = "Appearance", order = 3, inline = true, arg = { puiExplicit = true },
               args = {
-                compact = Setting("Compact movers", "compactMovers", false, util.SetCompactMovers, 1, nil, nil, nil,
+                compact = Setting("Toggle", "Compact movers", "compactMovers", false, util.SetCompactMovers, 1,
                   "Soften idle mover labels and borders. Hover or select a mover to show it clearly."),
-                disableDimming = Setting("Disable screen dimming", "disableDimming", false, util.SetEditDimmingDisabled, 2, nil, nil, nil,
+                disableDimming = Setting("Toggle", "Disable screen dimming", "disableDimming", false, util.SetEditDimmingDisabled, 2,
                   "Keep the game background at its normal brightness while editing."),
-                dimAlpha = Setting("Screen dimming", "dimAlpha", 0.7, util.SetEditDimAlpha, 3, 0, 1, 0.05,
-                  "How much to darken the game background while editing."),
+                dimAlpha = Setting("Range", "Screen dimming", "dimAlpha", 0.7, util.SetEditDimAlpha, 3,
+                  "How much to darken the game background while editing.", {
+                    min = 0, max = 1, step = 0.05,
+                    disabled = function(db) return db.disableDimming == true end,
+                  }),
               },
             },
           },

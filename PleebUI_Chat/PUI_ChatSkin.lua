@@ -24,12 +24,7 @@ local HideChatSideButtons
 
 local function _PUI_GetTypographyFont(area)
   local fontPath = OptionsUtil.FetchFontPath(area.font, area.useGlobalFont)
-  local outline = area.outline
-  if outline == nil then
-    outline = ns.Theme.GetGlobalUIOutline()
-  end
-
-  return fontPath, ns.Theme.NormalizeOutlineFlags(outline) or ""
+  return fontPath, ns.Theme.GetOutlineFlags(area, "outline")
 end
 
 local function _PUI_SkinTypographyFont(fontObject, area)

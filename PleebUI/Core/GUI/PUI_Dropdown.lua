@@ -1098,12 +1098,7 @@ local function PUI_Dropdown_CreateChrome(parent)
   local background = parent:CreateTexture(nil, "BACKGROUND")
   background:SetTexture(WHITE8)
 
-  local border = {
-    top = parent:CreateTexture(nil, "BORDER"),
-    bottom = parent:CreateTexture(nil, "BORDER"),
-    left = parent:CreateTexture(nil, "BORDER"),
-    right = parent:CreateTexture(nil, "BORDER"),
-  }
+  local border = ns.Pixel.CreateEdges(parent, "BORDER")
 
   for _, texture in pairs(border) do
     texture:SetTexture(WHITE8)
@@ -1119,31 +1114,12 @@ PUI_Dropdown_CreateChrome = PUI_OptionsProfiler:Def("PUI_Dropdown_CreateChrome",
 
 local function PUI_Dropdown_LayoutChrome(parent, chrome)
   local edge = Theme.ControlBorderSize
-  local border = chrome.border
 
   chrome.background:ClearAllPoints()
   chrome.background:SetPoint("TOPLEFT", parent, "TOPLEFT", edge, -edge)
   chrome.background:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -edge, edge)
 
-  border.top:ClearAllPoints()
-  border.top:SetPoint("TOPLEFT", parent, "TOPLEFT")
-  border.top:SetPoint("TOPRIGHT", parent, "TOPRIGHT")
-  border.top:SetHeight(edge)
-
-  border.bottom:ClearAllPoints()
-  border.bottom:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT")
-  border.bottom:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT")
-  border.bottom:SetHeight(edge)
-
-  border.left:ClearAllPoints()
-  border.left:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -edge)
-  border.left:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 0, edge)
-  border.left:SetWidth(edge)
-
-  border.right:ClearAllPoints()
-  border.right:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -edge)
-  border.right:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, edge)
-  border.right:SetWidth(edge)
+  ns.Pixel.LayoutEdges(chrome.border, parent, edge, 0, edge)
 end
 PUI_Dropdown_LayoutChrome = PUI_OptionsProfiler:Def("PUI_Dropdown_LayoutChrome", PUI_Dropdown_LayoutChrome)
 

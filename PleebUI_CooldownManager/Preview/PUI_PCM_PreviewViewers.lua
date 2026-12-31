@@ -66,7 +66,7 @@ local function PCMPreview_GetEffectiveIconText(entry, role, viewerConfig)
   return {
     font = override.font ~= nil and override.font or viewerConfig.font,
     size = override.size ~= nil and override.size or viewerConfig.size,
-    flags = override.flags ~= nil and override.flags or viewerConfig.flags,
+    flags = override.flags ~= nil and override.flags or Theme.GetOutlineFlags(viewerConfig, "flags"),
     color = override.color ~= nil and override.color or viewerConfig.color,
     point = override.point ~= nil and override.point or viewerConfig.point,
     offsetX = override.offsetX ~= nil and override.offsetX or viewerConfig.offsetX,
@@ -543,7 +543,7 @@ local function PCMPreview_ConfigureBuffBarPanel(box, panel, style)
   local texture = BarWidget.ResolveStatusBarTexture(config.texture)
   local bgR, bgG, bgB, bgA = UnpackColor(style.buffBarBgColor)
   local borderR, borderG, borderB, borderA = UnpackColor(config.borderColor)
-  local borderThickness = Clamp(config.borderThickness, 0, 6)
+  local borderThickness = Clamp(config.borderThickness, 0, 12)
   local arranging = group and group.data.arrangeWithPleebUI == true
   local grow = not customGroup and config.layoutMode == "GROW" and not arranging
   local displayCount = 0

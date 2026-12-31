@@ -46,10 +46,10 @@ local IsRatePrimaryMeter = ns.DamageMeterUtil.IsRatePrimaryMeter
 local Round = ns.Pixel.Round
 local Clamp = ns.Util.Clamp
 local GetViewportRowCount = ns.DamageMeterUtil.GetViewportRowCount
+local CreateRowFrame = ns.DamageMeterUtil.CreateRow
 local GetWindowDB = Config.GetWindowDB
 local GetWindowSelection = Sessions.GetWindowSelection
 local IsHistorySelection = Sessions.IsHistorySelection
-local IsAvailableSessionSelection = Sessions.IsAvailableSessionSelection
 local GetSessionStateKey = Sessions.GetSessionStateKey
 local GetCombatSession = Sessions.GetCombatSession
 local GetCombatSessionSource = Sessions.GetCombatSessionSource
@@ -138,80 +138,8 @@ function Breakdown.ScheduleTransientClose(row)
 end
 
 function Breakdown.CreateRow(parent)
-  local row = CreateFrame("Button", nil, parent)
+  local row = CreateRowFrame(parent, 190, true)
   row:RegisterForClicks("RightButtonUp")
-  row:EnableMouse(true)
-  row:Hide()
-
-  local background = row:CreateTexture(nil, "BACKGROUND")
-  background:SetAllPoints(row)
-  row.background = background
-
-  local fill = CreateFrame("StatusBar", nil, row)
-  fill:SetAllPoints(row)
-  fill:SetMinMaxValues(0, 1)
-  fill:SetValue(0)
-  row.fill = fill
-
-  local highlight = row:CreateTexture(nil, "HIGHLIGHT")
-  highlight:SetAllPoints(row)
-  highlight:SetColorTexture(1, 1, 1, 0.08)
-
-  local textLayer = CreateFrame("Frame", nil, row)
-  textLayer:SetAllPoints(row)
-  textLayer:SetFrameLevel(fill:GetFrameLevel() + 2)
-
-  local rank = textLayer:CreateFontString(nil, "OVERLAY")
-  rank:SetPoint("LEFT", textLayer, "LEFT", 5, 0)
-  rank:SetWidth(24)
-  rank:SetJustifyH("LEFT")
-  row.rank = rank
-
-  local icon = textLayer:CreateTexture(nil, "ARTWORK")
-  icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-  icon:Hide()
-  row.icon = icon
-
-  local name = textLayer:CreateFontString(nil, "OVERLAY")
-  name:SetJustifyH("LEFT")
-  name:SetWordWrap(false)
-  row.name = name
-
-  local amountHost = CreateFrame("Frame", nil, textLayer)
-  amountHost:SetPoint("TOPRIGHT", textLayer, "TOPRIGHT", -5, 0)
-  amountHost:SetPoint("BOTTOMRIGHT", textLayer, "BOTTOMRIGHT", -5, 0)
-  amountHost:SetWidth(190)
-  row.amountHost = amountHost
-
-  local percent = amountHost:CreateFontString(nil, "OVERLAY")
-  percent:SetPoint("RIGHT", amountHost, "RIGHT", 0, 0)
-  percent:SetJustifyH("RIGHT")
-  row.percent = percent
-
-  local secondarySuffix = amountHost:CreateFontString(nil, "OVERLAY")
-  secondarySuffix:SetPoint("RIGHT", percent, "LEFT", -6, 0)
-  secondarySuffix:SetJustifyH("RIGHT")
-  row.secondarySuffix = secondarySuffix
-
-  local secondaryAmount = amountHost:CreateFontString(nil, "OVERLAY")
-  secondaryAmount:SetPoint("RIGHT", secondarySuffix, "LEFT", 0, 0)
-  secondaryAmount:SetJustifyH("RIGHT")
-  row.secondaryAmount = secondaryAmount
-
-  local amountSeparator = amountHost:CreateFontString(nil, "OVERLAY")
-  amountSeparator:SetPoint("RIGHT", secondaryAmount, "LEFT", -3, 0)
-  amountSeparator:SetJustifyH("RIGHT")
-  row.amountSeparator = amountSeparator
-
-  local primarySuffix = amountHost:CreateFontString(nil, "OVERLAY")
-  primarySuffix:SetPoint("RIGHT", amountSeparator, "LEFT", -3, 0)
-  primarySuffix:SetJustifyH("RIGHT")
-  row.primarySuffix = primarySuffix
-
-  local primaryAmount = amountHost:CreateFontString(nil, "OVERLAY")
-  primaryAmount:SetPoint("RIGHT", primarySuffix, "LEFT", 0, 0)
-  primaryAmount:SetJustifyH("RIGHT")
-  row.primaryAmount = primaryAmount
 
   row:SetScript("OnEnter", function(self)
     local db = Breakdown.GetDB()
@@ -1076,14 +1004,7 @@ function Breakdown.ShowDeathRecapTooltip(row)
   GameTooltip:Show()
 end
 
-local function SetBreakdownNumericValue(
-  row,
-  modeField,
-  valueField,
-  fontString,
-  mode,
-  value
-)
+local function SetBreakdownNumericValue(row, modeField, valueField, fontString, mode, value)
   if IsSecret(value) then
     row[modeField] = nil
     row[valueField] = nil
@@ -1098,6 +1019,11 @@ local function SetBreakdownNumericValue(
   row[modeField] = mode
   row[valueField] = value
   SetNumericText(fontString, value, mode)
+end
+
+local function SetBreakdownAmounts(row, primaryMode, primaryValue, secondaryMode, secondaryValue)
+  SetBreakdownNumericValue(row, "primaryAmountMode", "primaryAmountValue", row.primaryAmount, primaryMode, primaryValue)
+  SetBreakdownNumericValue(row, "secondaryAmountMode", "secondaryAmountValue", row.secondaryAmount, secondaryMode, secondaryValue)
 end
 
 function Breakdown.SetAmountText(row, spell, sourceTotalAmount, meterKey)
@@ -1140,73 +1066,13 @@ function Breakdown.SetAmountText(row, spell, sourceTotalAmount, meterKey)
   end
 
   if amountLayout == "TOTAL" then
-    SetBreakdownNumericValue(
-      row,
-      "primaryAmountMode",
-      "primaryAmountValue",
-      row.primaryAmount,
-      "TOTAL",
-      totalAmount
-    )
-    SetBreakdownNumericValue(
-      row,
-      "secondaryAmountMode",
-      "secondaryAmountValue",
-      row.secondaryAmount,
-      "EMPTY",
-      nil
-    )
+    SetBreakdownAmounts(row, "TOTAL", totalAmount, "EMPTY", nil)
   elseif amountLayout == "RATE" or amountLayout == "RATE_SUFFIX" then
-    SetBreakdownNumericValue(
-      row,
-      "primaryAmountMode",
-      "primaryAmountValue",
-      row.primaryAmount,
-      "RATE",
-      amountPerSecond
-    )
-    SetBreakdownNumericValue(
-      row,
-      "secondaryAmountMode",
-      "secondaryAmountValue",
-      row.secondaryAmount,
-      "EMPTY",
-      nil
-    )
+    SetBreakdownAmounts(row, "RATE", amountPerSecond, "EMPTY", nil)
   elseif amountLayout == "RATE_TOTAL" then
-    SetBreakdownNumericValue(
-      row,
-      "primaryAmountMode",
-      "primaryAmountValue",
-      row.primaryAmount,
-      "RATE",
-      amountPerSecond
-    )
-    SetBreakdownNumericValue(
-      row,
-      "secondaryAmountMode",
-      "secondaryAmountValue",
-      row.secondaryAmount,
-      "TOTAL",
-      totalAmount
-    )
+    SetBreakdownAmounts(row, "RATE", amountPerSecond, "TOTAL", totalAmount)
   else
-    SetBreakdownNumericValue(
-      row,
-      "primaryAmountMode",
-      "primaryAmountValue",
-      row.primaryAmount,
-      "TOTAL",
-      totalAmount
-    )
-    SetBreakdownNumericValue(
-      row,
-      "secondaryAmountMode",
-      "secondaryAmountValue",
-      row.secondaryAmount,
-      "RATE",
-      amountPerSecond
-    )
+    SetBreakdownAmounts(row, "TOTAL", totalAmount, "RATE", amountPerSecond)
   end
 
   row.percent:SetText("")

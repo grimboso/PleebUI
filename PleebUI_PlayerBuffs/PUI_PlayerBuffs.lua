@@ -4,12 +4,14 @@ if ns.Client.IsForever then return end
 local PlayerBuffs = ns.Modules.PlayerBuffs
 local FrameUtil = ns.FrameUtil
 local Theme = ns.Theme
-local Clamp = ns.Util.Clamp
+local ClampField = ns.Util.ClampField
+local OptionsUtil = ns.OptionsUtil
 local Round = ns.Pixel.Round
 
 local P = ns.Pleebug:DropIn(PlayerBuffs, { name = "Modules.PlayerBuffs" })
 
 local AURA_TEMPLATES = { "PUI_PlayerAuraButtonTemplate" }
+local ICON_SIZE = { name = "Icon size", min = 24, max = 64 }
 local ICONS_PER_ROW = 8
 local ICON_SPACING = 5
 
@@ -56,8 +58,8 @@ local function MeasureDisplay(display)
   local maximum = kind == "debuffs" and DEBUFF_MAX_DISPLAY or BUFF_MAX_DISPLAY + 2
   local rows = math.ceil(maximum / ICONS_PER_ROW)
 
-  display.iconSize = Round(Clamp(db.iconSize, 24, 64))
-  display.textHeight = Round(math.max(10, Clamp(db.textSize, 8, 32) + 2))
+  display.iconSize = Round(ClampField(db.iconSize, ICON_SIZE))
+  display.textHeight = Round(math.max(10, ClampField(db.textSize, OptionsUtil.FONT_SIZE) + 2))
   display.spacing = Round(ICON_SPACING)
   display.elementHeight = display.iconSize + display.textHeight
   display.width = display.iconSize * ICONS_PER_ROW + display.spacing * (ICONS_PER_ROW - 1)
@@ -367,7 +369,7 @@ end
 local function PreviewIconSize(kind, value)
   if not PlayerBuffs.running or InCombatLockdown() then return end
   local display = displays[kind]
-  display.root:SetScale(value and Round(Clamp(value, 24, 64)) / display.iconSize or 1)
+  display.root:SetScale(value and Round(ClampField(value, ICON_SIZE)) / display.iconSize or 1)
 end
 
 function PlayerBuffs:PreviewTextSize(kind, value)
@@ -375,7 +377,7 @@ function PlayerBuffs:PreviewTextSize(kind, value)
 end
 
 function PlayerBuffs.BuildSizeOption(kind, options, option)
-  option.name, option.min, option.max = "Icon size", 24, 64
+  option.field = ICON_SIZE
   option.arg = {
     puiRefreshOnRelease = true,
     puiLivePreview = function(value) PreviewIconSize(kind, value) end,
@@ -385,14 +387,14 @@ end
 
 local function BuildQuickSettings(kind, label)
   local db = PlayerBuffs:GetSettings()[kind]
-  local function Slider(name, key, minimum, maximum, Preview)
+  local function Slider(key, field, Preview)
     return {
-      type = "slider", label = name, min = minimum, max = maximum, step = 1,
+      type = "slider", field = field,
       commitOnRelease = Preview ~= nil,
       liveSet = Preview,
       get = function() return db[key] end,
       set = function(value)
-        db[key] = Round(Clamp(value, minimum, maximum))
+        db[key] = Round(ClampField(value, field))
         PlayerBuffs:ApplySettings()
       end,
     }
@@ -402,9 +404,9 @@ local function BuildQuickSettings(kind, label)
     title = label,
     description = "Live aura frame settings.",
     controls = {
-      Slider("Icon size", "iconSize", 24, 64, function(value) PreviewIconSize(kind, value) end),
-      Slider("Font size", "textSize", 8, 32, function(value) PlayerBuffs:PreviewTextSize(kind, value) end),
-      Slider("Border thickness", "borderSize", 0, 8),
+      Slider("iconSize", ICON_SIZE, function(value) PreviewIconSize(kind, value) end),
+      Slider("textSize", OptionsUtil.FONT_SIZE, function(value) PlayerBuffs:PreviewTextSize(kind, value) end),
+      Slider("borderSize", OptionsUtil.BORDER_SIZE),
     },
   }
 end

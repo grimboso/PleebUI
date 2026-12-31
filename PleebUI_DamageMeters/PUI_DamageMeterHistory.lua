@@ -484,31 +484,32 @@ local function BuildEncounterFromDungeonSegment(segment)
   }
 end
 
+local function CopyDungeonSegment(segment, durationSeconds, meters)
+  return {
+    sessionID = segment.sessionID,
+    startedAt = segment.startedAt,
+    endedAt = segment.endedAt,
+    durationSeconds = durationSeconds,
+    meters = meters,
+    encounterID = segment.encounterID,
+    encounterName = segment.encounterName,
+    difficultyID = segment.difficultyID,
+    difficultyName = segment.difficultyName,
+    groupSize = segment.groupSize,
+    instanceType = segment.instanceType,
+    instanceID = segment.instanceID,
+    instanceName = segment.instanceName,
+    instanceDifficultyID = segment.instanceDifficultyID,
+    encounterSuccess = segment.encounterSuccess,
+    encounterEndedAt = segment.encounterEndedAt,
+  }
+end
+
 local function BuildRetainedDungeonSegments(segments)
   local retained = {}
-
-  for index = 1, #segments do
-    local segment = segments[index]
-    retained[index] = {
-      sessionID = segment.sessionID,
-      startedAt = segment.startedAt,
-      endedAt = segment.endedAt,
-      durationSeconds = segment.durationSeconds,
-      meters = segment.meters,
-      encounterID = segment.encounterID,
-      encounterName = segment.encounterName,
-      difficultyID = segment.difficultyID,
-      difficultyName = segment.difficultyName,
-      groupSize = segment.groupSize,
-      instanceType = segment.instanceType,
-      instanceID = segment.instanceID,
-      instanceName = segment.instanceName,
-      instanceDifficultyID = segment.instanceDifficultyID,
-      encounterSuccess = segment.encounterSuccess,
-      encounterEndedAt = segment.encounterEndedAt,
-    }
+  for index, segment in ipairs(segments) do
+    retained[index] = CopyDungeonSegment(segment, segment.durationSeconds, segment.meters)
   end
-
   return retained
 end
 
@@ -526,27 +527,6 @@ local function BuildRetainedDungeonBossSessionIDs(segments)
   end
 
   return sessionIDs
-end
-
-local function BuildCapturedDungeonSegment(segment, snapshot)
-  return {
-    sessionID = segment.sessionID,
-    startedAt = segment.startedAt,
-    endedAt = segment.endedAt,
-    durationSeconds = snapshot.durationSeconds,
-    meters = snapshot.meters,
-    encounterID = segment.encounterID,
-    encounterName = segment.encounterName,
-    difficultyID = segment.difficultyID,
-    difficultyName = segment.difficultyName,
-    groupSize = segment.groupSize,
-    instanceType = segment.instanceType,
-    instanceID = segment.instanceID,
-    instanceName = segment.instanceName,
-    instanceDifficultyID = segment.instanceDifficultyID,
-    encounterSuccess = segment.encounterSuccess,
-    encounterEndedAt = segment.encounterEndedAt,
-  }
 end
 
 local function EnsureDungeonSegment(dungeon, record)
@@ -1973,10 +1953,9 @@ local function ProcessDungeonCaptureWork(self, work)
       return status
     end
 
-    work.capturedBossSegments[#work.capturedBossSegments + 1] = BuildCapturedDungeonSegment(
-      dungeonSegment,
-      work.snapshotCapture.snapshot
-    )
+    local snapshot = work.snapshotCapture.snapshot
+    work.capturedBossSegments[#work.capturedBossSegments + 1] =
+      CopyDungeonSegment(dungeonSegment, snapshot.durationSeconds, snapshot.meters)
     work.snapshotCapture = nil
     work.bossIndex = work.bossIndex + 1
     return "PROGRESS"

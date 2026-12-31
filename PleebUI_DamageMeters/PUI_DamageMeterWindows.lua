@@ -30,6 +30,7 @@ local math_min = _G.math.min
 local type = _G.type
 local NUMBER_ABBREVIATION_OPTIONS = _G.NUMBER_ABBREVIATION_OPTIONS
 
+local FIELDS = Constants.FIELDS
 local MAX_WINDOWS = Constants.MAX_WINDOWS
 local ROW_POOL_SIZE = Constants.ROW_POOL_SIZE
 local MOVER_PREFIX = Constants.MOVER_PREFIX
@@ -46,7 +47,9 @@ local DEFAULT_WINDOW_POSITIONS = Config.DEFAULT_WINDOW_POSITIONS
 
 local Round = ns.Pixel.Round
 local Clamp = ns.Util.Clamp
+local ClampField = ns.Util.ClampField
 local GetViewportRowCount = ns.DamageMeterUtil.GetViewportRowCount
+local CreateRowFrame = ns.DamageMeterUtil.CreateRow
 local IsSecret = ns.DamageMeterUtil.IsSecret
 local GetWindowDB = Config.GetWindowDB
 local GetWindowSelection = Sessions.GetWindowSelection
@@ -166,20 +169,8 @@ local function ShowMeterRowTooltip(row)
 end
 
 local function CreateMeterRow(parent)
-  local row = CreateFrame("Button", nil, parent)
+  local row = CreateRowFrame(parent, 170)
   row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  row:EnableMouse(true)
-  row:Hide()
-
-  local background = row:CreateTexture(nil, "BACKGROUND")
-  background:SetAllPoints(row)
-  row.background = background
-
-  local fill = CreateFrame("StatusBar", nil, row)
-  fill:SetAllPoints(row)
-  fill:SetMinMaxValues(0, 1)
-  fill:SetValue(0)
-  row.fill = fill
 
   local localPlayerMarker = row:CreateTexture(nil, "OVERLAY")
   localPlayerMarker:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
@@ -187,62 +178,6 @@ local function CreateMeterRow(parent)
   localPlayerMarker:SetWidth(2)
   localPlayerMarker:Hide()
   row.localPlayerMarker = localPlayerMarker
-
-  local highlight = row:CreateTexture(nil, "HIGHLIGHT")
-  highlight:SetAllPoints(row)
-  highlight:SetColorTexture(1, 1, 1, 0.08)
-  row.highlight = highlight
-
-  local textLayer = CreateFrame("Frame", nil, row)
-  textLayer:SetAllPoints(row)
-  textLayer:SetFrameLevel(fill:GetFrameLevel() + 2)
-
-  local rank = textLayer:CreateFontString(nil, "OVERLAY")
-  rank:SetPoint("LEFT", textLayer, "LEFT", 5, 0)
-  rank:SetWidth(24)
-  rank:SetJustifyH("LEFT")
-  row.rank = rank
-
-  local icon = textLayer:CreateTexture(nil, "ARTWORK")
-  icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-  icon:Hide()
-  row.icon = icon
-
-  local name = textLayer:CreateFontString(nil, "OVERLAY")
-  name:SetJustifyH("LEFT")
-  name:SetWordWrap(false)
-  row.name = name
-
-  local amountHost = CreateFrame("Frame", nil, textLayer)
-  amountHost:SetPoint("TOPRIGHT", textLayer, "TOPRIGHT", -5, 0)
-  amountHost:SetPoint("BOTTOMRIGHT", textLayer, "BOTTOMRIGHT", -5, 0)
-  amountHost:SetWidth(170)
-  row.amountHost = amountHost
-
-  local secondarySuffix = amountHost:CreateFontString(nil, "OVERLAY")
-  secondarySuffix:SetPoint("RIGHT", amountHost, "RIGHT", 0, 0)
-  secondarySuffix:SetJustifyH("RIGHT")
-  row.secondarySuffix = secondarySuffix
-
-  local secondaryAmount = amountHost:CreateFontString(nil, "OVERLAY")
-  secondaryAmount:SetPoint("RIGHT", secondarySuffix, "LEFT", 0, 0)
-  secondaryAmount:SetJustifyH("RIGHT")
-  row.secondaryAmount = secondaryAmount
-
-  local amountSeparator = amountHost:CreateFontString(nil, "OVERLAY")
-  amountSeparator:SetPoint("RIGHT", secondaryAmount, "LEFT", -3, 0)
-  amountSeparator:SetJustifyH("RIGHT")
-  row.amountSeparator = amountSeparator
-
-  local primarySuffix = amountHost:CreateFontString(nil, "OVERLAY")
-  primarySuffix:SetPoint("RIGHT", amountSeparator, "LEFT", -3, 0)
-  primarySuffix:SetJustifyH("RIGHT")
-  row.primarySuffix = primarySuffix
-
-  local primaryAmount = amountHost:CreateFontString(nil, "OVERLAY")
-  primaryAmount:SetPoint("RIGHT", primarySuffix, "LEFT", 0, 0)
-  primaryAmount:SetJustifyH("RIGHT")
-  row.primaryAmount = primaryAmount
 
   row:SetScript("OnEnter", function(self)
     if not DamageMeters.db.profile.breakdown.openOnMouseover
@@ -432,8 +367,8 @@ function DamageMeters:CaptureWindowResizeState(window)
 end
 
 function DamageMeters:ApplySnappedWindowResize(window, state, width, height, preserveRight)
-  width = Round(Clamp(width, 220, 700))
-  height = Round(Clamp(height, 90, 600))
+  width = Round(ClampField(width, FIELDS.width))
+  height = Round(ClampField(height, FIELDS.height))
 
   window.frame:SetSize(width, height)
   local left = preserveRight and (state.right - width) or state.left
@@ -454,8 +389,8 @@ end
 
 function DamageMeters:ResizeWindow(index, width, height)
   local windowDB = GetWindowDB(index)
-  width = Clamp(math_floor(width), 220, 700)
-  height = Clamp(math_floor(height), 90, 600)
+  width = ClampField(math_floor(width), FIELDS.width)
+  height = ClampField(math_floor(height), FIELDS.height)
 
   local window = self.windows[index]
   if not window or not window.frame:IsShown() then
@@ -1866,11 +1801,11 @@ local function CreateDamageMeterWindow(index)
       applyDimensions = function(width, height)
         local windowDB = GetWindowDB(index)
         if width then
-          windowDB.width = Round(Clamp(width, 220, 700))
+          windowDB.width = Round(ClampField(width, FIELDS.width))
           frame:SetWidth(windowDB.width)
         end
         if height then
-          windowDB.height = Round(Clamp(height, 90, 600))
+          windowDB.height = Round(ClampField(height, FIELDS.height))
           frame:SetHeight(windowDB.height)
         end
         DamageMeters:RefreshWindowAppearance(index)
@@ -1885,10 +1820,7 @@ local function CreateDamageMeterWindow(index)
         controls = {
           {
             type = "slider",
-            label = "Width",
-            min = 220,
-            max = 700,
-            step = 5,
+            field = FIELDS.width,
             get = function() return windowDB.width end,
             set = function(value)
               DamageMeters:ResizeWindow(index, value, windowDB.height)
@@ -1896,10 +1828,7 @@ local function CreateDamageMeterWindow(index)
           },
           {
             type = "slider",
-            label = "Height",
-            min = 90,
-            max = 600,
-            step = 5,
+            field = FIELDS.height,
             get = function() return windowDB.height end,
             set = function(value)
               DamageMeters:ResizeWindow(index, windowDB.width, value)
@@ -1907,13 +1836,10 @@ local function CreateDamageMeterWindow(index)
           },
           {
             type = "slider",
-            label = "Font size",
-            min = 8,
-            max = 18,
-            step = 1,
+            field = FIELDS.fontSize,
             get = function() return DamageMeters.db.profile.fontSize end,
             set = function(value)
-              DamageMeters.db.profile.fontSize = Clamp(math_floor(value), 8, 18)
+              DamageMeters.db.profile.fontSize = ClampField(math_floor(value), FIELDS.fontSize)
               DamageMeters:RefreshAppearance()
             end,
           },

@@ -404,7 +404,7 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
         sub.applicationFormatter = formatter
       end
 
-      self:ApplyFont(sub.applicationText, cfg.font, cfg.fontSize, cfg.outline)
+      self:ApplyFont(sub.applicationText, cfg.font, cfg.fontSize, ns.Theme.GetOutlineFlags(cfg, "outline"))
       AuraWidget.ConfigureApplicationCount(sub, sub.applicationFormatter)
       local x = cfg.fontOffsetX
       local y = 2 + cfg.fontOffsetY
@@ -511,7 +511,7 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
         sub.durationText,
         cfg.durationFont,
         cfg.durationCountFontSize,
-        cfg.durationOutline
+        ns.Theme.GetOutlineFlags(cfg, "durationOutline")
       )
       AuraWidget.ConfigureDurationText(sub, BarWidget.GetDurationFormatter())
       _CustomBars_AnchorDurationText(sub.durationText, sub.durationTextHolder, cfg)
@@ -587,7 +587,7 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
       sub.durationCooldown:GetCountdownFontString(),
       cfg.durationFont,
       cfg.durationCountFontSize,
-      cfg.durationOutline
+      ns.Theme.GetOutlineFlags(cfg, "durationOutline")
     )
   else
     AuraWidget.DisableDurationCooldown(sub)
@@ -733,7 +733,8 @@ function _customBarsAuraDriver:ApplyGroundStyle(f, cfg, duration)
   parts.durationTextHolder:SetFrameLevel(bar:GetFrameLevel() + 2)
   local textEnabled = cfg.showText ~= false and cfg.durationCountFontSize > 0
   parts.durationTextHolder:SetShown(textEnabled)
-  self:ApplyFont(parts.durationText, cfg.durationFont, cfg.durationCountFontSize, cfg.durationOutline)
+  local durationOutline = ns.Theme.GetOutlineFlags(cfg, "durationOutline")
+  self:ApplyFont(parts.durationText, cfg.durationFont, cfg.durationCountFontSize, durationOutline)
   _CustomBars_AnchorDurationText(parts.durationText, parts.durationTextHolder, cfg)
   parts.icon:ClearAllPoints()
   parts.icon:SetAllPoints(f.durIconFrame)
@@ -745,7 +746,7 @@ function _customBarsAuraDriver:ApplyGroundStyle(f, cfg, duration)
   parts.durationCooldown:SetFrameLevel(f.durIconFrame:GetFrameLevel() + 2)
   parts.durationCooldown:SetHideCountdownNumbers(not textEnabled)
   self:ApplyFont(parts.durationCooldown:GetCountdownFontString(),
-    cfg.durationFont, cfg.durationCountFontSize, cfg.durationOutline)
+    cfg.durationFont, cfg.durationCountFontSize, durationOutline)
   parts.durationCooldown:SetShown(cfg.durationHideIconFrame ~= true)
 
   local backgroundColor, borderColor = _CustomBars_GetChromeColors(cfg)

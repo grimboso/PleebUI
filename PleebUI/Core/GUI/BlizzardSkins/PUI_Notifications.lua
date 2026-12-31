@@ -144,25 +144,22 @@ ns.NotificationSkins.Register("LootNotifications", "Loot and currency notificati
     Skins.Icon(frame.lootItem.Icon)
   end, PaintLootAlert)
 
-ns.NotificationSkins.Register("MoneyNotifications", "Money notifications", "MoneyWonAlertSystem",
-  function(frame)
-    Skins.Surface(frame)
-    Skins.Font(frame.Label)
-    Skins.Font(frame.Amount)
-    Skins.Icon(frame.Icon)
-    Skins.Hide(frame.IconBorder)
-  end,
-  function(frame) Skins.Hide(frame.Background) end)
+local function PaintAmountAlert(frame)
+  Skins.Surface(frame)
+  Skins.Font(frame.Label)
+  Skins.Font(frame.Amount)
+  Skins.Icon(frame.Icon)
+  Skins.Hide(frame.IconBorder)
+end
 
+local function HideAlertBackground(frame)
+  Skins.Hide(frame.Background)
+end
+
+ns.NotificationSkins.Register("MoneyNotifications", "Money notifications", "MoneyWonAlertSystem",
+  PaintAmountAlert, HideAlertBackground)
 ns.NotificationSkins.Register("HonorNotifications", "Honor notifications", "HonorAwardedAlertSystem",
-  function(frame)
-    Skins.Surface(frame)
-    Skins.Font(frame.Label)
-    Skins.Font(frame.Amount)
-    Skins.Icon(frame.Icon)
-    Skins.Hide(frame.IconBorder)
-  end,
-  function(frame) Skins.Hide(frame.Background) end)
+  PaintAmountAlert, HideAlertBackground)
 
 ns.NotificationSkins.Register("LootUpgradeNotifications", "Item upgrade notifications", "LootUpgradeAlertSystem",
   function(frame)

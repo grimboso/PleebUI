@@ -48,8 +48,11 @@ local function IsAvailable(entry)
   return not issecretvalue(initialized) and initialized
 end
 
-function HUD.GetMaxScalePercent(key)
-  return ns.Client.IsForever and key == "PlayerDebuffs" and 500 or 150
+local SCALE_FIELD = { quickName = "Size (%)", min = 75, max = 150, step = 5 }
+local FOREVER_DEBUFF_SCALE_FIELD = { quickName = "Size (%)", min = 75, max = 500, step = 5 }
+
+function HUD.GetScaleField(key)
+  return ns.Client.IsForever and key == "PlayerDebuffs" and FOREVER_DEBUFF_SCALE_FIELD or SCALE_FIELD
 end
 
 function HUD.GetScale(key)
@@ -225,8 +228,7 @@ local function RegisterHUDMover(key, label, entry)
       return {
         ownerKey = key, title = label,
         controls = { {
-          type = "slider", label = "Size (%)",
-          min = 75, max = HUD.GetMaxScalePercent(key), step = 5,
+          type = "slider", field = HUD.GetScaleField(key),
           get = function() return HUD.GetScale(key) * 100 end,
           set = function(value)
             HUD.SetScale(key, value / 100)
@@ -344,14 +346,12 @@ function HUD.AddOptions(args)
   if not Options.IsEnabled("LootFrame") then return end
   for index, setting in ipairs({ { "LootFrame", "Loot window size" }, { "GroupLootContainer", "Loot roll size" } }) do
     local key, label = setting[1], setting[2]
-    args[key .. "Scale"] = {
-      type = "range", name = label, order = 4 + index, min = 75, max = 150, step = 5,
+    args[key .. "Scale"] = ns.OptionsUtil.CustomRows:Range("scale", {
+      field = HUD.GetScaleField(key), name = label, order = 4 + index,
       disabled = InCombatLockdown,
-      get = function() return HUD.GetScale(key) * 100 end,
-      set = function(_, value)
-        HUD.SetScale(key, value / 100)
-      end,
-    }
+      read = function() return HUD.GetScale(key) * 100 end,
+      write = function(_, value) HUD.SetScale(key, value / 100) end,
+    })
   end
 end
 

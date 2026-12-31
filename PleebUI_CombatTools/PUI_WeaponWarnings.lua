@@ -119,8 +119,6 @@ local function CreateWarning()
     anchorKey = "weaponWarningAnchor",
     defaults = ns.QualityAPI.PositionDefaults.weaponWarning,
     sizeKey = "weaponWarningFontSize",
-    minSize = 16,
-    maxSize = 72,
     isAvailable = function() return WeaponWarnings.IsEnabled(profile) end,
   })
   warning.text:SetTextColor(1, 0.1, 0.1, 1)

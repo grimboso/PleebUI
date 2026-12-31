@@ -16,6 +16,11 @@ function Util.Clamp(value, minimum, maximum)
   return value
 end
 
+-- field is a shared setting definition with min and max, see OptionsUtil.NewBuilder.
+function Util.ClampField(value, field)
+  return Util.Clamp(value, field.min, field.max)
+end
+
 -- Reads { r, g, b, a } and { r = r, g = g, b = b, a = a }. Missing channels come from the fallback, then white.
 local function UnpackColor(color, fallback)
   fallback = fallback or WHITE

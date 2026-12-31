@@ -16,6 +16,8 @@ local PRIMARY_CHAT_MOVER_RIGHT_INSET = 23
 local PRIMARY_CHAT_MOVER_TOP_INSET = 27
 local PRIMARY_CHAT_MOVER_BOTTOM_INSET = 34
 local PRIMARY_CHAT_RESIZE_IDLE_ALPHA = 0.18
+local WIDTH_FIELD = { name = "Width", min = 220, max = 1000, step = 5 }
+local HEIGHT_FIELD = { name = "Height", min = 100, max = 700, step = 5 }
 
 local BindPrimaryChatFrame
 
@@ -115,8 +117,8 @@ local function SavePrimaryChatLayout(holder)
   cfg.relativePoint = relativePoint
   cfg.x = Round(x)
   cfg.y = Round(y)
-  cfg.width = ClampInt(width, 220, 1000)
-  cfg.height = ClampInt(height, 100, 700)
+  cfg.width = ClampInt(width, WIDTH_FIELD.min, WIDTH_FIELD.max)
+  cfg.height = ClampInt(height, HEIGHT_FIELD.min, HEIGHT_FIELD.max)
 end
 
 local function StopPrimaryChatResize()
@@ -150,8 +152,8 @@ local function UpdatePrimaryChatResize(handle)
   cursorX = cursorX / scale
   cursorY = cursorY / scale
 
-  local width = Round(ClampInt(state.width + cursorX - state.cursorX, 220, 1000))
-  local height = Round(ClampInt(state.height - cursorY + state.cursorY, 100, 700))
+  local width = Round(ClampInt(state.width + cursorX - state.cursorX, WIDTH_FIELD.min, WIDTH_FIELD.max))
+  local height = Round(ClampInt(state.height - cursorY + state.cursorY, HEIGHT_FIELD.min, HEIGHT_FIELD.max))
 
   state.holder:ClearAllPoints()
   state.holder:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", Round(state.left), Round(state.top))
@@ -298,39 +300,30 @@ local function RegisterPrimaryChatMover()
         controls = {
           {
             type = "slider",
-            label = "Width",
-            min = 220,
-            max = 1000,
-            step = 5,
+            field = WIDTH_FIELD,
             get = function() return cfg.width end,
             set = function(value)
-              cfg.width = ClampInt(value, 220, 1000)
+              cfg.width = ClampInt(value, WIDTH_FIELD.min, WIDTH_FIELD.max)
               ApplyPrimaryChatHolderLayout(ChatLinks.db.profile)
             end,
           },
           {
             type = "slider",
-            label = "Height",
-            min = 100,
-            max = 700,
-            step = 5,
+            field = HEIGHT_FIELD,
             get = function() return cfg.height end,
             set = function(value)
-              cfg.height = ClampInt(value, 100, 700)
+              cfg.height = ClampInt(value, HEIGHT_FIELD.min, HEIGHT_FIELD.max)
               ApplyPrimaryChatHolderLayout(ChatLinks.db.profile)
             end,
           },
           {
             type = "slider",
-            label = "Border size",
-            min = 0,
-            max = 8,
-            step = 1,
+            field = ns.OptionsUtil.BORDER_SIZE,
             get = function()
               return ChatLinks.db.profile.chatWindowStyle.borderSize
             end,
             set = function(value)
-              ChatLinks.db.profile.chatWindowStyle.borderSize = ClampInt(value, 0, 8)
+              ChatLinks.db.profile.chatWindowStyle.borderSize = ns.Util.ClampField(value, ns.OptionsUtil.BORDER_SIZE)
               ChatLinks:ApplyChatWindowStyle()
             end,
           },

@@ -124,6 +124,7 @@ do
       forcedInline = forcedInline or _PUI_IsInlineOptionsGroup(ancestor)
     end
     return { childGroups = group.childGroups, inline = forcedInline,
+      columns = ns.Theme.GetConfiguredOptionsWidgetColumns(), rowWidth = ns.Theme.GetOptionsRowMinimumWidth(),
       args = DescribeChildren(options, group, path, true, forcedInline) }
   end
   DescribePage = PUI_OptionsProfiler:Def("DescribePage", DescribePage)

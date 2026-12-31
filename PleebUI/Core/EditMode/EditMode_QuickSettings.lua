@@ -287,6 +287,12 @@ local function QuiescePanel(panel)
 end
 
 local function AddControl(panel, control)
+  local field = control.field
+  if field then
+    control.label = control.label or field.quickName or field.name
+    control.min, control.max, control.step = field.min, field.max, field.step
+  end
+
   local widgetType
   if control.type == "toggle" then
     widgetType = "PUI_Checkbox"
@@ -329,7 +335,7 @@ local function AddControl(panel, control)
   elseif control.type == "button" then
     widget:SetText(control.label or "Apply")
   elseif control.label then
-    widget:SetLabel(ns.OptionsSchema.GetCompactLabel(control.label))
+    widget:SetLabel(control.label)
   end
 
   if control.type == "toggle" then

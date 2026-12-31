@@ -1,20 +1,243 @@
-
--- File: PUI_UF_Health.lua
--- Purpose: Shared UnitFrames native oUF Health construction, colors, and prediction sub-widgets.
-
-
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
+local UFHealPrediction = {}
+ns.UFHealPrediction = UFHealPrediction
+local P = select(1, ns.Pleebug:DropIn(UFHealPrediction, { name = "UnitFrames.HealPrediction" }))
+
+local _G = _G
+local CreateFrame = _G.CreateFrame
+local Enum = _G.Enum
+-- local Round = ns.Pixel.Round
+local LSM = ns.LSM
+
+local STRIPES_TEXTURE = LSM:Fetch("statusbar", "PUI Stripes")
+local THIN_STRIPES_TEXTURE = LSM:Fetch("statusbar", "PUI Thin Stripes")
+
+local DAMAGE_ABSORB_CLAMP_MODE = Enum.UnitDamageAbsorbClampMode.MaximumHealth
+local HEAL_ABSORB_CLAMP_MODE = Enum.UnitHealAbsorbClampMode.CurrentHealth
+local INCOMING_HEAL_CLAMP_MODE = Enum.UnitIncomingHealClampMode.MissingHealth
+local HEAL_ABSORB_MODE = Enum.UnitHealAbsorbMode.Total
+local INCOMING_HEAL_OVERFLOW = 1.05
+
+local function CreatePredictionBar(parent)
+  local bar = CreateFrame("StatusBar", nil, parent)
+  bar:SetMinMaxValues(0, 1)
+  bar:SetValue(0)
+  bar:Hide()
+  return bar
+end
+
+-- Overflow strips for incoming heals and heal absorbs are off. They are anchored outside the clipped health bar,
+-- so they need anchors inside it before the commented lines here and in DrawHealth are enabled again.
+-- local function CreatePredictionTexture(parent, texturePath)
+--   local texture = parent:CreateTexture(nil, "OVERLAY")
+--   texture:SetTexture(texturePath)
+--   texture:SetBlendMode("ADD")
+--   texture:SetAlpha(0)
+--   texture:Hide()
+--   return texture
+-- end
+
+function UFHealPrediction.ConfigurePredictionTexture(bar, texture)
+  bar:SetStatusBarTexture(texture)
+
+  local statusTexture = bar:GetStatusBarTexture()
+  local tiled = texture == STRIPES_TEXTURE or texture == THIN_STRIPES_TEXTURE
+
+  statusTexture:SetHorizTile(tiled)
+  statusTexture:SetVertTile(tiled)
+end
+
+local function ConfigurePredictionBar(bar, texture, frameLevel, orientation, reverseFill, frameStrata)
+  bar:SetFrameStrata(frameStrata)
+  bar:SetFrameLevel(frameLevel)
+  bar:SetOrientation(orientation)
+  bar:SetReverseFill(reverseFill)
+  UFHealPrediction.ConfigurePredictionTexture(bar, texture)
+end
+
+local function AnchorPredictionBar(bar, healthBar, relativeTexture, orientation, point, relativePoint)
+  bar:ClearAllPoints()
+
+  if orientation == "VERTICAL" then
+    bar:SetPoint("LEFT", healthBar, "LEFT", 0, 0)
+    bar:SetPoint("RIGHT", healthBar, "RIGHT", 0, 0)
+  else
+    bar:SetPoint("TOP", healthBar, "TOP", 0, 0)
+    bar:SetPoint("BOTTOM", healthBar, "BOTTOM", 0, 0)
+  end
+
+  bar:SetPoint(point, relativeTexture, relativePoint, 0, 0)
+end
+
+-- local function AnchorOverflowIndicator(indicator, healthBar, orientation, point, relativePoint)
+--   indicator:ClearAllPoints()
+--
+--   if orientation == "VERTICAL" then
+--     indicator:SetPoint("LEFT", healthBar, "LEFT", 0, 0)
+--     indicator:SetPoint("RIGHT", healthBar, "RIGHT", 0, 0)
+--     indicator:SetPoint(point, healthBar, relativePoint, 0, 0)
+--     indicator:SetHeight(Round(8))
+--   else
+--     indicator:SetPoint("TOP", healthBar, "TOP", 0, 0)
+--     indicator:SetPoint("BOTTOM", healthBar, "BOTTOM", 0, 0)
+--     indicator:SetPoint(point, healthBar, relativePoint, 0, 0)
+--     indicator:SetWidth(Round(8))
+--   end
+-- end
+
+local function HidePredictionWidgets(widgets)
+  widgets.healingAll:Hide()
+  widgets.damageAbsorb:Hide()
+  widgets.healAbsorb:Hide()
+  -- widgets.overHealIndicator:Hide()
+  -- widgets.overHealAbsorbIndicator:Hide()
+end
+
+-- The shared setting turns a bar off everywhere. Each frame type can also turn it off for itself.
+function UFHealPrediction.GetEnabledBars(config)
+  local settings = ns.UnitFrames.db.profile.healthPrediction
+  return settings.incomingHeals ~= false and config.showIncomingHeals ~= false,
+    settings.damageAbsorbs ~= false and config.showDamageAbsorbs ~= false,
+    settings.healAbsorbs ~= false and config.showHealAbsorbs ~= false
+end
+
+local function GetPredictionFlags(frame)
+  if frame.config.hideHealth == true then
+    return false, false, false
+  end
+  return UFHealPrediction.GetEnabledBars(frame.config)
+end
+
+local function ApplyNativePredictionWidgets(frame)
+  local healthBar = frame.Health
+  local widgets = healthBar.__puiPredictionWidgets
+  local incomingHeals, damageAbsorbs, healAbsorbs = GetPredictionFlags(frame)
+  local selectionChanged = (healthBar.HealingAll == widgets.healingAll) ~= incomingHeals
+    or (healthBar.DamageAbsorb == widgets.damageAbsorb) ~= damageAbsorbs
+    or (healthBar.HealAbsorb == widgets.healAbsorb) ~= healAbsorbs
+  local initialized = frame.__puiUF_oUFInitialized == true
+  local enabled = initialized and frame:IsElementEnabled("Health") == true
+  local paused = enabled and frame:IsElementPaused("Health") == true
+  local rebind = selectionChanged and enabled and not paused
+  if rebind then
+    frame:DisableElement("Health")
+  end
+  healthBar.HealingAll = incomingHeals and widgets.healingAll or nil
+  -- healthBar.OverHealIndicator = incomingHeals and widgets.overHealIndicator or nil
+  healthBar.DamageAbsorb = damageAbsorbs and widgets.damageAbsorb or nil
+  healthBar.HealAbsorb = healAbsorbs and widgets.healAbsorb or nil
+  -- healthBar.OverHealAbsorbIndicator = healAbsorbs and widgets.overHealAbsorbIndicator or nil
+  if not incomingHeals then
+    widgets.healingAll:Hide()
+    -- widgets.overHealIndicator:Hide()
+  end
+  if not damageAbsorbs then
+    widgets.damageAbsorb:Hide()
+  end
+  if not healAbsorbs then
+    widgets.healAbsorb:Hide()
+    -- widgets.overHealAbsorbIndicator:Hide()
+  end
+  if rebind then
+    frame:EnableElement("Health")
+  end
+  return incomingHeals, damageAbsorbs, healAbsorbs, rebind
+end
+
+function UFHealPrediction.Construct(healthBar)
+  healthBar.__puiPredictionWidgets = {
+    healingAll = CreatePredictionBar(healthBar),
+    damageAbsorb = CreatePredictionBar(healthBar),
+    healAbsorb = CreatePredictionBar(healthBar),
+    -- overHealIndicator = CreatePredictionTexture(healthBar, [[Interface\RaidFrame\Shield-Overshield]]),
+    -- overHealAbsorbIndicator = CreatePredictionTexture(healthBar, [[Interface\RaidFrame\Absorb-Overabsorb]]),
+  }
+  healthBar.damageAbsorbClampMode = DAMAGE_ABSORB_CLAMP_MODE
+  healthBar.healAbsorbClampMode = HEAL_ABSORB_CLAMP_MODE
+  healthBar.healAbsorbMode = HEAL_ABSORB_MODE
+  healthBar.incomingHealClampMode = INCOMING_HEAL_CLAMP_MODE
+  healthBar.incomingHealOverflow = INCOMING_HEAL_OVERFLOW
+  ApplyNativePredictionWidgets(healthBar:GetParent())
+end
+
+function UFHealPrediction.Configure(frame, predictionTexture)
+  local healthBar = frame.Health
+  local widgets = healthBar.__puiPredictionWidgets
+  local profile = ns.UnitFrames.db.profile
+  local incomingHeals, damageAbsorbs, healAbsorbs, rebound = ApplyNativePredictionWidgets(frame)
+  if not incomingHeals and not damageAbsorbs and not healAbsorbs then
+    HidePredictionWidgets(widgets)
+    if rebound then
+      healthBar:ForceUpdate()
+    end
+    return
+  end
+  local incomingHealColor = profile.colors.healthIncomingPlayer
+  local absorbColor = profile.colors.healthAbsorb
+  local healAbsorbColor = profile.colors.healthHealAbsorb
+  local orientation = healthBar:GetOrientation()
+  local reverseFill = healthBar:GetReverseFill()
+  local baseLevel = healthBar:GetFrameLevel()
+  local frameStrata = healthBar:GetFrameStrata()
+  local healthTexture = healthBar:GetStatusBarTexture()
+  local point
+  local relativePoint
+  local backfillPoint
+  if orientation == "VERTICAL" then
+    point = reverseFill and "TOP" or "BOTTOM"
+    relativePoint = reverseFill and "BOTTOM" or "TOP"
+    backfillPoint = reverseFill and "BOTTOM" or "TOP"
+  else
+    point = reverseFill and "RIGHT" or "LEFT"
+    relativePoint = reverseFill and "LEFT" or "RIGHT"
+    backfillPoint = reverseFill and "LEFT" or "RIGHT"
+  end
+  if incomingHeals then
+    ConfigurePredictionBar(widgets.healingAll, predictionTexture, baseLevel + 1, orientation, reverseFill, frameStrata)
+    widgets.healingAll:SetStatusBarColor(incomingHealColor[1], incomingHealColor[2], incomingHealColor[3], incomingHealColor[4])
+    AnchorPredictionBar(widgets.healingAll, healthBar, healthTexture, orientation, point, relativePoint)
+    -- AnchorOverflowIndicator(widgets.overHealIndicator, healthBar, orientation, point, relativePoint)
+  end
+  if damageAbsorbs then
+    ConfigurePredictionBar(widgets.damageAbsorb, predictionTexture, baseLevel + 3, orientation, not reverseFill, frameStrata)
+    widgets.damageAbsorb:SetStatusBarColor(absorbColor[1], absorbColor[2], absorbColor[3], absorbColor[4])
+    AnchorPredictionBar(widgets.damageAbsorb, healthBar, healthTexture, orientation, backfillPoint, backfillPoint)
+  end
+  if healAbsorbs then
+    ConfigurePredictionBar(widgets.healAbsorb, predictionTexture, baseLevel + 4, orientation, not reverseFill, frameStrata)
+    widgets.healAbsorb:SetStatusBarColor(healAbsorbColor[1], healAbsorbColor[2], healAbsorbColor[3], healAbsorbColor[4])
+    AnchorPredictionBar(widgets.healAbsorb, healthBar, healthTexture, orientation, backfillPoint, backfillPoint)
+    -- AnchorOverflowIndicator(widgets.overHealAbsorbIndicator, healthBar, orientation, relativePoint, point)
+  end
+  if rebound then
+    healthBar:ForceUpdate()
+  end
+end
+
+CreatePredictionBar = P:Def("CreatePredictionBar", CreatePredictionBar)
+-- CreatePredictionTexture = P:Def("CreatePredictionTexture", CreatePredictionTexture)
+UFHealPrediction.ConfigurePredictionTexture = P:Def(
+  "UFHealPrediction.ConfigurePredictionTexture",
+  UFHealPrediction.ConfigurePredictionTexture
+)
+ConfigurePredictionBar = P:Def("ConfigurePredictionBar", ConfigurePredictionBar)
+AnchorPredictionBar = P:Def("AnchorPredictionBar", AnchorPredictionBar)
+-- AnchorOverflowIndicator = P:Def("AnchorOverflowIndicator", AnchorOverflowIndicator)
+HidePredictionWidgets = P:Def("HidePredictionWidgets", HidePredictionWidgets)
+UFHealPrediction.GetEnabledBars = P:Def("UFHealPrediction.GetEnabledBars", UFHealPrediction.GetEnabledBars)
+GetPredictionFlags = P:Def("GetPredictionFlags", GetPredictionFlags)
+ApplyNativePredictionWidgets = P:Def("ApplyNativePredictionWidgets", ApplyNativePredictionWidgets)
+UFHealPrediction.Construct = P:Def("UFHealPrediction.Construct", UFHealPrediction.Construct)
+UFHealPrediction.Configure = P:Def("UFHealPrediction.Configure", UFHealPrediction.Configure)
+
+-- Shared UnitFrames native oUF Health construction, colors, and prediction sub-widgets.
 
 local UFHealth = {}
 ns.UFHealth = UFHealth
 
+P = ns.Pleebug:DropIn(UFHealth, { name = "UnitFrames.Health" })
 
-local P = select(1, ns.Pleebug:DropIn(UFHealth, { name = "UnitFrames.Health" }))
-
-
-local _G = _G
-local CreateFrame = _G.CreateFrame
 local RAID_CLASS_COLORS = _G.RAID_CLASS_COLORS
 local C_ClassColor = _G.C_ClassColor
 local issecretvalue = _G.issecretvalue
@@ -29,7 +252,6 @@ local UnitReaction = _G.UnitReaction
 local UnitSelectionType = _G.UnitSelectionType
 local setmetatable = _G.setmetatable
 local oUF = ns.oUF
-local UFHealPrediction = ns.UFHealPrediction
 
 local FrameColorsMeta = {
   __index = oUF.colors,
@@ -246,7 +468,6 @@ function UFHealth.PostUpdateHealth(element, unit, cur, max)
   element:SetValue(cur)
 end
 
-
 local function EnsureFrameColors(frame)
   local frameColors = frame.__puiFrameColors
   if frameColors then
@@ -313,7 +534,6 @@ end
 function UFHealth.RefreshColors(frame, cfg, colors)
   ConfigureHealthColors(frame, cfg, colors, true)
 end
-
 
 function UFHealth.Construct(frame)
   EnsureFrameColors(frame)
@@ -389,11 +609,6 @@ function UFHealth.RefreshMissingColor(frame, cfg, colors)
   frame.healthBG:SetVertexColor(missing[1], missing[2], missing[3], missing[4] or 1)
 end
 
-
-
-
-
-
   P:SecDef("UFHealth.PostUpdateHealth", UFHealth, "PostUpdateHealth")
   EnsureFrameColors = P:Def("EnsureFrameColors", EnsureFrameColors)
   ConfigureHealthColors = P:Def("ConfigureHealthColors", ConfigureHealthColors)
@@ -401,3 +616,142 @@ end
   UFHealth.RefreshColors = P:Def("UFHealth.RefreshColors", UFHealth.RefreshColors)
   UFHealth.Construct = P:Def("UFHealth.Construct", UFHealth.Construct)
   UFHealth.ConfigureFrame = P:Def("UFHealth.ConfigureFrame", UFHealth.ConfigureFrame)
+
+-- Shared UnitFrames native oUF Power widget construction and configuration.
+
+local Power = {}
+ns.UFPower = Power
+P = ns.Pleebug:DropIn(Power, { name = "UnitFrames.Power" })
+
+function Power.PostUpdatePower(element, unit, cur, min, max)
+  local owner = element.__owner
+
+  if owner.isForced == true then
+    cur = owner.__puiPreviewPower or 62
+    min = owner.__puiPreviewPowerMin or 0
+    max = owner.__puiPreviewPowerMax or 100
+    element:SetMinMaxValues(min, max)
+    element:SetValue(cur)
+
+    element.cur = cur
+    element.min = min
+    element.max = max
+  elseif element.frequentUpdates then
+    local text = owner.PowerText
+    if text.UpdateTag and text:IsVisible() then
+      text:UpdateTag()
+    end
+  end
+end
+
+local function ConstructPowerPrediction(power, unit)
+  if unit ~= "player" or power.CostPrediction then
+    return
+  end
+
+  local costPrediction = CreateFrame("StatusBar", nil, power)
+  costPrediction:SetReverseFill(true)
+  costPrediction:Hide()
+  power.CostPrediction = costPrediction
+end
+
+local function ConfigurePowerPrediction(power, unit, cfg)
+  if unit ~= "player" then
+    if power.CostPrediction then
+      power.CostPrediction:Hide()
+    end
+    return
+  end
+
+  ConstructPowerPrediction(power, unit)
+
+  local costPrediction = power.CostPrediction
+
+  costPrediction:SetReverseFill(true)
+  costPrediction:ClearAllPoints()
+  costPrediction:SetPoint("TOP")
+  costPrediction:SetPoint("BOTTOM")
+  costPrediction:SetPoint("RIGHT", power:GetStatusBarTexture(), "RIGHT")
+  costPrediction:SetStatusBarTexture(ns.UFStyle.ResolveStatusbarTexture("power", unit, cfg))
+  costPrediction:SetStatusBarColor(1, 1, 1, 0.35)
+end
+
+function Power.Construct(frame, unit)
+  local powerBar = CreateFrame("StatusBar", "$parent_PowerBar", frame, "PleebUI_UnitFrameBarTemplate")
+  powerBar:SetMinMaxValues(0, 1)
+  powerBar:SetValue(1)
+  frame.Power = powerBar
+
+  powerBar.colorPower = true
+  powerBar.colorDisconnected = false
+  powerBar.colorTapping = false
+  powerBar.displayAltPower = false
+  powerBar.frequentUpdates = ns.Client.IsForever and unit == "player"
+    and not frame.__puiGroupKind and not frame.__puiPresentationFrame
+
+  local powerBG = powerBar:CreateTexture(nil, "BORDER")
+  powerBG:SetAllPoints(powerBar)
+  powerBG:SetTexture("Interface\\Buttons\\WHITE8x8")
+  powerBar.bg = powerBG
+
+  ConstructPowerPrediction(powerBar, unit)
+end
+
+function Power.RefreshColors(frame, cfg, colors)
+  local missing = cfg.colors and cfg.colors.powerMissing or colors.powerMissing
+  frame.Power.bg:SetVertexColor(missing[1], missing[2], missing[3], missing[4] or 1)
+end
+
+function Power.ConfigureFrame(frame, unit, cfg, layout, colors, opts)
+  local powerBar = frame.Power
+
+  powerBar.PostUpdate = (frame.isForced == true or powerBar.frequentUpdates) and Power.PostUpdatePower or nil
+  powerBar.displayAltPower = cfg.displayAltPower == true
+
+  local usePower = cfg.showPower ~= false and opts.forceNoPower ~= true and layout.powerHeight > 0
+
+  if not usePower then
+    if frame:IsElementEnabled("Power") then
+      frame:DisableElement("Power")
+    end
+
+    powerBar.bg:Hide()
+    powerBar:Hide()
+    return nil
+  end
+
+  if not frame:IsElementEnabled("Power") then
+    frame:EnableElement("Power")
+  end
+
+  if powerBar.CostPrediction then
+    powerBar.CostPrediction:ClearAllPoints()
+  end
+
+  local healthBar = frame.Health
+  local offsetY = -layout.gap
+  powerBar:ClearAllPoints()
+  powerBar:SetPoint("TOPLEFT", healthBar, "BOTTOMLEFT", 0, offsetY)
+  powerBar:SetPoint("TOPRIGHT", healthBar, "BOTTOMRIGHT", 0, offsetY)
+  powerBar:SetHeight(layout.powerHeight)
+
+  powerBar:SetStatusBarTexture(ns.UFStyle.ResolveStatusbarTexture("power", unit, cfg))
+  ConfigurePowerPrediction(powerBar, unit, cfg)
+
+  powerBar.bg:ClearAllPoints()
+  powerBar.bg:SetAllPoints(powerBar)
+
+  Power.RefreshColors(frame, cfg, colors)
+  powerBar.bg:Show()
+
+  powerBar:Show()
+
+  return powerBar
+end
+
+  P:SecDef("Power.PostUpdatePower", Power, "PostUpdatePower")
+  ConstructPowerPrediction = P:Def("ConstructPowerPrediction", ConstructPowerPrediction)
+  ConfigurePowerPrediction = P:Def("ConfigurePowerPrediction", ConfigurePowerPrediction)
+  Power.RefreshColors = P:Def("Power.RefreshColors", Power.RefreshColors)
+  Power.Construct = P:Def("Power.Construct", Power.Construct)
+  Power.ConfigureFrame = P:Def("Power.ConfigureFrame", Power.ConfigureFrame)

@@ -6,18 +6,11 @@ local UF = ns.UnitFrames
 local UFDefaults = ns.UFDefaults
 local UFAuraContainers = ns.UFAuraContainers
 local UFStyle = ns.UFStyle
-local UFMouseover = ns.UFMouseover
-local UFThreat = ns.UFThreat
-local UFFrameGlow = ns.UFFrameGlow
 local FrameUtil = ns.FrameUtil
-local UFIndicators = ns.UFIndicators
-local UFText = ns.UFText
-local Range = ns.Range
 
 local _G = _G
 local UIParent = _G.UIParent
 local CreateFrame = _G.CreateFrame
-local C_Timer = _G.C_Timer
 local InCombatLockdown = _G.InCombatLockdown
 local RegisterStateDriver = _G.RegisterStateDriver
 local UnregisterStateDriver = _G.UnregisterStateDriver
@@ -38,6 +31,7 @@ local table_sort = _G.table.sort
 local setmetatable = _G.setmetatable
 
 local PartyFrames = Addon:NewModule("PartyFrames", "NumyAceEvent-3.0")
+Mixin(PartyFrames, UF.GroupedFrames)
 local shutdownFrame = CreateFrame("Frame")
 local overlayFrames = {}
 local refreshOverlays
@@ -376,7 +370,7 @@ local function GetPartyProfile()
   return PartyFrames.db.profile
 end
 
-local function InvalidatePartyAuraDB()
+function PartyFrames.InvalidateAuraDB()
   PartyFrames._auraDBCache = nil
 end
 
@@ -936,79 +930,14 @@ local function ConfigurePartyRoster(owner, playerIndex, memberCount)
   end
 end
 
-local function IteratePartyFrames(owner, callback)
-  IteratePartyMemberFrames(owner, callback)
+function PartyFrames:IterateFrames(callback)
+  IteratePartyMemberFrames(self, callback)
 
-  if owner.petFrames then
-    for index = 1, owner._arenaMemberCount or 4 do
-      callback(owner.petFrames[index])
+  if self.petFrames then
+    for index = 1, self._arenaMemberCount or 4 do
+      callback(self.petFrames[index])
     end
   end
-end
-
-function PartyFrames:RefreshText()
-  self._fontRev = self._fontRev + 1
-
-  IteratePartyFrames(self, function(frame)
-    UFText.RefreshTextForFrame(frame, self._fontRev)
-  end)
-end
-
-function PartyFrames:RefreshAuraDisplay(flags)
-  UFAuraContainers.QueueGroupedRefresh(self, flags, InvalidatePartyAuraDB, IteratePartyFrames)
-end
-
-function PartyFrames:PLAYER_SPECIALIZATION_CHANGED(_, unit)
-  if unit == "player" then
-    UFAuraContainers.RefreshSpecializationDisplays(self.db.profile.auras, function(request)
-      self:RefreshAuraDisplay(request)
-    end)
-  end
-end
-
-function PartyFrames:RefreshTextures()
-  UFStyle.ResolveMedia(UF)
-
-  IteratePartyFrames(self, function(frame)
-    UFStyle.UpdateFrameStyleElement(frame)
-  end)
-end
-
-function PartyFrames:RefreshMouseoverSettings()
-  UFMouseover.InvalidateRuntimeConfigCache()
-
-  IteratePartyFrames(self, function(frame)
-    UFMouseover.RefreshFrame(frame)
-  end)
-end
-
-function PartyFrames:RefreshTargetHighlight()
-  IteratePartyFrames(self, function(frame)
-    UFFrameGlow.UpdateSharedTargetHighlight(frame)
-  end)
-end
-
-function PartyFrames:RefreshRoleIcons(flags)
-  IteratePartyFrames(self, function(frame)
-    if frame.isChild ~= true then
-      UFIndicators.RefreshSharedUnitIndicators(frame, flags)
-    end
-  end)
-end
-
-function PartyFrames:RefreshThreat()
-  IteratePartyFrames(self, function(frame)
-    UFThreat.Refresh(frame)
-  end)
-end
-
-function PartyFrames:RefreshColors(flags)
-  local db = PartyFrames.db.profile
-
-  IteratePartyFrames(self, function(frame)
-    frame.__puiUseClassColor = db.useClassColor ~= false
-    UF:RefreshFrameColors(frame, flags)
-  end)
 end
 
 function PartyFrames:RefreshPowerLayout()
@@ -1067,31 +996,13 @@ function PartyFrames:RefreshFrames(mode)
     return
   end
 
-  IteratePartyFrames(self, function(frame)
+  self:IterateFrames(function(frame)
     RefreshPartyFrameConfiguration(self, frame, mode)
   end)
 
   if mode == "resize" then
     self:RefreshResizeGeometry()
   end
-end
-
-function PartyFrames:SafeRefresh(mode)
-  if mode == "text" then
-    self:RefreshText()
-    return
-  elseif mode == "range" then
-    Range.RefreshRangeOwnerConfig(self, PartyFrames.db.profile.range)
-    return
-  elseif mode == "layout" then
-    self:RefreshLayout()
-    return
-  elseif mode == "resize" or mode == "appearance" or mode == "data" then
-    self:RefreshFrames(mode)
-    return
-  end
-
-  self:Refresh()
 end
 
 function PartyFrames:Refresh()
@@ -1116,7 +1027,7 @@ function PartyFrames:Refresh()
     return
   end
 
-  InvalidatePartyAuraDB()
+  PartyFrames.InvalidateAuraDB()
   self:CreateRuntimeFrames()
   ConfigurePartyRoster(self, GetArenaRoster(db))
 
@@ -1135,13 +1046,13 @@ function PartyFrames:RefreshAuraAvailability()
     return
   end
 
-  IteratePartyFrames(self, function(frame)
+  self:IterateFrames(function(frame)
     UFAuraContainers.RefreshAvailability(frame)
   end)
 end
 
 local function RefreshPartyRosterFrames(owner)
-  IteratePartyFrames(owner, function(frame)
+  owner:IterateFrames(function(frame)
     UpdatePartyRosterIdentity(frame, true)
   end)
   owner:RefreshAuraAvailability()
@@ -1339,14 +1250,14 @@ local P = select(1, ns.Pleebug:DropIn(PartyFrames, { name = "UnitFrames.Party", 
   BuildPartyFrameConfig = P:Def("BuildPartyFrameConfig", BuildPartyFrameConfig)
   BuildPartyPetFrameConfig = P:Def("BuildPartyPetFrameConfig", BuildPartyPetFrameConfig)
   GetPartyProfile = P:Def("GetPartyProfile", GetPartyProfile)
-  InvalidatePartyAuraDB = P:Def("InvalidatePartyAuraDB", InvalidatePartyAuraDB)
+  PartyFrames.InvalidateAuraDB = P:Def("PartyFrames.InvalidateAuraDB", PartyFrames.InvalidateAuraDB)
   BuildPartyAuraDB = P:Def("BuildPartyAuraDB", BuildPartyAuraDB)
   RegisterPartyAuraAvailabilityEvents = P:Def("RegisterPartyAuraAvailabilityEvents", RegisterPartyAuraAvailabilityEvents)
   UpdatePartyRosterIdentity = P:Def("UpdatePartyRosterIdentity", UpdatePartyRosterIdentity)
   RefreshPartyRosterFrames = P:Def("RefreshPartyRosterFrames", RefreshPartyRosterFrames)
   RefreshPartyFrameConfiguration = P:Def("RefreshPartyFrameConfiguration", RefreshPartyFrameConfiguration)
   IteratePartyMemberFrames = P:Def("IteratePartyMemberFrames", IteratePartyMemberFrames)
-  IteratePartyFrames = P:Def("IteratePartyFrames", IteratePartyFrames)
+  PartyFrames.IterateFrames = P:Def("PartyFrames.IterateFrames", PartyFrames.IterateFrames)
 
 local overlayAPI = _G.MiniAurasApi and _G.MiniAurasApi.v1
 if overlayAPI and overlayAPI.RegisterFrameProvider then

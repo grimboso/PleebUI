@@ -23,6 +23,8 @@ local TOOLTIP_MODE_VALUES = {
   disabled = "Never",
 }
 
+local SKIN_OPTION_METHODS = { toggle = "Toggle", range = "Range", color = "Color" }
+
 local function ActionBarsOptionsProvider(Addon)
   local provider = {}
 
@@ -57,31 +59,31 @@ local function ActionBarsOptionsProvider(Addon)
     Addon:ApplyOptionsChange("ActionBars", flags)
   end
 
+  -- Options for one table of saved settings. Their refresh field holds the flags for MarkDirty.
+  local function NewRows(scope, settings)
+    return OptionsUtil.NewBuilder({
+      Get = function() return settings end,
+      Changed = function(flags) MarkDirty(scope, flags) end,
+    })
+  end
+
   local function BuildSkinOption(scope, field, order, disabled)
     local definition = Core.SKIN_FIELDS[field]
-    local isColor = definition.type == "color"
     local minimum, maximum = Core:GetSkinFieldRange(field, scope.barKey)
-
-    return {
-      type = definition.type,
+    local rows = NewRows(scope, scope.skin)
+    return rows[SKIN_OPTION_METHODS[definition.type]](rows, field, {
       name = definition.name,
       desc = not scope.barKey and definition.sharedDesc or definition.desc,
       min = minimum,
       max = maximum,
       step = definition.step,
       isPercent = definition.isPercent,
-      hasAlpha = isColor or nil,
       order = order,
       disabled = disabled or scope.disabled,
-      get = function()
-        local value = Core:GetBarSkin(scope.skinKey)[field]
-        if isColor then
-          return unpack(value)
-        end
-        return maximum and math.min(maximum, value) or value
-      end,
-      set = function(_, value, g, b, a)
-        scope.skin[field] = isColor and { value, g, b, a } or value
+      refresh = false,
+      read = function() return Core:GetBarSkin(scope.skinKey)[field] end,
+      write = function(skin, value)
+        skin[field] = value
         local flags = CopyTable(definition.flags)
         if field == "showCooldownText" and not scope.barKey then
           Core:GetDB().countdownForCooldowns = value
@@ -89,11 +91,10 @@ local function ActionBarsOptionsProvider(Addon)
         end
         MarkDirty(scope, flags)
       end,
-    }
+    })
   end
 
   local function BuildTextGroup(scope, role, name, order)
-    local outlineKey = ns.Theme.STANDARD_OUTLINE_KEY
     local faceField = role .. "FontFace"
     local globalField = role .. "UseGlobalFont"
     local outlineField = role .. "FontOutline"
@@ -113,22 +114,23 @@ local function ActionBarsOptionsProvider(Addon)
       return base[field]
     end
 
-    local function UsesGlobalFont()
-      local useGlobal = GetSaved(globalField)
-      if useGlobal ~= nil then
-        return useGlobal == true
-      end
-      local face = GetSaved(faceField)
-      return not (type(face) == "string" and face ~= "")
+    local function GetSavedOutline()
+      local usesOwnSkin = not scope.override or scope.override.useCustom == true
+      return usesOwnSkin and ns.Theme.ReadOutline(skin, outlineField) or ns.Theme.ReadOutline(base, outlineField)
     end
 
     local function StyleDisabled()
       return scope.disabled and scope.disabled() or GetSaved(visibleField) == false
     end
 
-    local function MarkFontDirty()
-      MarkDirty(scope, { text = { [role] = { font = true } } })
-    end
+    local fontFlags = { text = { [role] = { font = true } } }
+    local rows = NewRows(scope, skin)
+    local font = rows:FontRows({ font = faceField, global = globalField, outline = outlineField }, {
+      order = 10, disabled = StyleDisabled, refresh = fontFlags,
+      Read = function(_, field) return GetSaved(field) end,
+      ReadOutline = GetSavedOutline,
+    })
+    font.outline.order = 30
 
     local showText = BuildSkinOption(scope, visibleField, 5)
     if role == "cooldown" and not scope.barKey then
@@ -143,66 +145,17 @@ local function ActionBarsOptionsProvider(Addon)
       disabled = scope.disabled,
       args = {
         showText = showText,
-        useGlobalFont = {
-          type = "toggle",
-          name = "Use global font",
-          order = 10,
-          disabled = StyleDisabled,
-          get = UsesGlobalFont,
-          set = function(_, value)
-            skin[globalField] = value
-            MarkFontDirty()
-          end,
-        },
-        fontFace = {
-          type = "select",
-          dialogControl = "LSM30_Font",
-          name = "Font",
-          values = OptionsUtil.BuildFontValues(),
-          order = 11,
-          disabled = function() return StyleDisabled() or UsesGlobalFont() end,
-          get = function()
-            return OptionsUtil.ResolveFontKey(GetSaved(faceField), GetSaved(globalField))
-          end,
-          set = function(_, value)
-            skin[faceField] = value
-            skin[globalField] = false
-            MarkFontDirty()
-          end,
-        },
+        useGlobalFont = font.useGlobalFont,
+        fontFace = font.font,
         fontSize = BuildSkinOption(scope, role .. "FontSize", 20, StyleDisabled),
-        fontOutline = {
-          type = "select",
-          name = "Font outline",
-          values = OptionsUtil.BuildOutlineValues(true, "Use global outline", outlineKey),
-          order = 30,
-          disabled = StyleDisabled,
-          get = function()
-            return ns.Theme.NormalizeOutlineFlags(GetSaved(outlineField)) or outlineKey
-          end,
-          set = function(_, key)
-            if key == outlineKey then
-              skin[outlineField] = nil
-            else
-              skin[outlineField] = ns.Theme.NormalizeOutlineFlags(key)
-            end
-            MarkFontDirty()
-          end,
-        },
-        fontColor = {
-          type = "color",
-          name = "Font color",
-          hasAlpha = true,
+        fontOutline = font.outline,
+        fontColor = rows:Color(colorField, {
+          name = "Text color",
           order = 40,
           disabled = StyleDisabled,
-          get = function()
-            return unpack(GetSaved(colorField) or base.fontColor)
-          end,
-          set = function(_, r, g, b, a)
-            skin[colorField] = { r, g, b, a }
-            MarkFontDirty()
-          end,
-        },
+          refresh = fontFlags,
+          read = function() return GetSaved(colorField) or base.fontColor end,
+        }),
       },
     }
   end
@@ -317,16 +270,11 @@ local function ActionBarsOptionsProvider(Addon)
   local function AddCustomizationControls(args, scope)
     local override = scope.override
 
-    args.useCustom = {
-      type = "toggle",
+    args.useCustom = NewRows(scope, override):Toggle("useCustom", {
       name = "Customize this bar",
       order = 10,
-      get = function() return override.useCustom == true end,
-      set = function(_, value)
-        override.useCustom = value
-        MarkDirty(scope, { skin = true, layout = true, alpha = true })
-      end,
-    }
+      refresh = { skin = true, layout = true, alpha = true },
+    })
 
     args.sharedStatus = {
       type = "description",
@@ -357,34 +305,36 @@ local function ActionBarsOptionsProvider(Addon)
     }
   end
 
+  local function IsVehicleUILocked()
+    return InCombatLockdown() or UnitHasVehicleUI("player")
+  end
+
   local function BuildSharedPage(db)
     local scope = CreateScope(db)
+    local rows = NewRows(scope, db)
     local layout = BuildLayoutPage(scope)
 
     local visibility = BuildFadeArgs(scope)
-    visibility.spellUIForceAlpha = {
-      type = "toggle",
+    visibility.spellUIForceAlpha = rows:Toggle("spellUIForceAlpha", {
       name = "Keep visible in Spellbook and talents",
       desc = "Show the bars at full alpha while the Spellbook or talents are open.",
       order = 50,
-      get = function() return db.spellUIForceAlpha end,
-      set = function(_, value) db.spellUIForceAlpha = value; MarkDirty(scope, { spellUI = true }) end,
-    }
+      refresh = { spellUI = true },
+    })
 
     local addonControl = Addon:GetChildAddonControl("PleebUI_ActionBars")
     addonControl.order = 0
     if ns.Client.IsForever then
-      addonControl.args.upgradeSpellRanks = {
-        type = "toggle",
+      addonControl.args.upgradeSpellRanks = rows:Toggle("upgradeSpellRanks", {
         name = "Upgrade spell ranks",
         desc = "Replace lower-rank spells on your action bars when a higher rank is learned.",
         order = 20,
-        get = function() return Core:GetDB().upgradeSpellRanks end,
-        set = function(_, value)
-          Core:GetDB().upgradeSpellRanks = value
-          Core:ApplySpellRankUpgrades(value)
+        refresh = false,
+        write = function(settings, enabled)
+          settings.upgradeSpellRanks = enabled
+          Core:ApplySpellRankUpgrades(enabled)
         end,
-      }
+      })
     end
 
     return {
@@ -407,66 +357,44 @@ local function ActionBarsOptionsProvider(Addon)
               inline = true,
               order = 10,
               args = {
-                lockActionBars = {
-                  type = "toggle",
-                  name = "Lock action bars",
-                  order = 10,
-                  get = function() return db.lockActionBars ~= false end,
-                  set = function(_, v) db.lockActionBars = v; MarkDirty(scope, { buttonLock = true }) end,
-                },
-                castOnKeyDown = {
-                  type = "toggle",
-                  name = "Cast on key down",
-                  order = 20,
-                  get = function() return db.castOnKeyDown ~= false end,
-                  set = function(_, v) db.castOnKeyDown = v; MarkDirty(scope, { keyDown = true }) end,
-                },
-                hideUnusedButtons = {
-                  type = "toggle",
+                lockActionBars = rows:Toggle("lockActionBars", {
+                  name = "Lock action bars", order = 10, refresh = { buttonLock = true },
+                }),
+                castOnKeyDown = rows:Toggle("castOnKeyDown", {
+                  name = "Cast on key down", order = 20, refresh = { keyDown = true },
+                }),
+                hideUnusedButtons = rows:Toggle("alwaysShowGrid", {
                   name = "Hide unused action buttons",
                   desc = "Makes empty action-button slots invisible without changing bar layout.",
                   order = 30,
-                  get = function() return db.alwaysShowGrid == false end,
-                  set = function(_, v) db.alwaysShowGrid = v ~= true; MarkDirty(scope, { grid = true }) end,
-                },
-                procGlowOnCooldown = {
-                  type = "toggle",
+                  refresh = { grid = true },
+                  read = function(settings) return settings.alwaysShowGrid == false end,
+                  write = function(settings, enabled) settings.alwaysShowGrid = not enabled end,
+                }),
+                procGlowOnCooldown = rows:Toggle("procGlowOnCooldown", {
                   name = "Allow proc glow while spell is on cooldown",
                   desc = "When off, the glow stays hidden until the spell is ready. The global cooldown does not count.",
                   order = 40,
-                  get = function() return db.procGlowOnCooldown == true end,
-                  set = function(_, v) db.procGlowOnCooldown = v == true; MarkDirty(scope, { procGlow = true }) end,
-                },
-                tooltipMode = {
-                  type = "select",
+                  refresh = { procGlow = true },
+                }),
+                tooltipMode = rows:Select("tooltipMode", {
                   name = "Action button tooltips",
                   values = TOOLTIP_MODE_VALUES,
                   order = 50,
-                  get = function() return db.tooltipMode end,
-                  set = function(_, value)
-                    db.tooltipMode = value
-                    MarkDirty(scope, { tooltips = true })
-                  end,
-                },
-                useBlizzardVehicleUI = {
-                  type = "toggle",
+                  refresh = { tooltips = true },
+                }),
+                useBlizzardVehicleUI = rows:Toggle("useBlizzardVehicleUI", {
                   name = "Use Blizzard Vehicle UI",
                   desc = "Use Blizzard's vehicle and override bar instead of showing those actions on the primary PleebUI bar. This cannot be changed during combat or while a vehicle UI is active.",
                   order = 60,
-                  disabled = function()
-                    return InCombatLockdown() or UnitHasVehicleUI("player")
-                  end,
-                  get = function()
-                    return db.useBlizzardVehicleUI == true
-                  end,
-                  set = function(_, value)
-                    if InCombatLockdown() or UnitHasVehicleUI("player") then
-                      return
-                    end
-                    db.useBlizzardVehicleUI = value
+                  disabled = IsVehicleUILocked,
+                  refresh = false,
+                  write = function(settings, enabled)
+                    if IsVehicleUILocked() then return end
+                    settings.useBlizzardVehicleUI = enabled
                     MarkDirty(scope, { full = true })
                   end,
-                },
+                }),
               },
             },
           },
@@ -492,63 +420,45 @@ local function ActionBarsOptionsProvider(Addon)
     }
   end
 
-  local function BuildHideCondition(scope, visibility, field, name, desc, order)
-    return {
-      type = "toggle",
+  local function BuildHideCondition(rows, field, name, desc, order)
+    return rows:Toggle(field, {
       name = name,
       desc = desc,
       order = order,
-      disabled = function() return visibility.alwaysHidden == true end,
-      get = function() return visibility[field] == true end,
-      set = function(_, value)
-        visibility[field] = value
-        MarkDirty(scope, { visibilityDriver = true })
-      end,
-    }
+      disabled = function(visibility) return visibility.alwaysHidden == true end,
+      refresh = { visibilityDriver = true },
+    })
   end
 
   local function BuildStandardBarPage(db, index)
     local barKey = tostring(index)
     local barDB = db.bars[barKey]
-    local visibility = barDB.visibility
     local scope = CreateScope(db, barKey)
+    local rows = NewRows(scope, barDB)
+    local visibilityRows = NewRows(scope, barDB.visibility)
     local layout = BuildLayoutPage(scope)
 
     local settings = {
-      enableBar = {
-        type = "toggle",
+      enableBar = rows:Toggle("enabled", {
         name = "Enable bar",
         desc = index == 1
           and "Bar 1 is required for the main action bar and cannot be disabled. Use Visibility to hide it while keeping its actions and keybinds."
           or "Disable this action bar and its actions. To keep its keybinds active while hiding it, choose Never under Visibility instead.",
         order = 5,
         disabled = index == 1,
-        get = function()
-          return index == 1 or barDB.enabled ~= false
-        end,
-        set = function(_, enabled)
-          if index == 1 then
-            return
-          end
-          barDB.enabled = enabled == true
-          MarkDirty(scope, { visibility = true })
-        end,
-      },
-      flyoutDirection = {
-        type = "select",
+        refresh = { visibility = true },
+        read = function(settings) return index == 1 or settings.enabled end,
+      }),
+      flyoutDirection = rows:Select("flyoutDirection", {
         name = "Flyout direction",
         values = FLYOUT_DIRECTION_VALUES,
         order = 50,
-        get = function() return barDB.flyoutDirection end,
-        set = function(_, value)
-          barDB.flyoutDirection = value
-          MarkDirty(scope, { flyouts = true })
-        end,
-      },
+        refresh = { flyouts = true },
+      }),
     }
     AddCustomizationControls(settings, scope)
 
-    local hideWithPossess = BuildHideCondition(scope, visibility, "hideWithPossess", "Hide while possessing",
+    local hideWithPossess = BuildHideCondition(visibilityRows, "hideWithPossess", "Hide while possessing",
       index == 1 and "The primary bar always switches to possess and temporary shapeshift actions." or nil, 90)
     if index == 1 then
       hideWithPossess.disabled = true
@@ -586,18 +496,13 @@ local function ActionBarsOptionsProvider(Addon)
                   name = "Slot offset changes which action slots each button uses. This changes actions, not just their appearance.",
                   order = 5,
                 },
-                buttonOffset = {
-                  type = "range",
+                buttonOffset = rows:Range("buttonOffset", {
                   name = "Slot offset",
                   desc = "Shift the action slots shown by this bar. An offset of 0 starts with slot 1; an offset of 6 starts with slot 7.",
-                  min = 0, max = 11, step = 1,
+                  min = 0, max = 11,
                   order = 60,
-                  get = function() return barDB.buttonOffset end,
-                  set = function(_, value)
-                    barDB.buttonOffset = value
-                    MarkDirty(scope, { actions = true })
-                  end,
-                },
+                  refresh = { actions = true },
+                }),
                 slotOrder = {
                   type = "description",
                   name = function()
@@ -630,8 +535,7 @@ local function ActionBarsOptionsProvider(Addon)
               inline = true,
               order = 10,
               args = {
-                combatVisibility = {
-                  type = "select",
+                combatVisibility = visibilityRows:Select("combatVisibility", {
                   name = "Show bar",
                   desc = "Choose when this bar appears. Hidden bars retain active keybinds.",
                   order = 10,
@@ -642,37 +546,29 @@ local function ActionBarsOptionsProvider(Addon)
                     never = "Never",
                   },
                   sorting = { "always", "combat", "nocombat", "never" },
-                  get = function()
-                    if visibility.alwaysHidden
-                      or (visibility.hideInCombat and visibility.hideOutOfCombat)
-                    then
+                  refresh = { visibilityDriver = true },
+                  read = function(visibility)
+                    if visibility.alwaysHidden or (visibility.hideInCombat and visibility.hideOutOfCombat) then
                       return "never"
                     end
-
                     if visibility.hideOutOfCombat then
                       return "combat"
                     end
-
-                    if visibility.hideInCombat then
-                      return "nocombat"
-                    end
-
-                    return "always"
+                    return visibility.hideInCombat and "nocombat" or "always"
                   end,
-                  set = function(_, value)
+                  write = function(visibility, value)
                     visibility.alwaysHidden = value == "never"
                     visibility.hideInCombat = value == "nocombat"
                     visibility.hideOutOfCombat = value == "combat"
-                    MarkDirty(scope, { visibilityDriver = true })
                   end,
-                },
-                hideWithPet = BuildHideCondition(scope, visibility, "hideWithPet", "Hide with pet", nil, 40),
-                hideWithoutPet = BuildHideCondition(scope, visibility, "hideWithoutPet", "Hide without pet", nil, 50),
-                hideWithVehicle = BuildHideCondition(scope, visibility, "hideWithVehicle", "Hide with vehicle",
+                }),
+                hideWithPet = BuildHideCondition(visibilityRows, "hideWithPet", "Hide with pet", nil, 40),
+                hideWithoutPet = BuildHideCondition(visibilityRows, "hideWithoutPet", "Hide without pet", nil, 50),
+                hideWithVehicle = BuildHideCondition(visibilityRows, "hideWithVehicle", "Hide with vehicle",
                   "Hide while a vehicle unit exists. This is separate from the vehicle action UI.", 60),
-                hideWithVehicleUI = BuildHideCondition(scope, visibility, "hideWithVehicleUI", "Hide with vehicle UI",
+                hideWithVehicleUI = BuildHideCondition(visibilityRows, "hideWithVehicleUI", "Hide with vehicle UI",
                   "Hide when the vehicle action interface is active.", 70),
-                hideWithOverride = BuildHideCondition(scope, visibility, "hideWithOverride", "Hide with override bar",
+                hideWithOverride = BuildHideCondition(visibilityRows, "hideWithOverride", "Hide with override bar",
                   "Hide when a temporary override action bar is active.", 80),
                 hideWithPossess = hideWithPossess,
               },
@@ -691,7 +587,6 @@ local function ActionBarsOptionsProvider(Addon)
   end
 
   local function BuildAuxiliaryBarPage(db, barKey, name, order)
-    local barDB = db.bars[barKey]
     local scope = CreateScope(db, barKey)
     local layout = BuildLayoutPage(scope)
 
@@ -702,28 +597,15 @@ local function ActionBarsOptionsProvider(Addon)
     AddCustomizationControls(general, scope)
 
     if barKey == "pet" then
-      general.showCooldowns = {
-        type = "toggle",
-        name = "Show cooldown swipes",
-        order = 30,
-        get = function() return barDB.showCooldowns ~= false end,
-        set = function(_, value)
-          barDB.showCooldowns = value
-          MarkDirty(scope, { petCooldowns = true })
-        end,
-      }
-      layout.args.arrangement.args.buttonCount = {
-        type = "range",
-        name = "Buttons per bar",
-        desc = "Number of pet actions shown.",
-        min = 1, max = 10, step = 1,
+      local rows = NewRows(scope, db.bars.pet)
+      general.showCooldowns = rows:Toggle("showCooldowns", {
+        name = "Show cooldown swipes", order = 30, refresh = { petCooldowns = true },
+      })
+      layout.args.arrangement.args.buttonCount = rows:Range("buttonCount", {
+        field = Core.PET_BUTTON_COUNT,
         order = 40,
-        get = function() return barDB.buttonCount end,
-        set = function(_, value)
-          barDB.buttonCount = value
-          MarkDirty(scope, { full = true })
-        end,
-      }
+        refresh = { full = true },
+      })
     end
 
     local visibility = BuildFadeArgs(scope)
@@ -769,80 +651,54 @@ local function ActionBarsOptionsProvider(Addon)
       tabs[tostring(index)] = BuildStandardBarPage(db, index)
     end
 
-    local experience = db.experienceBar
-    local function SetExperienceOption(key, value)
-      experience[key] = value
-      ns.ActionStatusBars:Update()
-    end
-
     local function ExperienceDisabled()
       return not ns.ActionStatusBars:IsEnabled()
     end
 
-    local function ExperienceSize(key, name, order, min, max)
-      return {
-        type = "range", name = name, order = order, min = min, max = max, step = 1,
-        disabled = ExperienceDisabled,
-        get = function() return experience[key] end,
-        set = function(_, value) SetExperienceOption(key, value) end,
-      }
-    end
-
-    local function ExperienceColor(key, name, order)
-      return {
-        type = "color", name = name, order = order, hasAlpha = true,
-        disabled = ExperienceDisabled,
-        get = function() return unpack(experience[key]) end,
-        set = function(_, r, g, b, a) SetExperienceOption(key, { r, g, b, a }) end,
-      }
-    end
+    local experience = OptionsUtil.NewBuilder({
+      Get = function() return db.experienceBar end,
+      Changed = function() ns.ActionStatusBars:Update() end,
+    })
 
     tabs.experienceBar = {
       type = "group",
       name = "Status Tracking Bars",
       order = 200,
       args = {
-        enabled = {
-          type = "toggle",
+        enabled = experience:Toggle("enabled", {
           name = "Enable",
           desc = "Style the experience bar and move it in PleebUI Edit Mode. It only shows while you can gain experience.",
           order = 10,
-          get = function() return ns.ActionStatusBars:IsEnabled() end,
-          set = function(_, value) SetExperienceOption("enabled", value) end,
-        },
-        otherBars = {
-          type = "toggle",
+          read = function() return ns.ActionStatusBars:IsEnabled() end,
+        }),
+        otherBars = experience:Toggle("otherBars", {
           name = ns.Client.IsForever and "Include honor and reputation" or "Include reputation",
           desc = ns.Client.IsForever
             and "Style the honor and reputation bars and move them in PleebUI Edit Mode."
             or "Style the reputation bar and move it in PleebUI Edit Mode.",
           order = 15,
           disabled = ExperienceDisabled,
-          get = function() return ns.ActionStatusBars:AreOtherBarsEnabled() end,
-          set = function(_, value) SetExperienceOption("otherBars", value) end,
-        },
-        width = ExperienceSize("width", "Width", 20, 100, 1200),
-        height = ExperienceSize("height", "Height", 30, 6, 48),
-        fillColor = ExperienceColor("fillColor", "Fill color", 40),
-        restedColor = ExperienceColor("restedColor", "Rested color", 50),
-        showTicks = {
-          type = "toggle",
-          name = "Show bar ticks",
-          order = 55,
-          disabled = ExperienceDisabled,
-          get = function() return experience.showTicks end,
-          set = function(_, value) SetExperienceOption("showTicks", value) end,
-        },
-
-        text = {
-          type = "select",
+          read = function() return ns.ActionStatusBars:AreOtherBarsEnabled() end,
+        }),
+        width = experience:Range("width", {
+          name = "Width", order = 20, min = 100, max = 1200, disabled = ExperienceDisabled,
+        }),
+        height = experience:Range("height", {
+          name = "Height", order = 30, min = 6, max = 48, disabled = ExperienceDisabled,
+        }),
+        fillColor = experience:Color("fillColor", { name = "Fill color", order = 40, disabled = ExperienceDisabled }),
+        restedColor = experience:Color("restedColor", {
+          name = "Rested color", order = 50, disabled = ExperienceDisabled,
+        }),
+        showTicks = experience:Toggle("showTicks", {
+          name = "Show bar ticks", order = 55, disabled = ExperienceDisabled,
+        }),
+        text = experience:Select("text", {
           name = "Bar text",
           order = 60,
           values = { blizzard = "Blizzard setting", always = "Always show", hidden = "Hide" },
           disabled = ExperienceDisabled,
-          get = function() return experience.text end,
-          set = function(_, value) SetExperienceOption("text", value) end,
-        },
+        }),
       },
     }
 

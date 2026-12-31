@@ -23,7 +23,6 @@ ns.ChatDefaults = {
       chatFormat = {
         timestamps = true,          -- use Blizzard timestamp prefix (before name)
         tsPreset   = "HM24",        -- "HM24","HMS24","HM12","HMS12"
-        channelNumsOnly = false,    -- (disabled)
       },
 
       -- Edit Mode anchor for the Copy Chat window

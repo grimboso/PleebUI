@@ -287,10 +287,10 @@ local function BuildOptions()
           control[member] = BindSourceCallback(callback, source, fullPath, option, control.handler)
         end
       end
-      control.order, control.width, control.fullWidth, control.relWidth = index * 10, "full", true, nil
+      control.order, control.width, control.relWidth = index * 10, "full", nil
       local columns = active.columns
       if columns > 1 then
-        control.width, control.fullWidth, control.relWidth = "relative", nil, 1 / columns - 0.02
+        control.width, control.relWidth = "relative", 1 / columns - 0.02
       end
       args["essential" .. index] = control
     end

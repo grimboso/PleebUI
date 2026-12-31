@@ -87,7 +87,7 @@ Core.SKIN_FIELDS = {
   iconSpacing = { type = "range", name = "Button spacing", desc = "Space between buttons and rows.", min = 0, max = 16, step = 1, flags = { layout = true } },
   iconsPerRow = { type = "range", name = "Buttons per row", min = 1, max = 12, petMax = 10, step = 1, flags = { layout = true } },
   iconsPerBar = { type = "range", name = "Buttons per bar", min = 1, max = 12, step = 1, flags = { layout = true } },
-  borderSize = { type = "range", name = "Thickness", quickName = "Border size", min = 0, max = 10, step = 1, flags = { skin = true } },
+  borderSize = { type = "range", name = "Thickness", quickName = "Border thickness", min = 0, max = 10, step = 1, flags = { skin = true } },
   borderColor = { type = "color", name = "Color", flags = { skin = true } },
   showBarBackground = { type = "toggle", name = "Show backdrop", desc = "Adds padding around the buttons. Turn off to snap bars directly together.", flags = { backdrop = true } },
   frameBgColor = { type = "color", name = "Backdrop color", flags = { skin = true } },
@@ -108,13 +108,15 @@ Core.SKIN_FIELDS = {
   fadeOutDuration = { type = "range", name = "Fade-out time (seconds)", desc = "How long the fade-out takes.", min = 0, max = 10, step = 0.5, flags = { alpha = true } },
   showHotkeyText = { type = "toggle", name = "Show text", quickName = "Show keybinds", flags = { text = { hotkey = { visibility = true } } } },
   hotkeyFontSize = { type = "range", name = "Font size", quickName = "Keybind font size", min = 6, max = 36, step = 1, flags = { text = { hotkey = { font = true } } } },
-  showMacroText = { type = "toggle", name = "Show text", quickName = "Show macro text", flags = { text = { macro = { visibility = true } } } },
+  showMacroText = { type = "toggle", name = "Show text", quickName = "Show macro name", flags = { text = { macro = { visibility = true } } } },
   macroFontSize = { type = "range", name = "Font size", quickName = "Macro font size", min = 6, max = 36, step = 1, flags = { text = { macro = { font = true } } } },
   showChargeText = { type = "toggle", name = "Show text", quickName = "Show counts", flags = { text = { charge = { visibility = true } } } },
   chargeFontSize = { type = "range", name = "Font size", quickName = "Count font size", min = 6, max = 36, step = 1, flags = { text = { charge = { font = true } } } },
   showCooldownText = { type = "toggle", name = "Show text", quickName = "Show countdown", flags = { text = { cooldown = { visibility = true } } } },
   cooldownFontSize = { type = "range", name = "Font size", quickName = "Countdown font size", min = 6, max = 36, step = 1, flags = { text = { cooldown = { font = true } } } },
 }
+
+Core.PET_BUTTON_COUNT = { name = "Buttons per bar", desc = "Number of pet actions shown.", min = 1, max = 10 }
 
 Core.TEXT_VISIBILITY_FIELDS = {
   hotkey = "showHotkeyText",
@@ -209,6 +211,11 @@ local function PickFontFace(useCustom, customSkin, baseSkin, prefix)
   return face
 end
 
+local function PickOutline(useCustom, customSkin, baseSkin, field)
+  local outline = useCustom and Theme.ReadOutline(customSkin, field) or Theme.ReadOutline(baseSkin, field)
+  return Theme.ResolveOutline(outline)
+end
+
 function Core:GetDB()
   return ActionBar.db.profile
 end
@@ -224,7 +231,7 @@ function Core:PrepareProfile()
       barDB.visibility = {}
     end
   end
-  db.bars.pet.buttonCount = Clamp(db.bars.pet.buttonCount, 1, 10)
+  db.bars.pet.buttonCount = ns.Util.ClampField(db.bars.pet.buttonCount, Core.PET_BUTTON_COUNT)
   db.tooltipMode = NormalizeTooltipMode(db.tooltipMode)
 
   self:RefreshRuntimeSettings()
@@ -294,22 +301,22 @@ function Core:GetEffectiveSkin(barKey)
 
   skin.hotkeyFontFace = PickFontFace(useCustom, custom, base, "hotkey")
   skin.hotkeyFontSize = PickField(useCustom, custom, base, "hotkeyFontSize")
-  skin.hotkeyFontOutline = PickField(useCustom, custom, base, "hotkeyFontOutline") or skin.fontOutline
+  skin.hotkeyFontOutline = PickOutline(useCustom, custom, base, "hotkeyFontOutline")
   skin.hotkeyFontColor = CopyColor(PickField(useCustom, custom, base, "hotkeyFontColor"), skin.fontColor)
 
   skin.macroFontFace = PickFontFace(useCustom, custom, base, "macro")
   skin.macroFontSize = PickField(useCustom, custom, base, "macroFontSize")
-  skin.macroFontOutline = PickField(useCustom, custom, base, "macroFontOutline") or skin.fontOutline
+  skin.macroFontOutline = PickOutline(useCustom, custom, base, "macroFontOutline")
   skin.macroFontColor = CopyColor(PickField(useCustom, custom, base, "macroFontColor"), skin.fontColor)
 
   skin.chargeFontFace = PickFontFace(useCustom, custom, base, "charge")
   skin.chargeFontSize = PickField(useCustom, custom, base, "chargeFontSize")
-  skin.chargeFontOutline = PickField(useCustom, custom, base, "chargeFontOutline") or skin.fontOutline
+  skin.chargeFontOutline = PickOutline(useCustom, custom, base, "chargeFontOutline")
   skin.chargeFontColor = CopyColor(PickField(useCustom, custom, base, "chargeFontColor"), skin.fontColor)
 
   skin.cooldownFontFace = PickFontFace(useCustom, custom, base, "cooldown")
   skin.cooldownFontSize = PickField(useCustom, custom, base, "cooldownFontSize")
-  skin.cooldownFontOutline = PickField(useCustom, custom, base, "cooldownFontOutline") or skin.fontOutline
+  skin.cooldownFontOutline = PickOutline(useCustom, custom, base, "cooldownFontOutline")
   skin.cooldownFontColor = CopyColor(PickField(useCustom, custom, base, "cooldownFontColor"), skin.fontColor)
 
   skin.showCooldownText = PickField(useCustom, custom, base, "showCooldownText") ~= false
@@ -392,34 +399,12 @@ local function StyleButtonStateTextures(button, icon)
   end
 end
 
-local function CreateEquippedBorderEdge(parent, alpha)
-  local edge = parent:CreateTexture(nil, "OVERLAY")
-  Pixel.SetColorTexture(edge, 0, 1, 0, alpha)
-  return edge
-end
-
-local function LayoutEquippedBorderRing(edges, anchor, inset, edgeSize)
-  local sideInset = inset + edgeSize
-
-  edges.top:ClearAllPoints()
-  edges.top:SetPoint("TOPLEFT", anchor, "TOPLEFT", inset, -inset)
-  edges.top:SetPoint("TOPRIGHT", anchor, "TOPRIGHT", -inset, -inset)
-  edges.top:SetHeight(edgeSize)
-
-  edges.bottom:ClearAllPoints()
-  edges.bottom:SetPoint("BOTTOMLEFT", anchor, "BOTTOMLEFT", inset, inset)
-  edges.bottom:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", -inset, inset)
-  edges.bottom:SetHeight(edgeSize)
-
-  edges.left:ClearAllPoints()
-  edges.left:SetPoint("TOPLEFT", anchor, "TOPLEFT", inset, -sideInset)
-  edges.left:SetPoint("BOTTOMLEFT", anchor, "BOTTOMLEFT", inset, sideInset)
-  edges.left:SetWidth(edgeSize)
-
-  edges.right:ClearAllPoints()
-  edges.right:SetPoint("TOPRIGHT", anchor, "TOPRIGHT", -inset, -sideInset)
-  edges.right:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", -inset, sideInset)
-  edges.right:SetWidth(edgeSize)
+local function CreateEquippedBorderRing(parent, alpha)
+  local edges = Pixel.CreateEdges(parent, "OVERLAY")
+  for _, edge in pairs(edges) do
+    Pixel.SetColorTexture(edge, 0, 1, 0, alpha)
+  end
+  return edges
 end
 
 local function EnsureEquippedBorderVisual(button, icon)
@@ -436,18 +421,8 @@ local function EnsureEquippedBorderVisual(button, icon)
 
   visual = {
     frame = frame,
-    outer = {
-      top = CreateEquippedBorderEdge(frame, EQUIPPED_BORDER_OUTER_ALPHA),
-      bottom = CreateEquippedBorderEdge(frame, EQUIPPED_BORDER_OUTER_ALPHA),
-      left = CreateEquippedBorderEdge(frame, EQUIPPED_BORDER_OUTER_ALPHA),
-      right = CreateEquippedBorderEdge(frame, EQUIPPED_BORDER_OUTER_ALPHA),
-    },
-    inner = {
-      top = CreateEquippedBorderEdge(frame, EQUIPPED_BORDER_INNER_ALPHA),
-      bottom = CreateEquippedBorderEdge(frame, EQUIPPED_BORDER_INNER_ALPHA),
-      left = CreateEquippedBorderEdge(frame, EQUIPPED_BORDER_INNER_ALPHA),
-      right = CreateEquippedBorderEdge(frame, EQUIPPED_BORDER_INNER_ALPHA),
-    },
+    outer = CreateEquippedBorderRing(frame, EQUIPPED_BORDER_OUTER_ALPHA),
+    inner = CreateEquippedBorderRing(frame, EQUIPPED_BORDER_INNER_ALPHA),
   }
 
   button.__puiActionBarEquippedBorder = visual
@@ -466,8 +441,8 @@ local function LayoutEquippedBorderVisual(button)
   end
 
   visual.onePixel = onePixel
-  LayoutEquippedBorderRing(visual.outer, visual.frame, 0, onePixel)
-  LayoutEquippedBorderRing(visual.inner, visual.frame, onePixel, onePixel)
+  Pixel.LayoutEdges(visual.outer, visual.frame, onePixel, 0, onePixel)
+  Pixel.LayoutEdges(visual.inner, visual.frame, onePixel, -onePixel, onePixel)
 end
 
 local function ManagedEquippedBorderShown(border)
@@ -1032,10 +1007,7 @@ function Core:RegisterMover(bar)
     if isPet then
       Add({
         type = "slider",
-        label = "Buttons per bar",
-        min = 1,
-        max = 10,
-        step = 1,
+        field = self.PET_BUTTON_COUNT,
         get = function() return db.bars.pet.buttonCount end,
         set = function(value)
           value = Round(value)
@@ -2116,14 +2088,14 @@ NormalizeFlyoutDirection = P:Def("NormalizeFlyoutDirection", NormalizeFlyoutDire
 NormalizeTooltipMode = P:Def("NormalizeTooltipMode", NormalizeTooltipMode)
 PickField = P:Def("PickField", PickField)
 PickFontFace = P:Def("PickFontFace", PickFontFace)
+PickOutline = P:Def("PickOutline", PickOutline)
 SetCVarIfChanged = P:Def("SetCVarIfChanged", SetCVarIfChanged)
 HideBlizzardActionFrame = P:Def("HideBlizzardActionFrame", HideBlizzardActionFrame)
 HideBlizzardActionButton = P:Def("HideBlizzardActionButton", HideBlizzardActionButton)
 HideRegion = P:Def("HideRegion", HideRegion)
 StyleButtonStateTexture = P:Def("StyleButtonStateTexture", StyleButtonStateTexture)
 StyleButtonStateTextures = P:Def("StyleButtonStateTextures", StyleButtonStateTextures)
-CreateEquippedBorderEdge = P:Def("CreateEquippedBorderEdge", CreateEquippedBorderEdge)
-LayoutEquippedBorderRing = P:Def("LayoutEquippedBorderRing", LayoutEquippedBorderRing)
+CreateEquippedBorderRing = P:Def("CreateEquippedBorderRing", CreateEquippedBorderRing)
 EnsureEquippedBorderVisual = P:Def("EnsureEquippedBorderVisual", EnsureEquippedBorderVisual)
 LayoutEquippedBorderVisual = P:Def("LayoutEquippedBorderVisual", LayoutEquippedBorderVisual)
 ManagedEquippedBorderShown = P:Def("ManagedEquippedBorderShown", ManagedEquippedBorderShown)

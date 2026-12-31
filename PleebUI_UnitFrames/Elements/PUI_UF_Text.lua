@@ -1,6 +1,4 @@
-
--- File: PUI_UF_Text.lua
--- Purpose: Shared UnitFrames text sizing, font resolution, and text layout helpers.
+-- Shared UnitFrames text sizing, font resolution, and text layout helpers.
 
 
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
@@ -133,15 +131,6 @@ local function PickTextValue(global, per, useOverride, globalKey, perKey)
   return global[globalKey]
 end
 
-local function ShouldUseGlobalFont(fontKey, useGlobalFont)
-  if useGlobalFont ~= nil then
-    return useGlobalFont == true
-  end
-
-  local standardKey = ns.FontDropdown.STANDARD_FONT_KEY
-  return not (type(fontKey) == "string" and fontKey ~= "" and fontKey ~= standardKey)
-end
-
 function Text.ResolveFontForText(unit, kind, cfg, useConfigText)
   local sizeKey
   local fontConfigKey
@@ -180,9 +169,9 @@ function Text.ResolveFontForText(unit, kind, cfg, useConfigText)
   if useConfigText then
     local groupedText = cfg.text
     local fontKey = groupedText[fontConfigKey] or groupedText.font
-    local outline = groupedText[outlineKey] or groupedText.outline
+    local outline = Theme.ReadOutline(groupedText, outlineKey) or Theme.ReadOutline(groupedText, "outline")
 
-    if ShouldUseGlobalFont(fontKey, groupedText[useGlobalFontKey]) then
+    if ns.OptionsUtil.IsUsingGlobalFont(fontKey, groupedText[useGlobalFontKey]) then
       fontKey = nil
     end
 
@@ -205,12 +194,12 @@ function Text.ResolveFontForText(unit, kind, cfg, useConfigText)
 
   if useCustomTypography then
     fontKey = per[fontConfigKey]
-  elseif not ShouldUseGlobalFont(global.font, global.useGlobalFont) then
+  elseif not ns.OptionsUtil.IsUsingGlobalFont(global.font, global.useGlobalFont) then
     fontKey = global.font
   end
 
   local size = PickTextValue(global, per, useCustomTypography, sizeKey, sizeKey)
-  local outline = PickTextValue(global, per, useCustomTypography, "outline", outlineKey)
+  local outline = useCustomTypography and Theme.ReadOutline(per, outlineKey) or Theme.ReadOutline(global, "outline")
   local anchor = PickTextValue(global, per, useCustomPosition, anchorKey, anchorKey)
 
   local offsetXKey
@@ -247,10 +236,10 @@ function Text.GetConfigTextKey(cfg)
   local healthUseGlobalFont = text.healthUseGlobalFont
   local powerFont = text.powerFont or ""
   local powerUseGlobalFont = text.powerUseGlobalFont
-  local outline = text.outline or ""
-  local nameOutline = text.nameOutline or ""
-  local healthOutline = text.healthOutline or ""
-  local powerOutline = text.powerOutline or ""
+  local outline = Theme.ReadOutline(text, "outline")
+  local nameOutline = Theme.ReadOutline(text, "nameOutline")
+  local healthOutline = Theme.ReadOutline(text, "healthOutline")
+  local powerOutline = Theme.ReadOutline(text, "powerOutline")
   local nameSize = text.sizeName or ""
   local healthSize = text.sizeHealth or ""
   local powerSize = text.sizePower or ""
@@ -382,14 +371,7 @@ function Text.ApplyUnitTextFont(fontString, unit, kind, cfg, useConfigText)
 
   size = math_floor(size + 0.5)
 
-  outline = Theme.NormalizeOutlineFlags(outline)
-
-  local _, globalFlags = Theme.GetIconTextGlobal()
-  globalFlags = Theme.NormalizeOutlineFlags(globalFlags)
-
-  if outline == "" then
-    outline = (globalFlags ~= "" and globalFlags) or "OUTLINE"
-  end
+  outline = Theme.ResolveOutline(outline)
 
   if ns.UnitFrames.db.profile.text.fontSlug == true and outline == "OUTLINE" then
     outline = "OUTLINE, SLUG"
@@ -1059,5 +1041,209 @@ end
   Text.ApplyTextColors = P:Def("Text.ApplyTextColors", Text.ApplyTextColors)
   ConfigureGroupHealthText = P:Def("ConfigureGroupHealthText", ConfigureGroupHealthText)
   Text.ApplyFrame = P:Def("Text.ApplyFrame", Text.ApplyFrame)
-  ShouldUseGlobalFont = P:Def("Text.ShouldUseGlobalFont", ShouldUseGlobalFont)
   Text.GetConfigTextKey = P:Def("Text.GetConfigTextKey", Text.GetConfigTextKey)
+
+-- Shared oUF tag registration and nickname tag runtime helpers.
+
+local Tags = {}
+ns.UFTags = Tags
+
+local UnitExists = _G.UnitExists
+local UnitName = _G.UnitName
+local UnitHealth = _G.UnitHealth
+local UnitPower = _G.UnitPower
+local UnitPowerMax = _G.UnitPowerMax
+local issecretvalue = _G.issecretvalue
+local AbbreviateLargeNumbers = _G.AbbreviateLargeNumbers
+local UseNSRTNicknames = false
+local NSRT_NICKNAME_EVENT = "NSRT_NICKNAME_UPDATED"
+P = ns.Pleebug:DropIn(Tags, { name = "UnitFrames.Tags" })
+
+local function RefreshNicknameSetting()
+  UseNSRTNicknames = ns.UnitFrames.db.profile.text.useNSRTNicknames == true
+end
+
+local nameConstants = Constants and Constants.CharacterNameSeparatorConsts
+local SURNAME_SEPARATOR = nameConstants and nameConstants.CHARACTERNAME_SURNAME_SEPARATOR or " "
+
+function Tags.FormatCharacterName(name, surname, format, hideSurname)
+  if issecretvalue(name) or issecretvalue(surname) then return name end
+  if type(name) ~= "string" or type(surname) ~= "string" or surname == "" then return name end
+
+  local suffix = SURNAME_SEPARATOR .. surname
+  local hasSurname = name:sub(-#suffix) == suffix
+  if hideSurname or format == "first" then
+    return hasSurname and name:sub(1, -#suffix - 1) or name
+  elseif format == "last" then
+    return surname
+  end
+  return hasSurname and name or name .. suffix
+end
+
+function Tags.GetDisplayName(unit, format)
+  local fallback, surname = UnitName(unit)
+  if ns.Client.IsForever and format and not issecretvalue(fallback) and not issecretvalue(surname) and surname and surname ~= "" then
+    local hideSurname = false
+    if not C_PlayerInfo.ShouldDisplaySurname() then
+      local isSelf = UnitIsUnit(unit, "player")
+      hideSurname = issecretvalue(isSelf) or isSelf
+    end
+    fallback = Tags.FormatCharacterName(fallback, surname, format, hideSurname)
+  end
+
+  if issecretvalue(fallback) then return fallback end
+
+  if UseNSRTNicknames ~= true then
+    return fallback
+  end
+
+  local api = _G.NSAPI
+  if not api or type(api.GetName) ~= "function" then
+    return fallback
+  end
+
+  local displayName = api:GetName(unit)
+  if issecretvalue(displayName) then
+    return displayName
+  end
+
+  return displayName or fallback
+end
+
+local function RegisterTag(oUF, name, events, method)
+  oUF.Tags.Methods[name] = method
+  oUF.Tags.Events[name] = events
+  oUF.Tags:RefreshEvents(name)
+  oUF.Tags:RefreshMethods(name)
+end
+
+function Tags.RegisterOUFTags()
+  RefreshNicknameSetting()
+
+  local oUF = ns.oUF
+
+  local nameEvents = "UNIT_NAME_UPDATE PLAYER_ENTERING_WORLD"
+  if ns.Client.IsForever then
+    nameEvents = nameEvents .. " CVAR_UPDATE"
+    oUF.Tags.SharedEvents.CVAR_UPDATE = true
+  end
+  RegisterTag(oUF, "pui:name", nameEvents, function(u, _, format)
+    if not u then return "" end
+    local exists = UnitExists(u)
+    if issecretvalue(exists) or not exists then return "" end
+
+    return Tags.GetDisplayName(u, format)
+  end)
+
+  RegisterTag(oUF, "pui:level", "UNIT_LEVEL PLAYER_LEVEL_UP", function(u)
+    local exists = UnitExists(u)
+    if issecretvalue(exists) or not exists then return "" end
+
+    local level = _G.UnitEffectiveLevel(u)
+    if issecretvalue(level) then return level end
+    return level > 0 and level or "??"
+  end)
+
+  RegisterTag(oUF, "pui:curhp", "UNIT_HEALTH UNIT_MAXHEALTH", function(u)
+    if not u or not UnitExists(u) then
+      return ""
+    end
+
+    return AbbreviateLargeNumbers(UnitHealth(u))
+  end)
+
+  RegisterTag(oUF, "pui:curpp", "UNIT_DISPLAYPOWER UNIT_POWER_UPDATE UNIT_MAXPOWER", function(u)
+    if not u or not UnitExists(u) then
+      return ""
+    end
+
+    return AbbreviateLargeNumbers(UnitPower(u))
+  end)
+
+  RegisterTag(oUF, "pui:maxpp", "UNIT_DISPLAYPOWER UNIT_MAXPOWER", function(u)
+    if not u or not UnitExists(u) then
+      return ""
+    end
+
+    return AbbreviateLargeNumbers(UnitPowerMax(u))
+  end)
+
+  -- Group frames refresh these from their own unit's events instead of the shared tag events.
+  for _, name in ipairs({ "curhp", "maxhp", "perhp", "pui:curhp" }) do
+    RegisterTag(oUF, "pui:health:" .. name, "", oUF.Tags.Methods[name])
+  end
+
+  if ns.Client.IsForever then
+    local methods = oUF.Tags.Methods
+    local dead = methods.dead
+    RegisterTag(oUF, "pui:health:dead", "", dead)
+    RegisterTag(oUF, "pui:partyhp", "", function(unit, _, healthTag)
+      if not dead(unit) then
+        return methods[healthTag](unit)
+      end
+    end)
+
+    -- The player power element drives these tags directly after updating the bar.
+    for _, name in ipairs({ "curpp", "maxpp", "perpp", "pui:curpp", "pui:maxpp" }) do
+      RegisterTag(oUF, "pui:power:" .. name, "", oUF.Tags.Methods[name])
+    end
+  end
+
+  oUF.Tags.SharedEvents.PLAYER_ENTERING_WORLD = true
+end
+
+local function RefreshFrameTags(frame)
+  if frame.NameText.UpdateTag then
+    frame.NameText:UpdateTag()
+  end
+end
+
+function Tags.RefreshAllNicknameTags()
+  local objects = ns.oUF.objects
+
+  for i = 1, #objects do
+    RefreshFrameTags(objects[i])
+  end
+end
+
+function Tags.RefreshNicknames()
+  RefreshNicknameSetting()
+  Tags.RefreshAllNicknameTags()
+  ns.PublicAPI:_NotifyUnitFrameDisplayNameChanged()
+end
+
+function Tags.RegisterNicknameCallback()
+  local api = _G.NSAPI
+  if Tags._nicknameCallbackRegistered == true
+    or not api
+    or type(api.RegisterCallback) ~= "function"
+  then
+    return
+  end
+
+  api.RegisterCallback(Tags, NSRT_NICKNAME_EVENT, Tags.RefreshNicknames)
+  Tags._nicknameCallbackRegistered = true
+end
+
+function Tags.UnregisterNicknameCallback()
+  if Tags._nicknameCallbackRegistered ~= true then
+    return
+  end
+
+  local api = _G.NSAPI
+  if api and type(api.UnregisterCallback) == "function" then
+    api.UnregisterCallback(Tags, NSRT_NICKNAME_EVENT)
+  end
+
+  Tags._nicknameCallbackRegistered = nil
+end
+
+  RefreshNicknameSetting = P:Def("RefreshNicknameSetting", RefreshNicknameSetting)
+  Tags.RegisterOUFTags = P:Def("Tags.RegisterOUFTags", Tags.RegisterOUFTags)
+  RefreshFrameTags = P:Def("RefreshFrameTags", RefreshFrameTags)
+  Tags.RefreshAllNicknameTags = P:Def("Tags.RefreshAllNicknameTags", Tags.RefreshAllNicknameTags)
+  Tags.RefreshNicknames = P:Def("Tags.RefreshNicknames", Tags.RefreshNicknames)
+  Tags.RegisterNicknameCallback = P:Def("Tags.RegisterNicknameCallback", Tags.RegisterNicknameCallback)
+  Tags.UnregisterNicknameCallback = P:Def("Tags.UnregisterNicknameCallback", Tags.UnregisterNicknameCallback)
+  Tags.GetDisplayName = P:Def("Tags.GetDisplayName", Tags.GetDisplayName)
+  RegisterTag = P:Def("RegisterTag", RegisterTag)

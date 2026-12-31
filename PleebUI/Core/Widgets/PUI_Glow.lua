@@ -1,4 +1,5 @@
 local _, ns = ...
+local CustomRows = ns.OptionsUtil.CustomRows
 
 local Glow = {}
 ns.Glow = Glow
@@ -932,10 +933,9 @@ function Glow.AddDesignOptions(args, prefix, order, context)
     context.SetDesign(design)
   end
 
-  local function AddRange(suffix, key, name, styles, offset, step, isPercent, desc)
+  local function AddRange(suffix, key, name, styles, offset, step, isPercent, desc, read, write)
     local range = DESIGN_RANGES[key]
-    args[prefix .. suffix] = {
-      type = "range",
+    args[prefix .. suffix] = CustomRows:Range(key, {
       name = name,
       desc = desc,
       order = order + offset,
@@ -945,55 +945,42 @@ function Glow.AddDesignOptions(args, prefix, order, context)
       isPercent = isPercent,
       arg = { puiGlowDesign = true },
       hidden = HiddenUnless(styles),
-      get = function()
-        return GetDesignNumber(context.GetDesign(), key)
-      end,
-      set = function(_, value)
-        SetValue(key, value)
-      end,
-    }
+      read = read or function() return GetDesignNumber(context.GetDesign(), key) end,
+      write = write or function(_, value) SetValue(key, value) end,
+    })
   end
 
   local function AddToggle(suffix, key, name, styles, offset, default, desc)
-    args[prefix .. suffix] = {
-      type = "toggle",
+    args[prefix .. suffix] = CustomRows:Toggle(key, {
       name = name,
       desc = desc,
       order = order + offset,
+      default = default,
       arg = { puiGlowDesign = true },
       hidden = HiddenUnless(styles),
-      get = function()
+      read = function()
         local design = context.GetDesign()
-        if design and design[key] ~= nil then
-          return design[key] == true
-        end
-        return default
+        return design and design[key]
       end,
-      set = function(_, value)
-        SetValue(key, value == true)
-      end,
-    }
+      write = function(_, value) SetValue(key, value) end,
+    })
   end
 
-  args[prefix .. "Opacity"] = {
-    type = "range",
+  args[prefix .. "Opacity"] = CustomRows:Opacity("opacity", {
     name = "Glow opacity",
     order = order + 0.01,
     min = 0.1,
-    max = 1,
-    step = 0.05,
-    isPercent = true,
     arg = { puiGlowDesign = true },
     hidden = HiddenUnless(STYLE_VALUES),
-    get = function()
+    read = function()
       local color = context.GetColor()
       return tonumber(color[4] or color.a) or 1
     end,
-    set = function(_, value)
+    write = function(_, value)
       local color = context.GetColor()
       context.SetColor({ color[1] or color.r, color[2] or color.g, color[3] or color.b, value })
     end,
-  }
+  })
   AddRange("Speed", "speed", "Glow speed", STYLE_VALUES, 0.02, 0.05, true)
 
   AddRange("Size", "size", "Glow size", ART_STYLES, 0.03, 0.05, true)
@@ -1003,12 +990,8 @@ function Glow.AddDesignOptions(args, prefix, order, context)
 
   AddRange("Lines", "lines", "Number of lines", { PIXEL = true }, 0.03, 1, nil, "More lines sit closer together.")
   AddRange("Length", "length", "Line length", { PIXEL = true }, 0.04, 1)
-  AddRange("Thickness", "thickness", "Glow thickness", { PIXEL = true, PULSE = true }, 0.05, 1)
-  if context.SetThickness then
-    local thickness = args[prefix .. "Thickness"]
-    thickness.get = context.GetThickness
-    thickness.set = function(_, value) context.SetThickness(value) end
-  end
+  AddRange("Thickness", "thickness", "Glow thickness", { PIXEL = true, PULSE = true }, 0.05, 1, nil, nil,
+    context.GetThickness, context.SetThickness and function(_, value) context.SetThickness(value) end)
   AddToggle("Border", "border", "Dark edge", { PIXEL = true }, 0.06, true, "Show a dark edge behind the lines.")
 
   AddRange("Dots", "dots", "Number of dots", { AUTOCAST = true }, 0.03, 1, nil, "More dots sit closer together.")
@@ -1018,7 +1001,7 @@ end
 -- Style, color and design options for a glow saved as <field>Style, <field>Color and <field>Design.
 -- context: name, desc, colorName, defaultStyle, defaultColor, Get(key), Set(key, value),
 -- Refresh(styleChanged) and IsHidden(). Overrides also have shared, the settings they follow while
--- unset, and sharedLabel.
+-- unset, and sharedLabel. With keepColorRow the color stays visible, grayed out, while the glow is off.
 function Glow.AddOptions(args, field, order, context)
   local styleKey, colorKey, designKey = field .. "Style", field .. "Color", field .. "Design"
 
@@ -1035,20 +1018,19 @@ function Glow.AddOptions(args, field, order, context)
     values[INHERIT_VALUE] = context.sharedLabel
   end
 
-  args[styleKey] = {
-    type = "select",
+  args[styleKey] = CustomRows:Select(styleKey, {
     name = context.name,
     desc = context.desc,
     order = order,
     values = values,
     hidden = context.IsHidden,
-    get = function()
+    read = function()
       if context.shared and context.Get(styleKey) == nil then
         return INHERIT_VALUE
       end
       return Glow.ResolveStyle(GetStyle(), context.Get(designKey))
     end,
-    set = function(_, value)
+    write = function(_, value)
       if value == INHERIT_VALUE then
         context.Set(styleKey, nil)
         context.Set(colorKey, nil)
@@ -1068,27 +1050,22 @@ function Glow.AddOptions(args, field, order, context)
       context.Set(styleKey, (style ~= "NONE" or context.shared) and style or nil)
       context.Refresh(true)
     end,
-  }
-  args[colorKey] = {
-    type = "color",
+  })
+  args[colorKey] = CustomRows:Color(colorKey, {
     name = context.colorName,
     order = order + 0.01,
-    hasAlpha = true,
     hidden = function()
-      return context.IsHidden() or GetStyle() == "NONE"
+      return context.IsHidden() or not context.keepColorRow and GetStyle() == "NONE"
     end,
     disabled = function()
-      return Glow.UsesBlizzardColor(GetStyle(), context.Get(designKey))
+      return GetStyle() == "NONE" or Glow.UsesBlizzardColor(GetStyle(), context.Get(designKey))
     end,
-    get = function()
-      local color = GetColor()
-      return color[1] or color.r, color[2] or color.g, color[3] or color.b, color[4] or color.a or 1
-    end,
-    set = function(_, r, g, b, a)
-      context.Set(colorKey, { r, g, b, a or 1 })
+    read = GetColor,
+    write = function(_, color)
+      context.Set(colorKey, color)
       context.Refresh()
     end,
-  }
+  })
   Glow.AddDesignOptions(args, field, order + 0.02, {
     GetStyle = function()
       return context.IsHidden() and "NONE" or GetStyle()

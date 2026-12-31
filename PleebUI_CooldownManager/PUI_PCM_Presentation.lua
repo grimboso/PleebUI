@@ -57,7 +57,7 @@ local function ApplyFont(fontString, config, fallbackSize, maxSize)
   config = config or EMPTY
   local path = ns.OptionsUtil.FetchFontPath(config.font)
   local size = config.size or fallbackSize
-  Theme.SetRuntimeFont(fontString, path, maxSize and math.min(size, maxSize) or size, config.flags or "OUTLINE")
+  Theme.SetRuntimeFont(fontString, path, maxSize and math.min(size, maxSize) or size, Theme.GetOutlineFlags(config, "flags"))
   fontString:SetShadowColor(0, 0, 0, 1)
   fontString:SetShadowOffset(1, -1)
 

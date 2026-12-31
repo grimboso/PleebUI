@@ -91,6 +91,22 @@ local function AnimateUnitFrames(box, elapsed)
   end
 end
 
+local function ShowDisabledBox(owner, host)
+  local box = owner.disabledBox
+  if not box then
+    box = ns.PreviewBox.Create(host)
+    owner.disabledBox = box
+  end
+  box:SetParent(host)
+  box:ClearAllPoints()
+  box:SetAllPoints(host)
+  box:SetTitle("Addon disabled")
+  box:SetDescription("")
+  box:SetAlpha(0.5)
+  box:Show()
+  return box
+end
+
 local function BuildCurrent()
   if not current or not current.host:IsVisible() or InCombatLockdown() then return end
   local request = current
@@ -109,57 +125,21 @@ local function BuildCurrent()
       request.box.animationTime, request.box.animationElapsed = 0, 0
       request.box:SetScript("OnUpdate", request.playing and request.path[4] ~= "customDisplays" and AnimateUnitFrames or nil)
     else
-      local box = owner.disabledBox
-      if not box then
-        box = ns.PreviewBox.Create(request.host)
-        owner.disabledBox = box
-      end
-      box:SetParent(request.host)
-      box:ClearAllPoints()
-      box:SetAllPoints(request.host)
-      box:SetTitle("Addon disabled")
-      box:SetDescription("")
-      box:SetAlpha(0.5)
-      box:Show()
-      request.box = box
+      request.box = ShowDisabledBox(owner, request.host)
     end
   elseif request.kind == "actionbars" then
     if ns.ActionBarsPreview then
       ns.ActionBarsPreview.Build(navigation, owner, owner, request.path, 2)
       request.box = owner.__puiActionBarsPreviewBox
     else
-      local box = owner.disabledBox
-      if not box then
-        box = ns.PreviewBox.Create(request.host)
-        owner.disabledBox = box
-      end
-      box:SetParent(request.host)
-      box:ClearAllPoints()
-      box:SetAllPoints(request.host)
-      box:SetTitle("Addon disabled")
-      box:SetDescription("")
-      box:SetAlpha(0.5)
-      box:Show()
-      request.box = box
+      request.box = ShowDisabledBox(owner, request.host)
     end
   elseif request.kind == "cooldowns" then
     if ns.PCMPreview then
       ns.PCMPreview.Build(navigation, owner, owner, request.path)
       request.box = owner.__puiPCMPreviewBox
     else
-      local box = owner.disabledBox
-      if not box then
-        box = ns.PreviewBox.Create(request.host)
-        owner.disabledBox = box
-      end
-      box:SetParent(request.host)
-      box:ClearAllPoints()
-      box:SetAllPoints(request.host)
-      box:SetTitle("Addon disabled")
-      box:SetDescription("")
-      box:SetAlpha(0.5)
-      box:Show()
-      request.box = box
+      request.box = ShowDisabledBox(owner, request.host)
     end
   elseif request.kind == "prd" then
     if ns.PRDPreview then
@@ -172,72 +152,24 @@ local function BuildCurrent()
       request.box.__puiPRDPreviewSampleButton:Hide()
       request.box:SetDescription("Sample values only. Use Animate this example below; your real resources are unchanged.")
     else
-      local box = owner.disabledBox
-      if not box then
-        box = ns.PreviewBox.Create(request.host)
-        owner.disabledBox = box
-      end
-      box:SetParent(request.host)
-      box:ClearAllPoints()
-      box:SetAllPoints(request.host)
-      box:SetTitle("Addon disabled")
-      box:SetDescription("")
-      box:SetAlpha(0.5)
-      box:Show()
-      request.box = box
+      request.box = ShowDisabledBox(owner, request.host)
     end
   elseif request.kind == "quality" then
     if ns.Modules.CombatQuality then
       ns.Registry.Options.CombatTools.meta.page.buildPreview(navigation, owner, owner, request.path)
       request.box = owner.__puiQualityPreviewRoot
     else
-      local box = owner.disabledBox
-      if not box then
-        box = ns.PreviewBox.Create(request.host)
-        owner.disabledBox = box
-      end
-      box:SetParent(request.host)
-      box:ClearAllPoints()
-      box:SetAllPoints(request.host)
-      box:SetTitle("Addon disabled")
-      box:SetDescription("")
-      box:SetAlpha(0.5)
-      box:Show()
-      request.box = box
+      request.box = ShowDisabledBox(owner, request.host)
     end
   elseif request.kind == "meters" then
     if ns.DamageMeterWindows then
       request.box = ns.DamageMeterWindows.BuildPreview(request.host, owner)
     else
-      local box = owner.disabledBox
-      if not box then
-        box = ns.PreviewBox.Create(request.host)
-        owner.disabledBox = box
-      end
-      box:SetParent(request.host)
-      box:ClearAllPoints()
-      box:SetAllPoints(request.host)
-      box:SetTitle("Addon disabled")
-      box:SetDescription("")
-      box:SetAlpha(0.5)
-      box:Show()
-      request.box = box
+      request.box = ShowDisabledBox(owner, request.host)
     end
   elseif request.kind == "everyday" then
     if request.path[1] == "chat" and not ns.Modules.ChatLinks then
-      local box = owner.disabledBox
-      if not box then
-        box = ns.PreviewBox.Create(request.host)
-        owner.disabledBox = box
-      end
-      box:SetParent(request.host)
-      box:ClearAllPoints()
-      box:SetAllPoints(request.host)
-      box:SetTitle("Addon disabled")
-      box:SetDescription("")
-      box:SetAlpha(0.5)
-      box:Show()
-      request.box = box
+      request.box = ShowDisabledBox(owner, request.host)
     else
       request.box = ns.InstallerExamples.Show(request.host, request.path[1])
     end
@@ -246,19 +178,7 @@ local function BuildCurrent()
       ns.Registry.Options.MovementWarning.meta.page.buildPreview(navigation, owner, owner, request.path)
       request.box = owner.__puiMovementWarningPreviewRoot
     else
-      local box = owner.disabledBox
-      if not box then
-        box = ns.PreviewBox.Create(request.host)
-        owner.disabledBox = box
-      end
-      box:SetParent(request.host)
-      box:ClearAllPoints()
-      box:SetAllPoints(request.host)
-      box:SetTitle("Addon disabled")
-      box:SetDescription("")
-      box:SetAlpha(0.5)
-      box:Show()
-      request.box = box
+      request.box = ShowDisabledBox(owner, request.host)
     end
   end
   if not request.playing then PausePresentation(request.box) end

@@ -12,7 +12,7 @@ local UFCB_GetGroupedModule = Config.GetGroupedModule
 local UFCB_GetGroupedDB = Config.GetGroupedDB
 local UFCB_RefreshGroupedTestPreview = Config.RefreshGroupedTestPreview
 local UFCB_RefreshUFAuras = Config.RefreshUFAuras
-local UFCB_BuildFixedGroup = Config.BuildFixedGroup
+local UFCB_BuildFixedGroup = OptionsUtil.FixedGroup
 local UFCB_NewBuilder = Config.NewBuilder
 
 local UFCB_AURA_GROWTH_X_VALUES = {
@@ -139,22 +139,21 @@ local function UFCB_BuildAuraGeneralArgs(options)
       order = 4,
     }),
     spacing = options:Range("spacing", { name = "Spacing", order = 5, min = 0, max = 20, default = 2 }),
-    showAuraSpellIDs = {
-      type = "toggle",
+    showAuraSpellIDs = OptionsUtil.CustomRows:Toggle("showAuraSpellIDs", {
       name = "Always show spell IDs in aura tooltips",
       desc = "Spell IDs always show while this window is open. Turn this on to keep them after you close it.",
       order = 6,
-      get = function()
+      read = function()
         local quality = Addon.db.profile.quality
-        return quality and quality.showAuraSpellIDs == true or false
+        return quality and quality.showAuraSpellIDs
       end,
-      set = function(_, value)
+      write = function(_, value)
         local profile = Addon.db.profile
         profile.quality = profile.quality or {}
-        profile.quality.showAuraSpellIDs = value and true or false
-        ns.AuraTooltipSettings.ApplyPreference(value == true)
+        profile.quality.showAuraSpellIDs = value
+        ns.AuraTooltipSettings.ApplyPreference(value)
       end,
-    },
+    }),
   }
 end
 
@@ -702,26 +701,25 @@ local function UFCB_BuildAuraShowForArgs(options, GetDisplay, Commit)
         end
       end,
     }),
-    chosen = {
-      type = "multiselect",
+    chosen = OptionsUtil.CustomRows:Multiselect("showFor", {
       name = isForever and "Classes" or "Specs",
       order = 2,
       hidden = ShowsForEveryone,
       values = function() return UFCB_GetShowForChoices().values end,
       sorting = function() return UFCB_GetShowForChoices().sorting end,
-      get = function(_, key)
+      read = function(_, key)
         local settings = GetDisplay()
-        return settings and settings.showFor and settings.showFor[key] == true or false
+        return settings and settings.showFor and settings.showFor[key]
       end,
-      set = function(_, key, value)
+      write = function(_, key, chosen)
         if UFCB_BlockCombat() then return end
         local settings = GetDisplay()
         if settings and settings.showFor then
-          settings.showFor[key] = value and true or nil
+          settings.showFor[key] = chosen or nil
           Commit(settings)
         end
       end,
-    },
+    }),
     status = {
       type = "description",
       order = 3,
@@ -952,7 +950,7 @@ local function UFCB_BuildAuraDisplayTabs(getAuras, refresh, displayID, defaultAu
   end
 
   local general = {
-    enabled = options:Toggle("enabled", { name = "Enabled", order = 1, refresh = AURA_STATE_CHANGE }),
+    enabled = options:Toggle("enabled", { name = "Enable", order = 1, refresh = AURA_STATE_CHANGE }),
   }
 
   if isDefensives then
@@ -971,7 +969,7 @@ local function UFCB_BuildAuraDisplayTabs(getAuras, refresh, displayID, defaultAu
   if display.protected then
     general.reset = {
       type = "execute",
-      name = "Reset to default",
+      name = "Reset to defaults",
       confirm = true,
       confirmText = "Restore this section to its default settings?",
       desc = "Restores the PleebUI defaults for these auras.",
@@ -1003,8 +1001,8 @@ local function UFCB_BuildAuraDisplayTabs(getAuras, refresh, displayID, defaultAu
       options:Condition(UFCB_Not(UFCB_IsIcon))),
   }
   local positionArgs = {
-    xOffset = LayoutRange("xOffset", "X offset", 3, -300, 300),
-    yOffset = LayoutRange("yOffset", "Y offset", 4, -300, 300),
+    xOffset = LayoutRange("xOffset", "Horizontal offset", 3, -300, 300),
+    yOffset = LayoutRange("yOffset", "Vertical offset", 4, -300, 300),
   }
   local position = {
     layout = InlineGroup("Position and layout", 1, positionArgs, options:Condition(UFCB_Not(UFCB_IsIconOrBar))),
@@ -1030,7 +1028,7 @@ local function UFCB_BuildAuraDisplayTabs(getAuras, refresh, displayID, defaultAu
       }),
     }, options:Condition(UFCB_Not(UFCB_IsIconOrBar)))
     positionArgs.anchorPoint = options:Select("anchorPoint", {
-      name = "Anchor", order = 2, values = TEXT_ANCHOR_VALUES, refresh = AURA_LAYOUT_CHANGE,
+      name = "Anchor point", order = 2, values = TEXT_ANCHOR_VALUES, refresh = AURA_LAYOUT_CHANGE,
       write = function(settings, value) settings.anchorPoint, settings.relativePoint = value, value end,
     })
   else

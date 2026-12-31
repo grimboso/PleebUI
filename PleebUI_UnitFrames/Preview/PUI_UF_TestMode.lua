@@ -37,21 +37,7 @@ for value = 0, 100 do
   PERCENT_TEXT[value] = value .. "%"
 end
 
-local TEST_CLASS_TOKENS = {
-  "WARRIOR",
-  "PALADIN",
-  "HUNTER",
-  "ROGUE",
-  "PRIEST",
-  "DEATHKNIGHT",
-  "SHAMAN",
-  "MAGE",
-  "WARLOCK",
-  "MONK",
-  "DRUID",
-  "DEMONHUNTER",
-  "EVOKER",
-}
+local TEST_CLASS_TOKENS = ns.UFPreviewShared.UNIT_FRAME_PREVIEW_CLASS_TOKENS
 
 local TEST_ACTIVITY_VALUES = {
   { value = "MIXED", label = "Mixed" },
@@ -195,10 +181,7 @@ local function CreateTestBorder(parent)
   border:EnableMouse(false)
   border:Hide()
 
-  border.top = border:CreateTexture(nil, "OVERLAY")
-  border.bottom = border:CreateTexture(nil, "OVERLAY")
-  border.left = border:CreateTexture(nil, "OVERLAY")
-  border.right = border:CreateTexture(nil, "OVERLAY")
+  border.edges = ns.Pixel.CreateEdges(border, "OVERLAY")
 
   return border
 end
@@ -210,32 +193,8 @@ local function SetTestBorder(border, color, edge)
   local b = color[3] or color.b
   local a = color[4] or color.a or 1
 
-  border.top:ClearAllPoints()
-  border.top:SetPoint("TOPLEFT", border, "TOPLEFT", 0, 0)
-  border.top:SetPoint("TOPRIGHT", border, "TOPRIGHT", 0, 0)
-  border.top:SetHeight(edge)
-
-  border.bottom:ClearAllPoints()
-  border.bottom:SetPoint("BOTTOMLEFT", border, "BOTTOMLEFT", 0, 0)
-  border.bottom:SetPoint("BOTTOMRIGHT", border, "BOTTOMRIGHT", 0, 0)
-  border.bottom:SetHeight(edge)
-
-  border.left:ClearAllPoints()
-  border.left:SetPoint("TOPLEFT", border, "TOPLEFT", 0, 0)
-  border.left:SetPoint("BOTTOMLEFT", border, "BOTTOMLEFT", 0, 0)
-  border.left:SetWidth(edge)
-
-  border.right:ClearAllPoints()
-  border.right:SetPoint("TOPRIGHT", border, "TOPRIGHT", 0, 0)
-  border.right:SetPoint("BOTTOMRIGHT", border, "BOTTOMRIGHT", 0, 0)
-  border.right:SetWidth(edge)
-
-  for _, texture in ipairs({
-    border.top,
-    border.bottom,
-    border.left,
-    border.right,
-  }) do
+  ns.Pixel.LayoutEdges(border.edges, border, edge, 0, 0)
+  for _, texture in pairs(border.edges) do
     texture:SetColorTexture(r, g, b, a)
   end
 

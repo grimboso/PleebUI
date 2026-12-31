@@ -70,6 +70,11 @@ local function SetCombatReadabilityValue(target, key, value, owner)
   target[key] = value
 end
 
+local function SetCombatReadabilityOutline(target, key, owner)
+  SetCombatReadabilityValue(target, key .. "UseGlobal", nil, owner)
+  SetCombatReadabilityValue(target, key, "THICKOUTLINE", owner)
+end
+
 local function ApplyCombatReadabilityTextConfig(text, nameSize, healthSize, powerSize, owner)
   if type(text) ~= "table" then
     return
@@ -93,10 +98,10 @@ local function ApplyCombatReadabilityTextConfig(text, nameSize, healthSize, powe
     )
   end
 
-  SetCombatReadabilityValue(text, "outline", "THICKOUTLINE", owner)
-  SetCombatReadabilityValue(text, "nameOutline", "THICKOUTLINE", owner)
-  SetCombatReadabilityValue(text, "healthOutline", "THICKOUTLINE", owner)
-  SetCombatReadabilityValue(text, "powerOutline", "THICKOUTLINE", owner)
+  SetCombatReadabilityOutline(text, "outline", owner)
+  SetCombatReadabilityOutline(text, "nameOutline", owner)
+  SetCombatReadabilityOutline(text, "healthOutline", owner)
+  SetCombatReadabilityOutline(text, "powerOutline", owner)
 end
 
 local function ApplyCombatReadabilityPRDText(text, size)
@@ -107,7 +112,7 @@ local function ApplyCombatReadabilityPRDText(text, size)
   SetCombatReadabilityValue(
     text, "size", math_max(tonumber(text.size) or 0, size), "prd"
   )
-  SetCombatReadabilityValue(text, "flags", "THICKOUTLINE", "prd")
+  SetCombatReadabilityOutline(text, "flags", "prd")
 end
 
 local function ApplyCombatReadabilityPRDStyle(style)
@@ -231,11 +236,11 @@ function Addon:UndoCombatReadabilityPreset()
   local Cooldowns = ns.Modules.CooldownManager
 
   if affected.spellBars and Cooldowns then
-    Cooldowns:SpellBars_Rebuild()
+    ns.PCMCustomBars.CooldownBars:Rebuild()
   end
 
   if affected.chargeBars and Cooldowns then
-    Cooldowns:CooldownStackBars_Rebuild()
+    ns.PCMCustomBars.ChargeBars:Rebuild()
   end
 
   if affected.buffBars and Cooldowns then
@@ -370,9 +375,7 @@ function Addon:ApplyCombatReadabilityPreset()
         SetCombatReadabilityValue(
           cfg, "fontSize", math_max(tonumber(cfg.fontSize) or 0, 16), "spellBars"
         )
-        SetCombatReadabilityValue(
-          cfg, "fontOutline", "THICKOUTLINE", "spellBars"
-        )
+        SetCombatReadabilityOutline(cfg, "fontOutline", "spellBars")
 
         Cooldowns.NormalizeCustomTrackerPresentation(cfg, "cooldown")
 
@@ -393,7 +396,7 @@ function Addon:ApplyCombatReadabilityPreset()
         end
       end
     end
-    Cooldowns:SpellBars_Rebuild()
+    ns.PCMCustomBars.CooldownBars:Rebuild()
 
     local chargeBars = Cooldowns:GetCooldownStackBarsDB() or {}
     for _, cfg in pairs(chargeBars) do
@@ -401,9 +404,7 @@ function Addon:ApplyCombatReadabilityPreset()
         SetCombatReadabilityValue(
           cfg, "fontSize", math_max(tonumber(cfg.fontSize) or 0, 16), "chargeBars"
         )
-        SetCombatReadabilityValue(
-          cfg, "fontOutline", "THICKOUTLINE", "chargeBars"
-        )
+        SetCombatReadabilityOutline(cfg, "fontOutline", "chargeBars")
 
         Cooldowns.NormalizeCustomTrackerPresentation(cfg, "charge")
 
@@ -424,7 +425,7 @@ function Addon:ApplyCombatReadabilityPreset()
         end
       end
     end
-    Cooldowns:CooldownStackBars_Rebuild()
+    ns.PCMCustomBars.ChargeBars:Rebuild()
 
     local buffBars = BuffBars.GetStackBarsDB() or {}
     for _, cfg in pairs(buffBars) do
@@ -432,17 +433,13 @@ function Addon:ApplyCombatReadabilityPreset()
         SetCombatReadabilityValue(
           cfg, "fontSize", math_max(tonumber(cfg.fontSize) or 0, 16), "buffBars"
         )
-        SetCombatReadabilityValue(
-          cfg, "outline", "THICKOUTLINE", "buffBars"
-        )
+        SetCombatReadabilityOutline(cfg, "outline", "buffBars")
         SetCombatReadabilityValue(
           cfg, "durationCountFontSize",
           math_max(tonumber(cfg.durationCountFontSize) or 0, 16),
           "buffBars"
         )
-        SetCombatReadabilityValue(
-          cfg, "durationOutline", "THICKOUTLINE", "buffBars"
-        )
+        SetCombatReadabilityOutline(cfg, "durationOutline", "buffBars")
 
         Cooldowns.NormalizeCustomTrackerPresentation(cfg, cfg.kind)
 

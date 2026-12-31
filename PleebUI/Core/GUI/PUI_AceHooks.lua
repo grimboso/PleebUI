@@ -400,6 +400,13 @@ local function _PUI_InstallAceGUIHooks()
     originalReleaseChildren(self)
     self:ResumeLayout()
   end)
+  local originalPerformLayout = widgetContainerBase.PerformLayout
+  widgetContainerBase.PerformLayout = PUI_OptionsProfiler:DefCallback("_PUI_InstallAceGUIHooks > widgetContainerBase.PerformLayout", function(self)
+    if self.__puiAceGUIOwnedByPleebUI == true and not self.LayoutPaused then
+      ns.OptionsUI.ApplyColumnWidths(self)
+    end
+    return originalPerformLayout(self)
+  end)
   local originalAddChild = widgetContainerBase.AddChild
   widgetContainerBase.AddChild = PUI_OptionsProfiler:DefCallback("_PUI_InstallAceGUIHooks > widgetContainerBase.AddChild", function(self, child, beforeWidget)
     PrepareChildOwnership(self, child)

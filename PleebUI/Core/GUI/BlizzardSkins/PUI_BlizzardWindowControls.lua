@@ -408,12 +408,12 @@ end
 
 function Controls:GetOptions()
   local options = ns.BlizzardSkinOptions:GetOptions()
-  options.args.moveAndResize = {
-    type = "toggle", name = "Move and resize windows", order = 1, width = "full",
+  options.args.moveAndResize = ns.OptionsUtil.CustomRows:Toggle("moveAndResize", {
+    name = "Move and resize windows", order = 1, width = "full",
     desc = "Drag the title area to move a window. Drag its bottom-right corner to change its size. Position and size reset on login or reload.",
     disabled = function() return InCombatLockdown() end,
-    get = function() return enabled end,
-    set = function(_, value)
+    read = function() return enabled end,
+    write = function(_, value)
       if InCombatLockdown() then return end
       enabled = value
       StopInteraction()
@@ -423,7 +423,7 @@ function Controls:GetOptions()
         ApplyWindow(frame)
       end
     end,
-  }
+  })
   ns.BlizzardHUD.AddOptions(options.args)
   return options
 end

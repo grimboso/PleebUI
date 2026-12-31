@@ -601,15 +601,13 @@ function MovementWarning:GetOptions()
       general = {
         type = "group", name = "General", inline = true, order = 10,
         args = {
-          enabled = {
-            type = "toggle", name = "Show movement reminders", order = 10,
-            get = function() return db.enabled end,
-            set = function(_, value)
-              db.enabled = value
+          enabled = ns.OptionsUtil.NewBuilder({
+            Get = function() return db end,
+            Changed = function()
               self:ApplySettings()
               Addon:NotifyOptionsTreeChanged("MovementWarning", ns._PUIActiveOptionsPath)
             end,
-          },
+          }):Toggle("enabled", { name = "Show movement reminders", order = 10 }),
         },
       },
     },
@@ -632,14 +630,14 @@ function MovementWarning:GetOptions()
     })
     local function CountdownOff(settings) return not settings.showCountdown end
     options.args["reminder" .. spellID] = ns.OptionsUtil.InlineGroup(spellOptions[spellID], 20 + index, {
-      enabled = {
-        type = "toggle", name = "Show reminder", order = 10,
+      enabled = ns.OptionsUtil.CustomRows:Toggle("enabled", {
+        name = "Show reminder", order = 10,
         desc = "Show this spell's reminder while the spell is unavailable.",
-        get = function()
+        read = function()
           local selected = GetSelectedSpells()
           return not selected or selected[spellID] == true
         end,
-        set = function(_, value)
+        write = function(_, value)
           local selected = GetSelectedSpells()
           if not selected then
             selected = {}
@@ -654,12 +652,12 @@ function MovementWarning:GetOptions()
           end
           self:RefreshWarning()
         end,
-      },
+      }),
       combatOnly = builder:Toggle("combatOnly", { name = "Only show in combat", order = 20 }),
       displayMode = builder:Select("displayMode", {
         name = "Display type", order = 30, values = { text = "Text", icon = "Icon" },
       }),
-      fontSize = builder:Range("fontSize", {
+      fontSize = builder:FontSize("fontSize", {
         order = 40, min = 12, max = 64,
         name = function(settings) return settings.displayMode == "icon" and "Icon size" or "Font size" end,
         desc = function(settings)
@@ -671,7 +669,7 @@ function MovementWarning:GetOptions()
         disabled = function(settings) return settings.displayMode == "icon" end,
       }),
       showCountdown = builder:Toggle("showCountdown", { name = "Show countdown", order = 60 }),
-      countdownFontSize = builder:Range("countdownFontSize", {
+      countdownFontSize = builder:FontSize("countdownFontSize", {
         name = "Countdown font size", order = 70, min = 12, max = 64, disabled = CountdownOff,
       }),
       countdownColor = builder:NamedColor("countdownColor", {

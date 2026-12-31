@@ -796,8 +796,8 @@ local function _PCM_FinalizeTransition(token, catalogReady)
 
   owner:ConsumableTracker_Rebuild()
   ns.Modules.PCM_BB.ReconcileAvailability()
-  owner:SpellBars_ReconcileAvailability()
-  owner:CooldownStackBars_ReconcileAvailability()
+  ns.PCMCustomBars.CooldownBars:ReconcileAvailability()
+  ns.PCMCustomBars.ChargeBars:ReconcileAvailability()
   ns.PCM_RefreshCustomBarsOptionsAfterSpecializationChange()
   owner.RefreshKeybinds(nil)
 
@@ -1118,10 +1118,7 @@ local function _RegisterViewerMover(info)
     if widthMode ~= "fixed" then
       controls[#controls + 1] = {
         type = "slider",
-        label = "Icon size",
-        min = 8,
-        max = 96,
-        step = 1,
+        field = ns.PCMFields.viewerIconSize,
         commitOnRelease = true,
         get = function()
           return Cooldowns._GetIconSizeForViewer(info.key)
@@ -1137,10 +1134,7 @@ local function _RegisterViewerMover(info)
 
     controls[#controls + 1] = {
       type = "slider",
-      label = "Width",
-      min = 1,
-      max = 1000,
-      step = 1,
+      field = ns.PCMFields.viewerWidth,
       commitOnRelease = true,
       get = function()
         if Cooldowns._GetWidthModeForViewer(info.key) == "fixed" then
@@ -1177,10 +1171,7 @@ local function _RegisterViewerMover(info)
 
     controls[#controls + 1] = {
       type = "slider",
-      label = "Icon spacing",
-      min = -20,
-      max = 40,
-      step = 1,
+      field = ns.PCMFields.viewerSpacing,
       get = function()
         return style.viewerSpacing[info.key] or style.iconSpacing or 2
       end,
@@ -1193,10 +1184,7 @@ local function _RegisterViewerMover(info)
     }
     controls[#controls + 1] = {
       type = "slider",
-      label = "Border size",
-      min = 0,
-      max = 8,
-      step = 1,
+      field = ns.PCMFields.viewerBorderSize,
       get = function()
         local border = Cooldowns.GetBorderConfig(info.key)
         return border and border.thickness or 0
@@ -1209,10 +1197,8 @@ local function _RegisterViewerMover(info)
     }
     controls[#controls + 1] = {
       type = "slider",
-      label = "Cooldown font size",
-      min = 6,
-      max = 36,
-      step = 1,
+      field = ns.OptionsUtil.FONT_SIZE,
+      label = "Countdown font size",
       get = function()
         return fonts.viewers[info.key].cooldown.size
           or Cooldowns._ResolveFontOpts("cooldown", info.key).size
@@ -1278,8 +1264,8 @@ local function _RegisterViewerMover(info)
         return _PCM_IsModuleEnabledFast() and ns.PCMAbilityRuntime:IsReady()
       end,
       syncAxis = "WIDTH",
-      syncWidthMin = 1,
-      syncWidthMax = 1000,
+      syncWidthMin = ns.PCMFields.viewerWidth.min,
+      syncWidthMax = ns.PCMFields.viewerWidth.max,
       getSyncWidth = function()
         if Cooldowns._GetWidthModeForViewer(info.key) == "fixed" then
           return Round(Cooldowns._GetFixedWidthForViewer(info.key) + GetBorderPad())
@@ -1335,6 +1321,9 @@ Cooldowns._RefreshOwnedViewers = _RefreshOwnedViewers
 function Cooldowns:RefreshIconFonts()
   _RefreshOwnedViewers(nil)
   self:ConsumableTracker_RefreshFonts()
+  ns.PCMCustomBars.CooldownBars:RefreshFonts()
+  ns.PCMCustomBars.ChargeBars:RefreshFonts()
+  ns.Modules.PCM_BB:RefreshFonts()
 end
 
 
@@ -1520,12 +1509,12 @@ local function _PCM_SetChildModulesEnabled(want)
   _PCM_SetOneChildModuleEnabled(ns.Modules.PCM_BB, want)
 
   if want then
-    Cooldowns:SpellBars_Enable()
-    Cooldowns:CooldownStackBars_Enable()
+    ns.PCMCustomBars.CooldownBars:Enable()
+    ns.PCMCustomBars.ChargeBars:Enable()
     Cooldowns:ConsumableTracker_Enable()
   else
-    Cooldowns:SpellBars_Disable()
-    Cooldowns:CooldownStackBars_Disable()
+    ns.PCMCustomBars.CooldownBars:Disable()
+    ns.PCMCustomBars.ChargeBars:Disable()
     Cooldowns:ConsumableTracker_Disable()
   end
 end
@@ -1839,14 +1828,14 @@ end
 function Cooldowns:_RefreshCustomTrackerLayout()
   if InCombatLockdown() then
     self.__puiPCMCustomTrackerLayoutPending = true
-    self:CooldownStackBars_ReconcileAvailability()
+    ns.PCMCustomBars.ChargeBars:ReconcileAvailability()
     return
   end
 
   self.__puiPCMCustomTrackerLayoutPending = nil
 
-  self:SpellBars_ReconcileAvailability()
-  self:CooldownStackBars_ReconcileAvailability()
+  ns.PCMCustomBars.CooldownBars:ReconcileAvailability()
+  ns.PCMCustomBars.ChargeBars:ReconcileAvailability()
   ns.Modules.PCM_BB.ReconcileAvailability()
   ns.PCM_RefreshCustomBarsOptionsAfterSpecializationChange()
 end
@@ -2069,8 +2058,8 @@ function Cooldowns:RebuildRuntimeLayout()
   _ApplyPCMProfile(self)
 
   ns.Modules.PCM_BB:RebuildLayout()
-  self:SpellBars_Rebuild()
-  self:CooldownStackBars_Rebuild()
+  ns.PCMCustomBars.CooldownBars:Rebuild()
+  ns.PCMCustomBars.ChargeBars:Rebuild()
 end
 
 function Cooldowns:ApplySettings(flags)

@@ -8,7 +8,7 @@
 --   - Provide an Edit Mode mover for the minimap anchor.
 
 
-local ADDON_NAME, ns = ...
+local _, ns = ...
 
 
 
@@ -30,6 +30,11 @@ local CapturePoints, RestorePoints = ns.Util.CapturePoints, ns.Util.RestorePoint
 local CaptureGeometry, RestoreGeometry = ns.Util.CaptureGeometry, ns.Util.RestoreGeometry
 local Clamp = ns.Util.Clamp
 local JobQueue = ns.JobQueue
+
+local SIZE_FIELD = { name = "Size", min = 120, max = 800 }
+local BORDER_FIELD = {
+  name = "Border thickness", min = 0, max = 16, desc = "Border thickness for both the minimap and its top panel.",
+}
 
 -- Blizzard frames moved into the top panel, with their original parent and geometry.
 local movedRegions = {}
@@ -1056,10 +1061,7 @@ RegisterMinimapMover = function()
         controls = {
           {
             type = "slider",
-            label = "Size",
-            min = 120,
-            max = 800,
-            step = 1,
+            field = SIZE_FIELD,
             get = function()
               return tonumber(db.size) or 200
             end,
@@ -1072,10 +1074,7 @@ RegisterMinimapMover = function()
           },
           {
             type = "slider",
-            label = "Border size",
-            min = 0,
-            max = 16,
-            step = 1,
+            field = BORDER_FIELD,
             get = function()
               return tonumber(db.clockBoxBorderSize) or 2
             end,
@@ -1415,18 +1414,15 @@ local function MinimapProvider(AddonObj)
 
     local map = {
       enabled = options:Toggle("enabled", { name = "Enable PleebUI minimap", order = 10 }),
-      size = options:Range("size", { name = "Size", order = 40, min = 120, max = 800 }),
-      clockBoxBorderSize = options:Range("clockBoxBorderSize", {
-        name = "Border thickness", order = 50, min = 0, max = 16,
-        desc = "Border thickness for both the minimap and its top panel.",
-      }),
+      size = options:Range("size", { field = SIZE_FIELD, order = 40 }),
+      clockBoxBorderSize = options:BorderSize("clockBoxBorderSize", { field = BORDER_FIELD, order = 50 }),
       hideTracking = options:Toggle("hideTracking", { name = "Hide tracking button", order = 70 }),
       hideCalendar = options:Toggle("hideCalendar", { name = "Hide calendar button", order = 80 }),
     }
     if not ns.Client.IsForever then
       map.hideInstanceDifficulty = options:Toggle("hideInstanceDifficulty", { name = "Hide difficulty icon", order = 90 })
-      map.instanceDifficultyOffsetY = options:Range("instanceDifficultyOffsetY", {
-        name = "Vertical offset", order = 100, min = -40, max = 40,
+      map.instanceDifficultyOffsetY = options:OffsetY("instanceDifficultyOffsetY", {
+        order = 100,
         disabled = function(db) return db.hideInstanceDifficulty end,
       })
     end
@@ -1439,24 +1435,23 @@ local function MinimapProvider(AddonObj)
         values = { [0] = "Off", [1] = "1 row", [2] = "2 rows" },
         disabled = BucketOff,
       }),
-      arrangeButtons = {
-        type = "toggle", name = "Arrange buttons", order = 26,
+      arrangeButtons = ns.OptionsUtil.CustomRows:Toggle("arrangeButtons", {
+        name = "Arrange buttons", order = 26,
         desc = "Drag buttons between Pinned addons and the toolbox, or drag pinned buttons to change their order. You can also right-click the toolbox arrow.",
         disabled = options:Condition(function(db) return not PinnedActive(db) end),
-        get = ns.MinimapData.IsArrangingButtons,
-        set = function(_, value) ns.MinimapData.SetButtonArrangement(value) end,
-      },
+        read = ns.MinimapData.IsArrangingButtons,
+        write = function(_, value) ns.MinimapData.SetButtonArrangement(value) end,
+      }),
       pleebUIButtonOnMinimap = options:Toggle("pleebUIButtonOnMinimap", {
         name = "Anchor PleebUI button to minimap", order = 30,
         desc = "Pins the PleebUI button to the bottom-left corner of the minimap instead of placing it in the addon button bucket.",
         disabled = PinnedActive,
         read = function(db) return db.pleebUIButtonOnMinimap and not PinnedActive(db) end,
       }),
-      hide = {
-        type = "toggle", name = "Hide PleebUI button", order = 40,
-        get = function() return options:GetValue("hide") == true end,
-        set = function(_, value) ns.MinimapData.SetLauncherHidden(value) end,
-      },
+      hide = options:Toggle("hide", {
+        name = "Hide PleebUI button", order = 40, refresh = false,
+        write = function(_, value) ns.MinimapData.SetLauncherHidden(value) end,
+      }),
       showAddonCompartment = options:Toggle("showAddonCompartment", {
         name = "Show addon compartment", order = 50,
         desc = "Show Blizzard's addon list button in the top left corner of the minimap.",
@@ -1475,8 +1470,8 @@ local function MinimapProvider(AddonObj)
 
     local clock = {
       hideClock = options:Toggle("hideClock", { name = "Hide clock", order = 10 }),
-      fontSize = options:Range("clockFontSize", {
-        name = "Font size", order = 20, min = 0, max = 40,
+      fontSize = options:FontSize("clockFontSize", {
+        order = 20, min = 0,
         desc = "Set to 0 to use Blizzard's default size.",
         disabled = function(db) return db.hideClock end,
       }),
@@ -1484,16 +1479,14 @@ local function MinimapProvider(AddonObj)
 
     local zone = {
       zoneTextAtBottom = options:Toggle("zoneTextAtBottom", { name = "Bottom of minimap", order = 10 }),
-      fontSize = options:Range("zoneTextFontSize", {
-        name = "Font size", order = 20, min = 8, max = 40, disabled = ZoneTextOff,
-      }),
+      fontSize = options:FontSize("zoneTextFontSize", { order = 20, disabled = ZoneTextOff }),
       hideZoneText = options:Toggle("hideZoneText", {
         name = "Hide zone text", order = 30, disabled = ZoneStyleUnavailable,
       }),
     }
     if ns.Client.IsForever then
       zone.showBiomes = options:Toggle("showBiomes", { name = "Show biomes", order = 40, disabled = ZoneTextOff })
-      zone.biomeFontSize = options:Range("biomeFontSize", {
+      zone.biomeFontSize = options:FontSize("biomeFontSize", {
         name = "Biome font size", order = 50, min = 8, max = 20,
         desc = "Long biome names shrink to fit the minimap.",
         disabled = function(db) return not db.showBiomes or ZoneTextOff(db) end,
@@ -1511,8 +1504,8 @@ local function MinimapProvider(AddonObj)
       clockBoxCoordDecimals = options:Toggle("clockBoxCoordDecimals", {
         name = "Show decimals", order = 20, disabled = CoordinatesOff,
       }),
-      clockBoxCoordFontSize = options:Range("clockBoxCoordFontSize", {
-        name = "Font size", order = 30, min = 8, max = 20, disabled = CoordinatesOff,
+      clockBoxCoordFontSize = options:FontSize("clockBoxCoordFontSize", {
+        order = 30, min = 8, max = 20, disabled = CoordinatesOff,
       }),
     }
 

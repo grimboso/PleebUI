@@ -5,15 +5,9 @@ local oUF = ns.oUF
 local UF = ns.UnitFrames
 local UFDefaults = ns.UFDefaults
 local UFAuraContainers = ns.UFAuraContainers
-local UFStyle = ns.UFStyle
-local UFMouseover = ns.UFMouseover
-local UFThreat = ns.UFThreat
-local UFFrameGlow = ns.UFFrameGlow
 local UFLayout = ns.UFLayout
 local FrameUtil = ns.FrameUtil
 local UFIndicators = ns.UFIndicators
-local UFText = ns.UFText
-local Range = ns.Range
 
 local _G = _G
 local UIParent = _G.UIParent
@@ -34,6 +28,7 @@ local math_min = _G.math.min
 local MAX_RAID_MEMBERS = _G.MAX_RAID_MEMBERS
 
 local RaidFrames = Addon:NewModule("RaidFrames", "NumyAceEvent-3.0")
+Mixin(RaidFrames, UF.GroupedFrames)
 ns.Modules.RaidFrames = RaidFrames
 
 local BlizzardRaidFramesHiddenParent = CreateFrame("Frame", nil, UIParent)
@@ -721,7 +716,7 @@ local function GetRaidProfile()
   return RaidFrames.db.profile
 end
 
-local function InvalidateRaidAuraDB()
+function RaidFrames.InvalidateAuraDB()
   RaidFrames._auraDBCache = nil
 end
 
@@ -830,6 +825,7 @@ function RaidFrames:ApplyAnchor()
 
   local width, height = UFLayout.GetRaidConfiguredHeaderBounds(RaidBoundsConfig, RAID_GROUP_LABEL_DIMENSIONS)
 
+  self:EnsureAnchor()
   self.anchor:ClearAllPoints()
   Pixel.Point(self.anchor, db.point, _G[db.relativeTo] or UIParent, db.relativePoint, db.x, db.y)
   Pixel.Size(self.anchor, width, height)
@@ -1031,10 +1027,7 @@ function RaidFrames:RefreshVisibility()
     return false
   end
 
-  if not self.headers then
-    return false
-  end
-
+  self:CreateHeaders()
   self:ConfigureHeaders()
   self:ApplyAnchor()
   self:LayoutHeaders()
@@ -1042,76 +1035,9 @@ function RaidFrames:RefreshVisibility()
   return true
 end
 
-function RaidFrames:RefreshText()
-  self._fontRev = self._fontRev + 1
-
-  IterateActiveRaidHeaderChildren(self, function(frame)
-    UFText.RefreshTextForFrame(frame, self._fontRev)
-  end)
-
-  ns.UFTankFrames.IterateFrames(self, function(frame)
-    UFText.RefreshTextForFrame(frame, self._fontRev)
-  end)
-end
-
-local function IterateRaidFrames(owner, callback)
-  IterateActiveRaidHeaderChildren(owner, callback)
-  ns.UFTankFrames.IterateFrames(owner, callback)
-end
-
-function RaidFrames:RefreshAuraDisplay(flags)
-  UFAuraContainers.QueueGroupedRefresh(self, flags, InvalidateRaidAuraDB, IterateRaidFrames)
-end
-
-function RaidFrames:PLAYER_SPECIALIZATION_CHANGED(_, unit)
-  if unit == "player" then
-    UFAuraContainers.RefreshSpecializationDisplays(self.db.profile.auras, function(request)
-      self:RefreshAuraDisplay(request)
-    end)
-  end
-end
-
-function RaidFrames:RefreshTextures()
-  UFStyle.ResolveMedia(UF)
-
-  IterateRaidFrames(self, function(frame)
-    UFStyle.UpdateFrameStyleElement(frame)
-  end)
-end
-
-function RaidFrames:RefreshMouseoverSettings()
-  UFMouseover.InvalidateRuntimeConfigCache()
-
-  IterateRaidFrames(self, function(frame)
-    UFMouseover.RefreshFrame(frame)
-  end)
-end
-
-function RaidFrames:RefreshTargetHighlight()
-  IterateRaidFrames(self, function(frame)
-    UFFrameGlow.UpdateSharedTargetHighlight(frame)
-  end)
-end
-
-function RaidFrames:RefreshRoleIcons(flags)
-  IterateRaidFrames(self, function(frame)
-    UFIndicators.RefreshSharedUnitIndicators(frame, flags)
-  end)
-end
-
-function RaidFrames:RefreshThreat()
-  IterateRaidFrames(self, function(frame)
-    UFThreat.Refresh(frame)
-  end)
-end
-
-function RaidFrames:RefreshColors(flags)
-  local db = RaidFrames.db.profile
-
-  IterateRaidFrames(self, function(frame)
-    frame.__puiUseClassColor = db.useClassColor ~= false
-    UF:RefreshFrameColors(frame, flags)
-  end)
+function RaidFrames:IterateFrames(callback)
+  IterateActiveRaidHeaderChildren(self, callback)
+  ns.UFTankFrames.IterateFrames(self, callback)
 end
 
 function RaidFrames:RefreshPowerLayout()
@@ -1196,31 +1122,37 @@ function RaidFrames:RefreshFrames(mode)
     self:RefreshResizeGeometry()
   end
 
-  IterateRaidFrames(self, function(frame)
+  self:IterateFrames(function(frame)
     RefreshRaidFrameConfiguration(self, frame, mode)
   end)
 end
 
-function RaidFrames:SafeRefresh(mode)
-  if mode == "text" then
-    self:RefreshText()
-    return
-  elseif mode == "range" then
-    Range.RefreshRangeOwnerConfig(self, RaidFrames.db.profile.range)
-    return
-  elseif mode == "layout" then
-    self:RefreshLayout()
-    return
-  elseif mode == "resize" or mode == "appearance" or mode == "data" then
-    self:RefreshFrames(mode)
+local function SetFrameEventsRegistered(owner, enabled)
+  if enabled then
+    owner:RegisterEvent("PLAYER_ROLES_ASSIGNED")
+    owner:RegisterEvent("PARTY_MEMBER_ENABLE", "RefreshAuraAvailability")
+    owner:RegisterEvent("PARTY_MEMBER_DISABLE", "RefreshAuraAvailability")
+    if not ns.Client.IsForever then
+      owner:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
+    end
     return
   end
 
-  self:Refresh()
+  owner:UnregisterEvent("PLAYER_ROLES_ASSIGNED")
+  owner:UnregisterEvent("PARTY_MEMBER_ENABLE")
+  owner:UnregisterEvent("PARTY_MEMBER_DISABLE")
+  if not ns.Client.IsForever then
+    owner:UnregisterEvent("PLAYER_SPECIALIZATION_CHANGED")
+  end
 end
 
 function RaidFrames:Refresh()
-  InvalidateRaidAuraDB()
+  if not self:IsEnabled() then
+    return
+  end
+
+  RaidFrames.InvalidateAuraDB()
+  SetFrameEventsRegistered(self, self.db.profile.enabled ~= false)
 
   if InCombatLockdown() then
     UF.QueueDeferredRefresh(self, "all")
@@ -1249,7 +1181,7 @@ function RaidFrames:RefreshAuraAvailability()
       return
     end
 
-    IterateRaidFrames(self, function(frame)
+    self:IterateFrames(function(frame)
       UFAuraContainers.RefreshAvailability(frame)
     end)
   end)
@@ -1285,7 +1217,9 @@ function RaidFrames:GROUP_ROSTER_UPDATE()
     self:DisableBlizzardRaidFrames()
   end
 
-  self:QueueMainTankRosterRefresh()
+  if self.db.profile.enabled ~= false then
+    self:QueueMainTankRosterRefresh()
+  end
   self:RefreshRosterPreview()
 end
 
@@ -1317,6 +1251,10 @@ function RaidFrames:PLAYER_ENTERING_WORLD()
     self:DisableBlizzardRaidFrames()
   end
 
+  if self.db.profile.enabled == false then
+    return
+  end
+
   if self._initialRefreshComplete ~= true then
     self.__puiDeferredRefresh = nil
     self.pendingRosterPreviewRefresh = nil
@@ -1335,20 +1273,6 @@ function RaidFrames:PLAYER_REGEN_ENABLED()
   if self.pendingBlizzardRaidSuppression then
     self.pendingBlizzardRaidSuppression = nil
     self:DisableBlizzardRaidFrames()
-  end
-
-  if self.__puiTopologyCreationPending then
-    self.__puiTopologyCreationPending = nil
-
-    if not self:IsEnabled() then
-      return
-    end
-
-    self:CreateHeaders()
-    self:Refresh()
-    self.__puiDeferredRefresh = nil
-    self.pendingRosterPreviewRefresh = nil
-    return
   end
 
   local flushed = UF.FlushDeferredRefreshes(self, function(mode)
@@ -1385,26 +1309,17 @@ end
 function RaidFrames:StartRuntime()
   self:RegisterEvent("ADDON_LOADED")
   self:RegisterEvent("GROUP_ROSTER_UPDATE")
-  self:RegisterEvent("PLAYER_ROLES_ASSIGNED")
   self:RegisterEvent("PLAYER_ENTERING_WORLD")
-  self:RegisterEvent("PARTY_MEMBER_ENABLE", "RefreshAuraAvailability")
-  self:RegisterEvent("PARTY_MEMBER_DISABLE", "RefreshAuraAvailability")
-  if not ns.Client.IsForever then
-    self:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
-  end
 
   if self.db.profile.hideBlizzard == true then
     self:DisableBlizzardRaidFrames()
   end
 
-  oUF:Factory(function()
-    if InCombatLockdown() then
-      self.__puiTopologyCreationPending = true
-      self:RegisterEvent("PLAYER_REGEN_ENABLED")
-      return
-    end
+  if self.db.profile.enabled == false then
+    return
+  end
 
-    self:CreateHeaders()
+  oUF:Factory(function()
     self:Refresh()
   end)
 end
@@ -1428,7 +1343,6 @@ function RaidFrames:OnDisable()
   ns.JobQueue:Cancel(self)
   self:UnregisterAllEvents()
   self.__puiDeferredRefresh = nil
-  self.__puiTopologyCreationPending = nil
   self.pendingRosterPreviewRefresh = nil
   self.pendingRoleSortRefresh = nil
   self.pendingBlizzardRaidSuppression = nil
@@ -1445,7 +1359,7 @@ function RaidFrames:OnDisable()
     self._mainTankRosterRefreshTimer = nil
   end
 
-  IterateRaidFrames(self, function(frame)
+  self:IterateFrames(function(frame)
     UF:DisableFrameRuntime(frame)
   end)
 
@@ -1529,13 +1443,13 @@ local P = select(1, ns.Pleebug:DropIn(RaidFrames, { name = "UnitFrames.Raid", tr
   RF_ResetHeader = P:Def("RF_ResetHeader", RF_ResetHeader)
   BuildRaidFrameConfig = P:Def("BuildRaidFrameConfig", BuildRaidFrameConfig)
   GetRaidProfile = P:Def("GetRaidProfile", GetRaidProfile)
-  InvalidateRaidAuraDB = P:Def("InvalidateRaidAuraDB", InvalidateRaidAuraDB)
+  RaidFrames.InvalidateAuraDB = P:Def("RaidFrames.InvalidateAuraDB", RaidFrames.InvalidateAuraDB)
   BuildRaidAuraDB = P:Def("BuildRaidAuraDB", BuildRaidAuraDB)
   ConstructRaidStyledFrame = P:Def("ConstructRaidStyledFrame", ConstructRaidStyledFrame)
   UpdateRaidStyledFrame = P:Def("UpdateRaidStyledFrame", UpdateRaidStyledFrame)
   IterateActiveRaidHeaderChildren = P:Def("IterateActiveRaidHeaderChildren", IterateActiveRaidHeaderChildren)
   RefreshRaidFrameConfiguration = P:Def("RefreshRaidFrameConfiguration", RefreshRaidFrameConfiguration)
-  IterateRaidFrames = P:Def("IterateRaidFrames", IterateRaidFrames)
+  RaidFrames.IterateFrames = P:Def("RaidFrames.IterateFrames", RaidFrames.IterateFrames)
 
 _G.PleebUIAPI:RegisterPlugin("PleebUI_UnitFrames", {
   name = "Unit Frames",

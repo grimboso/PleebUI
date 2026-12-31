@@ -92,6 +92,8 @@ local function _ApplyBackdropStyle(frame, style)
   frame:SetBackdropBorderColor(unpack(style.border))
 end
 
+local EDGE_SIDES = { "top", "bottom", "left", "right" }
+
 local function _PUI_EnsureTextureBackdrop(frame)
   local visual = frame._puiTextureBackdrop
   if visual then
@@ -102,33 +104,11 @@ local function _PUI_EnsureTextureBackdrop(frame)
   fill:SetTexture("Interface\\Buttons\\WHITE8x8")
   fill:SetAllPoints(frame)
 
-  local top = frame:CreateTexture(nil, "BORDER")
-  top:SetTexture("Interface\\Buttons\\WHITE8x8")
-  top:SetPoint("TOPLEFT", fill, "TOPLEFT", 0, 0)
-  top:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
-
-  local bottom = frame:CreateTexture(nil, "BORDER")
-  bottom:SetTexture("Interface\\Buttons\\WHITE8x8")
-  bottom:SetPoint("BOTTOMLEFT", fill, "BOTTOMLEFT", 0, 0)
-  bottom:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
-
-  local left = frame:CreateTexture(nil, "BORDER")
-  left:SetTexture("Interface\\Buttons\\WHITE8x8")
-  left:SetPoint("TOPLEFT", fill, "TOPLEFT", 0, 0)
-  left:SetPoint("BOTTOMLEFT", fill, "BOTTOMLEFT", 0, 0)
-
-  local right = frame:CreateTexture(nil, "BORDER")
-  right:SetTexture("Interface\\Buttons\\WHITE8x8")
-  right:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
-  right:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
-
-  visual = {
-    fill = fill,
-    top = top,
-    bottom = bottom,
-    left = left,
-    right = right,
-  }
+  visual = ns.Pixel.CreateEdges(frame, "BORDER")
+  for _, edge in pairs(visual) do
+    edge:SetTexture("Interface\\Buttons\\WHITE8x8")
+  end
+  visual.fill = fill
   frame._puiTextureBackdrop = visual
   return visual
 end
@@ -139,20 +119,10 @@ local function _PUI_ApplyTextureBackdrop(frame, bg, br, edgeSize)
   visual.fill:SetVertexColor(bg[1], bg[2], bg[3], bg[4])
 
   local showBorder = edgeSize > 0
-  visual.top:SetVertexColor(br[1], br[2], br[3], br[4])
-  visual.bottom:SetVertexColor(br[1], br[2], br[3], br[4])
-  visual.left:SetVertexColor(br[1], br[2], br[3], br[4])
-  visual.right:SetVertexColor(br[1], br[2], br[3], br[4])
-  visual.top:SetShown(showBorder)
-  visual.bottom:SetShown(showBorder)
-  visual.left:SetShown(showBorder)
-  visual.right:SetShown(showBorder)
-
-  if showBorder then
-    visual.top:SetHeight(edgeSize)
-    visual.bottom:SetHeight(edgeSize)
-    visual.left:SetWidth(edgeSize)
-    visual.right:SetWidth(edgeSize)
+  ns.Pixel.LayoutEdges(visual, visual.fill, edgeSize, 0, 0)
+  for _, side in ipairs(EDGE_SIDES) do
+    visual[side]:SetVertexColor(br[1], br[2], br[3], br[4])
+    visual[side]:SetShown(showBorder)
   end
 end
 

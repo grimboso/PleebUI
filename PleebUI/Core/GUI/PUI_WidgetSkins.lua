@@ -737,7 +737,7 @@ local WHITE8 = "Interface\\Buttons\\WHITE8x8"
 
 local PUI_CONTROL_METRICS = {
   controlHeight = 20,
-  sliderInputWidth = 74,
+  sliderInputWidth = 58,
   widgetBoxHeight = 56,
   treeGroupWidth = 240,
   inlineGroupPaddingX = 8,
@@ -745,6 +745,8 @@ local PUI_CONTROL_METRICS = {
   treeButtonGap = 6,
   treeGroupTopInset = 10,
 }
+
+local PUI_SLIDER_MIN_TRACK_WIDTH = 120
 
 local PUI_COMPACT_CONTROL_METRICS = {
   controlHeight = 18,
@@ -796,7 +798,7 @@ local PUI_WIDGET_ROW_GEOMETRY = {
   controlHeight = PUI_CONTROL_METRICS.controlHeight,
   controlYOffset = 0,
   valueWidth = PUI_CONTROL_METRICS.sliderInputWidth,
-  valueGap = 8,
+  valueGap = 4,
   controlGap = 4,
   buttonWidth = 40,
 }
@@ -877,7 +879,7 @@ local function GetOptionsWidgetGeometry(widget)
     geometry.controlTop = geometry.controlTop + geometry.labelHeight - baseGeometry.labelHeight
   end
   geometry.rowHeight = geometry.controlTop + geometry.controlHeight + geometry.controlBottom
-  geometry.valueWidth = math.max(geometry.valueWidth, fontHeight * 4 + 10)
+  geometry.valueWidth = math.max(geometry.valueWidth, math.ceil(fontHeight * 3.25) + 6)
   geometry.buttonWidth = math.max(geometry.buttonWidth, fontHeight * 2 + 8, pointerSize)
 
   metrics.controlHeight = geometry.controlHeight
@@ -906,6 +908,19 @@ function Theme.GetConfiguredOptionsWidgetColumns()
 end
 Theme.GetConfiguredOptionsWidgetColumns = PUI_OptionsProfiler:Def("Theme.GetConfiguredOptionsWidgetColumns", Theme.GetConfiguredOptionsWidgetColumns)
 
+-- The narrowest row that still leaves the slider a usable track beside its buttons and number box.
+function Theme.GetOptionsRowMinimumWidth()
+  local geometry = Theme.GetWidgetRowGeometry()
+  return geometry.controlLeft + geometry.controlRight + geometry.controlHeight * 2
+    + geometry.valueWidth + geometry.valueGap * 3 + PUI_SLIDER_MIN_TRACK_WIDTH
+end
+Theme.GetOptionsRowMinimumWidth = PUI_OptionsProfiler:Def("Theme.GetOptionsRowMinimumWidth", Theme.GetOptionsRowMinimumWidth)
+
+function Theme.GetFittingOptionsColumns(availableWidth)
+  return math.max(1, math.floor(availableWidth / Theme.GetOptionsRowMinimumWidth()))
+end
+Theme.GetFittingOptionsColumns = PUI_OptionsProfiler:Def("Theme.GetFittingOptionsColumns", Theme.GetFittingOptionsColumns)
+
 function Theme.GetOptionsWidgetColumns(availableWidth)
   local configured = Theme.GetConfiguredOptionsWidgetColumns()
   local maxColumns = configured == "auto" and 4 or tonumber(configured) or 4
@@ -915,13 +930,21 @@ function Theme.GetOptionsWidgetColumns(availableWidth)
     return maxColumns
   end
 
-  local fontSize = math.max(Theme.GetOptionsFontHeight("body"), Theme.GetOptionsFontHeight("button")) - 2
-  local minimumWidth = math.max(205 + math.max(0, fontSize - 14) * 12, Theme.GetOptionsPointerTargetSize(0) * 7 + 32)
-  local fittingColumns = math.floor(availableWidth / minimumWidth)
-
-  return math.max(1, math.min(maxColumns, fittingColumns))
+  return math.min(maxColumns, Theme.GetFittingOptionsColumns(availableWidth))
 end
 Theme.GetOptionsWidgetColumns = PUI_OptionsProfiler:Def("Theme.GetOptionsWidgetColumns", Theme.GetOptionsWidgetColumns)
+
+-- arrangedShare is the part of a row that a page gives a control itself. Automatic keeps it while it fits.
+function Theme.GetOptionsRowShare(availableWidth, arrangedShare)
+  local columns = Theme.GetOptionsWidgetColumns(availableWidth)
+  -- Five times 1/5 can round to more than the full width, which would wrap the last control.
+  local share = columns > 1 and (1 - 1e-6) / columns or 1
+  if arrangedShare and Theme.GetConfiguredOptionsWidgetColumns() == "auto" then
+    return math.max(arrangedShare, share)
+  end
+  return share
+end
+Theme.GetOptionsRowShare = PUI_OptionsProfiler:Def("Theme.GetOptionsRowShare", Theme.GetOptionsRowShare)
 
 function Theme.SetOptionsWidgetColumns(columns)
   local optionsDB = Addon:GetOptionsDB()
@@ -1078,6 +1101,68 @@ function Theme.SkinStatusBar(bar, role)
   Theme.ApplyStatusBarBorder(bar, Theme.statusBarRoles[role].border)
 end
 Theme.SkinStatusBar = PUI_OptionsProfiler:Def("Theme.SkinStatusBar", Theme.SkinStatusBar)
+
+function Theme.TintTexture(texture, color, alphaMultiplier)
+  Pixel.SetVertexColor(texture, color[1], color[2], color[3], (color[4] or 1) * (alphaMultiplier or 1))
+end
+Theme.TintTexture = PUI_OptionsProfiler:Def("TintTexture", Theme.TintTexture)
+
+-- The background and border of sliders, edit boxes and their buttons.
+function Theme.CreateControlChrome(parent)
+  local background = parent:CreateTexture(nil, "BACKGROUND")
+  Pixel.SetTexture(background, WHITE8)
+
+  local border = Pixel.CreateEdges(parent, "BORDER")
+
+  for _, texture in pairs(border) do
+    Pixel.SetTexture(texture, WHITE8)
+  end
+
+  return {
+    background = background,
+    border = border,
+  }
+end
+Theme.CreateControlChrome = PUI_OptionsProfiler:Def("CreateControlChrome", Theme.CreateControlChrome)
+
+function Theme.LayoutControlChrome(parent, chrome)
+  local edge = Theme.ControlBorderSize
+  local border = chrome.border
+
+  chrome.background:ClearAllPoints()
+  Pixel.Point(chrome.background, "TOPLEFT", parent, "TOPLEFT", edge, -edge)
+  Pixel.Point(chrome.background, "BOTTOMRIGHT", parent, "BOTTOMRIGHT", -edge, edge)
+
+  border.top:ClearAllPoints()
+  Pixel.Point(border.top, "TOPLEFT", parent, "TOPLEFT", 0, 0)
+  Pixel.Point(border.top, "TOPRIGHT", parent, "TOPRIGHT", 0, 0)
+  Pixel.Height(border.top, edge)
+
+  border.bottom:ClearAllPoints()
+  Pixel.Point(border.bottom, "BOTTOMLEFT", parent, "BOTTOMLEFT", 0, 0)
+  Pixel.Point(border.bottom, "BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
+  Pixel.Height(border.bottom, edge)
+
+  border.left:ClearAllPoints()
+  Pixel.Point(border.left, "TOPLEFT", parent, "TOPLEFT", 0, -edge)
+  Pixel.Point(border.left, "BOTTOMLEFT", parent, "BOTTOMLEFT", 0, edge)
+  Pixel.Width(border.left, edge)
+
+  border.right:ClearAllPoints()
+  Pixel.Point(border.right, "TOPRIGHT", parent, "TOPRIGHT", 0, -edge)
+  Pixel.Point(border.right, "BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, edge)
+  Pixel.Width(border.right, edge)
+end
+Theme.LayoutControlChrome = PUI_OptionsProfiler:Def("LayoutControlChrome", Theme.LayoutControlChrome)
+
+function Theme.SetControlChromeColors(chrome, backgroundColor, borderColor, alphaMultiplier)
+  Theme.TintTexture(chrome.background, backgroundColor, alphaMultiplier)
+
+  for _, texture in pairs(chrome.border) do
+    Theme.TintTexture(texture, borderColor, alphaMultiplier)
+  end
+end
+Theme.SetControlChromeColors = PUI_OptionsProfiler:Def("SetControlChromeColors", Theme.SetControlChromeColors)
 
 local textureBackdrops = setmetatable({}, { __mode = "k" })
 

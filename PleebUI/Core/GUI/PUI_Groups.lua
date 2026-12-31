@@ -59,6 +59,7 @@ _PUI_IsPCMManagerTree = PUI_OptionsProfiler:Def("_PUI_IsPCMManagerTree", _PUI_Is
 
 local TREE_ROW_HEIGHT = 46
 local TREE_EDGE_INSET = 1
+local TREE_MIN_WIDTH = 170
 local TREE_CHILD_INDENT = 10
 local TREE_CHILD_HEIGHT_RATIO = 0.8
 local function _PUI_GetTreeScrollbarLane()
@@ -858,6 +859,34 @@ end
 _PUI_RefreshTreeSelection = PUI_OptionsProfiler:Def("_PUI_RefreshTreeSelection", _PUI_RefreshTreeSelection)
 
 
+-- Lists give up width on narrow pages, so the settings beside them keep a usable size.
+local function _PUI_GetTreeWidth(widget, availableWidth)
+  local fullWidth = Theme.GetControlMetrics().treeGroupWidth
+  local width = fullWidth
+  if availableWidth then
+    local minimum = math.min(fullWidth, math.max(TREE_MIN_WIDTH, Theme.GetOptionsFontHeight("nav", 12) * 10))
+    width = math.max(minimum, math.min(fullWidth, availableWidth * 0.25))
+  end
+  if widget.__puiPCMManagerTree == true then width = width * 1.3 end
+  width = math.floor(width + 0.5)
+  if availableWidth then
+    -- AceGUI sets the width again and again when a list is wider than it allows.
+    width = math.min(width, math.max(100, availableWidth - 50))
+  end
+  return width
+end
+_PUI_GetTreeWidth = PUI_OptionsProfiler:Def("_PUI_GetTreeWidth", _PUI_GetTreeWidth)
+
+
+local function _PUI_HandleTreeResize(widget, _, width)
+  local status = widget.status or widget.localstatus
+  if math.abs(width - _PUI_GetTreeWidth(widget, status.fullwidth)) > 1 then
+    status.puiTreeWidthChosen = true
+  end
+end
+_PUI_HandleTreeResize = PUI_OptionsProfiler:Def("_PUI_HandleTreeResize", _PUI_HandleTreeResize)
+
+
 local function _PUI_HandleTreeGroupClick(widget, _, uniquevalue, wasSelected)
   widget.__puiTreeSelectionOnlyRefresh = nil
   widget.__puiPreviousTreeSelection = nil
@@ -883,6 +912,7 @@ function WidgetSkins.TreeGroup(widget)
   end
 
   widget:SetCallback("OnClick", _PUI_HandleTreeGroupClick)
+  widget:SetCallback("OnTreeResize", _PUI_HandleTreeResize)
 
   local pcmManagerTree = _PUI_IsPCMManagerTree(widget)
   widget.__puiPCMManagerTree = pcmManagerTree
@@ -990,6 +1020,15 @@ function WidgetSkins.TreeGroup(widget)
   local treeframe = widget.treeframe
   if not widget.__puiTreeResizeHooked then
     widget.__puiTreeResizeHooked = true
+    local originalOnWidthSet = widget.OnWidthSet
+    widget.OnWidthSet = PUI_OptionsProfiler:DefCallback("WidgetSkins.TreeGroup > widget.OnWidthSet", function(self, width)
+      local status = self.status or self.localstatus
+      if self.__puiAceGUIOwnedByPleebUI == true and not status.puiTreeWidthChosen then
+        status.treewidth = _PUI_GetTreeWidth(self, width)
+        self.treeframe:SetWidth(status.treewidth)
+      end
+      originalOnWidthSet(self, width)
+    end)
     treeframe:SetScript("OnSizeChanged", PUI_OptionsProfiler:DefCallback("WidgetSkins.TreeGroup > treeframe.SetScript OnSizeChanged", function(_, width, height)
       local user = widget:GetUserDataTable()
       if user.appName ~= "PleebUI" or not user.path or user.path[1] ~= "CooldownManager" then
@@ -1019,13 +1058,7 @@ function WidgetSkins.TreeGroup(widget)
   local border = widget.border
   local metrics = Theme.GetControlMetrics()
   local status = widget.status or widget.localstatus
-  local treeWidth = status.treewidth or metrics.treeGroupWidth
-  if treeWidth == 175 or treeWidth == 190 then
-    treeWidth = metrics.treeGroupWidth
-  end
-  if pcmManagerTree then
-    treeWidth = math.max(treeWidth, math.floor(metrics.treeGroupWidth * 1.3 + 0.5))
-  end
+  local treeWidth = status.puiTreeWidthChosen and status.treewidth or _PUI_GetTreeWidth(widget, status.fullwidth)
   if treeWidth ~= status.treewidth then
     widget:SetTreeWidth(treeWidth, status.treesizable)
   end

@@ -16,79 +16,7 @@ local math_min = math.min
 local tonumber = tonumber
 local type = type
 
-local function TintTexture(texture, color, alphaMultiplier)
-  Pixel.SetVertexColor(texture,
-    color[1],
-    color[2],
-    color[3],
-    (color[4] or 1) * (alphaMultiplier or 1)
-  )
-end
-TintTexture = PUI_OptionsProfiler:Def("TintTexture", TintTexture)
-
-
-local function CreateControlChrome(parent)
-  local background = parent:CreateTexture(nil, "BACKGROUND")
-  Pixel.SetTexture(background, WHITE8)
-
-  local border = {
-    top = parent:CreateTexture(nil, "BORDER"),
-    bottom = parent:CreateTexture(nil, "BORDER"),
-    left = parent:CreateTexture(nil, "BORDER"),
-    right = parent:CreateTexture(nil, "BORDER"),
-  }
-
-  for _, texture in pairs(border) do
-    Pixel.SetTexture(texture, WHITE8)
-  end
-
-  return {
-    background = background,
-    border = border,
-  }
-end
-CreateControlChrome = PUI_OptionsProfiler:Def("CreateControlChrome", CreateControlChrome)
-
-
-local function LayoutControlChrome(parent, chrome)
-  local edge = Theme.ControlBorderSize
-  local border = chrome.border
-
-  chrome.background:ClearAllPoints()
-  Pixel.Point(chrome.background, "TOPLEFT", parent, "TOPLEFT", edge, -edge)
-  Pixel.Point(chrome.background, "BOTTOMRIGHT", parent, "BOTTOMRIGHT", -edge, edge)
-
-  border.top:ClearAllPoints()
-  Pixel.Point(border.top, "TOPLEFT", parent, "TOPLEFT", 0, 0)
-  Pixel.Point(border.top, "TOPRIGHT", parent, "TOPRIGHT", 0, 0)
-  Pixel.Height(border.top, edge)
-
-  border.bottom:ClearAllPoints()
-  Pixel.Point(border.bottom, "BOTTOMLEFT", parent, "BOTTOMLEFT", 0, 0)
-  Pixel.Point(border.bottom, "BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
-  Pixel.Height(border.bottom, edge)
-
-  border.left:ClearAllPoints()
-  Pixel.Point(border.left, "TOPLEFT", parent, "TOPLEFT", 0, -edge)
-  Pixel.Point(border.left, "BOTTOMLEFT", parent, "BOTTOMLEFT", 0, edge)
-  Pixel.Width(border.left, edge)
-
-  border.right:ClearAllPoints()
-  Pixel.Point(border.right, "TOPRIGHT", parent, "TOPRIGHT", 0, -edge)
-  Pixel.Point(border.right, "BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, edge)
-  Pixel.Width(border.right, edge)
-end
-LayoutControlChrome = PUI_OptionsProfiler:Def("LayoutControlChrome", LayoutControlChrome)
-
-
-local function SetControlChromeColors(chrome, backgroundColor, borderColor, alphaMultiplier)
-  TintTexture(chrome.background, backgroundColor, alphaMultiplier)
-
-  for _, texture in pairs(chrome.border) do
-    TintTexture(texture, borderColor, alphaMultiplier)
-  end
-end
-SetControlChromeColors = PUI_OptionsProfiler:Def("SetControlChromeColors", SetControlChromeColors)
+local TintTexture = Theme.TintTexture
 
 
 local function FormatValue(self, value)
@@ -168,7 +96,7 @@ local function RefreshStepButtonVisualState(button)
   local background, border, text = Theme.GetControlStateColors(
     not button:IsEnabled(), button.__puiHovered == true, button.__puiPressed == true
   )
-  SetControlChromeColors(button.chrome, background, border, 1)
+  Theme.SetControlChromeColors(button.chrome, background, border, 1)
   button.text:SetTextColor(text[1], text[2], text[3], text[4])
 end
 RefreshStepButtonVisualState = PUI_OptionsProfiler:Def("RefreshStepButtonVisualState", RefreshStepButtonVisualState)
@@ -192,8 +120,8 @@ local function RefreshVisualState(self)
     textColor[4]
   )
 
-  SetControlChromeColors(self.sliderChrome, controlColor, borderColor, 1)
-  SetControlChromeColors(self.editboxChrome, editControl, editBorder, 1)
+  Theme.SetControlChromeColors(self.sliderChrome, controlColor, borderColor, 1)
+  Theme.SetControlChromeColors(self.editboxChrome, editControl, editBorder, 1)
 
   TintTexture(self.thumb, thumbColor, 1)
   local fillColor = disabled and colors.disabledControlBorder or colors.accent
@@ -265,18 +193,18 @@ local function LayoutWidget(self, width)
   self.minusButton:ClearAllPoints()
   Pixel.Point(self.minusButton, "TOPRIGHT", self.editbox, "TOPLEFT", -valueGap, 0)
   Pixel.Size(self.minusButton, buttonWidth, geom.controlHeight)
-  LayoutControlChrome(self.minusButton, self.minusButton.chrome)
-  LayoutControlChrome(self.plusButton, self.plusButton.chrome)
+  Theme.LayoutControlChrome(self.minusButton, self.minusButton.chrome)
+  Theme.LayoutControlChrome(self.plusButton, self.plusButton.chrome)
 
   local thumbSize = geom.controlHeight - 4
   Pixel.Size(self.thumb, thumbSize, thumbSize)
-  LayoutControlChrome(self.slider, self.sliderChrome)
+  Theme.LayoutControlChrome(self.slider, self.sliderChrome)
   local edge = Theme.ControlBorderSize
   self.sliderFill:ClearAllPoints()
   Pixel.Point(self.sliderFill, "TOPLEFT", self.slider, "TOPLEFT", edge, -edge)
   Pixel.Point(self.sliderFill, "BOTTOMLEFT", self.slider, "BOTTOMLEFT", edge, edge)
   Pixel.Point(self.sliderFill, "RIGHT", self.thumb, "CENTER", 0, 0)
-  LayoutControlChrome(self.editbox, self.editboxChrome)
+  Theme.LayoutControlChrome(self.editbox, self.editboxChrome)
   RefreshValidationMessage(self)
 end
 LayoutWidget = PUI_OptionsProfiler:Def("LayoutWidget", LayoutWidget)
@@ -715,7 +643,7 @@ local function Constructor()
   editbox.__puiOptionsFontOwned = true
   editbox:SetAutoFocus(false)
   editbox:SetJustifyH("CENTER")
-  editbox:SetTextInsets(4, 4, 0, 0)
+  editbox:SetTextInsets(2, 2, 0, 0)
   editbox:EnableMouse(true)
   Theme.ApplyFont(editbox, "body")
   editbox:SetScript("OnEnter", EditBoxOnEnter)
@@ -730,7 +658,7 @@ local function Constructor()
   for index, button in ipairs({ minusButton, plusButton }) do
     button.direction = index == 1 and -1 or 1
     button:RegisterForClicks("LeftButtonUp")
-    button.chrome = CreateControlChrome(button)
+    button.chrome = Theme.CreateControlChrome(button)
     button.text = button:CreateFontString(nil, "OVERLAY")
     button.text.__puiOptionsFontOwned = true
     Pixel.AllPoints(button.text, button)
@@ -758,9 +686,9 @@ local function Constructor()
     slider = slider,
     thumb = thumb,
     sliderFill = sliderFill,
-    sliderChrome = CreateControlChrome(slider),
+    sliderChrome = Theme.CreateControlChrome(slider),
     editbox = editbox,
-    editboxChrome = CreateControlChrome(editbox),
+    editboxChrome = Theme.CreateControlChrome(editbox),
     minusButton = minusButton,
     plusButton = plusButton,
     alignoffset = 0,

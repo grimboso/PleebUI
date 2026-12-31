@@ -307,36 +307,20 @@ Skins.Register("Blizzard_Communities", "CommunitiesFrame.GuildMemberDetailFrame"
   end,
 })
 
-Skins.Register("Blizzard_Communities", "CommunitiesGuildLogFrame", {
-  repaint = function(frame)
-    Skins.Panel(frame)
-    Skins.Panel(frame.Container)
-    Skins.ScrollBar(frame.Container.ScrollFrame.ScrollBar)
-    for _, child in ipairs({ frame:GetChildren() }) do
-      if child:IsObjectType("Button") then
-        if child:GetFontString() then
-          Skins.Button(child)
-        else
-          ns.Theme.WidgetSkins.CloseButton(child)
-        end
+local function PaintGuildTextWindow(frame)
+  Skins.Panel(frame)
+  Skins.Panel(frame.Container)
+  Skins.ScrollBar(frame.Container.ScrollFrame.ScrollBar)
+  for _, child in ipairs({ frame:GetChildren() }) do
+    if child:IsObjectType("Button") then
+      if child:GetFontString() then
+        Skins.Button(child)
+      else
+        ns.Theme.WidgetSkins.CloseButton(child)
       end
     end
-  end,
-})
+  end
+end
 
-Skins.Register("Blizzard_Communities", "CommunitiesGuildTextEditFrame", {
-  repaint = function(frame)
-    Skins.Panel(frame)
-    Skins.Panel(frame.Container)
-    Skins.ScrollBar(frame.Container.ScrollFrame.ScrollBar)
-    for _, child in ipairs({ frame:GetChildren() }) do
-      if child:IsObjectType("Button") then
-        if child:GetFontString() then
-          Skins.Button(child)
-        else
-          ns.Theme.WidgetSkins.CloseButton(child)
-        end
-      end
-    end
-  end,
-})
+Skins.Register("Blizzard_Communities", "CommunitiesGuildLogFrame", { repaint = PaintGuildTextWindow })
+Skins.Register("Blizzard_Communities", "CommunitiesGuildTextEditFrame", { repaint = PaintGuildTextWindow })

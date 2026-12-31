@@ -24,7 +24,7 @@ local PetBar = Mixin({
 }, Core.AuxiliaryBarMixin)
 local P = select(1, ns.Pleebug:DropIn(PetBar))
 
-local function GetDefaultPoint()
+local function GetPetDefaultPoint()
   return { "BOTTOM", UIParent, "BOTTOM", 0, 20 }
 end
 
@@ -144,7 +144,7 @@ local function OnReceiveDrag(button)
   end
 end
 
-local function GetActionName(button)
+local function GetPetActionName(button)
   local name, _, isToken = GetPetActionInfo(button:GetID())
   if isToken and name then
     name = _G[name]
@@ -152,7 +152,7 @@ local function GetActionName(button)
   return format("Pet Button %d (%s)", button:GetID(), name or "empty")
 end
 
-local function CreateButton(bar, index)
+local function CreatePetButton(bar, index)
   local name = "PUI_PetActionButton" .. index
   local button = CreateFrame("CheckButton", name, bar.frame, "PetActionButtonTemplate")
   button:SetID(index)
@@ -172,7 +172,7 @@ local function CreateButton(bar, index)
 
   button.Update = UpdatePetButtonFromTemplate
   button.SetHotkeys = button.UpdateHotkeys
-  button.GetActionName = GetActionName
+  button.GetActionName = GetPetActionName
 
   bar.buttons[index] = button
   return button
@@ -364,7 +364,7 @@ function PetBar:EnsureCreated()
     "PUI_PetBar",
     "ACTIONBAR_PET",
     "Pet Action Bar",
-    GetDefaultPoint,
+    GetPetDefaultPoint,
     "pet"
   )
   bar.enabled = true
@@ -384,7 +384,7 @@ function PetBar:EnsureButtons()
   local bar = self.bar
 
   for index = #bar.buttons + 1, self.buttonCount do
-    CreateButton(bar, index)
+    CreatePetButton(bar, index)
   end
 
   Core:AttachAlphaHandlers(bar)
@@ -584,7 +584,7 @@ PetBar.UpdateBindings = P:Def("PetBar:UpdateBindings", PetBar.UpdateBindings)
 PetBar.OnEvent = P:Def("PetBar:OnEvent", PetBar.OnEvent)
 PetBar.HideBar = P:Def("PetBar:HideBar", PetBar.HideBar)
 PetBar.Disable = P:Def("PetBar:Disable", PetBar.Disable)
-GetDefaultPoint = P:Def("GetDefaultPoint", GetDefaultPoint)
+GetPetDefaultPoint = P:Def("GetPetDefaultPoint", GetPetDefaultPoint)
 ApplyPetActionContent = P:Def("ApplyPetActionContent", ApplyPetActionContent)
 ApplyPetActionState = P:Def("ApplyPetActionState", ApplyPetActionState)
 ApplyPetActionUsability = P:Def("ApplyPetActionUsability", ApplyPetActionUsability)
@@ -593,7 +593,406 @@ UpdatePetActionState = P:Def("UpdatePetActionState", UpdatePetActionState)
 UpdatePetButtonFromTemplate = P:Def("UpdatePetButtonFromTemplate", UpdatePetButtonFromTemplate)
 OnDragStart = P:Def("OnDragStart", OnDragStart)
 OnReceiveDrag = P:Def("OnReceiveDrag", OnReceiveDrag)
-GetActionName = P:Def("GetActionName", GetActionName)
-CreateButton = P:Def("CreateButton", CreateButton)
+GetPetActionName = P:Def("GetPetActionName", GetPetActionName)
+CreatePetButton = P:Def("CreatePetButton", CreatePetButton)
 
 Core:RegisterSubsystem("pet", PetBar)
+
+local GetNumShapeshiftForms = GetNumShapeshiftForms
+local GetShapeshiftFormInfo = GetShapeshiftFormInfo
+local GetShapeshiftFormCooldown = GetShapeshiftFormCooldown
+
+local StanceBar = Mixin({ barKey = "stance" }, Core.AuxiliaryBarMixin)
+P = ns.Pleebug:DropIn(StanceBar)
+
+local STANCE_RUNTIME_EVENTS = {
+  "UPDATE_SHAPESHIFT_COOLDOWN",
+  "UPDATE_SHAPESHIFT_FORM",
+  "UPDATE_SHAPESHIFT_USABLE",
+  "ACTIONBAR_PAGE_CHANGED",
+}
+
+local function GetStanceDefaultPoint()
+  return { "RIGHT", _G.PUI_MainBar, "LEFT", -10, 0 }
+end
+
+local function UpdateStanceState(button)
+  if not button:IsShown() then return end
+
+  local texture, isActive, isCastable = GetShapeshiftFormInfo(button:GetID())
+  button.icon:SetTexture(texture)
+
+  if texture then
+    button.icon:Show()
+    button.cooldown:Show()
+  else
+    button.icon:Hide()
+    button.cooldown:Hide()
+  end
+
+  button:SetChecked(isActive and true or false)
+
+  if isCastable then
+    button.icon:SetVertexColor(1, 1, 1)
+  else
+    button.icon:SetVertexColor(0.4, 0.4, 0.4)
+  end
+  ns.ActionBarsPreview.QueueIconRefresh("stance")
+end
+
+local function UpdateStanceCooldown(button)
+  if not button:IsShown() then return end
+
+  local start, duration, enable = GetShapeshiftFormCooldown(button:GetID())
+  CooldownFrame_Set(button.cooldown, start, duration, enable)
+end
+
+local function GetStanceActionName(button)
+  local _, _, _, spellID = GetShapeshiftFormInfo(button:GetID())
+  local spellName = spellID and C_Spell.GetSpellName(spellID)
+  return format("Stance Button %d (%s)", button:GetID(), spellName or "empty")
+end
+
+local function CreateStanceButton(bar, index)
+  local name = "PUI_StanceActionButton" .. index
+  local button = CreateFrame("CheckButton", name, bar.frame, "StanceButtonTemplate")
+  button:SetID(index)
+  button.parent = bar.frame
+  button.__puiActionBarTooltip = true
+
+  button:UnregisterAllEvents()
+  button:SetScript("OnEvent", nil)
+
+  Core:AttachAuxiliaryBindings(button, "SHAPESHIFTBUTTON" .. index)
+
+  button.Update = UpdateStanceState
+  button.UpdateCooldown = UpdateStanceCooldown
+  button.GetActionName = GetStanceActionName
+
+  bar.buttons[index] = button
+  return button
+end
+
+StanceBar.eventFrame = CreateFrame("Frame")
+StanceBar.eventFrame:SetScript("OnEvent", function(_, event)
+  StanceBar:OnEvent(event)
+end)
+
+Core:RegisterFrameUpdates(StanceBar)
+
+function StanceBar:EnsureEventFrame()
+  if self.formsEventRegistered then
+    return
+  end
+
+  self.eventFrame:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
+  self.formsEventRegistered = true
+end
+
+function StanceBar:SetRuntimeEventsEnabled(enabled)
+  self:EnsureEventFrame()
+  enabled = enabled == true
+
+  if not enabled then
+    self.pendingStateUpdate = nil
+    self.pendingCooldownUpdate = nil
+    Core:CancelFrameUpdate(self)
+  end
+
+  if self.runtimeEventsRegistered == enabled then
+    return
+  end
+
+  for _, event in ipairs(STANCE_RUNTIME_EVENTS) do
+    if enabled then
+      self.eventFrame:RegisterEvent(event)
+    else
+      self.eventFrame:UnregisterEvent(event)
+    end
+  end
+  self.runtimeEventsRegistered = enabled
+end
+
+function StanceBar:QueueRuntimeUpdate(kind)
+  if kind == "cooldown" then
+    self.pendingCooldownUpdate = true
+  else
+    self.pendingStateUpdate = true
+  end
+
+  Core:QueueFrameUpdate(self)
+end
+
+function StanceBar:OnFrameUpdate()
+  local stateUpdate = self.pendingStateUpdate
+  local cooldownUpdate = self.pendingCooldownUpdate
+
+  self.pendingStateUpdate = nil
+  self.pendingCooldownUpdate = nil
+
+  local bar = self.bar
+  if not self.runtimeEventsRegistered or not bar or not bar.frame:IsVisible() then
+    return
+  end
+
+  if stateUpdate then
+    self:UpdateStates()
+  end
+  if cooldownUpdate then
+    self:UpdateCooldowns()
+  end
+end
+
+function StanceBar:EnsureCreated()
+  self:EnsureEventFrame()
+
+  if self.bar then
+    return self.bar
+  end
+
+  local bar = Core:CreateBar(
+    "stance",
+    "PUI_StanceBar",
+    "ACTIONBAR_STANCE",
+    "Stance Bar",
+    GetStanceDefaultPoint,
+    "stance"
+  )
+  bar.enabled = function()
+    return GetNumShapeshiftForms() > 0
+  end
+
+  for index = 1, 10 do
+    CreateStanceButton(bar, index)
+  end
+
+  bar.frame:HookScript("OnShow", function()
+    StanceBar:SetRuntimeEventsEnabled(GetNumShapeshiftForms() > 0)
+    StanceBar:UpdateStates()
+    StanceBar:UpdateCooldowns()
+  end)
+  bar.frame:HookScript("OnHide", function()
+    StanceBar:SetRuntimeEventsEnabled(false)
+  end)
+
+  Core:AttachAlphaHandlers(bar)
+  self.bar = bar
+  return bar
+end
+
+function StanceBar:UpdateStates()
+  if not self.bar or not self.bar.frame:IsVisible() then return end
+  for _, button in ipairs(self.bar.buttons) do
+    if button:IsShown() then
+      UpdateStanceState(button)
+    end
+  end
+end
+
+function StanceBar:UpdateCooldowns()
+  if not self.bar or not self.bar.frame:IsVisible() then return end
+  for _, button in ipairs(self.bar.buttons) do
+    if button:IsShown() then
+      UpdateStanceCooldown(button)
+    end
+  end
+end
+
+function StanceBar:UpdateHotkeys()
+  if not self.bar then return end
+  for _, button in ipairs(self.bar.buttons) do
+    if button:IsShown() then
+      button:UpdateHotkeys()
+    end
+  end
+end
+
+function StanceBar:RefreshLayout()
+  if not self.bar then return end
+
+  local count = GetNumShapeshiftForms()
+  local skin = Core:GetSpecialSkin("stance")
+  Core:LayoutButtons(self.bar, skin, math_max(1, count), math_max(1, count))
+
+  for index, button in ipairs(self.bar.buttons) do
+    button:SetShown(index <= count)
+  end
+
+  self.bar.formCount = count
+  self:SetRuntimeEventsEnabled(count > 0 and self.bar.frame:IsVisible())
+end
+
+function StanceBar:RefreshVisibility()
+  if not self.bar then return end
+
+  local count = GetNumShapeshiftForms()
+  Core:SetBarVisibilityDriver(
+    self.bar,
+    count > 0 and "[petbattle]hide;[vehicleui][overridebar][possessbar][shapeshift]hide;show" or "hide"
+  )
+  self:SetRuntimeEventsEnabled(count > 0 and self.bar.frame:IsVisible())
+end
+
+function StanceBar:RefreshForms()
+  self:EnsureEventFrame()
+  self.pendingStateUpdate = nil
+  self.pendingCooldownUpdate = nil
+  Core:CancelFrameUpdate(self)
+  local count = GetNumShapeshiftForms()
+
+  if InCombatLockdown() then
+    if count == 0 or not self.bar or not self.bar.frame:IsVisible() then
+      self:SetRuntimeEventsEnabled(false)
+    end
+    Core:QueueSubsystemRefresh("stance", "forms")
+    self:UpdateStates()
+    return
+  end
+
+  if count == 0 and not self.bar then
+    self:SetRuntimeEventsEnabled(false)
+    return
+  end
+
+  if count > 0 and (not self.bar or self.fullRefreshPending) then
+    self.fullRefreshPending = nil
+    self:RefreshFull()
+    return
+  end
+
+  local bar = self:EnsureCreated()
+
+  if bar.formCount ~= count then
+    self:RefreshLayout()
+    self:RefreshVisibility()
+    Core:RegisterMover(bar)
+    self:UpdateBindings()
+  end
+
+  self:SetRuntimeEventsEnabled(count > 0 and bar.frame:IsVisible())
+  self:UpdateStates()
+  self:UpdateCooldowns()
+end
+
+function StanceBar:RefreshFull()
+  self:EnsureEventFrame()
+  local count = GetNumShapeshiftForms()
+
+  if count == 0 then
+    self.fullRefreshPending = true
+    if self.bar then
+      self:RefreshLayout()
+      self:RefreshVisibility()
+      self:UpdateBindings()
+    end
+    self:SetRuntimeEventsEnabled(false)
+    return
+  end
+
+  self.fullRefreshPending = nil
+  local bar = self:EnsureCreated()
+  local skin = Core:GetSpecialSkin("stance")
+
+  for index, button in ipairs(bar.buttons) do
+    Core:ApplyButtonAppearance(button, skin)
+    button:SetShown(index <= count)
+    if index <= count then
+      UpdateStanceState(button)
+      UpdateStanceCooldown(button)
+    end
+  end
+
+  Core:LayoutButtons(bar, skin, math_max(1, count), math_max(1, count))
+  for index, button in ipairs(bar.buttons) do
+    button:SetShown(index <= count)
+  end
+  bar.formCount = count
+
+  Core:ApplyBackdrop(bar, skin)
+  self:RefreshVisibility()
+  Core:RegisterMover(bar)
+  Core:RefreshBarAlpha(bar, false)
+  self:UpdateBindings()
+  self:SetRuntimeEventsEnabled(count > 0 and bar.frame:IsVisible())
+end
+
+function StanceBar:ReconcileWorldState()
+  self:RefreshForms()
+end
+
+function StanceBar:RefreshDeferred(pending)
+  if pending.forms then
+    self:RefreshForms()
+  end
+end
+
+function StanceBar:UpdateBindings()
+  local bar = self.bar
+  if not bar then return end
+  if InCombatLockdown() then
+    Core:QueueBindings()
+    return
+  end
+
+  ClearOverrideBindings(bar.frame)
+  local count = GetNumShapeshiftForms()
+  for index = 1, count do
+    Core:BindButtonKeys(bar, bar.buttons[index], "SHAPESHIFTBUTTON" .. index, "LeftButton")
+  end
+  self:UpdateHotkeys()
+end
+
+function StanceBar:OnEvent(event)
+  if event == "UPDATE_SHAPESHIFT_COOLDOWN" then
+    self:QueueRuntimeUpdate("cooldown")
+    return
+  end
+
+  if event == "UPDATE_SHAPESHIFT_FORMS" then
+    self:RefreshForms()
+    ns.ActionBarsPreview.QueueIconRefresh("stance")
+    return
+  end
+
+  self:QueueRuntimeUpdate("state")
+end
+
+function StanceBar:Disable()
+  self.pendingStateUpdate = nil
+  self.pendingCooldownUpdate = nil
+  Core:CancelFrameUpdate(self)
+  self:HideBar()
+  self.eventFrame:UnregisterAllEvents()
+  self.formsEventRegistered = nil
+  self.runtimeEventsRegistered = nil
+end
+
+StanceBar.EnsureEventFrame = P:Def("StanceBar:EnsureEventFrame", StanceBar.EnsureEventFrame)
+StanceBar.SetRuntimeEventsEnabled = P:Def("StanceBar:SetRuntimeEventsEnabled", StanceBar.SetRuntimeEventsEnabled)
+StanceBar.QueueRuntimeUpdate = P:Def("StanceBar:QueueRuntimeUpdate", StanceBar.QueueRuntimeUpdate)
+StanceBar.OnFrameUpdate = P:Def("StanceBar:OnFrameUpdate", StanceBar.OnFrameUpdate)
+StanceBar.EnsureCreated = P:Def("StanceBar:EnsureCreated", StanceBar.EnsureCreated)
+StanceBar.UpdateStates = P:Def("StanceBar:UpdateStates", StanceBar.UpdateStates)
+StanceBar.UpdateCooldowns = P:Def("StanceBar:UpdateCooldowns", StanceBar.UpdateCooldowns)
+StanceBar.UpdateHotkeys = P:Def("StanceBar:UpdateHotkeys", StanceBar.UpdateHotkeys)
+StanceBar.RefreshFonts = P:Def("StanceBar:RefreshFonts", StanceBar.RefreshFonts)
+StanceBar.RefreshSkin = P:Def("StanceBar:RefreshSkin", StanceBar.RefreshSkin)
+StanceBar.RefreshLayout = P:Def("StanceBar:RefreshLayout", StanceBar.RefreshLayout)
+StanceBar.RefreshVisibility = P:Def("StanceBar:RefreshVisibility", StanceBar.RefreshVisibility)
+StanceBar.RefreshAlpha = P:Def("StanceBar:RefreshAlpha", StanceBar.RefreshAlpha)
+StanceBar.RefreshForms = P:Def("StanceBar:RefreshForms", StanceBar.RefreshForms)
+StanceBar.RefreshFull = P:Def("StanceBar:RefreshFull", StanceBar.RefreshFull)
+StanceBar.ReconcileWorldState = P:Def("StanceBar:ReconcileWorldState", StanceBar.ReconcileWorldState)
+StanceBar.Refresh = P:Def("StanceBar:Refresh", StanceBar.Refresh)
+StanceBar.RefreshDeferred = P:Def("StanceBar:RefreshDeferred", StanceBar.RefreshDeferred)
+StanceBar.UpdateBindings = P:Def("StanceBar:UpdateBindings", StanceBar.UpdateBindings)
+StanceBar.OnEvent = P:Def("StanceBar:OnEvent", StanceBar.OnEvent)
+StanceBar.HideBar = P:Def("StanceBar:HideBar", StanceBar.HideBar)
+StanceBar.Disable = P:Def("StanceBar:Disable", StanceBar.Disable)
+GetStanceDefaultPoint = P:Def("GetStanceDefaultPoint", GetStanceDefaultPoint)
+UpdateStanceState = P:Def("UpdateStanceState", UpdateStanceState)
+UpdateStanceCooldown = P:Def("UpdateStanceCooldown", UpdateStanceCooldown)
+GetStanceActionName = P:Def("GetStanceActionName", GetStanceActionName)
+CreateStanceButton = P:Def("CreateStanceButton", CreateStanceButton)
+
+Core:RegisterSubsystem("stance", StanceBar)

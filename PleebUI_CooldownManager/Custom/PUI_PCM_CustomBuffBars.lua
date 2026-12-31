@@ -23,6 +23,8 @@ local Theme = ns.Theme
 local Pixel = ns.Pixel
 local Round = Pixel.Round
 local Clamp = ns.Util.Clamp
+local ClampField = ns.Util.ClampField
+local BAR_FIELDS = ns.PCMFields.customBars.stack
 local AuraWidget = ns.AuraWidget
 local PCMRuntime = ns.PCMRuntime
 local PCMPresentation = ns.PCMPresentation
@@ -143,8 +145,8 @@ local function EnsureStackBarDefaults(cfg, id)
   if cfg.showSpellIconNextToBar == nil then cfg.showSpellIconNextToBar = true end
 
   cfg.maxStacks = isDuration and 1 or Clamp(cfg.maxStacks or 3, 1, 30)
-  cfg.width = Clamp(cfg.width or 250, 50, 600)
-  cfg.height = Clamp(cfg.height or 25, 5, 80)
+  cfg.width = ClampField(cfg.width or 250, BAR_FIELDS.width)
+  cfg.height = ClampField(cfg.height or 25, BAR_FIELDS.height)
 
   -- Optional duration element (bar for TOP/BOTTOM, icon+swipe for LEFT/RIGHT).
   -- Duration-only bars are the duration element, so they must always drive duration.
@@ -161,21 +163,21 @@ local function EnsureStackBarDefaults(cfg, id)
   -- Duration icon frame: allow hiding the entire icon (still keep the duration bar).
   if cfg.durationHideIconFrame == nil then cfg.durationHideIconFrame = false end
 
-  cfg.durationCountFontSize = Clamp(cfg.durationCountFontSize or 14, 0, 32)
+  cfg.durationCountFontSize = ClampField(cfg.durationCountFontSize or 14, BAR_FIELDS.fontSize)
   cfg.durationGap = Clamp(cfg.durationGap or 2, 0, 20)
   if cfg.durationBarFillMode ~= "fill" then
     cfg.durationBarFillMode = "drain"
   end
   cfg.stackTexture = cfg.stackTexture or "Pleebar"
   cfg.durationTexture = cfg.durationTexture or "Pleebar"
-  cfg.borderSize = Clamp(cfg.borderSize or 2, 0, 12)
+  cfg.borderSize = ClampField(cfg.borderSize or 2, BAR_FIELDS.borderSize)
 
   -- 0 uses the bar's border size.
-  cfg.durationIconBorderSize = Clamp(cfg.durationIconBorderSize or 0, 0, 12)
+  cfg.durationIconBorderSize = ClampField(cfg.durationIconBorderSize or 0, BAR_FIELDS.borderSize)
 
   if cfg.useClassColor == nil then cfg.useClassColor = true end
   cfg.outline = cfg.outline or "OUTLINE"
-  cfg.fontSize = Clamp(cfg.fontSize or 14, 0, 32)
+  cfg.fontSize = ClampField(cfg.fontSize or 14, BAR_FIELDS.fontSize)
   cfg.fontOffsetX = Clamp(cfg.fontOffsetX or 0, -200, 200)
   cfg.fontOffsetY = Clamp(cfg.fontOffsetY or 0, -200, 200)
 
@@ -483,12 +485,7 @@ local moverAdapter = {
   textureKeys = { "stackTexture", "durationTexture" },
   borderColorKey = "borderColor",
   backgroundColorKey = "backgroundColor",
-  widthMin = 50,
-  heightMin = 5,
-  heightMax = 80,
-  borderMax = 12,
-  fontMin = 0,
-  fontMax = 32,
+  fields = BAR_FIELDS,
 }
 
 function moverAdapter.GetFontSizeKey(cfg)
@@ -961,6 +958,16 @@ function API.RefreshCustomBarStyle(id)
     or (cfg.buffGlowSpellID ~= nil and cfg.buffGlowSpellID ~= cfg.trackedSpellID)
   then
     PCMPresentation.RefreshCustomBarBuffGlowStyle("buff:" .. tostring(id), cfg)
+  end
+end
+
+function BB:RefreshFonts()
+  if not _PCM_BB_Enabled() then
+    return
+  end
+
+  for id in pairs(_CustomBars.frames) do
+    API.RefreshCustomBarStyle(id)
   end
 end
 

@@ -583,8 +583,8 @@ local function ConfigureAuraPreviewElementNavigation(previewDisplay)
       borderButtons = {},
     }
 
-    for _ = 1, 4 do
-      navigation.borderButtons[#navigation.borderButtons + 1] = CreateAuraPreviewElementButton(
+    for _, side in ipairs({ "top", "bottom", "left", "right" }) do
+      navigation.borderButtons[side] = CreateAuraPreviewElementButton(
         icon,
         navigation,
         "Border settings",
@@ -615,30 +615,7 @@ local function ConfigureAuraPreviewElementNavigation(previewDisplay)
 
   local size = previewDisplay.metrics.size
   local edgeSize = math_max(3, math_floor(size * 0.12 + 0.5))
-  local top = navigation.borderButtons[1]
-  local bottom = navigation.borderButtons[2]
-  local left = navigation.borderButtons[3]
-  local right = navigation.borderButtons[4]
-
-  top:ClearAllPoints()
-  top:SetPoint("TOPLEFT", icon, "TOPLEFT", 0, 0)
-  top:SetPoint("TOPRIGHT", icon, "TOPRIGHT", 0, 0)
-  top:SetHeight(edgeSize)
-
-  bottom:ClearAllPoints()
-  bottom:SetPoint("BOTTOMLEFT", icon, "BOTTOMLEFT", 0, 0)
-  bottom:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 0, 0)
-  bottom:SetHeight(edgeSize)
-
-  left:ClearAllPoints()
-  left:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, 0)
-  left:SetPoint("BOTTOMLEFT", bottom, "TOPLEFT", 0, 0)
-  left:SetWidth(edgeSize)
-
-  right:ClearAllPoints()
-  right:SetPoint("TOPRIGHT", top, "BOTTOMRIGHT", 0, 0)
-  right:SetPoint("BOTTOMRIGHT", bottom, "TOPRIGHT", 0, 0)
-  right:SetWidth(edgeSize)
+  ns.Pixel.LayoutEdges(navigation.borderButtons, icon, edgeSize, 0, edgeSize)
 
   navigation.durationButton:ClearAllPoints()
   navigation.durationButton:SetPoint("CENTER", icon, "CENTER", 0, 0)

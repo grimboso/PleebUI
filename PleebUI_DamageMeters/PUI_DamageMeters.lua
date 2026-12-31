@@ -67,6 +67,16 @@ local Constants = {
 }
 ns.DamageMeterConstants = Constants
 
+-- Settings pages, Edit Mode and the resize handles use the same names and limits.
+Constants.FIELDS = {
+  width = { name = "Width", min = 220, max = 700, step = 5 },
+  height = { name = "Height", min = 90, max = 600, step = 5 },
+  fontSize = { name = "Font size", min = 8, max = 18 },
+  breakdownWidth = { name = "Width", min = 260, max = 700 },
+  breakdownHeight = { name = "Height", min = 120, max = 600 },
+  breakdownTargetHeight = { name = "Target list height", min = 90, max = 400 },
+}
+
 Constants.RUNTIME_EVENTS = {
   "ADDON_RESTRICTION_STATE_CHANGED",
   "PLAYER_REGEN_DISABLED",
@@ -179,6 +189,92 @@ end
 
 function Util.IsRatePrimaryMeter(meterKey)
   return meterKey == "DPS" or meterKey == "HPS"
+end
+
+-- The bar, icon and text of one row in a meter window or the breakdown.
+function Util.CreateRow(parent, amountWidth, showsPercent)
+  local row = CreateFrame("Button", nil, parent)
+  row:EnableMouse(true)
+  row:Hide()
+
+  local background = row:CreateTexture(nil, "BACKGROUND")
+  background:SetAllPoints(row)
+  row.background = background
+
+  local fill = CreateFrame("StatusBar", nil, row)
+  fill:SetAllPoints(row)
+  fill:SetMinMaxValues(0, 1)
+  fill:SetValue(0)
+  row.fill = fill
+
+  local highlight = row:CreateTexture(nil, "HIGHLIGHT")
+  highlight:SetAllPoints(row)
+  highlight:SetColorTexture(1, 1, 1, 0.08)
+
+  local textLayer = CreateFrame("Frame", nil, row)
+  textLayer:SetAllPoints(row)
+  textLayer:SetFrameLevel(fill:GetFrameLevel() + 2)
+
+  local rank = textLayer:CreateFontString(nil, "OVERLAY")
+  rank:SetPoint("LEFT", textLayer, "LEFT", 5, 0)
+  rank:SetWidth(24)
+  rank:SetJustifyH("LEFT")
+  row.rank = rank
+
+  local icon = textLayer:CreateTexture(nil, "ARTWORK")
+  icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  icon:Hide()
+  row.icon = icon
+
+  local name = textLayer:CreateFontString(nil, "OVERLAY")
+  name:SetJustifyH("LEFT")
+  name:SetWordWrap(false)
+  row.name = name
+
+  local amountHost = CreateFrame("Frame", nil, textLayer)
+  amountHost:SetPoint("TOPRIGHT", textLayer, "TOPRIGHT", -5, 0)
+  amountHost:SetPoint("BOTTOMRIGHT", textLayer, "BOTTOMRIGHT", -5, 0)
+  amountHost:SetWidth(amountWidth)
+  row.amountHost = amountHost
+
+  local percent
+  if showsPercent then
+    percent = amountHost:CreateFontString(nil, "OVERLAY")
+    percent:SetPoint("RIGHT", amountHost, "RIGHT", 0, 0)
+    percent:SetJustifyH("RIGHT")
+    row.percent = percent
+  end
+
+  local secondarySuffix = amountHost:CreateFontString(nil, "OVERLAY")
+  if percent then
+    secondarySuffix:SetPoint("RIGHT", percent, "LEFT", -6, 0)
+  else
+    secondarySuffix:SetPoint("RIGHT", amountHost, "RIGHT", 0, 0)
+  end
+  secondarySuffix:SetJustifyH("RIGHT")
+  row.secondarySuffix = secondarySuffix
+
+  local secondaryAmount = amountHost:CreateFontString(nil, "OVERLAY")
+  secondaryAmount:SetPoint("RIGHT", secondarySuffix, "LEFT", 0, 0)
+  secondaryAmount:SetJustifyH("RIGHT")
+  row.secondaryAmount = secondaryAmount
+
+  local amountSeparator = amountHost:CreateFontString(nil, "OVERLAY")
+  amountSeparator:SetPoint("RIGHT", secondaryAmount, "LEFT", -3, 0)
+  amountSeparator:SetJustifyH("RIGHT")
+  row.amountSeparator = amountSeparator
+
+  local primarySuffix = amountHost:CreateFontString(nil, "OVERLAY")
+  primarySuffix:SetPoint("RIGHT", amountSeparator, "LEFT", -3, 0)
+  primarySuffix:SetJustifyH("RIGHT")
+  row.primarySuffix = primarySuffix
+
+  local primaryAmount = amountHost:CreateFontString(nil, "OVERLAY")
+  primaryAmount:SetPoint("RIGHT", primarySuffix, "LEFT", 0, 0)
+  primaryAmount:SetJustifyH("RIGHT")
+  row.primaryAmount = primaryAmount
+
+  return row
 end
 
 Util.GetViewportRowCount = P:Def("GetViewportRowCount", Util.GetViewportRowCount)

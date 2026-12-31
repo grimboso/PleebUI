@@ -270,7 +270,7 @@ end
 local function AddCheckbox(label, value, callback, state)
   local widget = AceGUI:Create("PUI_Checkbox")
   widget:SetUserData("keyboardKey", label)
-  widget:SetLabel(ns.OptionsSchema.GetCompactLabel(label))
+  widget:SetLabel(label)
   widget:SetValue(value == true)
   widget:SetWidth(ControlWidth())
   widget:SetCallback("OnValueChanged", function(_, _, checked)
@@ -284,7 +284,7 @@ end
 local function AddSlider(label, value, minimum, maximum, step, callback, state)
   local widget = AceGUI:Create("PUI_Slider")
   widget:SetUserData("keyboardKey", label)
-  widget:SetLabel(ns.OptionsSchema.GetCompactLabel(label))
+  widget:SetLabel(label)
   local opacity = label:lower():find("opacity", 1, true) ~= nil
   widget:SetIsPercent(opacity)
   if opacity then
@@ -303,10 +303,14 @@ local function AddSlider(label, value, minimum, maximum, step, callback, state)
   return widget
 end
 
+local function AddSizeSlider(label, field, value, callback)
+  AddSlider(label, value, field.min, field.max, 1, function(selected) callback(math.floor(selected + 0.5)) end)
+end
+
 local function AddDropdown(label, values, sorting, value, callback, state)
   local widget = AceGUI:Create("PUI_Dropdown")
   widget:SetUserData("keyboardKey", label)
-  widget:SetLabel(ns.OptionsSchema.GetCompactLabel(label))
+  widget:SetLabel(label)
   widget:SetList(values, sorting)
   widget:SetValue(value)
   widget:SetWidth(ControlWidth())
@@ -344,7 +348,7 @@ end
 local function AddEditBox(label, value, callback, state)
   local widget = AceGUI:Create("PUI_EditBox")
   widget:SetUserData("keyboardKey", label)
-  widget:SetLabel(ns.OptionsSchema.GetCompactLabel(label))
+  widget:SetLabel(label)
   widget:SetText(value or "")
   widget:SetWidth(ControlWidth())
   widget:SetCallback("OnEnterPressed", function(_, _, entered)
@@ -358,7 +362,7 @@ end
 local function AddColor(label, color, callback, state)
   local widget = AceGUI:Create("ColorPicker")
   widget:SetUserData("keyboardKey", label)
-  widget:SetLabel(ns.OptionsSchema.GetCompactLabel(label))
+  widget:SetLabel(label)
   widget:SetHasAlpha(true)
   local rgba = CopyColor(color, { 1, 0.55, 0.1, 1 })
   widget:SetColor(rgba[1], rgba[2], rgba[3], rgba[4])
@@ -515,10 +519,10 @@ local function SetPage(newPage)
       local timedState = draft.kind == "charge" and "RECHARGING"
         or (draft.kind == "duration" or draft.kind == "stack") and "ACTIVE"
         or "COOLDOWN"
-      AddSlider("Button size", draft.icon.size, 20, 96, 1, function(value) draft.icon.size = math.floor(value + 0.5) end)
+      AddSizeSlider("Button size", ns.PCMFields.customIconSize, draft.icon.size, function(value) draft.icon.size = value end)
       AddCheckbox("Show timer swipe", draft.icon.showSwipe, function(value) draft.icon.showSwipe = value end, timedState)
       AddCheckbox("Show countdown", draft.icon.showDuration, function(value) draft.icon.showDuration = value end, timedState)
-      AddCheckbox("Show tooltip on hover", draft.icon.showTooltip, function(value) draft.icon.showTooltip = value end)
+      AddCheckbox("Show tooltips", draft.icon.showTooltip, function(value) draft.icon.showTooltip = value end)
       AddDescription("Tooltips apply to the live tracker. The setup preview stays display-only.")
       if draft.kind == "charge" or draft.kind == "stack" then
         AddCheckbox(draft.kind == "charge" and "Show charge count" or "Show stack count", draft.icon.showCount, function(value) draft.icon.showCount = value end, draft.kind == "charge" and "RECHARGING" or "ACTIVE")
@@ -527,8 +531,9 @@ local function SetPage(newPage)
         AddCheckbox("Show charge pips", draft.icon.showPips, function(value) draft.icon.showPips = value end, "RECHARGING")
       end
     else
-      AddSlider("Bar width", draft.width, 80, 600, 1, function(value) draft.width = math.floor(value + 0.5) end)
-      AddSlider("Bar height", draft.height, 6, 50, 1, function(value) draft.height = math.floor(value + 0.5) end)
+      local fields = ns.PCMFields.customBars[draft.kind]
+      AddSizeSlider("Bar width", fields.width, draft.width, function(value) draft.width = value end)
+      AddSizeSlider("Bar height", fields.height, draft.height, function(value) draft.height = value end)
       AddDropdown("Orientation", {
         horizontal = "Horizontal",
         vertical = "Vertical",
@@ -557,7 +562,7 @@ local function SetPage(newPage)
       AddCheckbox("Show icon beside bar", draft.showBarIcon, function(value) draft.showBarIcon = value end)
     end
     if draft.kind == "stack" then
-      AddCheckbox("Add stack color threshold", draft.addColorShift, function(value) draft.addColorShift = value end, "ACTIVE")
+      AddCheckbox("Add color shift", draft.addColorShift, function(value) draft.addColorShift = value end, "ACTIVE")
       AddDescription("Creates a starter stack-color threshold. You can edit its stack count and color after creating the tracker.")
     end
   elseif page == 5 then

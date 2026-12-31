@@ -446,14 +446,7 @@ end
 local PRDBarPresentation = {}
 
 function M.ResolveTextFont(config)
-  local flags = config.flags
-  if not flags then
-    flags = select(2, Theme.GetIconTextGlobal())
-  end
-  if flags == "NONE" then
-    flags = ""
-  end
-
+  local flags = Theme.GetOutlineFlags(config, "flags")
   local size = ns.Util.Clamp(config.size, 6, 72)
   return ns.OptionsUtil.FetchFontPath(config.font, config.useGlobalFont), flags, Theme.ResolveFontSize(size, "resourceDisplay")
 end
@@ -1085,7 +1078,7 @@ _PUI_PRD_ApplyNativeTextConfig = function(self, bar, key)
     right.useGlobalFont and "1" or "0",
     appearanceText.font or "",
     appearanceText.size,
-    appearanceText.flags or "",
+    Theme.GetOutlineFlags(appearanceText, "flags"),
     appearanceText.useGlobalFont and "1" or "0",
   }, "|")
 

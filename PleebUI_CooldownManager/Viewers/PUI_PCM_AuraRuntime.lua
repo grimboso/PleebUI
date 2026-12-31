@@ -7,7 +7,6 @@ local Catalog = ns.PCMCatalog
 local PCMRuntime = ns.PCMRuntime
 local AuraLayout = ns.PCMAuraLayout
 local AuraSlotDriver = ns.AuraSlotDriver
-local AuraWidget = ns.AuraWidget
 local IconSettings = ns.PCMIconSettings
 local PCMPresentation = ns.PCMPresentation
 local TotemTracker = ns.TotemTracker

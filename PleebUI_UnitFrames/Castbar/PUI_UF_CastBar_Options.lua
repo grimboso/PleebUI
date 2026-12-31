@@ -7,11 +7,8 @@ local Config = ns.UFConfig
 local PLAYER_CLASS = Config.PLAYER_CLASS
 local UFCB_BlockCombat = Config.BlockCombat
 local CB_RefreshUnit = Config.CB_RefreshUnit
-local UFCB_BuildFixedGroup = Config.BuildFixedGroup
+local UFCB_BuildFixedGroup = ns.OptionsUtil.FixedGroup
 local UFCB_NewBuilder = Config.NewBuilder
-local UFCB_BuildGlobalFontToggle = Config.BuildGlobalFontToggle
-local UFCB_BuildFontSelect = Config.BuildFontSelect
-local UFCB_BuildOutlineSelect = Config.BuildOutlineSelect
 local UFCB_BuildTextureSelect = Config.BuildTextureSelect
 local UFCB_BuildTestModeToggle = Config.BuildTestModeToggle
 
@@ -46,14 +43,6 @@ local function UFCB_BuildEmpowerStageColorArgs(options)
   return args
 end
 
-local CASTBAR_ANCHOR_VALUES = {
-  LEFT = "LEFT",
-  RIGHT = "RIGHT",
-  CENTER = "CENTER",
-  TOP = "TOP",
-  BOTTOM = "BOTTOM",
-}
-
 -- Keeps the nested tables, because the cast bar options and frames hold on to them.
 local function UFCB_RestoreDefaults(settings, defaults)
   for key, value in pairs(settings) do
@@ -72,16 +61,13 @@ local function UFCB_RestoreDefaults(settings, defaults)
 end
 
 -- The options for the cast bar text and for its timer: font, size and position.
-local function UFCB_BuildCastbarTextArgs(options, names)
-  return {
-    useGlobalFont = UFCB_BuildGlobalFontToggle(options, "fontKey", "useGlobalFont", { name = "Use shared font" }),
-    font = UFCB_BuildFontSelect(options, "fontKey", "useGlobalFont", { name = names.font }),
-    outline = UFCB_BuildOutlineSelect(options, "flags", { name = names.outline }),
-    fontSize = options:Range("size", { name = names.size, min = 6, max = 30 }),
-    anchor = options:Select("anchor", { name = names.anchor, values = CASTBAR_ANCHOR_VALUES }),
-    offsetX = options:Range("offX", { name = names.offsetX, min = -80, max = 80 }),
-    offsetY = options:Range("offY", { name = names.offsetY, min = -40, max = 40 }),
-  }
+local function UFCB_BuildCastbarTextArgs(options)
+  local args = options:FontRows({ font = "fontKey", global = "useGlobalFont", outline = "flags" }, {})
+  args.fontSize = options:FontSize("size", {})
+  args.anchor = options:BarAnchor("anchor", {})
+  args.offsetX = options:OffsetX("offX", {})
+  args.offsetY = options:OffsetY("offY", {})
+  return args
 end
 
 local function UFCB_SetOptionOrder(args, keys)
@@ -103,16 +89,16 @@ local function UFCB_BuildInstantCastArgs(options, RefreshSpellcastEvents)
     feature = UFCB_BuildFixedGroup("Enable", 10, {
       showInstantCasts = options:Toggle("showInstantCasts", {
         name = "Enable", desc = "Shows a short GCD bar when your player unit successfully fires an instant spell.",
-        order = 1, default = true, refresh = RefreshSpellcastEvents,
+        order = 1, refresh = RefreshSpellcastEvents,
       }),
     }, 0.5),
     overlay = UFCB_BuildFixedGroup("Overlay settings", 20, {
       showOverlay = options:Toggle("instantCastUseOverlay", {
-        name = "Show overlay", desc = "Add a decorative texture over the timed bar.", order = 5, default = true, disabled = IsOff,
+        name = "Show overlay", desc = "Add a decorative texture over the timed bar.", order = 5, disabled = IsOff,
       }),
       texture = UFCB_BuildTextureSelect(options, "instantCastOverlayTexture", { name = "Texture", order = 6, disabled = IsOverlayOff }),
-      opacity = options:Range("instantCastOverlayAlpha", {
-        name = "Opacity", order = 7, min = 0, max = 1, step = 0.05, disabled = IsOverlayOff,
+      opacity = options:Opacity("instantCastOverlayAlpha", {
+        order = 7, disabled = IsOverlayOff,
       }),
     }, 0.333),
     bar = UFCB_BuildFixedGroup("Bar settings", 30, {
@@ -120,7 +106,7 @@ local function UFCB_BuildInstantCastArgs(options, RefreshSpellcastEvents)
         name = "GCD direction", order = 2, values = { DRAIN = "Drain", FILL = "Fill" }, disabled = IsOff,
       }),
       texture = UFCB_BuildTextureSelect(options, "instantCastTexture", { name = "Texture", order = 3, disabled = IsOff }),
-      opacity = options:Range("instantCastAlpha", { name = "Opacity", order = 4, min = 0.10, max = 1, step = 0.05, disabled = IsOff }),
+      opacity = options:Opacity("instantCastAlpha", { order = 4, min = 0.10, disabled = IsOff }),
     }, 0.5),
   }
 end
@@ -169,44 +155,37 @@ local function UFCB_BuildCastbarArgs(unitKey)
     })
   end
 
-  local spellName = UFCB_BuildCastbarTextArgs(text, {
-    font = "Font type", outline = "Font outline", size = "Name Font Size",
-    anchor = "Spell Name Anchor", offsetX = "Name X offset", offsetY = "Name Y offset",
-  })
+  local spellName = UFCB_BuildCastbarTextArgs(text)
   spellName.showName = text:Toggle("showName", {
-    name = "Show spell name", default = true,
+    name = "Show spell name",
     write = function(settings, value)
       settings.showName = value
       cfg.__puiShowSpellName = value
     end,
   })
-  spellName.fontColor = text:Color("color", { name = "Font color", hasAlpha = false })
+  spellName.fontColor = text:Color("color", { name = "Text color", hasAlpha = false })
   spellName.maxWidth = options:Range("nameMaxWidth", { name = "Max spell name width", min = 40, max = 400 })
   UFCB_SetOptionOrder(spellName, {
     "showName", "useGlobalFont", "font", "outline", "fontColor", "fontSize", "anchor", "offsetX", "offsetY", "maxWidth",
   })
 
-  local castTime = UFCB_BuildCastbarTextArgs(time, {
-    font = "Font", outline = "Outline", size = "Time font size",
-    anchor = "Cast Time anchor", offsetX = "Time X offset", offsetY = "Time Y offset",
-  })
+  local castTime = UFCB_BuildCastbarTextArgs(time)
   castTime.showCast = time:Toggle("showCast", {
-    name = "Show cast time", default = true,
+    name = "Show cast time",
     write = function(settings, value)
       settings.showCast = value
-      cfg.showTimeText = value
       cfg.__puiShowCastTime = value
     end,
   })
   castTime.showRemainingTime = options:Toggle("showRemainingTime", {
-    name = "Show remaining time", desc = "Enable Show cast time to display remaining time.", default = true, disabled = IsTimeHidden,
+    name = "Show remaining time", desc = "Enable Show cast time to display remaining time.", disabled = IsTimeHidden,
   })
   castTime.showTotal = options:Toggle("showTotal", {
-    name = "Show total duration", desc = "Enable Show cast time to display total duration.", default = true, disabled = IsTimeHidden,
+    name = "Show total duration", desc = "Enable Show cast time to display total duration.", disabled = IsTimeHidden,
   })
   castTime.font.desc = function()
     if castTime.font.disabled() then
-      return "Using the global font. Turn off Use shared font to select a font here."
+      return "Using the global font. Turn off Use global font to select a font here."
     end
     return "Font used for the cast time."
   end
@@ -227,11 +206,11 @@ local function UFCB_BuildCastbarArgs(unitKey)
 
   local args = {
     feature = UFCB_BuildFixedGroup("Feature", 0, {
-      enabled = options:Toggle("enabled", { name = "Enable cast bar", order = 1, default = true, refresh = RefreshSpellcastEvents }),
+      enabled = options:Toggle("enabled", { name = "Enable cast bar", order = 1, refresh = RefreshSpellcastEvents }),
       testMode = isPlayer and UFCB_BuildTestModeToggle("uf.castbars", "Test bar (cast + channel)", 21) or nil,
       reset = {
         type = "execute",
-        name = "Reset cast bar to defaults",
+        name = "Reset cast bar settings",
         confirm = true,
         confirmText = "Restore this cast bar to its default settings?",
         desc = "Restore this cast bar's appearance, text, behavior, and position.",
@@ -249,8 +228,8 @@ local function UFCB_BuildCastbarArgs(unitKey)
       },
     }, 0.5),
     size = UFCB_BuildFixedGroup("Size", 1, {
-      width = options:Range("width", { name = "Width (bar + icon)", order = 2, min = 120, max = 400, refresh = RefreshSnap }),
-      height = options:Range("height", { name = "Height", order = 3, min = 8, max = 40, refresh = RefreshSnap }),
+      width = options:Range("width", { field = CastBar.SIZE_FIELDS.width, order = 2, refresh = RefreshSnap }),
+      height = options:Range("height", { field = CastBar.SIZE_FIELDS.height, order = 3, refresh = RefreshSnap }),
     }, 0.5),
     bar = UFCB_BuildFixedGroup("Bar", 2, {
       useCustomColor = options:Toggle("useCustomColor", { name = "Use custom color", order = 1 }),
@@ -263,11 +242,11 @@ local function UFCB_BuildCastbarArgs(unitKey)
       backgroundColor = options:Color("bgColor", { name = "Background color", order = 4 }),
     }, 0.333),
     appearance = UFCB_BuildFixedGroup("Appearance", 3, {
-      showIcon = options:Toggle("showIcon", { name = "Show Spell Icon", order = 6, default = true }),
-      showPingOverlay = options:Toggle("showPingOverlay", { name = "Show Latency (Ping) overlay", order = 7, default = true }),
+      showIcon = options:Toggle("showIcon", { name = "Show spell icon", order = 6 }),
+      showPingOverlay = options:Toggle("showPingOverlay", { name = "Show latency overlay", order = 7, default = true }),
     }, 0.5),
     border = UFCB_BuildFixedGroup("Border", 4, {
-      thickness = options:Range("borderSize", { name = "Thickness", order = 1, min = 0, max = 8 }),
+      thickness = options:BorderSize("borderSize", { order = 1 }),
       color = options:Color("borderColor", { name = "Color", order = 2 }),
     }, 0.5),
     spellName = UFCB_BuildFixedGroup("Spell name", 5, spellName, 0.5),
@@ -283,8 +262,8 @@ local function UFCB_BuildCastbarArgs(unitKey)
         values = { LEFT = "Left of bar", RIGHT = "Right of bar", TOP = "Above bar", BOTTOM = "Below bar" },
         disabled = IsTargetHidden,
       }),
-      offX = TargetRange("offX", "X offset", 2, -200, 200),
-      offY = TargetRange("offY", "Y offset", 3, -200, 200),
+      offX = TargetRange("offX", "Horizontal offset", 2, -200, 200),
+      offY = TargetRange("offY", "Vertical offset", 3, -200, 200),
       maxWidth = TargetRange("maxWidth", "Max target width", 4, 40, 400),
     }, 0.5),
     uninterruptible = UFCB_BuildFixedGroup("Uninterruptible casts", 8, uninterruptible, 0.5),
@@ -296,14 +275,14 @@ local function UFCB_BuildCastbarArgs(unitKey)
 
     uninterruptible.gray = options:Toggle("grayUninterruptible", {
       name = "Gray bar", desc = "Turn the bar gray while the cast can't be interrupted.",
-      order = 1, default = true, width = "relative", relWidth = 0.5,
+      order = 1, width = "relative", relWidth = 0.5,
     })
 
     local important = {
       showGlow = options:Toggle("showImportantGlow", {
         name = "Show glow",
         desc = "Add a glow to casts the game marks as important, such as deadly spells you should interrupt.",
-        order = 1, default = true,
+        order = 1,
       }),
     }
     ns.Glow.AddOptions(important, "importantGlow", 2, {
@@ -328,8 +307,8 @@ local function UFCB_BuildCastbarArgs(unitKey)
   if isPlayer then
     if empowerArgs then
       empowerArgs.overlay = UFCB_BuildFixedGroup("Overlay settings", 10, {
-        showPips = options:Toggle("showEmpowerPips", { name = "Show stage pips", order = 1, default = true }),
-        showHold = options:Toggle("showEmpowerHold", { name = "Show hold area", order = 2, default = true }),
+        showPips = options:Toggle("showEmpowerPips", { name = "Show stage pips", order = 1 }),
+        showHold = options:Toggle("showEmpowerHold", { name = "Show hold area", order = 2 }),
         holdColor = options:Color("empowerHoldColor", {
           name = "Hold area color", desc = "Enable Show empower hold area to choose its color.", order = 3,
           disabled = function() return cfg.showEmpowerHold == false end,
@@ -339,7 +318,7 @@ local function UFCB_BuildCastbarArgs(unitKey)
 
     args.channel = UFCB_BuildFixedGroup("Channels", 11, {
       showClipWarning = options:Toggle("showDisintegrateClipWarning", { name = "Enable Disintegrate clip warning", order = 1 }),
-      showTicks = options:Toggle("showChannelTicks", { name = "Show channel tick markers", order = 2, default = true }),
+      showTicks = options:Toggle("showChannelTicks", { name = "Show channel tick markers", order = 2 }),
       thickness = options:Range("channelTickThickness", {
         name = "Channel tick thickness", desc = "Enable Show channel tick markers to change their thickness.",
         order = 3, min = 1, max = 10,

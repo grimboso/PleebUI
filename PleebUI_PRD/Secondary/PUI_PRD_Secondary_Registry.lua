@@ -190,6 +190,7 @@ local function ResolveResourceConfig(profile, definition, specID)
       font = text.font,
       size = text.size,
       flags = text.flags,
+      flagsUseGlobal = text.flagsUseGlobal,
       useGlobalFont = text.useGlobalFont == true,
     },
     timerText = {
@@ -197,6 +198,7 @@ local function ResolveResourceConfig(profile, definition, specID)
         font = text.font,
         size = sourceBehavior.timerTextSize or 10,
         flags = text.flags,
+        flagsUseGlobal = text.flagsUseGlobal,
         useGlobalFont = text.useGlobalFont == true,
       },
     },

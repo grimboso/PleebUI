@@ -21,14 +21,6 @@ local REFRESH_LAYOUT = Config.REFRESH_LAYOUT
 local REFRESH_VISIBILITY = Config.REFRESH_VISIBILITY
 local REFRESH_TRACKER = Config.REFRESH_TRACKER
 local REFRESH_STACK_ORDER = Config.REFRESH_STACK_ORDER
-local TEXT_ANCHOR_VALUES = {
-  CENTER = "Center",
-  TOP = "Top",
-  BOTTOM = "Bottom",
-  LEFT = "Left",
-  RIGHT = "Right",
-}
-local TEXT_ANCHOR_SORTING = { "CENTER", "TOP", "BOTTOM", "LEFT", "RIGHT" }
 local _PCM_IsAuraTracker = Config.IsAuraTracker
 local _PCM_IsButtonTracker = Config.IsButtonTracker
 local _PCM_AddStateGlowOptions = Config.AddStateGlowOptions
@@ -104,7 +96,7 @@ local function _PCM_BuildCustomBarBuffGlowGroup(GetCfg, RebuildRuntime, RefreshS
       end,
     }),
     activeAlpha = options:Range("activeAlpha", {
-      name = "Active alpha",
+      name = "Active aura opacity",
       order = 2,
       min = 0,
       max = 100,
@@ -273,12 +265,13 @@ end
 
 -- Settings shared by every custom bar. tracker describes the bar:
 --   Get, Rebuild, RefreshBar(flags), RefreshNode, RefreshStyle(cfg), Delete
---   kind, spellList, deleteText, widthMin, heightMin, heightMax
+--   kind, spellList, deleteText
 --   modeKey: saved key for the fill or drain choice
 --   verticalIconAnchor: icon position a bar gets when it is made vertical
 --   IsIconOff(cfg): true when the bar has no icon beside it
 local function _PCM_BuildCustomBarGroups(tracker)
   local InlineGroup = OptionsUtil.InlineGroup
+  local fields = ns.PCMFields.customBars[tracker.kind]
   local options = OptionsUtil.NewBuilder({
     Get = tracker.Get,
     Changed = function(refresh)
@@ -296,7 +289,6 @@ local function _PCM_BuildCustomBarGroups(tracker)
       enabled = options:Toggle("enabled", {
         name = "Enable tracker",
         order = 1,
-        default = true,
         refresh = REFRESH_TRACKER,
       }),
       deleteBar = {
@@ -334,17 +326,13 @@ local function _PCM_BuildCustomBarGroups(tracker)
     visibilityRules = _PCM_BuildVisibilityRulesGroup(tracker.Get, 25),
     barLayout = InlineGroup("Bar Size & Layout", 30, {
       width = options:Range("width", {
-        name = "Total width",
+        field = fields.width,
         order = 30,
-        min = tracker.widthMin,
-        max = 600,
         refresh = REFRESH_LAYOUT,
       }),
       height = options:Range("height", {
-        name = "Bar height",
+        field = fields.height,
         order = 31,
-        min = tracker.heightMin,
-        max = tracker.heightMax,
         refresh = REFRESH_LAYOUT,
       }),
       orientation = options:Select("orientation", {
@@ -398,14 +386,9 @@ local function _PCM_BuildCustomBarGroups(tracker)
 
   if tracker.kind ~= "stack" then
     local fontArgs = groups.fontSettings.args
-    fontArgs.textAnchor = options:Select("textAnchor", {
-      name = "Text position",
-      order = 81,
-      values = TEXT_ANCHOR_VALUES,
-      sorting = TEXT_ANCHOR_SORTING,
-    })
-    fontArgs.textOffsetX = options:Range("textOffsetX", { name = "Text offset X", order = 82, min = -200, max = 200 })
-    fontArgs.textOffsetY = options:Range("textOffsetY", { name = "Text offset Y", order = 83, min = -200, max = 200 })
+    fontArgs.textAnchor = options:BarAnchor("textAnchor", { order = 81 })
+    fontArgs.textOffsetX = options:OffsetX("textOffsetX", { order = 82 })
+    fontArgs.textOffsetY = options:OffsetY("textOffsetY", { order = 83 })
   end
 
   return groups, options
@@ -444,10 +427,10 @@ local function _PCM_BuildCooldownBarGroups(tracker)
   groups.whenReady, groups.whenCooldown = _PCM_BuildCustomBarStateGroups(tracker.Get, tracker.Rebuild, tracker.kind == "charge")
 
   local fontArgs = groups.fontSettings.args
-  fontArgs.fontSize = options:Range("fontSize", { name = "Font size", order = 60, min = 8, max = 28 })
+  fontArgs.fontSize = options:FontSize("fontSize", { order = 60 })
   fontArgs.font = options:Font("font", { name = "Timer font", order = 61 })
-  fontArgs.fontOutline = options:ThemeOutline("fontOutline", { name = "Font outline", order = 62 })
-  fontArgs.fontColor = options:Color("fontColor", { name = "Font color", order = 63 })
+  fontArgs.fontOutline = options:GlobalOutline("fontOutline", { order = 62 })
+  fontArgs.fontColor = options:Color("fontColor", { name = "Text color", order = 63 })
 
   return groups, options
 end
@@ -457,20 +440,17 @@ local function _PCM_BuildSpellBarLeafArgs(id)
     kind = "cooldown",
     spellList = "cooldown",
     deleteText = "Delete this cooldown tracker?",
-    widthMin = 80,
-    heightMin = 6,
-    heightMax = 40,
     modeKey = "direction",
     verticalIconAnchor = "top",
     IsIconOff = _PCM_IsIconBesideBarOff,
     Get = function() return _PCM_GetSpellBarById(id) end,
-    Rebuild = function() Cooldowns:SpellBars_Rebuild() end,
+    Rebuild = function() ns.PCMCustomBars.CooldownBars:Rebuild() end,
     RefreshBar = function(flags)
-      Cooldowns:SpellBars_RefreshBar(id, flags)
+      ns.PCMCustomBars.CooldownBars:RefreshBar(id, flags)
       ns.FrameUtil.RefreshSmartSnapState("PCM_SpellBar_" .. tostring(id))
     end,
     RefreshNode = function()
-      Cooldowns:SpellBars_Rebuild()
+      ns.PCMCustomBars.CooldownBars:Rebuild()
       _PCM_RefreshCustomTrackerOptions("spell:" .. tostring(id))
     end,
     RefreshStyle = function(cfg)
@@ -478,7 +458,7 @@ local function _PCM_BuildSpellBarLeafArgs(id)
     end,
     Delete = function()
       Cooldowns:Enable()
-      Cooldowns:SpellBars_DeleteBar(id)
+      ns.PCMCustomBars.CooldownBars:DeleteBar(id)
     end,
   })
 
@@ -488,17 +468,10 @@ local function _PCM_BuildSpellBarLeafArgs(id)
     order = 42,
     default = { 0.12, 0.12, 0.12, 0.955 },
   })
-  designArgs.borderSize = options:Range("borderSize", {
-    name = "Border thickness",
-    order = 43,
-    default = 2,
-    min = 0,
-    max = 6,
-  })
+  designArgs.borderSize = options:BorderSize("borderSize", { order = 43 })
   designArgs.backgroundColor = options:Color("backgroundColor", {
     name = "Background color",
     order = 44,
-    default = { 0.12, 0.12, 0.12, 0.955 },
   })
 
   return groups
@@ -534,20 +507,17 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     kind = "charge",
     spellList = "cooldown",
     deleteText = "Delete this charge cooldown tracker?",
-    widthMin = 80,
-    heightMin = 6,
-    heightMax = 40,
     modeKey = "durationBarFillMode",
     verticalIconAnchor = "bottom",
     IsIconOff = _PCM_IsIconBesideBarOff,
     Get = function() return _PCM_GetChargeCooldownBarById(id) end,
-    Rebuild = function() Cooldowns:CooldownStackBars_Rebuild() end,
+    Rebuild = function() ns.PCMCustomBars.ChargeBars:Rebuild() end,
     RefreshBar = function(flags)
-      Cooldowns:CooldownStackBars_RefreshBar(id, flags)
+      ns.PCMCustomBars.ChargeBars:RefreshBar(id, flags)
       ns.FrameUtil.RefreshSmartSnapState("PCMChargeCooldownBar:" .. tostring(id))
     end,
     RefreshNode = function()
-      Cooldowns:CooldownStackBars_Rebuild()
+      ns.PCMCustomBars.ChargeBars:Rebuild()
       _PCM_RefreshCustomTrackerOptions("chargeSpell:" .. tostring(id))
     end,
     RefreshStyle = function(cfg)
@@ -555,7 +525,7 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
     end,
     Delete = function()
       Cooldowns:Enable()
-      Cooldowns:CooldownStackBars_DeleteBar(id)
+      ns.PCMCustomBars.ChargeBars:DeleteBar(id)
     end,
   })
 
@@ -564,34 +534,10 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
   end
   groups.chargeText = OptionsUtil.InlineGroup("Charge Count", 61, {
     showChargeText = options:Toggle("showChargeText", { name = "Show charge count", order = 1 }),
-    chargeTextSize = options:Range("chargeTextSize", {
-      name = "Font size",
-      order = 2,
-      min = 8,
-      max = 28,
-      disabled = IsChargeTextOff,
-    }),
-    chargeTextAnchor = options:Select("chargeTextAnchor", {
-      name = "Text position",
-      order = 3,
-      values = TEXT_ANCHOR_VALUES,
-      sorting = TEXT_ANCHOR_SORTING,
-      disabled = IsChargeTextOff,
-    }),
-    chargeTextOffsetX = options:Range("chargeTextOffsetX", {
-      name = "Text offset X",
-      order = 4,
-      min = -200,
-      max = 200,
-      disabled = IsChargeTextOff,
-    }),
-    chargeTextOffsetY = options:Range("chargeTextOffsetY", {
-      name = "Text offset Y",
-      order = 5,
-      min = -200,
-      max = 200,
-      disabled = IsChargeTextOff,
-    }),
+    chargeTextSize = options:FontSize("chargeTextSize", { order = 2, disabled = IsChargeTextOff }),
+    chargeTextAnchor = options:BarAnchor("chargeTextAnchor", { order = 3, disabled = IsChargeTextOff }),
+    chargeTextOffsetX = options:OffsetX("chargeTextOffsetX", { order = 4, disabled = IsChargeTextOff }),
+    chargeTextOffsetY = options:OffsetY("chargeTextOffsetY", { order = 5, disabled = IsChargeTextOff }),
   }, options:Condition(_PCM_IsButtonTracker))
 
   local function HasNoSlotBorder(cfg)
@@ -601,10 +547,8 @@ local function _PCM_BuildChargeCooldownBarLeafArgs(id)
   local designArgs = groups.barDesign.args
   designArgs.showSlotBorder = options:Toggle("showSlotBorder", { name = "Show slot borders", order = 43 })
   designArgs.slotBorderThickness = options:Range("slotBorderThickness", {
-    name = "Slot border thickness",
+    field = ns.PCMFields.customBars.charge.borderSize,
     order = 44,
-    min = 0,
-    max = 5,
     disabled = HasNoSlotBorder,
   })
   designArgs.slotBorderColor = options:Color("slotBorderColor", {
@@ -759,7 +703,7 @@ local function _PCM_BuildStackColorThresholdArgs(id, cfg)
   local args = {
     add = {
       type = "execute",
-      name = "Add stack color shift",
+      name = "Add color shift",
       order = #thresholds + 1,
       disabled = #thresholds >= 30,
       func = function()
@@ -789,9 +733,6 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     kind = cfg.kind,
     spellList = "aura",
     deleteText = "Delete this aura tracker?",
-    widthMin = 50,
-    heightMin = 5,
-    heightMax = 80,
     modeKey = isDuration and "durationBarFillMode" or nil,
     Get = function() return _PCM_GetBuffBarById(id) end,
     Rebuild = _PCM_RebuildBuffBarsRuntime,
@@ -850,7 +791,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
   })
 
   local designArgs = groups.barDesign.args
-  designArgs.borderSize = options:Range("borderSize", { name = "Border size", order = 50, min = 0, max = 12 })
+  designArgs.borderSize = options:BorderSize("borderSize", { order = 50 })
   designArgs.borderColor = options:Color("borderColor", {
     name = "Border color",
     order = 51,
@@ -864,7 +805,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
 
   local fontArgs = groups.fontSettings.args
   fontArgs.font = options:Font(isDuration and "durationFont" or "font", { name = "Font", order = 63 })
-  fontArgs.outline = options:ThemeOutline(isDuration and "durationOutline" or "outline", { name = "Font outline", order = 64 })
+  fontArgs.outline = options:GlobalOutline(isDuration and "durationOutline" or "outline", { order = 64 })
 
   local durationArgs = {
     durationGap = options:Range("durationGap", {
@@ -894,11 +835,9 @@ local function _PCM_BuildBuffBarLeafArgs(id)
       hidden = IsDurationIconHidden,
       read = function(settings) return settings.durationIconSize or settings.height end,
     }),
-    durationIconBorderSize = options:Range("durationIconBorderSize", {
-      name = "Icon border size",
+    durationIconBorderSize = options:BorderSize("durationIconBorderSize", {
+      name = "Icon border thickness",
       order = 77,
-      min = 0,
-      max = 12,
       hidden = IsDurationIconHidden,
     }),
     durationIconBorderColor = options:Color("durationIconBorderColor", {
@@ -931,12 +870,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
       read = function(settings) return not settings.durationHideIconFrame end,
       write = function(settings, value) settings.durationHideIconFrame = not value end,
     })
-    durationArgs.durationCountFontSize = options:Range("durationCountFontSize", {
-      name = "Font size",
-      order = 80,
-      min = 0,
-      max = 32,
-    })
+    durationArgs.durationCountFontSize = options:FontSize("durationCountFontSize", { order = 80, min = 0 })
     return groups
   end
 
@@ -946,7 +880,7 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     order = 10.9,
   })
   generalArgs.maxStacks = options:Range("maxStacks", {
-    name = "Max stacks (segments)",
+    name = "Maximum stacks",
     order = 11,
     min = 1,
     max = 30,
@@ -968,9 +902,10 @@ local function _PCM_BuildBuffBarLeafArgs(id)
       settings.useClassColor = false
     end,
   })
-  fontArgs.fontSize = options:Range("fontSize", { name = "Font size", order = 60, min = 0, max = 32 })
-  fontArgs.fontOffsetX = options:Range("fontOffsetX", { name = "Text offset X", order = 61, min = -50, max = 50 })
-  fontArgs.fontOffsetY = options:Range("fontOffsetY", { name = "Text offset Y", order = 62, min = -50, max = 50 })
+  -- A size of 0 hides the text.
+  fontArgs.fontSize = options:FontSize("fontSize", { order = 60, min = 0 })
+  fontArgs.fontOffsetX = options:OffsetX("fontOffsetX", { order = 61 })
+  fontArgs.fontOffsetY = options:OffsetY("fontOffsetY", { order = 62 })
   durationArgs.showDuration = options:Toggle("showDuration", { name = "Enable indicator", order = 70 })
   durationArgs.durationAnchor = options:Select("durationAnchor", {
     name = "Indicator position",
@@ -992,15 +927,8 @@ local function _PCM_BuildBuffBarLeafArgs(id)
     hidden = IsDurationBarHidden,
   })
   durationArgs.durationFont = options:Font("durationFont", { name = "Font", order = 80, hidden = IsDurationOff })
-  durationArgs.durationCountFontSize = options:Range("durationCountFontSize", {
-    name = "Font size",
-    order = 81,
-    min = 0,
-    max = 32,
-    hidden = IsDurationOff,
-  })
-  durationArgs.durationOutline = options:ThemeOutline("durationOutline", {
-    name = "Font outline",
+  durationArgs.durationCountFontSize = options:FontSize("durationCountFontSize", { order = 81, min = 0, hidden = IsDurationOff })
+  durationArgs.durationOutline = options:GlobalOutline("durationOutline", {
     order = 82,
     hidden = IsDurationOff,
   })

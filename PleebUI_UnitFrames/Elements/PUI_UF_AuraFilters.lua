@@ -3,7 +3,6 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 local AuraFilters = {}
 ns.UFAuraFilters = AuraFilters
 
-local C_CVar = _G.C_CVar
 local UnitClassBase = _G.UnitClassBase
 local math_floor = _G.math.floor
 local math_huge = _G.math.huge

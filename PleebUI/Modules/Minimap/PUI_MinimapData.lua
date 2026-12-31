@@ -3,7 +3,7 @@
 -- 1) PleebUI minimap icon (LDB + LibDBIcon)
 -- 2) PUIBucket under minimap that captures and lays out addon minimap buttons
 
-local ADDON_NAME, ns = ...
+local _, ns = ...
 local Addon = ns.Addon
 local Theme = ns.Theme
 

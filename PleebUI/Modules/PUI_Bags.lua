@@ -117,23 +117,10 @@ local function SkinSearchAndSort()
 end
 
 local function CreateItemBorder(button)
-  local border = {}
-
-  border.top = button:CreateTexture(nil, "OVERLAY", nil, 7)
-  border.top:SetTexture(WHITE8)
-  border.top:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
-  border.top:SetPoint("TOPRIGHT", button, "TOPRIGHT", 0, 0)
-
-  border.bottom = button:CreateTexture(nil, "OVERLAY", nil, 7)
-  border.bottom:SetTexture(WHITE8)
-  border.bottom:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
-  border.bottom:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
-
-  border.left = button:CreateTexture(nil, "OVERLAY", nil, 7)
-  border.left:SetTexture(WHITE8)
-
-  border.right = button:CreateTexture(nil, "OVERLAY", nil, 7)
-  border.right:SetTexture(WHITE8)
+  local border = Pixel.CreateEdges(button, "OVERLAY", 7)
+  for _, texture in pairs(border) do
+    texture:SetTexture(WHITE8)
+  end
 
   itemBorders[button] = border
   return border
@@ -144,18 +131,7 @@ local function RefreshItemButtonTheme(button)
   local border = itemBorders[button] or CreateItemBorder(button)
   local edge = Pixel.GetOnePixel()
 
-  border.top:SetHeight(edge)
-  border.bottom:SetHeight(edge)
-
-  border.left:ClearAllPoints()
-  border.left:SetPoint("TOPLEFT", button, "TOPLEFT", 0, -edge)
-  border.left:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, edge)
-  border.left:SetWidth(edge)
-
-  border.right:ClearAllPoints()
-  border.right:SetPoint("TOPRIGHT", button, "TOPRIGHT", 0, -edge)
-  border.right:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, edge)
-  border.right:SetWidth(edge)
+  Pixel.LayoutEdges(border, button, edge, 0, edge)
 
   for _, texture in pairs(border) do
     texture:SetVertexColor(colors.border[1], colors.border[2], colors.border[3], colors.border[4])

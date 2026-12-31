@@ -185,13 +185,10 @@ local function GetDetailedOptionsRoute(context)
   return "general"
 end
 
-local function AddSlider(controls, label, minimum, maximum, step, get, set, commitOnRelease)
+local function AddSlider(controls, field, get, set, commitOnRelease)
   controls[#controls + 1] = {
     type = "slider",
-    label = label,
-    min = minimum,
-    max = maximum,
-    step = step,
+    field = field,
     get = get,
     set = set,
     commitOnRelease = commitOnRelease == true,
@@ -210,15 +207,11 @@ end
 local function AddFrameSizeControls(controls, context)
   local geometry = context.geometry
   local isPlayer = context.family == "single" and context.visualKey == "player"
-  local minWidth = isPlayer and 120 or 30
-  local maxWidth = isPlayer and 600 or (context.family == "raid" and 300 or 500)
+  local widthKey = isPlayer and "playerWidth" or context.family == "raid" and "raidWidth" or "width"
 
   AddSlider(
     controls,
-    "Frame width",
-    minWidth,
-    maxWidth,
-    1,
+    UF.SIZE_FIELDS[widthKey],
     function()
       return geometry.width
     end,
@@ -231,10 +224,7 @@ local function AddFrameSizeControls(controls, context)
 
   AddSlider(
     controls,
-    "Frame height",
-    10,
-    150,
-    1,
+    UF.SIZE_FIELDS.height,
     function()
       return geometry.height
     end,
@@ -291,10 +281,7 @@ local function AddPowerHeightControl(controls, context)
 
   AddSlider(
     controls,
-    "Power height",
-    0,
-    30,
-    1,
+    UF.SIZE_FIELDS.powerHeight,
     function()
       return geometry.powerHeight
     end,

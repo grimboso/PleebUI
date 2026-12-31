@@ -26,7 +26,7 @@ local EDIT_MODE_PREVIEW_ALPHA = 0.5
 local CopyColor = ns.Util.CopyColor
 local CopyValue = ns.Util.CopyValue
 local UnpackColor = ns.Util.UnpackColor
-local Clamp = ns.Util.Clamp
+local FIELDS = ns.PCMFields
 local SpellSetsMatch = ns.PCMPresentation.SpellSetsMatch
 
 local function ApplyTextAnchor(fontString, parent, point, x, y)
@@ -201,10 +201,7 @@ BuildQuickSettings = function(record, moverFrame)
 
   controls[#controls + 1] = {
     type = "slider",
-    label = "Button size",
-    min = 20,
-    max = 96,
-    step = 1,
+    field = FIELDS.customIconSize,
     commitOnRelease = true,
     get = function() return icon.size end,
     set = function(value)
@@ -248,10 +245,8 @@ BuildQuickSettings = function(record, moverFrame)
   if icon.combatOnly == true then
     controls[#controls + 1] = {
       type = "slider",
+      field = FIELDS.customIconOpacity,
       label = "Out-of-combat opacity",
-      min = 0,
-      max = 100,
-      step = 1,
       get = function() return icon.outOfCombatAlpha end,
       set = function(value)
         icon.outOfCombatAlpha = Round(value)
@@ -263,10 +258,8 @@ BuildQuickSettings = function(record, moverFrame)
   if icon.visibility ~= "ACTIVE" then
     controls[#controls + 1] = {
       type = "slider",
+      field = FIELDS.customIconOpacity,
       label = chargeKind and "Full-charge opacity" or "Ready opacity",
-      min = 0,
-      max = 100,
-      step = 1,
       get = function() return icon.readyAlpha end,
       set = function(value)
         icon.readyAlpha = Round(value)
@@ -287,10 +280,8 @@ BuildQuickSettings = function(record, moverFrame)
   if icon.visibility ~= "INACTIVE" then
     controls[#controls + 1] = {
       type = "slider",
+      field = FIELDS.customIconOpacity,
       label = chargeKind and "Recharging opacity" or "Cooldown opacity",
-      min = 0,
-      max = 100,
-      step = 1,
       get = function() return icon.onCooldownAlpha end,
       set = function(value)
         icon.onCooldownAlpha = Round(value)
@@ -359,10 +350,7 @@ BuildQuickSettings = function(record, moverFrame)
 
   controls[#controls + 1] = {
     type = "slider",
-    label = "Border size",
-    min = 0,
-    max = 8,
-    step = 1,
+    field = ns.OptionsUtil.BORDER_SIZE,
     get = function() return icon.borderSize end,
     set = function(value)
       icon.borderSize = Round(value)
@@ -372,10 +360,8 @@ BuildQuickSettings = function(record, moverFrame)
 
   controls[#controls + 1] = {
     type = "slider",
+    field = ns.OptionsUtil.FONT_SIZE,
     label = "Countdown font size",
-    min = 8,
-    max = 28,
-    step = 1,
     get = function() return icon.fontSize end,
     set = function(value)
       icon.fontSize = Round(value)
@@ -385,7 +371,7 @@ BuildQuickSettings = function(record, moverFrame)
 
   controls[#controls + 1] = {
     type = "toggle",
-    label = "Show tooltip",
+    label = "Show tooltips",
     get = function() return icon.showTooltip == true end,
     set = function(value)
       icon.showTooltip = value == true
@@ -462,7 +448,7 @@ local function RegisterMover(record)
           return
         end
 
-        local size = Clamp(Round(getSizeState(sourceEntry.frame, sourceEntry.key).size), 20, 96)
+        local size = ns.Util.ClampField(Round(getSizeState(sourceEntry.frame, sourceEntry.key).size), FIELDS.customIconSize)
         if record.icon.size == size then
           return
         end
@@ -653,6 +639,15 @@ local function ConfigureRefreshGlow(button, parts, icon, enabled)
   )
 end
 
+local function ConfigureActiveAuraGlow(record, button, parts, style, color, design, initializing)
+  local size, thickness = record.icon.size, record.cfg.buffGlowThickness
+  if initializing == true then
+    parts.activeAuraGlow = Glow.Create(button, size, size, style, color, design, thickness)
+  elseif parts.activeAuraGlow then
+    Glow.Configure(parts.activeAuraGlow, size, size, style, color, design, thickness)
+  end
+end
+
 local function ConfigureActiveAuraParts(record, button, parts, initializing)
   local icon = record.icon
   AuraWidget.BindApplicationDurationButton(button, parts)
@@ -665,27 +660,7 @@ local function ConfigureActiveAuraParts(record, button, parts, initializing)
   local glowStyle = icon.activeAuraEnabled == true and icon.activeAuraGlowStyle or "NONE"
   local glowDesign = icon.activeAuraGlowDesign
   local glowColor = CopyColor(icon.activeAuraGlowColor)
-  if initializing == true then
-    parts.activeAuraGlow = Glow.Create(
-      button,
-      icon.size,
-      icon.size,
-      glowStyle,
-      glowColor,
-      glowDesign,
-      record.cfg.buffGlowThickness
-    )
-  elseif parts.activeAuraGlow then
-    Glow.Configure(
-      parts.activeAuraGlow,
-      icon.size,
-      icon.size,
-      glowStyle,
-      glowColor,
-      glowDesign,
-      record.cfg.buffGlowThickness
-    )
-  end
+  ConfigureActiveAuraGlow(record, button, parts, glowStyle, glowColor, glowDesign, initializing)
 
   ConfigureRefreshGlow(button, parts, icon, icon.activeAuraEnabled == true)
 
@@ -1081,27 +1056,7 @@ local function ConfigureAuraParts(record, button, parts, initializing)
     glowStyle, glowDesign = ResolveCueGlow(record)
     glowColor = CopyColor(record.cfg.buffGlowColor)
   end
-  if initializing == true then
-    parts.activeAuraGlow = Glow.Create(
-      button,
-      icon.size,
-      icon.size,
-      glowStyle,
-      glowColor,
-      glowDesign,
-      record.cfg.buffGlowThickness
-    )
-  elseif parts.activeAuraGlow then
-    Glow.Configure(
-      parts.activeAuraGlow,
-      icon.size,
-      icon.size,
-      glowStyle,
-      glowColor,
-      glowDesign,
-      record.cfg.buffGlowThickness
-    )
-  end
+  ConfigureActiveAuraGlow(record, button, parts, glowStyle, glowColor, glowDesign, initializing)
 
   ConfigureRefreshGlow(button, parts, icon, true)
 

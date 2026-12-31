@@ -2,7 +2,7 @@
 -- Purpose: Central UnitFrames defaults for profile, single units, grouped frames, auras, range, text, and media.
 
 
-local ADDON_NAME, ns = ...
+local _, ns = ...
 
 ns.UFDefaults = ns.UFDefaults or {}
 
@@ -108,7 +108,6 @@ UFDefaults.Profile = {
     spacing = 2,
     maxIcons = 8,
     maxDuration = 300,
-    useBlocklist = true,
 
     isAuraRaidInCombatPlayer = false,
     isAuraRaidPlayerDispellable = false,
@@ -631,23 +630,7 @@ function UFDefaults.GetPartyDefaults()
       showDebuffs = true,
       hidePermanentBuffs = true,
       hidePermanentDebuffs = false,
-      buffHideRaidBuff = false,
       debuffHideSated = true,
-
-      buffIsAuraRaid = false,
-      buffIsAuraRaidPlayer = false,
-      buffIsAuraRaidInCombat = false,
-      buffIsAuraRaidInCombatPlayer = true,
-      buffIsAuraCrowdControl = false,
-      buffIsAuraCrowdControlPlayer = false,
-      buffIsAuraPermanent = false,
-      buffIsAuraPermanentPlayer = false,
-
-      debuffIsAuraRaidPlayerDispellable = false,
-      debuffIsAuraRaid = false,
-      debuffIsAuraRaidInCombat = false,
-      debuffIsAuraCrowdControl = false,
-      debuffIsAuraPermanent = false,
 
       iconSize = 16,
       buffIconSize = 16,
@@ -858,23 +841,7 @@ function UFDefaults.GetRaidDefaults()
       showDebuffs = true,
       hidePermanentBuffs = true,
       hidePermanentDebuffs = false,
-      buffHideRaidBuff = false,
       debuffHideSated = true,
-
-      buffIsAuraRaid = false,
-      buffIsAuraRaidPlayer = false,
-      buffIsAuraRaidInCombat = false,
-      buffIsAuraRaidInCombatPlayer = true,
-      buffIsAuraCrowdControl = false,
-      buffIsAuraCrowdControlPlayer = false,
-      buffIsAuraPermanent = false,
-      buffIsAuraPermanentPlayer = false,
-
-      debuffIsAuraRaidPlayerDispellable = false,
-      debuffIsAuraRaid = false,
-      debuffIsAuraRaidInCombat = false,
-      debuffIsAuraCrowdControl = false,
-      debuffIsAuraPermanent = false,
 
       iconSize = 20,
       buffIconSize = 20,

@@ -102,7 +102,7 @@ local function PCMPreview_GetCustomEntries()
       and Cooldowns.GetTrackedSpellIDForCurrentSpec(config)
       or nil
 
-    if spellID and Cooldowns.IsSpellBarLoaded(config) then
+    if spellID and ns.PCMCustomBars.CooldownBars.IsLoaded(config) then
       local texture = PCMPreview_GetSafeSpellTexture(spellID)
 
       if texture then
@@ -128,7 +128,7 @@ local function PCMPreview_GetCustomEntries()
       and Cooldowns.GetTrackedSpellIDForCurrentSpec(config)
       or nil
 
-    if spellID and Cooldowns.IsChargeCooldownBarLoaded(config) then
+    if spellID and ns.PCMCustomBars.ChargeBars.IsLoaded(config) then
       local texture = PCMPreview_GetSafeSpellTexture(spellID)
 
       if texture then
@@ -539,7 +539,7 @@ local function PCMPreview_ConfigureChargeSlots(bar, config, spellID, zoom, textu
     font = {
       font = config.font,
       size = config.fontSize * zoom,
-      flags = config.fontOutline,
+      flags = Theme.GetOutlineFlags(config, "fontOutline"),
       color = config.fontColor,
     },
     visible = true,
@@ -621,7 +621,7 @@ local function PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
       {
         font = config.durationFont,
         size = config.durationCountFontSize,
-        flags = config.durationOutline,
+        flags = Theme.GetOutlineFlags(config, "durationOutline"),
         color = { 1, 1, 1, 1 },
       },
       "tiny",
@@ -654,7 +654,7 @@ local function PCMPreview_ConfigureDurationVisuals(bar, config, entry, zoom)
       {
         font = config.durationFont,
         size = config.durationCountFontSize,
-        flags = config.durationOutline,
+        flags = Theme.GetOutlineFlags(config, "durationOutline"),
         color = { 1, 1, 1, 1 },
       },
       "tiny",
@@ -703,6 +703,8 @@ local function PCMPreview_ConfigureCustomBar(
   local borderSize = config.borderSize or 0
   local previewWidth = config.width * zoom
   local previewHeight = config.height * zoom
+  local isBuffBar = entry.kind == "stack" or entry.kind == "duration"
+  local outline = Theme.GetOutlineFlags(config, isBuffBar and "outline" or "fontOutline")
 
   local textureKey = entry.kind == "stack" and config.stackTexture
     or entry.kind == "duration" and config.durationTexture
@@ -726,13 +728,13 @@ local function PCMPreview_ConfigureCustomBar(
     font = {
       font = config.font,
       size = config.fontSize * zoom,
-      flags = config.fontOutline or config.outline,
+      flags = outline,
       color = config.fontColor,
     },
     labelFont = {
       font = config.font,
       size = config.fontSize * zoom,
-      flags = config.fontOutline or config.outline,
+      flags = outline,
       color = config.fontColor,
     },
     visible = true,
@@ -753,17 +755,16 @@ local function PCMPreview_ConfigureCustomBar(
   local valueFont = {
     font = config.font,
     size = config.fontSize,
-    flags = config.fontOutline or config.outline,
+    flags = outline,
     color = config.fontColor,
   }
 
   if entry.kind == "stack" then
-    valueFont.flags = config.outline
     valueFont.color = { 1, 1, 1, 1 }
   elseif entry.kind == "duration" then
     valueFont.font = config.durationFont
     valueFont.size = config.durationCountFontSize
-    valueFont.flags = config.durationOutline
+    valueFont.flags = Theme.GetOutlineFlags(config, "durationOutline")
     valueFont.color = { 1, 1, 1, 1 }
   end
 

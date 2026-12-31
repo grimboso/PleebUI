@@ -556,18 +556,10 @@ local PUI_COLUMN_WIDTH_OPTION_TYPES = {
   keybinding = true,
 }
 
-local PUI_COLUMN_WIDTH_OWNED = setmetatable({}, { __mode = "k" })
+-- Options whose width follows the column setting. The value is the row share the page arranged, or false.
+local PUI_COLUMN_WIDTH_SHARES = setmetatable({}, { __mode = "k" })
 
-local function _PUI_GetOptionsColumnRelWidth()
-  local frame = Addon._OptionsWindow
-  local content = frame and frame.__puiContentShell
-  local availableWidth = content and content:GetWidth()
-
-  return 1 / ns.Theme.GetOptionsWidgetColumns(availableWidth)
-end
-_PUI_GetOptionsColumnRelWidth = PUI_OptionsProfiler:Def("_PUI_GetOptionsColumnRelWidth", _PUI_GetOptionsColumnRelWidth)
-
-local function _PUI_ApplyColumnWidthMetadata(option, relWidth, seen, inheritedInline)
+local function _PUI_ApplyColumnWidthMetadata(option, seen, inheritedInline)
   if type(option) ~= "table" then
     return
   end
@@ -578,15 +570,15 @@ local function _PUI_ApplyColumnWidthMetadata(option, relWidth, seen, inheritedIn
   end
   seen[option] = true
 
-  local optionArg = option.type == "group" and option.arg or nil
-  local widgetColumns = type(optionArg) == "table" and tonumber(optionArg.puiWidgetColumns) or nil
-  local childRelWidth = widgetColumns and widgetColumns > 0 and (1 / widgetColumns) or relWidth
-
-  if option.hidden ~= true and PUI_COLUMN_WIDTH_OPTION_TYPES[option.type] == true then
-    if option.width == nil or option.width == "normal" or PUI_COLUMN_WIDTH_OWNED[option] == true then
+  if option.hidden ~= true and PUI_COLUMN_WIDTH_OPTION_TYPES[option.type] == true
+    and PUI_COLUMN_WIDTH_SHARES[option] == nil
+  then
+    if option.width == nil or option.width == "normal" then
       option.width = "relative"
-      option.relWidth = relWidth
-      PUI_COLUMN_WIDTH_OWNED[option] = true
+      option.relWidth = 1
+      PUI_COLUMN_WIDTH_SHARES[option] = false
+    elseif option.width == "relative" and type(option.relWidth) == "number" and option.relWidth < 1 then
+      PUI_COLUMN_WIDTH_SHARES[option] = option.relWidth
     end
   end
 
@@ -595,12 +587,43 @@ local function _PUI_ApplyColumnWidthMetadata(option, relWidth, seen, inheritedIn
     local inline = inheritedInline or _PUI_IsInlineOptionsGroup(option)
     for _, child in pairs(args) do
       if inline or child.type ~= "group" or _PUI_IsInlineOptionsGroup(child) then
-        _PUI_ApplyColumnWidthMetadata(child, childRelWidth, seen, inline)
+        _PUI_ApplyColumnWidthMetadata(child, seen, inline)
       end
     end
   end
 end
 _PUI_ApplyColumnWidthMetadata = PUI_OptionsProfiler:Def("_PUI_ApplyColumnWidthMetadata", _PUI_ApplyColumnWidthMetadata)
+
+local columnFitRefreshQueued = false
+
+-- The column setting names how many columns fit on its page, which is only known once the page is laid out.
+local function _PUI_UpdateColumnFit(columns)
+  if State.fittingColumns == columns then return end
+  State.fittingColumns = columns
+  if columnFitRefreshQueued then return end
+  columnFitRefreshQueued = true
+  C_Timer.After(0, PUI_OptionsProfiler:DefCallback("_PUI_UpdateColumnFit > C_Timer.After", function()
+    columnFitRefreshQueued = false
+    ns.OptionsLifecycle.RefreshModel()
+  end))
+end
+_PUI_UpdateColumnFit = PUI_OptionsProfiler:Def("_PUI_UpdateColumnFit", _PUI_UpdateColumnFit)
+
+-- Runs before each layout, when the container knows how much room its rows really have.
+function OptionsUI.ApplyColumnWidths(container)
+  local availableWidth = container.content.width or container.content:GetWidth()
+  for _, child in ipairs(container.children) do
+    local option = child:GetUserData("option")
+    local arrangedShare = option and PUI_COLUMN_WIDTH_SHARES[option]
+    if arrangedShare ~= nil and child.width == "relative" then
+      child.relWidth = ns.Theme.GetOptionsRowShare(availableWidth, arrangedShare)
+      if availableWidth > 0 and type(option.arg) == "table" and option.arg.puiShowsColumnFit then
+        _PUI_UpdateColumnFit(ns.Theme.GetFittingOptionsColumns(availableWidth))
+      end
+    end
+  end
+end
+OptionsUI.ApplyColumnWidths = PUI_OptionsProfiler:Def("OptionsUI.ApplyColumnWidths", OptionsUI.ApplyColumnWidths)
 
 function GUI.PrepareOptionsGroup(root, path)
   if not PUI_RENDER_OPTIONS_ROOTS[root] then
@@ -608,14 +631,7 @@ function GUI.PrepareOptionsGroup(root, path)
   end
 
   local group = root
-  local relWidth = _PUI_GetOptionsColumnRelWidth()
   for index = 1, #path do
-    local arg = group.arg
-    local columns = type(arg) == "table" and tonumber(arg.puiWidgetColumns) or nil
-    if columns and columns > 0 then
-      relWidth = 1 / columns
-    end
-
     local key = path[index]
     local args = group.args
     if group.plugins then
@@ -638,7 +654,7 @@ function GUI.PrepareOptionsGroup(root, path)
     group = child
   end
 
-  _PUI_ApplyColumnWidthMetadata(group, relWidth)
+  _PUI_ApplyColumnWidthMetadata(group)
   return group
 end
 GUI.PrepareOptionsGroup = PUI_OptionsProfiler:Def("GUI.PrepareOptionsGroup", GUI.PrepareOptionsGroup)

@@ -118,31 +118,29 @@ end
 OptionsUtil.BuildOutlineValues = PUI_OptionsProfiler:Def("OptionsUtil.BuildOutlineValues", OptionsUtil.BuildOutlineValues)
 
 
-function OptionsUtil.GetStoredOutlineValue(value, defaultKey)
-  return value == nil and (defaultKey or STANDARD_OUTLINE_KEY) or value
-end
-OptionsUtil.GetStoredOutlineValue = PUI_OptionsProfiler:Def("OptionsUtil.GetStoredOutlineValue", OptionsUtil.GetStoredOutlineValue)
-
-
-function OptionsUtil.SetStoredOutlineValue(value, defaultKey)
-  if value == nil or value == (defaultKey or STANDARD_OUTLINE_KEY) then
-    return nil
+-- Settings without the switch use the global font until a font is chosen.
+function OptionsUtil.IsUsingGlobalFont(font, useGlobalFont)
+  if useGlobalFont ~= nil then
+    return useGlobalFont == true
   end
 
-  return value == "NONE" and "" or value
+  return not (type(font) == "string" and font ~= "" and font ~= STANDARD_FONT_KEY)
 end
-OptionsUtil.SetStoredOutlineValue = PUI_OptionsProfiler:Def("OptionsUtil.SetStoredOutlineValue", OptionsUtil.SetStoredOutlineValue)
+OptionsUtil.IsUsingGlobalFont = PUI_OptionsProfiler:Def("OptionsUtil.IsUsingGlobalFont", OptionsUtil.IsUsingGlobalFont)
 
 
 -- Builds AceConfig options for one table of saved settings.
 -- owner.Get() returns the settings table, or nil when it does not exist.
--- owner.Changed(refresh, settings, key) runs after a change. refresh is the value from the option.
+-- owner.Changed(refresh, settings, key) is optional and runs after a change. refresh is the value from the option.
 -- owner.IsBlocked() is optional. No option can be changed while it returns true.
 --
 -- Each method takes the saved key and an AceConfig option table without type, get and set. Extra fields:
 --   default: value to show when nothing is saved
---   refresh: passed on to owner.Changed
+--   refresh: passed on to owner.Changed, or false to skip it
 --   read(settings), write(settings, value): for values that are not saved as is under the key
+--   field: a definition with name, desc, min, max and step, for a setting that Edit Mode or the module itself also
+--     uses. The quick settings in Edit Mode take the same field, and show its quickName when it has one.
+--     Util.ClampField keeps a value within it.
 -- Functions for hidden, disabled, values, sorting, name and desc receive the settings table.
 -- Options with a hidden or disabled function are hidden or disabled while there is no settings table.
 local OptionBuilder = {}
@@ -155,6 +153,17 @@ function OptionsUtil.NewBuilder(owner)
   return setmetatable({ owner = owner }, OptionBuilder)
 end
 OptionsUtil.NewBuilder = PUI_OptionsProfiler:Def("OptionsUtil.NewBuilder", OptionsUtil.NewBuilder)
+
+local FIELD_KEYS = { "name", "desc", "min", "max", "step" }
+
+local function ApplyField(option)
+  local field = option.field
+  if not field then return end
+  option.field = nil
+  for _, key in ipairs(FIELD_KEYS) do
+    if option[key] == nil then option[key] = field[key] end
+  end
+end
 
 -- Returns a function without arguments for a condition on the settings table.
 function OptionBuilder:Condition(condition)
@@ -176,7 +185,7 @@ function OptionBuilder:SetValue(key, value, refresh)
   local settings = owner.Get()
   if not settings then return end
   settings[key] = value
-  owner.Changed(refresh, settings, key)
+  if owner.Changed then owner.Changed(refresh, settings, key) end
 end
 
 local function BuildOption(builder, optionType, key, option, Show, Store)
@@ -222,7 +231,7 @@ local function BuildOption(builder, optionType, key, option, Show, Store)
     else
       settings[key] = value
     end
-    owner.Changed(refresh, settings, key)
+    if owner.Changed and refresh ~= false then owner.Changed(refresh, settings, key) end
   end
 
   return option
@@ -251,14 +260,15 @@ function OptionBuilder:Toggle(key, option)
   return BuildOption(self, "toggle", key, option, ShowToggle, StoreToggle)
 end
 
-local function ShowRange(value, default, option)
-  if value == nil then value = default or option.min end
-  return ns.Util.Clamp(value, option.min, option.max)
-end
-
 function OptionBuilder:Range(key, option)
+  ApplyField(option)
   option.step = option.step or 1
-  return BuildOption(self, "range", key, option, ShowRange, StoreValue)
+  -- The options page can turn the limits of the option into percentages later.
+  local minimum, maximum = option.min, option.max
+  return BuildOption(self, "range", key, option, function(value, default)
+    if value == nil then value = default or minimum end
+    return ns.Util.Clamp(value, minimum, maximum)
+  end, StoreValue)
 end
 
 function OptionBuilder:Select(key, option)
@@ -296,6 +306,30 @@ function OptionBuilder:Input(key, option)
   return BuildOption(self, "input", key, option, ShowText, StoreValue)
 end
 
+-- Several choices, saved as a table with true for every chosen key. read and write also get the choice.
+function OptionBuilder:Multiselect(key, option)
+  local owner, read, write, refresh = self.owner, option.read, option.write, option.refresh
+  BuildOption(self, "multiselect", key, option)
+  option.get = function(_, choice)
+    local settings = owner.Get()
+    if not settings then return false end
+    if read then return read(settings, choice) == true end
+    return settings[key][choice] == true
+  end
+  option.set = function(_, choice, chosen)
+    if owner.IsBlocked and owner.IsBlocked() then return end
+    local settings = owner.Get()
+    if not settings then return end
+    if write then
+      write(settings, choice, chosen == true)
+    else
+      settings[key][choice] = chosen == true
+    end
+    if owner.Changed and refresh ~= false then owner.Changed(refresh, settings, key) end
+  end
+  return option
+end
+
 local function BuildTextureValues()
   return OptionsUtil.BuildStatusbarValues(false)
 end
@@ -319,23 +353,151 @@ function OptionBuilder:Font(key, option)
   return BuildOption(self, "select", key, option, ShowFont, StoreValue)
 end
 
-local function BuildThemeOutlineValues()
-  return OptionsUtil.BuildOutlineValues(true, "Use theme default", "")
+local function BuildGlobalOutlineValues()
+  return OptionsUtil.BuildOutlineValues(true, "Use global outline", STANDARD_OUTLINE_KEY)
 end
 
-local function ShowThemeOutline(value)
-  return value or ""
+-- An outline of its own or the global outline. Draw it with Theme.GetOutlineFlags. A read function has to return
+-- the result of Theme.ReadOutline.
+function OptionBuilder:GlobalOutline(key, option)
+  option.name = option.name or "Outline"
+  option.values = BuildGlobalOutlineValues
+  option.default = STANDARD_OUTLINE_KEY
+  option.read = option.read or function(settings)
+    return ns.Theme.ReadOutline(settings, key)
+  end
+  option.write = function(settings, value)
+    ns.Theme.WriteOutline(settings, key, value)
+  end
+  return self:Select(key, option)
 end
 
-local function StoreThemeOutline(value)
-  return value ~= "" and value or nil
+local function ReadSetting(settings, key)
+  return settings[key]
 end
 
--- An outline that follows the theme while nothing is saved.
-function OptionBuilder:ThemeOutline(key, option)
-  option.values = BuildThemeOutlineValues
-  return BuildOption(self, "select", key, option, ShowThemeOutline, StoreThemeOutline)
+-- The rows for a text that uses the global font or one of its own: useGlobalFont, font and outline.
+-- keys: the saved keys, named font, global and outline
+-- source: disabled and refresh for every row, order of the first row, and Read(settings, key) for the font and
+--   ReadOutline(settings) for the outline when the value in use can come from somewhere else than settings[key]
+function OptionBuilder:FontRows(keys, source)
+  local Read = source.Read or ReadSetting
+  local IsDisabled, refresh, order = source.disabled, source.refresh, source.order or 1
+
+  local function UsesGlobalFont(settings)
+    return OptionsUtil.IsUsingGlobalFont(Read(settings, keys.font), Read(settings, keys.global))
+  end
+
+  return {
+    useGlobalFont = self:Toggle(keys.global, {
+      name = "Use global font", order = order, disabled = IsDisabled, refresh = refresh, read = UsesGlobalFont,
+    }),
+    font = self:Font(keys.font, {
+      name = "Font", order = order + 1, refresh = refresh,
+      disabled = function(settings) return IsDisabled and IsDisabled(settings) or UsesGlobalFont(settings) end,
+      read = function(settings)
+        return OptionsUtil.ResolveFontKey(Read(settings, keys.font), Read(settings, keys.global))
+      end,
+      write = function(settings, value)
+        settings[keys.font] = value
+        settings[keys.global] = false
+      end,
+    }),
+    outline = self:GlobalOutline(keys.outline, {
+      order = order + 2, disabled = IsDisabled, refresh = refresh, read = source.ReadOutline,
+    }),
+  }
 end
+
+-- The settings below repeat on many pages. Their names and limits are only set here.
+-- A page gives its own limits only when what it draws can't use the whole range.
+
+OptionsUtil.FONT_SIZE = { name = "Font size", min = 6, max = 48 }
+OptionsUtil.BORDER_SIZE = { name = "Border thickness", min = 0, max = 12 }
+OptionsUtil.OPACITY = { name = "Opacity", min = 0, max = 1, step = 0.05 }
+local THEME_FONT_SIZE = { name = "Font size", min = 0, max = OptionsUtil.FONT_SIZE.max }
+local OFFSET_X = { name = "Horizontal offset", min = -200, max = 200 }
+local OFFSET_Y = { name = "Vertical offset", min = -200, max = 200 }
+
+local function BuildShared(builder, key, option, field)
+  ApplyField(option)
+  option.field = field
+  return builder:Range(key, option)
+end
+
+function OptionBuilder:FontSize(key, option)
+  return BuildShared(self, key, option, OptionsUtil.FONT_SIZE)
+end
+
+local function StoreThemeFontSize(key)
+  return function(settings, value)
+    settings[key] = value > 0 and value or nil
+  end
+end
+
+-- A font size that follows the theme while nothing is saved.
+function OptionBuilder:ThemeFontSize(key, option)
+  option.desc = option.desc or "Set to 0 to use the UI theme."
+  option.write = StoreThemeFontSize(key)
+  return BuildShared(self, key, option, THEME_FONT_SIZE)
+end
+
+function OptionBuilder:BorderSize(key, option)
+  return BuildShared(self, key, option, OptionsUtil.BORDER_SIZE)
+end
+
+function OptionBuilder:OffsetX(key, option)
+  return BuildShared(self, key, option, OFFSET_X)
+end
+
+function OptionBuilder:OffsetY(key, option)
+  return BuildShared(self, key, option, OFFSET_Y)
+end
+
+-- An opacity that is saved from 0 to 1.
+function OptionBuilder:Opacity(key, option)
+  option.isPercent = true
+  return BuildShared(self, key, option, OptionsUtil.OPACITY)
+end
+
+function OptionBuilder:Anchor(key, option)
+  option.name = option.name or "Anchor point"
+  option.values = option.values or ns.IconSkin.TextAnchorValues
+  option.sorting = option.sorting or ns.IconSkin.TextAnchorOrder
+  return self:Select(key, option)
+end
+
+local BAR_ANCHOR_ORDER = { "CENTER", "TOP", "BOTTOM", "LEFT", "RIGHT" }
+
+-- For text on a bar, which can't go in a corner.
+function OptionBuilder:BarAnchor(key, option)
+  option.values = {}
+  for _, point in ipairs(BAR_ANCHOR_ORDER) do
+    option.values[point] = ns.IconSkin.TextAnchorValues[point]
+  end
+  option.sorting = BAR_ANCHOR_ORDER
+  return self:Anchor(key, option)
+end
+
+-- Adds every setting for the text of an icon. The settings table holds font, size, flags, color, point, offsetX
+-- and offsetY. text: role (the default anchor point), order, and optional sizeKey and maxSize.
+function OptionBuilder:AddIconText(args, prefix, text)
+  local order = text.order
+  args[prefix .. "Font"] = self:Font("font", { name = "Font", order = order + 1 })
+  args[prefix .. (text.sizeKey or "Size")] = self:ThemeFontSize("size", { order = order + 2, max = text.maxSize })
+  args[prefix .. "Outline"] = self:GlobalOutline("flags", { order = order + 3 })
+  args[prefix .. "Color"] = self:Color("color", { name = "Text color", order = order + 4 })
+  args[prefix .. "Anchor"] = self:Anchor("point", {
+    order = order + 5,
+    read = function(settings) return ns.IconSkin.GetTextAnchor(text.role, settings.point) end,
+  })
+  args[prefix .. "OffsetX"] = self:OffsetX("offsetX", { order = order + 6, default = 0, min = -64, max = 64 })
+  args[prefix .. "OffsetY"] = self:OffsetY("offsetY", { order = order + 7, default = 0, min = -64, max = 64 })
+end
+
+-- For settings that a module reads and saves with its own functions. Every option needs read and write.
+local NO_SETTINGS = {}
+OptionsUtil.CustomRows = OptionsUtil.NewBuilder({ Get = function() return NO_SETTINGS end })
 
 -- A title between the pages of a tree. It can't be selected. Its key has to start with this prefix.
 local TREE_HEADING_PREFIX = "heading_"
@@ -350,4 +512,18 @@ end
 
 function OptionsUtil.InlineGroup(name, order, args, hidden)
   return { type = "group", name = name, order = order, inline = true, hidden = hidden, args = args }
+end
+
+-- A group that keeps the names and order given here. width is the share of a row each option takes.
+function OptionsUtil.FixedGroup(name, order, args, width)
+  local group = OptionsUtil.InlineGroup(name, order, args)
+  group.arg = { puiExplicit = true }
+  if width then
+    for _, option in pairs(args) do
+      if option.type ~= "group" and option.type ~= "description" then
+        option.width, option.relWidth = "relative", width
+      end
+    end
+  end
+  return group
 end

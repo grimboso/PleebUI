@@ -35,6 +35,7 @@ local unpack = unpack
 local PRD_PREVIEW_DETACHED_GAP = 12
 
 local Clamp = ns.Util.Clamp
+local ClampField = ns.Util.ClampField
 local UnpackColor = ns.Util.UnpackColor
 
 local function PRDPreview_ResolveClassColor()
@@ -1054,19 +1055,19 @@ local function PRDPreview_RefreshLayout(box)
   PRD:ResolveSecondaryResources()
   local resources = PRD.secondaryResources
   local resourceByKey = PRD.secondaryResourceByKey
-  local stackWidth = Clamp(profile.size.width, 120, 600)
+  local stackWidth = ClampField(profile.size.width, PRD.FIELDS.width)
 
   local healthAppearance = profile.health
   local primaryAppearance = profile.primary
   local healthText, healthFont = PRDPreview_GetNativeText(profile, "health")
   local primaryText, primaryFont = PRDPreview_GetNativeText(profile, "primary")
-  local healthHeight = Clamp(healthAppearance.height, 6, 40)
-  local primaryHeight = Clamp(primaryAppearance.height, 6, 40)
+  local healthHeight = ClampField(healthAppearance.height, PRD.FIELDS.height)
+  local primaryHeight = ClampField(primaryAppearance.height, PRD.FIELDS.height)
   local healthWidth = profile.detachHealth == true
-    and Clamp(profile.health.width or stackWidth, 120, 600)
+    and ClampField(profile.health.width or stackWidth, PRD.FIELDS.width)
     or stackWidth
   local primaryWidth = profile.primary.detached == true
-    and Clamp(profile.primary.width or stackWidth, 120, 600)
+    and ClampField(profile.primary.width or stackWidth, PRD.FIELDS.width)
     or stackWidth
   local healthColor = {
     PRDPreview_ResolveNativeColor("health", profile.health),
@@ -1126,9 +1127,9 @@ local function PRDPreview_RefreshLayout(box)
 
     if maximum > 0 then
       local width = config.detached == true
-        and Clamp(config.width, 120, 600)
+        and ClampField(config.width, PRD.FIELDS.width)
         or stackWidth
-      local height = Clamp(config.height, 6, 40)
+      local height = ClampField(config.height, PRD.FIELDS.height)
       local color = {
         Secondary.ResolveResourceColor(config, definition),
       }

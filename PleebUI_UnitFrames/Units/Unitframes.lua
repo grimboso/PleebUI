@@ -39,6 +39,14 @@ local BossHeader = CreateFrame("Frame", "PleebUI_BossHeader", UIParent)
 ns.UnitFrames = UF
 ns.Modules.UnitFrames = UF
 
+UF.SIZE_FIELDS = {
+  playerWidth = { name = "Width", quickName = "Frame width", min = 120, max = 600 },
+  width = { name = "Width", quickName = "Frame width", min = 30, max = 500 },
+  raidWidth = { name = "Width", quickName = "Frame width", min = 30, max = 400 },
+  height = { name = "Height", quickName = "Frame height", min = 8, max = 150 },
+  powerHeight = { name = "Height", quickName = "Power height", min = 0, max = 30 },
+}
+
 local SINGLE_UNITS = {
   "player",
   "pet",
@@ -1642,8 +1650,8 @@ function UF:EnsureMovers()
           families = { combatBars = true },
           isRuntimeActive = IsActive,
           syncAxis = "WIDTH",
-          syncWidthMin = 120,
-          syncWidthMax = 600,
+          syncWidthMin = UF.SIZE_FIELDS.playerWidth.min,
+          syncWidthMax = UF.SIZE_FIELDS.playerWidth.max,
           getSyncWidth = function()
             return owner:ResolveUnitConfig("player").width
           end,
@@ -2119,6 +2127,79 @@ function UF:OnProfileChanged()
   UFTags.RefreshNicknames()
 end
 
+-- What party and raid frames have in common. Each module adds IterateFrames and InvalidateAuraDB.
+local GroupedFrames = {}
+UF.GroupedFrames = GroupedFrames
+
+function GroupedFrames:RefreshText()
+  self._fontRev = self._fontRev + 1
+
+  self:IterateFrames(function(frame)
+    UFText.RefreshTextForFrame(frame, self._fontRev)
+  end)
+end
+
+function GroupedFrames:RefreshAuraDisplay(flags)
+  UFAuraContainers.QueueGroupedRefresh(self, flags, self.InvalidateAuraDB, self.IterateFrames)
+end
+
+function GroupedFrames:PLAYER_SPECIALIZATION_CHANGED(_, unit)
+  if unit == "player" then
+    UFAuraContainers.RefreshSpecializationDisplays(self.db.profile.auras, function(request)
+      self:RefreshAuraDisplay(request)
+    end)
+  end
+end
+
+function GroupedFrames:RefreshTextures()
+  UFStyle.ResolveMedia(UF)
+  self:IterateFrames(UFStyle.UpdateFrameStyleElement)
+end
+
+function GroupedFrames:RefreshMouseoverSettings()
+  UFMouseover.InvalidateRuntimeConfigCache()
+  self:IterateFrames(UFMouseover.RefreshFrame)
+end
+
+function GroupedFrames:RefreshTargetHighlight()
+  self:IterateFrames(UFFrameGlow.UpdateSharedTargetHighlight)
+end
+
+function GroupedFrames:RefreshRoleIcons(flags)
+  self:IterateFrames(function(frame)
+    if frame.isChild ~= true then
+      UFIndicators.RefreshSharedUnitIndicators(frame, flags)
+    end
+  end)
+end
+
+function GroupedFrames:RefreshThreat()
+  self:IterateFrames(UFThreat.Refresh)
+end
+
+function GroupedFrames:RefreshColors(flags)
+  local useClassColor = self.db.profile.useClassColor ~= false
+
+  self:IterateFrames(function(frame)
+    frame.__puiUseClassColor = useClassColor
+    UF:RefreshFrameColors(frame, flags)
+  end)
+end
+
+function GroupedFrames:SafeRefresh(mode)
+  if mode == "text" then
+    self:RefreshText()
+  elseif mode == "range" then
+    Range.RefreshRangeOwnerConfig(self, self.db.profile.range)
+  elseif mode == "layout" then
+    self:RefreshLayout()
+  elseif mode == "resize" or mode == "appearance" or mode == "data" then
+    self:RefreshFrames(mode)
+  else
+    self:Refresh()
+  end
+end
+
 local P = select(1, ns.Pleebug:DropIn(UF, { name = "UnitFrames.Core", trackEmbeddedEvents = true }))
 
 
@@ -2252,3 +2333,27 @@ function UF:ApplyOptions(flags)
   end
 end
 
+local POSITION_UNITS = { "target", "focus", "boss1" }
+local POSITION_FIELDS = { "point", "relativeTo", "relativePoint", "x", "y", "contextPositions" }
+
+ns.FrameUtil.RegisterEditHistoryParticipant("unit-frame-positions", function()
+  local profile = UF.db.profile
+  local state = { settings = profile.positionContexts, editing = UF._positionEditContexts, units = {} }
+  for _, unit in ipairs(POSITION_UNITS) do
+    local position = {}
+    for _, key in ipairs(POSITION_FIELDS) do position[key] = profile.units[unit][key] end
+    state.units[unit] = position
+  end
+  return state
+end, function(state)
+  if InCombatLockdown() then return end
+  UF.db.profile.positionContexts = state.settings
+  UF._positionEditContexts = state.editing
+  UF._pendingPositionGroup = nil
+  for _, unit in ipairs(POSITION_UNITS) do
+    local config = UF.db.profile.units[unit]
+    for _, key in ipairs(POSITION_FIELDS) do config[key] = state.units[unit][key] end
+  end
+  UF:ApplyActivePositionHolders()
+  for _, unit in ipairs(POSITION_UNITS) do UF:RefreshPositionEditing(unit) end
+end)

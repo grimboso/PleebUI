@@ -10,6 +10,7 @@ ns.Modules.Quality = Quality
 
 local P = ns.Pleebug:DropIn(Quality)
 local Clamp = ns.Util.Clamp
+local ClampField = ns.Util.ClampField
 
 local function NormalizeBool(value, default)
   if value == nil then
@@ -163,13 +164,27 @@ local POSITION_DEFAULTS = {
   },
 }
 
+local FIELDS = {
+  bresLustWidgetIconSize = { name = "Icon size", min = 16, max = 64 },
+  fadeOutDuration = { name = "Fade-out time (seconds)", min = 0, max = 10, step = 0.5 },
+  markerButtonSize = { name = "Button size", min = 18, max = 40 },
+  petIdleWarningFontSize = { min = 5, max = 100 },
+  petHealWarningFontSize = { min = 5, max = 100 },
+  petMissingWarningFontSize = { min = 10, max = 100 },
+  petDeadWarningFontSize = { min = 10, max = 100 },
+  combatTimerFontSize = { min = 10, max = 72 },
+  combatMessageFontSize = { min = 10, max = 40 },
+  combatWarningFontSize = { min = 16, max = 60 },
+  weaponWarningFontSize = { min = 16, max = 72 },
+}
+
 local function NormalizeRaidUtilityDB(q)
   if q.bresWidgetEnable == nil then q.bresWidgetEnable = true end
   if q.lustWidgetEnable == nil then q.lustWidgetEnable = false end
   if q.lustGlowStyle == nil then q.lustGlowStyle = "PIXEL" end
   if q.lustGlowColor == nil then q.lustGlowColor = { 1, 0.82, 0, 1 } end
   if q.bresLustWidgetShowOnlyInGroup == nil then q.bresLustWidgetShowOnlyInGroup = true end
-  q.bresLustWidgetIconSize = Clamp(q.bresLustWidgetIconSize or 32, 16, 64)
+  q.bresLustWidgetIconSize = ClampField(q.bresLustWidgetIconSize or 32, FIELDS.bresLustWidgetIconSize)
   q.bresLustWidgetAnchor = SeedAnchorDefaults(q.bresLustWidgetAnchor, POSITION_DEFAULTS.bresLustWidget)
 
   if q.raidUtilityButtonsEnable == nil then
@@ -204,23 +219,23 @@ local function NormalizeRaidUtilityDB(q)
   if q.raidUtilityButtonsFreeMove == nil then q.raidUtilityButtonsFreeMove = false end
   q.raidUtilityButtonsAlpha = Clamp(q.raidUtilityButtonsAlpha or 1, 0, 1)
   q.raidUtilityButtonsFadeOutAlpha = Clamp(q.raidUtilityButtonsFadeOutAlpha or 0, 0, 1)
-  q.raidUtilityButtonsFadeOutDuration = Clamp(q.raidUtilityButtonsFadeOutDuration or 0, 0, 10)
+  q.raidUtilityButtonsFadeOutDuration = ClampField(q.raidUtilityButtonsFadeOutDuration or 0, FIELDS.fadeOutDuration)
 
   if q.raidUtilityRaidMarkersHideInCombat == nil then q.raidUtilityRaidMarkersHideInCombat = false end
   if q.raidUtilityRaidMarkersMouseover == nil then q.raidUtilityRaidMarkersMouseover = false end
   if q.raidUtilityRaidMarkersFreeMove == nil then q.raidUtilityRaidMarkersFreeMove = false end
   q.raidUtilityRaidMarkersAlpha = Clamp(q.raidUtilityRaidMarkersAlpha or 1, 0, 1)
   q.raidUtilityRaidMarkersFadeOutAlpha = Clamp(q.raidUtilityRaidMarkersFadeOutAlpha or 0, 0, 1)
-  q.raidUtilityRaidMarkersFadeOutDuration = Clamp(q.raidUtilityRaidMarkersFadeOutDuration or 0, 0, 10)
-  q.raidUtilityRaidMarkerButtonSize = Clamp(q.raidUtilityRaidMarkerButtonSize or 22, 18, 40)
+  q.raidUtilityRaidMarkersFadeOutDuration = ClampField(q.raidUtilityRaidMarkersFadeOutDuration or 0, FIELDS.fadeOutDuration)
+  q.raidUtilityRaidMarkerButtonSize = ClampField(q.raidUtilityRaidMarkerButtonSize or 22, FIELDS.markerButtonSize)
 
   if q.raidUtilityWorldMarkersHideInCombat == nil then q.raidUtilityWorldMarkersHideInCombat = false end
   if q.raidUtilityWorldMarkersMouseover == nil then q.raidUtilityWorldMarkersMouseover = false end
   if q.raidUtilityWorldMarkersFreeMove == nil then q.raidUtilityWorldMarkersFreeMove = false end
   q.raidUtilityWorldMarkersAlpha = Clamp(q.raidUtilityWorldMarkersAlpha or 1, 0, 1)
   q.raidUtilityWorldMarkersFadeOutAlpha = Clamp(q.raidUtilityWorldMarkersFadeOutAlpha or 0, 0, 1)
-  q.raidUtilityWorldMarkersFadeOutDuration = Clamp(q.raidUtilityWorldMarkersFadeOutDuration or 0, 0, 10)
-  q.raidUtilityWorldMarkerButtonSize = Clamp(q.raidUtilityWorldMarkerButtonSize or 22, 18, 40)
+  q.raidUtilityWorldMarkersFadeOutDuration = ClampField(q.raidUtilityWorldMarkersFadeOutDuration or 0, FIELDS.fadeOutDuration)
+  q.raidUtilityWorldMarkerButtonSize = ClampField(q.raidUtilityWorldMarkerButtonSize or 22, FIELDS.markerButtonSize)
 
   q.raidUtilityButtonsAnchor = SeedAnchorDefaults(q.raidUtilityButtonsAnchor, POSITION_DEFAULTS.raidUtilityButtons)
   q.raidUtilityRaidMarkersAnchor = SeedAnchorDefaults(q.raidUtilityRaidMarkersAnchor, POSITION_DEFAULTS.raidUtilityRaidMarkers)
@@ -323,17 +338,17 @@ local function NormalizeDB()
   if q.lowHealthPetWarning == nil then q.lowHealthPetWarning = true end
   if q.hidePetWarningWhileDragonriding == nil then q.hidePetWarningWhileDragonriding = true end
 
-  q.petIdleWarningFontSize = Clamp(q.petIdleWarningFontSize or 20, 5, 100)
+  q.petIdleWarningFontSize = ClampField(q.petIdleWarningFontSize or 20, FIELDS.petIdleWarningFontSize)
   q.petIdleWarningColor = q.petIdleWarningColor or { r = 1, g = 1, b = 1, a = 1 }
   q.petHealWarningThreshold = Clamp(q.petHealWarningThreshold or 50, 10, 50)
   if q.petHealWarningText == nil then q.petHealWarningText = "Heal Pet" end
   if q.petHealWarningShowIcon == nil then q.petHealWarningShowIcon = true end
-  q.petHealWarningFontSize = Clamp(q.petHealWarningFontSize or 20, 5, 100)
+  q.petHealWarningFontSize = ClampField(q.petHealWarningFontSize or 20, FIELDS.petHealWarningFontSize)
   if q.petHealWarningIconOnly == nil then q.petHealWarningIconOnly = false end
   q.petLowHealthWarningColor = q.petLowHealthWarningColor or { r = 1, g = 0.55, b = 0, a = 1 }
-  q.petMissingWarningFontSize = Clamp(q.petMissingWarningFontSize or 34, 10, 100)
+  q.petMissingWarningFontSize = ClampField(q.petMissingWarningFontSize or 34, FIELDS.petMissingWarningFontSize)
   q.petMissingWarningColor = q.petMissingWarningColor or { r = 1, g = 0.82, b = 0, a = 1 }
-  q.petDeadWarningFontSize = Clamp(q.petDeadWarningFontSize or 52, 10, 100)
+  q.petDeadWarningFontSize = ClampField(q.petDeadWarningFontSize or 52, FIELDS.petDeadWarningFontSize)
   q.petDeadWarningColor = q.petDeadWarningColor or { r = 1, g = 0.10, b = 0.10, a = 1 }
   if q.auctionHouseCurrentExpansionOnly == nil then q.auctionHouseCurrentExpansionOnly = false end
   if q.crosshair == nil then q.crosshair = true end
@@ -360,7 +375,7 @@ local function NormalizeDB()
   q.combatWarningAnchor = SeedAnchorDefaults(q.combatWarningAnchor, QUALITY_POSITION_DEFAULTS.combatWarning)
   q.petWarningAnchor = SeedAnchorDefaults(q.petWarningAnchor, QUALITY_POSITION_DEFAULTS.petWarning)
 
-  q.combatTimerFontSize = Clamp(q.combatTimerFontSize or 14, 10, 72)
+  q.combatTimerFontSize = ClampField(q.combatTimerFontSize or 14, FIELDS.combatTimerFontSize)
   if q.combatTimerBackground == nil then q.combatTimerBackground = true end
   q.combatTimerWidth = Clamp(q.combatTimerWidth or math.max(120, q.combatTimerFontSize * 4 + 16), 20, 600)
   q.combatTimerHeight = Clamp(q.combatTimerHeight or math.max(22, q.combatTimerFontSize + 8), 10, 200)
@@ -373,12 +388,12 @@ local function NormalizeDB()
     q.combatTimerBorderColor = q.combatTimerBorderColor
       or { r = colors.border[1], g = colors.border[2], b = colors.border[3], a = colors.border[4] }
   end
-  q.combatMessageFontSize = Clamp(q.combatMessageFontSize or 18, 10, 40)
-  q.combatWarningFontSize = Clamp(q.combatWarningFontSize or 32, 16, 60)
+  q.combatMessageFontSize = ClampField(q.combatMessageFontSize or 18, FIELDS.combatMessageFontSize)
+  q.combatWarningFontSize = ClampField(q.combatWarningFontSize or 32, FIELDS.combatWarningFontSize)
 
   if ns.Client.IsForever then
     q.weaponWarningAnchor = SeedAnchorDefaults(q.weaponWarningAnchor, QUALITY_POSITION_DEFAULTS.weaponWarning)
-    q.weaponWarningFontSize = Clamp(q.weaponWarningFontSize or 32, 16, 72)
+    q.weaponWarningFontSize = ClampField(q.weaponWarningFontSize or 32, FIELDS.weaponWarningFontSize)
   end
 
   return q
@@ -394,6 +409,7 @@ end
 
 ns.QualityAPI = {}
 ns.QualityAPI.GetDB = GetQ
+ns.QualityAPI.Fields = FIELDS
 ns.QualityAPI.SeedAnchorDefaults = SeedAnchorDefaults
 ns.QualityAPI.PositionDefaults = QUALITY_POSITION_DEFAULTS
 ns.QualityAPI.RaidPositionDefaults = POSITION_DEFAULTS

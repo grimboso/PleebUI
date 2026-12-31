@@ -5,22 +5,14 @@ local tonumber = tonumber
 local type = type
 local ipairs = ipairs
 local pairs = pairs
-local Clamp = ns.Util.Clamp
+local ClampField = ns.Util.ClampField
+local BORDER_SIZE = ns.OptionsUtil.BORDER_SIZE
 local CopyValue = ns.Util.CopyValue
 
 local Addon = ns.Addon
 
 local P = ns.Pleebug:DropIn({}, { name = "PRD_Config" })
 local PLAYER_CLASS_NAME, PLAYER_CLASS = UnitClass("player")
-
-local function PRD_UseGlobalFont(text)
-  if text.useGlobalFont ~= nil then
-    return text.useGlobalFont == true
-  end
-
-  local standardKey = ns.FontDropdown.STANDARD_FONT_KEY
-  return not (type(text.font) == "string" and text.font ~= "" and text.font ~= standardKey)
-end
 
 local function PRD_GetResourceColorMode(config)
   if config.useCustomColor == true then
@@ -104,8 +96,8 @@ local function PRD_NormalizeNativeTextConfig(text, defaultMode)
   if text.left.font == nil then text.left.font = text.font end
   if text.right.font == nil then text.right.font = text.font end
 
-  if text.left.useGlobalFont == nil then text.left.useGlobalFont = PRD_UseGlobalFont(text) end
-  if text.right.useGlobalFont == nil then text.right.useGlobalFont = PRD_UseGlobalFont(text) end
+  if text.left.useGlobalFont == nil then text.left.useGlobalFont = ns.OptionsUtil.IsUsingGlobalFont(text.font, text.useGlobalFont) end
+  if text.right.useGlobalFont == nil then text.right.useGlobalFont = ns.OptionsUtil.IsUsingGlobalFont(text.font, text.useGlobalFont) end
 end
 
 local PRIMARY_RESOURCE_KEYS = {
@@ -198,11 +190,11 @@ local function PRD_MigratePrimaryTickBindings(primary)
 end
 
 local function PRD_ValidateDB(db)
-  db.appearance.style.borderSize = Clamp(db.appearance.style.borderSize, 0, 12)
-  db.health.style.borderSize = Clamp(db.health.style.borderSize, 0, 12)
-  db.primary.style.borderSize = Clamp(db.primary.style.borderSize, 0, 12)
-  db.secondary.style.borderSize = Clamp(db.secondary.style.borderSize, 0, 12)
-  db.outerBorder.size = Clamp(db.outerBorder.size, 0, 12)
+  db.appearance.style.borderSize = ClampField(db.appearance.style.borderSize, BORDER_SIZE)
+  db.health.style.borderSize = ClampField(db.health.style.borderSize, BORDER_SIZE)
+  db.primary.style.borderSize = ClampField(db.primary.style.borderSize, BORDER_SIZE)
+  db.secondary.style.borderSize = ClampField(db.secondary.style.borderSize, BORDER_SIZE)
+  db.outerBorder.size = ClampField(db.outerBorder.size, BORDER_SIZE)
 end
 
 local function PRD_EnsureDefaults(db)
@@ -345,7 +337,7 @@ function PRD:GetStackHeight()
 end
 
 function PRD:SetStackHeight(value)
-  local height = Clamp(value, 6, 40)
+  local height = ClampField(value, self.FIELDS.height)
   for _, target in ipairs(self:GetStackAppearances()) do
     target.height = height
   end
@@ -369,7 +361,7 @@ function PRD:GetStackFontSize()
 end
 
 function PRD:SetStackFontSize(value)
-  local size = Clamp(value, 8, 32)
+  local size = ClampField(value, ns.OptionsUtil.FONT_SIZE)
   local s = GetPRDState()
   for _, target in ipairs(PRD_GetMainStackAppearanceTargets(s)) do
     PRD_GetAppearanceText(s, target).size = size
@@ -382,7 +374,7 @@ function PRD:GetStackBorderSize()
 end
 
 function PRD:SetStackBorderSize(value)
-  local borderSize = Clamp(value, 0, 12)
+  local borderSize = ClampField(value, BORDER_SIZE)
   for _, target in ipairs(self:GetStackAppearances()) do
     target.style.borderSize = borderSize
   end
@@ -400,7 +392,6 @@ PRD.NormalizeProfile = P:Def(
 
 Config.PLAYER_CLASS = PLAYER_CLASS
 Config.PLAYER_CLASS_NAME = PLAYER_CLASS_NAME
-Config.UseGlobalFont = PRD_UseGlobalFont
 Config.GetResourceColorMode = PRD_GetResourceColorMode
 Config.SetResourceColorMode = PRD_SetResourceColorMode
 Config.NormalizeBarColorConfig = PRD_NormalizeBarColorConfig

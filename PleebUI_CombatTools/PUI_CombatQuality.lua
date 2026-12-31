@@ -5,6 +5,7 @@ ns.Modules.CombatQuality = CombatQuality
 local P = ns.Pleebug:DropIn(CombatQuality)
 local GetQ = ns.QualityAPI.GetDB
 local POSITION_DEFAULTS = ns.QualityAPI.PositionDefaults
+local FIELDS = ns.QualityAPI.Fields
 local CombatText = ns.CombatText
 local Round = ns.Pixel.Round
 
@@ -28,8 +29,6 @@ local function CreateCombatMessage()
     anchorKey = "combatMessageAnchor",
     defaults = POSITION_DEFAULTS.combatMessage,
     sizeKey = "combatMessageFontSize",
-    minSize = 10,
-    maxSize = 40,
     defaultVisibility = { Solo = false },
     isAvailable = function() return GetQ().combatMessage end,
   })
@@ -131,8 +130,6 @@ local function CreateCombatTimer()
     anchorKey = "combatTimerAnchor",
     defaults = POSITION_DEFAULTS.combatTimer,
     sizeKey = "combatTimerFontSize",
-    minSize = 10,
-    maxSize = 72,
     isAvailable = function() return GetQ().combatTimer end,
     smartSnap = { family = "positionOnly" },
     onPreviewVisibilityChanged = RefreshCombatTimerVisibility,
@@ -235,8 +232,6 @@ local function CreateCombatWarning()
     anchorKey = "combatWarningAnchor",
     defaults = POSITION_DEFAULTS.combatWarning,
     sizeKey = "combatWarningFontSize",
-    minSize = 16,
-    maxSize = 60,
     defaultVisibility = { Solo = false },
     isAvailable = function()
       local q = GetQ()
@@ -540,6 +535,7 @@ local PET_HEAL_WARN_THROTTLE = 0.20
 local PetHealWarnCurve
 local PetHealWarnCurveThreshold
 local PetHealWarnNextUpdate = 0
+local PetHealWarnTimer
 
 local function IsHealPetClass()
   local _, class = UnitClass("player")
@@ -627,8 +623,6 @@ local function CreatePetWarning()
     anchorKey = "petWarningAnchor",
     defaults = POSITION_DEFAULTS.petWarning,
     sizeKey = "petHealWarningFontSize",
-    minSize = 5,
-    maxSize = 100,
     isAvailable = function() return GetQ().petWarningsEnabled and IsPetClass() end,
   })
   frame:Hide()
@@ -847,6 +841,12 @@ local function PetWarn_Check()
   PetWarn_Hide()
 end
 
+local function PetWarn_CheckDelayedHealth()
+  PetHealWarnTimer = nil
+  PetHealWarnNextUpdate = GetTime() + PET_HEAL_WARN_THROTTLE
+  PetWarn_Check()
+end
+
 local PetWarnEvents
 local ApplyPetWarnings
 local function EnsurePetWarnEvents()
@@ -865,14 +865,18 @@ local function EnsurePetWarnEvents()
     end
 
     if event == "UNIT_HEALTH" then
-      local now = GetTime()
-
-      if now < PetHealWarnNextUpdate then
+      if PetHealWarnTimer then
         return
       end
 
-      PetHealWarnNextUpdate =
-        now + PET_HEAL_WARN_THROTTLE
+      local now = GetTime()
+      if now < PetHealWarnNextUpdate then
+        -- The last health change has to be checked too, or the warning stays on a healed pet.
+        PetHealWarnTimer = C_Timer.NewTimer(PetHealWarnNextUpdate - now, PetWarn_CheckDelayedHealth)
+        return
+      end
+
+      PetHealWarnNextUpdate = now + PET_HEAL_WARN_THROTTLE
     end
 
     if event == "PLAYER_TALENT_UPDATE"
@@ -897,6 +901,10 @@ local function EnsurePetWarnEvents()
     local q = GetQ()
 
     self:UnregisterAllEvents()
+    if PetHealWarnTimer then
+      PetHealWarnTimer:Cancel()
+      PetHealWarnTimer = nil
+    end
 
     local petClass = IsPetClass()
     local healClass = IsHealPetClass()
@@ -1297,10 +1305,10 @@ local function DisabledWhenPetFeatureOff(key)
 end
 
 local function OpacityOption(key, option)
-  option.min, option.max, option.step, option.isPercent = 0, 1, 0.01, true
+  option.step = 0.01
   option.read = function(q) return q[key].a end
   option.write = function(q, value) q[key].a = value end
-  return options:Range(key, option)
+  return options:Opacity(key, option)
 end
 
 local function BuildTargetWarningOptions()
@@ -1318,8 +1326,8 @@ local function BuildTargetWarningOptions()
     notAttackingWarning = options:Toggle("notAttackingWarning", {
       name = "Out of melee range", order = 3, hidden = MissingMeleeWarning,
     }),
-    fontSize = options:Range("combatWarningFontSize", {
-      name = "Font size", order = 50, min = 16, max = 60,
+    fontSize = options:FontSize("combatWarningFontSize", {
+      field = FIELDS.combatWarningFontSize, order = 50,
       disabled = function(q)
         return not q.noTargetWarning and (MissingMeleeWarning() or not q.notAttackingWarning)
       end,
@@ -1337,12 +1345,12 @@ local function BuildPetWarningOptions()
   local function NotHealPetClass() return not IsHealPetClass() end
 
   local missing = BuildTextGroup("Missing pet", 10, {
-    fontSize = options:Range("petMissingWarningFontSize", { min = 10, max = 100, disabled = missingOff }),
+    fontSize = options:FontSize("petMissingWarningFontSize", { field = FIELDS.petMissingWarningFontSize, disabled = missingOff }),
     textColor = options:NamedColor("petMissingWarningColor", { disabled = missingOff }),
   })
   missing.hidden = NotPetClass
   local dead = BuildTextGroup("Dead pet", 15, {
-    fontSize = options:Range("petDeadWarningFontSize", { min = 10, max = 100, disabled = missingOff }),
+    fontSize = options:FontSize("petDeadWarningFontSize", { field = FIELDS.petDeadWarningFontSize, disabled = missingOff }),
     textColor = options:NamedColor("petDeadWarningColor", { disabled = missingOff }),
   })
   dead.hidden = NotPetClass
@@ -1362,8 +1370,8 @@ local function BuildPetWarningOptions()
       enabled = options:Toggle("idlePetWarning", {
         name = "Show idle pet warning", order = 1, disabled = DisabledWhenOff("petWarningsEnabled"),
       }),
-      size = options:Range("petIdleWarningFontSize", {
-        name = "Font size", order = 50, min = 5, max = 100, disabled = idleOff,
+      size = options:FontSize("petIdleWarningFontSize", {
+        field = FIELDS.petIdleWarningFontSize, order = 50, disabled = idleOff,
       }),
       color = options:NamedColor("petIdleWarningColor", { name = "Text color", order = 70, disabled = idleOff }),
     }, function() return not IsPetClass() or IsHealPetClass() end),
@@ -1377,8 +1385,8 @@ local function BuildPetWarningOptions()
       showIcon = options:Toggle("petHealWarningShowIcon", { name = "Show heal icon", order = 5, disabled = healthOff }),
       iconOnly = options:Toggle("petHealWarningIconOnly", { name = "Icon only", order = 6, disabled = healthOff }),
       text = options:Input("petHealWarningText", { name = "Warning text", order = 7, disabled = healthOff }),
-      size = options:Range("petHealWarningFontSize", {
-        name = "Font size", order = 50, min = 5, max = 100, disabled = healthOff,
+      size = options:FontSize("petHealWarningFontSize", {
+        field = FIELDS.petHealWarningFontSize, order = 50, disabled = healthOff,
       }),
       color = options:NamedColor("petLowHealthWarningColor", {
         name = "Text color", order = 70, disabled = healthOff,
@@ -1400,16 +1408,16 @@ local function BuildStatusOptions()
       showText = options:Toggle("combatMessage", {
         desc = "Briefly shows Entering Combat or Leaving Combat when your combat status changes.",
       }),
-      fontSize = options:Range("combatMessageFontSize", {
-        min = 10, max = 40, disabled = DisabledWhenOff("combatMessage"),
+      fontSize = options:FontSize("combatMessageFontSize", {
+        field = FIELDS.combatMessageFontSize, disabled = DisabledWhenOff("combatMessage"),
       }),
     }),
     combatTimer = ns.OptionsSchema.BuildTextGroup("Time in combat", 20, {
       showText = options:Toggle("combatTimer", {
         desc = "Shows elapsed time in minutes and seconds while you are in combat. The timer starts again when you enter combat.",
       }),
-      fontSize = options:Range("combatTimerFontSize", {
-        min = 10, max = 72, disabled = DisabledWhenOff("combatTimer"),
+      fontSize = options:FontSize("combatTimerFontSize", {
+        field = FIELDS.combatTimerFontSize, disabled = DisabledWhenOff("combatTimer"),
       }),
       background = options:Toggle("combatTimerBackground", {
         name = "Show background", order = 110, disabled = DisabledWhenOff("combatTimer"),
@@ -1427,8 +1435,8 @@ local function BuildStatusOptions()
         name = "Background opacity", order = 145, disabled = backgroundOff,
       }),
       border = options:Toggle("combatTimerBorder", { name = "Show border", order = 150, disabled = backgroundOff }),
-      borderSize = options:Range("combatTimerBorderSize", {
-        name = "Border thickness", order = 160, min = 1, max = 8, disabled = BorderOff,
+      borderSize = options:BorderSize("combatTimerBorderSize", {
+        order = 160, min = 1, max = 8, disabled = BorderOff,
       }),
       borderColor = options:NamedColor("combatTimerBorderColor", { name = "Border color", order = 170, disabled = BorderOff }),
       borderOpacity = OpacityOption("combatTimerBorderColor", {
@@ -1493,8 +1501,8 @@ local function BuildBuffOptions(playerClass)
       name = "Track weapon buffs per hand", order = 1, read = ns.WeaponWarnings.IsEnabled,
       desc = "Warns out of combat when a weapon is missing its poison, imbue, or temporary coating, or has 5 minutes or less left. A ready check shows the time left for 10 seconds.",
     }),
-    fontSize = options:Range("weaponWarningFontSize", {
-      name = "Font size", order = 50, min = 16, max = 72, disabled = WeaponWarningsOff,
+    fontSize = options:FontSize("weaponWarningFontSize", {
+      field = FIELDS.weaponWarningFontSize, order = 50, disabled = WeaponWarningsOff,
     }),
   }
   if playerClass == "ROGUE" then
@@ -1511,19 +1519,15 @@ local function BuildBuffOptions(playerClass)
         name = "Remind me on ready checks", order = 1,
         desc = "On a ready check in a raid, shows an icon for each buff you are missing or that has 5 minutes or less left. Click it to use the item. Only includes consumables you have in your bags and can use.",
       }),
-      types = {
-        type = "multiselect",
+      types = options:Multiselect("types", {
         name = "Buff types",
         desc = "Untick a type to stop being reminded about it.",
         order = 2,
         values = ns.ConsumableReminder.TypeNames,
-        disabled = options:Condition(DisabledWhenOff("consumableReminder")),
-        get = function(_, key) return ns.ConsumableReminder.IsTypeEnabled(GetQ(), key) end,
-        set = function(_, key, value)
-          ns.ConsumableReminder.SetTypeEnabled(GetQ(), key, value)
-          options.owner.Changed()
-        end,
-      },
+        disabled = DisabledWhenOff("consumableReminder"),
+        read = ns.ConsumableReminder.IsTypeEnabled,
+        write = ns.ConsumableReminder.SetTypeEnabled,
+      }),
     }),
   }
 end

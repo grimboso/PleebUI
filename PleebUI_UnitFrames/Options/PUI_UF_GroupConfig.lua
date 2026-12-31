@@ -17,10 +17,7 @@ local UFCB_RefreshGroupedTestPreview = Config.RefreshGroupedTestPreview
 local MergeGroupedRefreshFlags = Config.MergeGroupedRefreshFlags
 local UFCB_RequestGroupedRefresh = Config.RequestGroupedRefresh
 local UFCB_MutateGrouped = Config.MutateGrouped
-local UFCB_BuildFixedGroup = Config.BuildFixedGroup
-local UFCB_BuildGlobalFontToggle = Config.BuildGlobalFontToggle
-local UFCB_BuildFontSelect = Config.BuildFontSelect
-local UFCB_BuildOutlineSelect = Config.BuildOutlineSelect
+local UFCB_BuildFixedGroup = OptionsUtil.FixedGroup
 local UFCB_BuildTextureSelect = Config.BuildTextureSelect
 local UFCB_BuildHealthOverlayToggles = Config.BuildHealthOverlayToggles
 local TEXT_KEYS = Config.TEXT_KEYS
@@ -262,7 +259,7 @@ local function UFCB_AddPartyLayoutArgs(args, options)
     showSolo = options:Toggle("showSolo", {
       name = "Show party while solo", desc = "Show party frames while you are not in a group.", order = 5.5, refresh = VISIBILITY_REFRESH,
     }),
-    hideInRaid = options:Toggle("hideInRaid", { name = "Hide in raid", order = 6, default = true, refresh = VISIBILITY_REFRESH }),
+    hideInRaid = options:Toggle("hideInRaid", { name = "Hide in raid", order = 6, refresh = VISIBILITY_REFRESH }),
   })
 end
 
@@ -281,7 +278,7 @@ local function UFCB_AddRaidLayoutArgs(args, options)
   })
   args.core.args.hideBlizzard.set = UFCB_ConfirmBlizzardRaidFramesHidden
   args.core.args.enableMainTankFrames = options:Toggle("enableMainTankFrames", {
-    name = "Enable Main Tank Frames", order = 2.5, refresh = VISIBILITY_REFRESH,
+    name = "Enable main tank frames", order = 2.5, refresh = VISIBILITY_REFRESH,
   })
   args.arrangement = UFCB_BuildFixedGroup("Arrangement", 50, {
     growthDirection = options:Select("growthDirection", {
@@ -319,14 +316,14 @@ local function UFCB_AddRaidLayoutArgs(args, options)
 
   args.groupLayout = UFCB_BuildFixedGroup("Raid groups", 52, {
     sortPerGroup = options:Toggle("lockMembersToGroup", {
-      name = "Sort per Group", order = 1, default = true, refresh = LAYOUT_REFRESH,
+      name = "Sort per group", order = 1, refresh = LAYOUT_REFRESH,
       desc = "Keep raid members in their own raid groups instead of filling one flat grid.",
     }),
     groupSortOrientation = options:Select("groupSortOrientation", {
-      name = "Group Orientation", order = 2, values = FRAME_ORIENTATION_VALUES, refresh = LAYOUT_REFRESH, disabled = IsFlatGrid,
+      name = "Orientation", order = 2, values = FRAME_ORIENTATION_VALUES, refresh = LAYOUT_REFRESH, disabled = IsFlatGrid,
     }),
     showGroupNumbers = options:Toggle("showGroupNumbers", {
-      name = "Show group numbers", order = 3, default = true, refresh = LAYOUT_REFRESH, disabled = IsFlatGrid,
+      name = "Show group numbers", order = 3, refresh = LAYOUT_REFRESH, disabled = IsFlatGrid,
       desc = "Label each raid group when Sort per Group is enabled.",
     }),
     displayGroups = {
@@ -371,7 +368,7 @@ local function UFCB_BuildGroupedLayoutArgs(kind)
 
   local health = UFCB_BuildHealthOverlayToggles(options, { healthPrediction = true })
   health.useClassColor = options:Toggle("useClassColor", {
-    name = "Use class color", order = 1, default = true, refresh = { healthColor = true },
+    name = "Use class color", order = 1, refresh = { healthColor = true },
   })
   health.color = colors:Color("healthBar", {
     name = "Color", order = 2, hasAlpha = false, refresh = { healthColor = true },
@@ -384,19 +381,18 @@ local function UFCB_BuildGroupedLayoutArgs(kind)
   local args = {
     core = InlineGroup("Feature", 1, {
       reset = UFCB_BuildGroupedResetOption(kind),
-      enabled = {
-        type = "toggle",
+      enabled = OptionsUtil.CustomRows:Toggle("enabled", {
         name = isRaid and "Enable raid frames (reload required)" or "Enable party frames (reload required)",
         desc = "Changing this setting requires a UI reload.",
         order = 1,
-        get = function() return UFCB_GetGroupedFramesEnabled(kind) end,
-        set = function(_, value) UFCB_SetGroupedModuleEnabled(kind, value) end,
-      },
+        read = function() return UFCB_GetGroupedFramesEnabled(kind) end,
+        write = function(_, value) UFCB_SetGroupedModuleEnabled(kind, value) end,
+      }),
       usePartyFramesInArena = UFCB_BuildArenaPartyToggle(4),
     }),
     size = UFCB_BuildFixedGroup("Size", 10, {
-      width = options:Range("width", { name = "Width", order = 1, min = isRaid and 40 or 80, max = 400, refresh = RESIZE_REFRESH }),
-      height = options:Range("height", { name = "Height", order = 2, min = 12, max = 80, refresh = RESIZE_REFRESH }),
+      width = options:Range("width", { field = ns.UnitFrames.SIZE_FIELDS[isRaid and "raidWidth" or "width"], order = 1, refresh = RESIZE_REFRESH }),
+      height = options:Range("height", { field = ns.UnitFrames.SIZE_FIELDS.height, order = 2, refresh = RESIZE_REFRESH }),
     }),
     health = UFCB_BuildFixedGroup("Health bar", 20, health),
     power = UFCB_BuildFixedGroup("Power bar", 30, {
@@ -405,7 +401,7 @@ local function UFCB_BuildGroupedLayoutArgs(kind)
         read = function(db) return db.showPower == false end,
         write = function(db, hide) db.showPower = not hide end,
       }),
-      height = options:Range("powerHeight", { name = "Height", order = 3, min = 0, max = 20, refresh = { power = true } }),
+      height = options:Range("powerHeight", { field = ns.UnitFrames.SIZE_FIELDS.powerHeight, order = 3, refresh = { power = true } }),
       backgroundColor = colors:Color("powerMissing", {
         name = "Background color", order = 2, refresh = { powerMissingColor = true },
       }),
@@ -418,11 +414,11 @@ local function UFCB_BuildGroupedLayoutArgs(kind)
       end),
     }),
     border = UFCB_BuildFixedGroup("Border", 45, {
-      thickness = options:Range("borderSize", { name = "Thickness", order = 4, min = 0, max = 8, refresh = RESIZE_REFRESH }),
+      thickness = options:BorderSize("borderSize", { order = 4, refresh = RESIZE_REFRESH }),
     }),
     range = InlineGroup("Range", 70, {
-      opacity = UFCB_NewGroupedBuilder(kind, { range = true }, "range"):Range("outOfRangeAlpha", {
-        name = "Out-of-range opacity", order = 10, min = 0, max = 1, step = 0.05, isPercent = true,
+      opacity = UFCB_NewGroupedBuilder(kind, { range = true }, "range"):Opacity("outOfRangeAlpha", {
+        name = "Out-of-range opacity", order = 10,
       }),
     }),
   }
@@ -448,12 +444,12 @@ local function UFCB_BuildIndicatorIconGroup(options, name, order, keys, refresh,
   end
 
   return InlineGroup(name, order, {
-    [keys.show] = options:Toggle(keys.show, { name = "Toggle", order = 1, default = true, refresh = refresh }),
+    [keys.show] = options:Toggle(keys.show, { name = "Toggle", order = 1, refresh = refresh }),
     [keys.anchor] = options:Select(keys.anchor, {
-      name = "Anchor Point", order = 2, values = TEXT_ANCHOR_VALUES, refresh = refresh, disabled = IsOff,
+      name = "Anchor point", order = 2, values = TEXT_ANCHOR_VALUES, refresh = refresh, disabled = IsOff,
     }),
-    [keys.offsetX] = Range(keys.offsetX, "X offset", 3, -64, 64),
-    [keys.offsetY] = Range(keys.offsetY, "Y offset", 4, -64, 64),
+    [keys.offsetX] = Range(keys.offsetX, "Horizontal offset", 3, -64, 64),
+    [keys.offsetY] = Range(keys.offsetY, "Vertical offset", 4, -64, 64),
     [keys.size] = Range(keys.size, "Size", 5, 8, maxSize),
   })
 end
@@ -473,7 +469,7 @@ local function UFCB_BuildGroupedIndicatorArgs(kind)
 
   local function RoleStripToggle(key, name, order)
     return options:Toggle(key, {
-      name = name, order = order, default = true, refresh = roleStripRefresh,
+      name = name, order = order, refresh = roleStripRefresh,
       disabled = function(db) return db.showRaidRoleStrip == false end,
     })
   end
@@ -497,11 +493,11 @@ local function UFCB_BuildGroupedIndicatorArgs(kind)
       fontSize = "medium",
     },
     aggro = UFCB_BuildFixedGroup("Aggro indicator", 0.5, {
-      enabled = threat:Toggle("enabled", { name = "Enable", order = 0.1, default = true }),
+      enabled = threat:Toggle("enabled", { name = "Enable", order = 0.1 }),
       style = threat:Select("style", {
         name = "Style", order = 0.2, values = THREAT_INDICATOR_STYLE_VALUES, disabled = IsThreatOff,
       }),
-      thickness = threat:Range("borderSize", { name = "Border thickness", order = 0.3, min = 0, max = 12, disabled = IsThreatOff }),
+      thickness = threat:BorderSize("borderSize", { order = 0.3, disabled = IsThreatOff }),
     }),
     raidRoleStrip = raidRoleStrip,
     roleIcon = UFCB_BuildIndicatorIconGroup(options, "Group role icon", 2, {
@@ -545,11 +541,16 @@ local function UFCB_BuildGroupedTextArgs(groupedKind, kind)
   local colors = UFCB_NewGroupedBuilder(groupedKind, { text = true }, "colors")
 
   local args = UFCB_BuildTextPlacementArgs(options, keys)
-  args.useGlobalFont = UFCB_BuildGlobalFontToggle(options, keys.font, keys.globalFont, {})
-  args.font = UFCB_BuildFontSelect(options, keys.font, keys.globalFont, {})
-  args.outline = UFCB_BuildOutlineSelect(options, keys.outline, {}, function(text)
-    return text[keys.outline] or text.outline
-  end)
+  local font = options:FontRows({ font = keys.font, global = keys.globalFont, outline = keys.outline }, {
+    -- Older profiles hold one font and outline for all three texts.
+    Read = function(text, key)
+      return text[key] or key == keys.font and text.font or text[key]
+    end,
+    ReadOutline = function(text)
+      return ns.Theme.ReadOutline(text, keys.outline) or ns.Theme.ReadOutline(text, "outline")
+    end,
+  })
+  args.useGlobalFont, args.font, args.outline = font.useGlobalFont, font.font, font.outline
   args[kind .. "TextColor"] = colors:Color(colorKey, {})
   args.resetSection = {
     type = "execute",
@@ -564,7 +565,8 @@ local function UFCB_BuildGroupedTextArgs(groupedKind, kind)
 
       UFCB_MutateGrouped(groupedKind, { text = true }, function(db)
         for _, key in ipairs({
-          keys.size, keys.font, keys.globalFont, keys.outline, keys.anchor, keys.offsetX, keys.offsetY, keys.mode or "nameFormat",
+          keys.size, keys.font, keys.globalFont, keys.outline, keys.outline .. "UseGlobal", keys.anchor, keys.offsetX,
+          keys.offsetY, keys.mode or "nameFormat",
         }) do
           db.text[key] = CopyValue(defaults.text[key])
         end
@@ -630,8 +632,8 @@ local function UFCB_BuildGroupedDispelArgs(kind)
     highlighting = UFCB_BuildFixedGroup("Dispel highlighting", 1, {
       healthColor = HighlightToggle("FILL", "GLOW", "Color health bar", 1),
       border = HighlightToggle("GLOW", "FILL", "Show border", 2),
-      borderSize = highlight:Range("borderSize", {
-        name = "Border thickness", order = 3, min = 0, max = 12,
+      borderSize = highlight:BorderSize("borderSize", {
+        order = 3,
         disabled = function()
           local mode = UFCB_GetGroupedDB(kind).debuffHighlighting
           return mode ~= "GLOW" and mode ~= "BOTH"
@@ -642,10 +644,10 @@ local function UFCB_BuildGroupedDispelArgs(kind)
       enabled = highlight:Toggle("blizzardIndicator", { name = "Blizzard dispel icon", order = 1, refresh = stateRefresh }),
       size = IconRange("blizzardIndicatorSize", "Size", 2, 8, 48),
       position = highlight:Select("blizzardIndicatorPosition", {
-        name = "Anchor", order = 3, values = TEXT_ANCHOR_VALUES, disabled = IsIconOff,
+        name = "Anchor point", order = 3, values = TEXT_ANCHOR_VALUES, disabled = IsIconOff,
       }),
-      xOffset = IconRange("blizzardIndicatorXOffset", "X offset", 4, -50, 50),
-      yOffset = IconRange("blizzardIndicatorYOffset", "Y offset", 5, -50, 50),
+      xOffset = IconRange("blizzardIndicatorXOffset", "Horizontal offset", 4, -50, 50),
+      yOffset = IconRange("blizzardIndicatorYOffset", "Vertical offset", 5, -50, 50),
     }),
   }
 end

@@ -1,4 +1,4 @@
-local ADDON_NAME, ns = ...
+local _, ns = ...
 
 local Addon = ns.Addon
 local IconSkin = Addon:NewModule("IconSkin", "NumyAceEvent-3.0")
@@ -149,74 +149,11 @@ function IconSkin.ApplySimpleBorder(target, thickness, color, placement, anchorR
   local border = EnsureBorderTextures(frame, anchorRegion)
   local anchor = anchorRegion or tex or frame
 
-  if placement == "outside" then
-    -- Top (outside)
-    border.top:ClearAllPoints()
-    border.top:SetPoint("BOTTOMLEFT",  anchor, "TOPLEFT",  -thickness, 0)
-    border.top:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT",  thickness, 0)
-    border.top:SetHeight(thickness)
-    border.top:SetColorTexture(r, g, b, a)
-    border.top:Show()
-
-    -- Bottom (outside)
-    border.bottom:ClearAllPoints()
-    border.bottom:SetPoint("TOPLEFT",  anchor, "BOTTOMLEFT",  -thickness, 0)
-    border.bottom:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT",  thickness, 0)
-    border.bottom:SetHeight(thickness)
-    border.bottom:SetColorTexture(r, g, b, a)
-    border.bottom:Show()
-
-    -- Left (outside)
-    border.left:ClearAllPoints()
-    border.left:SetPoint("TOPRIGHT",    anchor, "TOPLEFT",    0,  thickness)
-    border.left:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMLEFT", 0, -thickness)
-    border.left:SetWidth(thickness)
-    border.left:SetColorTexture(r, g, b, a)
-    border.left:Show()
-
-    -- Right (outside)
-    border.right:ClearAllPoints()
-    border.right:SetPoint("TOPLEFT",    anchor, "TOPRIGHT",    0,  thickness)
-    border.right:SetPoint("BOTTOMLEFT", anchor, "BOTTOMRIGHT", 0, -thickness)
-    border.right:SetWidth(thickness)
-    border.right:SetColorTexture(r, g, b, a)
-    border.right:Show()
-
-    return border
+  ns.Pixel.LayoutEdges(border, anchor, thickness, placement == "outside" and thickness or 0, 0)
+  for _, edge in pairs(border) do
+    edge:SetColorTexture(r, g, b, a)
+    edge:Show()
   end
-
-  -- Inside (default)
-  -- Top
-  border.top:ClearAllPoints()
-  border.top:SetPoint("TOPLEFT", anchor, "TOPLEFT", 0, 0)
-  border.top:SetPoint("TOPRIGHT", anchor, "TOPRIGHT", 0, 0)
-  border.top:SetHeight(thickness)
-  border.top:SetColorTexture(r, g, b, a)
-  border.top:Show()
-
-  -- Bottom
-  border.bottom:ClearAllPoints()
-  border.bottom:SetPoint("BOTTOMLEFT", anchor, "BOTTOMLEFT", 0, 0)
-  border.bottom:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", 0, 0)
-  border.bottom:SetHeight(thickness)
-  border.bottom:SetColorTexture(r, g, b, a)
-  border.bottom:Show()
-
-  -- Left
-  border.left:ClearAllPoints()
-  border.left:SetPoint("TOPLEFT", anchor, "TOPLEFT", 0, 0)
-  border.left:SetPoint("BOTTOMLEFT", anchor, "BOTTOMLEFT", 0, 0)
-  border.left:SetWidth(thickness)
-  border.left:SetColorTexture(r, g, b, a)
-  border.left:Show()
-
-  -- Right
-  border.right:ClearAllPoints()
-  border.right:SetPoint("TOPRIGHT", anchor, "TOPRIGHT", 0, 0)
-  border.right:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", 0, 0)
-  border.right:SetWidth(thickness)
-  border.right:SetColorTexture(r, g, b, a)
-  border.right:Show()
   return border
 end
 
@@ -254,6 +191,7 @@ local function ApplyFontStringStyle(fs, fontPath, fontSize, flags, color, roleSt
     state.fontPath = fontPath
     state.fontSize = fontSize
     state.fontFlags = flags
+    state.roleStyled = nil
     Theme.SetRuntimeFont(fs, fontPath, fontSize, flags)
   end
 
@@ -308,7 +246,7 @@ local PUI_ICON_TEXT_ANCHORS = {
   CENTER = "Center",
   RIGHT = "Right",
   BOTTOMLEFT = "Bottom left",
-  BOTTOM = "Bottom center",
+  BOTTOM = "Bottom",
   BOTTOMRIGHT = "Bottom right",
 }
 

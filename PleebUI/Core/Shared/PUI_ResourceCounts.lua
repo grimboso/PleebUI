@@ -24,6 +24,7 @@ local function GetCurrentSpecializationID()
   end
   return GetSpecializationInfo(specializationIndex)
 end
+Counts.GetCurrentSpecializationID = GetCurrentSpecializationID
 
 local function GetProfileRoot(create)
   local db = Addon.db

@@ -4,16 +4,19 @@ local DamageMeters = ns.Modules.DamageMeters
 local Config = ns.DamageMeterConfig
 local Breakdown = ns.DamageMeterBreakdown
 local History = ns.DamageMeterHistory
+local OptionsUtil = ns.OptionsUtil
 local Constants = ns.DamageMeterConstants
 local P = ns.DamageMeterProfiler
 
 local math_floor = math.floor
 
+local FIELDS = Constants.FIELDS
 local MAX_WINDOWS = Constants.MAX_WINDOWS
 local BREAKDOWN_ROW_POOL_SIZE = Constants.BREAKDOWN_ROW_POOL_SIZE
 local METER_NAMES = Constants.METER_NAMES
 local SESSION_TYPES = Constants.SESSION_TYPES
 local Clamp = ns.Util.Clamp
+local ClampField = ns.Util.ClampField
 local Round = ns.Pixel.Round
 
 local DEFAULT_WINDOW_POSITIONS = {
@@ -61,7 +64,7 @@ local function SanitizeProfile()
   db.headerHeight = Clamp(math_floor(db.headerHeight), 24, 40)
   db.barHeight = Clamp(math_floor(db.barHeight), 14, 32)
   db.barSpacing = Clamp(math_floor(db.barSpacing), 0, 8)
-  db.fontSize = Clamp(math_floor(db.fontSize), 8, 18)
+  db.fontSize = ClampField(math_floor(db.fontSize), FIELDS.fontSize)
   db.barAlpha = Clamp(db.barAlpha, 0.2, 1)
 
   local history = db.history
@@ -72,9 +75,9 @@ local function SanitizeProfile()
   if breakdown.position ~= "FLOATING" then
     breakdown.position = "AUTO"
   end
-  breakdown.width = Clamp(math_floor(breakdown.width), 260, 700)
-  breakdown.height = Clamp(math_floor(breakdown.height), 120, 600)
-  breakdown.targetHeight = Clamp(math_floor(breakdown.targetHeight), 90, 400)
+  breakdown.width = ClampField(math_floor(breakdown.width), FIELDS.breakdownWidth)
+  breakdown.height = ClampField(math_floor(breakdown.height), FIELDS.breakdownHeight)
+  breakdown.targetHeight = ClampField(math_floor(breakdown.targetHeight), FIELDS.breakdownTargetHeight)
   breakdown.x = Round(breakdown.x)
   breakdown.y = Round(breakdown.y)
   if breakdown.amounts ~= "TOTAL" and breakdown.amounts ~= "RATE" and breakdown.amounts ~= "BOTH" then
@@ -94,8 +97,8 @@ local function SanitizeProfile()
     end
     windowDB.sessionID = nil
 
-    windowDB.width = Clamp(math_floor(windowDB.width), 220, 700)
-    windowDB.height = Clamp(math_floor(windowDB.height), 90, 600)
+    windowDB.width = ClampField(math_floor(windowDB.width), FIELDS.width)
+    windowDB.height = ClampField(math_floor(windowDB.height), FIELDS.height)
     windowDB.x = Round(windowDB.x)
     windowDB.y = Round(windowDB.y)
   end
@@ -113,6 +116,34 @@ function DamageMeters:GetOptions()
     BOTH = "Total and rate",
   }
 
+  local profile = OptionsUtil.NewBuilder({
+    Get = function() return self.db.profile end,
+    Changed = function(refresh)
+      if refresh == "settings" then
+        self:ApplySettings()
+        return
+      end
+      if refresh == "runtime" then self:CompileRuntimeConfig() end
+      self:RefreshAppearance()
+    end,
+  })
+  local history = OptionsUtil.NewBuilder({
+    Get = function() return self.db.profile.history end,
+    Changed = function()
+      History:ApplyTrackingOptions()
+      self:RefreshWindows()
+    end,
+  })
+  local breakdownRows = OptionsUtil.NewBuilder({
+    Get = function() return self.db.profile.breakdown end,
+    Changed = function(refresh)
+      if refresh == "data" then
+        self:RefreshBreakdownData()
+      else
+        self:RefreshBreakdownAppearance()
+      end
+    end,
+  })
   local options = {
     type = "group",
     name = "Damage Meters",
@@ -123,48 +154,29 @@ function DamageMeters:GetOptions()
         order = 10,
         inline = true,
         args = {
-          enabled = {
-            type = "toggle",
-            name = "Enable damage meters",
-            order = 10,
-            get = function()
-              return self.db.profile.enabled
-            end,
-            set = function(_, value)
-              self.db.profile.enabled = value
-              self:ApplySettings()
-            end,
-          },
-          castHistory = {
-            type = "toggle",
+          enabled = profile:Toggle("enabled", { name = "Enable damage meters", order = 10, refresh = "settings" }),
+          castHistory = profile:Toggle("castHistory", {
             name = "Show cast history",
             desc = "Show your recent successful casts beside the damage meters.",
             order = 20,
             hidden = not ns.Client.IsForever,
-            get = function() return self.db.profile.castHistory == true end,
-            set = function(_, value)
-              self.db.profile.castHistory = value
-              self:ApplySettings()
-            end,
-          },
-          refreshRate = {
-            type = "range",
+            refresh = "settings",
+          }),
+          refreshRate = profile:Range("refreshRate", {
             name = "Meter update interval (seconds)",
             desc = "How often bars refresh when new data arrives. Visible windows update in turn.",
             order = 30,
             min = 0.05,
             max = 2,
             step = 0.05,
-            get = function()
-              return self.db.profile.refreshRate
-            end,
-            set = function(_, value)
-              self.db.profile.refreshRate = Clamp(value, 0.05, 2)
+            refresh = false,
+            write = function(settings, value)
+              settings.refreshRate = value
               self:CompileRuntimeConfig()
               self:CancelCombatRefresh()
               self:RefreshWindows()
             end,
-          },
+          }),
         },
       },
 
@@ -174,76 +186,34 @@ function DamageMeters:GetOptions()
         order = 16,
         inline = true,
         args = {
-          saveBossKills = {
-            type = "toggle",
+          saveBossKills = history:Toggle("saveBossKills", {
             name = "Save boss kills",
             desc = "Keep completed boss kills after Blizzard no longer provides the session. Manually saved bosses are always kept.",
             order = 10,
-            get = function()
-              return self.db.profile.history.saveBossKills
-            end,
-            set = function(_, value)
-              self.db.profile.history.saveBossKills = value
-              History:ApplyTrackingOptions()
-              self:RefreshWindows()
-            end,
-          },
-          bossKillsToKeep = {
-            type = "range",
+          }),
+          bossKillsToKeep = history:Range("bossKillsToKeep", {
             name = "Boss kills to keep",
             desc = "Keep the newest boss kills. Saved bosses are kept in addition to this limit.",
             order = 20,
             min = 0,
             max = 50,
-            step = 1,
             arg = { puiDisabledReason = "Enable Save boss kills first." },
-            disabled = function()
-              return not self.db.profile.history.saveBossKills
-            end,
-            get = function()
-              return self.db.profile.history.bossKillsToKeep
-            end,
-            set = function(_, value)
-              self.db.profile.history.bossKillsToKeep = value
-              History:ApplyTrackingOptions()
-              self:RefreshWindows()
-            end,
-          },
-          saveKeystones = {
-            type = "toggle",
+            disabled = function(settings) return not settings.saveBossKills end,
+          }),
+          saveKeystones = history:Toggle("saveKeystones", {
             name = "Save completed keystones",
             desc = "Keep completed Mythic+ Overall runs. Manually saved keystones are always kept.",
             order = 30,
-            get = function()
-              return self.db.profile.history.saveKeystones
-            end,
-            set = function(_, value)
-              self.db.profile.history.saveKeystones = value
-              History:ApplyTrackingOptions()
-              self:RefreshWindows()
-            end,
-          },
-          dungeonSummariesToKeep = {
-            type = "range",
+          }),
+          dungeonSummariesToKeep = history:Range("dungeonSummariesToKeep", {
             name = "Keystones to keep",
             desc = "Keep this many completed Mythic+ Overall runs. Saved keystones are kept in addition to this limit.",
             order = 40,
             min = 0,
             max = 30,
-            step = 1,
             arg = { puiDisabledReason = "Enable Save completed keystones first." },
-            disabled = function()
-              return not self.db.profile.history.saveKeystones
-            end,
-            get = function()
-              return self.db.profile.history.dungeonSummariesToKeep
-            end,
-            set = function(_, value)
-              self.db.profile.history.dungeonSummariesToKeep = value
-              History:ApplyTrackingOptions()
-              self:RefreshWindows()
-            end,
-          },
+            disabled = function(settings) return not settings.saveKeystones end,
+          }),
         },
       },
       appearance = {
@@ -252,100 +222,34 @@ function DamageMeters:GetOptions()
         order = 20,
         inline = true,
         args = {
-          headerHeight = {
-            type = "range",
+          headerHeight = profile:Range("headerHeight", {
             name = "Header height",
             order = 10,
             min = 24,
             max = 40,
-            step = 1,
             arg = { puiRefreshOnRelease = true },
-            get = function()
-              return self.db.profile.headerHeight
-            end,
-            set = function(_, value)
-              self.db.profile.headerHeight = value
-              self:RefreshAppearance()
-            end,
-          },
-          barHeight = {
-            type = "range",
+          }),
+          barHeight = profile:Range("barHeight", {
             name = "Bar height",
             order = 20,
             min = 14,
             max = 32,
-            step = 1,
             arg = { puiRefreshOnRelease = true },
-            get = function()
-              return self.db.profile.barHeight
-            end,
-            set = function(_, value)
-              self.db.profile.barHeight = value
-              self:RefreshAppearance()
-            end,
-          },
-          barSpacing = {
-            type = "range",
+          }),
+          barSpacing = profile:Range("barSpacing", {
             name = "Bar spacing",
             order = 30,
             min = 0,
             max = 8,
-            step = 1,
             arg = { puiRefreshOnRelease = true },
-            get = function()
-              return self.db.profile.barSpacing
-            end,
-            set = function(_, value)
-              self.db.profile.barSpacing = value
-              self:RefreshAppearance()
-            end,
-          },
-          fontSize = {
-            type = "range",
-            name = "Text size",
-            order = 40,
-            min = 8,
-            max = 18,
-            step = 1,
-            arg = { puiRefreshOnRelease = true },
-            get = function()
-              return self.db.profile.fontSize
-            end,
-            set = function(_, value)
-              self.db.profile.fontSize = value
-              self:RefreshAppearance()
-            end,
-          },
-          showSpecIcons = {
-            type = "toggle",
+          }),
+          fontSize = profile:FontSize("fontSize", { field = FIELDS.fontSize, order = 60, arg = { puiRefreshOnRelease = true } }),
+          showSpecIcons = profile:Toggle("showSpecIcons", {
             name = "Show class/spec icons",
             order = 45,
-            get = function()
-              return self.db.profile.showSpecIcons
-            end,
-            set = function(_, value)
-              self.db.profile.showSpecIcons = value
-              self:CompileRuntimeConfig()
-              self:RefreshAppearance()
-            end,
-          },
-          barAlpha = {
-            type = "range",
-            name = "Bar opacity",
-            order = 50,
-            min = 0.2,
-            max = 1,
-            step = 0.05,
-            isPercent = true,
-            arg = { puiRefreshOnRelease = true },
-            get = function()
-              return self.db.profile.barAlpha
-            end,
-            set = function(_, value)
-              self.db.profile.barAlpha = value
-              self:RefreshAppearance()
-            end,
-          },
+            refresh = "runtime",
+          }),
+          barAlpha = profile:Opacity("barAlpha", { order = 50, min = 0.2, arg = { puiRefreshOnRelease = true } }),
         },
       },
       breakdown = {
@@ -354,152 +258,73 @@ function DamageMeters:GetOptions()
         order = 25,
         inline = true,
         args = {
-          openOnMouseover = {
-            type = "toggle",
+          openOnMouseover = breakdownRows:Toggle("openOnMouseover", {
             name = "Show breakdown on mouseover",
             desc = "Hover over a meter row for a temporary breakdown. Turn this off to open breakdowns only with a left-click.",
             order = 5,
-            get = function()
-              return self.db.profile.breakdown.openOnMouseover
-            end,
-            set = function(_, value)
-              self.db.profile.breakdown.openOnMouseover = value
+            refresh = false,
+            write = function(settings, value)
+              settings.openOnMouseover = value
               if not value and self.breakdownSelection and not self.breakdown.pinned then
                 Breakdown.Close()
               end
             end,
-          },
-          position = {
-            type = "select",
+          }),
+          position = breakdownRows:Select("position", {
             name = "Position",
             desc = "Automatic side opens the breakdown beside its meter window. Floating uses a separate position that you can move.",
             order = 10,
             values = breakdownPositionValues,
-            get = function()
-              return self.db.profile.breakdown.position
-            end,
-            set = function(_, value)
-              self.db.profile.breakdown.position = value
+            refresh = false,
+            write = function(settings, value)
+              settings.position = value
               if self.breakdown then
                 Breakdown.ApplyPosition(self.breakdown)
               end
             end,
-          },
-          width = {
-            type = "range",
-            name = "Width",
+          }),
+          width = breakdownRows:Range("width", {
+            field = FIELDS.breakdownWidth,
             order = 20,
-            min = 260,
-            max = 700,
-            step = 1,
             arg = { puiRefreshOnRelease = true },
-            get = function()
-              return self.db.profile.breakdown.width
-            end,
-            set = function(_, value)
-              self.db.profile.breakdown.width = value
-              self:RefreshBreakdownAppearance()
-            end,
-          },
-          height = {
-            type = "range",
-            name = "Height",
+          }),
+          height = breakdownRows:Range("height", {
+            field = FIELDS.breakdownHeight,
             order = 30,
-            min = 120,
-            max = 600,
-            step = 1,
             arg = { puiRefreshOnRelease = true },
-            get = function()
-              return self.db.profile.breakdown.height
-            end,
-            set = function(_, value)
-              self.db.profile.breakdown.height = value
-              self:RefreshBreakdownAppearance()
-            end,
-          },
-          targetHeight = {
-            type = "range",
-            name = "Target list height",
+          }),
+          targetHeight = breakdownRows:Range("targetHeight", {
+            field = FIELDS.breakdownTargetHeight,
             desc = "Height of the Targets panel below the spell breakdown. It shows who received the selected spell's damage or healing.",
             order = 40,
-            min = 90,
-            max = 400,
-            step = 1,
             arg = { puiRefreshOnRelease = true },
-            get = function()
-              return self.db.profile.breakdown.targetHeight
-            end,
-            set = function(_, value)
-              self.db.profile.breakdown.targetHeight = value
-              self:RefreshBreakdownAppearance()
-            end,
-          },
-          showIcons = {
-            type = "toggle",
-            name = "Show spell icons",
-            order = 50,
-            get = function()
-              return self.db.profile.breakdown.showIcons
-            end,
-            set = function(_, value)
-              self.db.profile.breakdown.showIcons = value
-              self:RefreshBreakdownAppearance()
-            end,
-          },
-          amounts = {
-            type = "select",
+          }),
+          showIcons = breakdownRows:Toggle("showIcons", { name = "Show spell icons", order = 50 }),
+          amounts = breakdownRows:Select("amounts", {
             name = "Amounts",
             desc = "Show the spell's total amount, its amount per second, or both.",
             order = 60,
             values = breakdownAmountValues,
-            get = function()
-              return self.db.profile.breakdown.amounts
-            end,
-            set = function(_, value)
-              self.db.profile.breakdown.amounts = value
-              self:RefreshBreakdownData()
-            end,
-          },
-          showPercent = {
-            type = "toggle",
+            refresh = "data",
+          }),
+          showPercent = breakdownRows:Toggle("showPercent", {
             name = "Show percentage",
             desc = "Shown only when Blizzard exposes ordinary values outside combat.",
             order = 70,
-            get = function()
-              return self.db.profile.breakdown.showPercent
-            end,
-            set = function(_, value)
-              self.db.profile.breakdown.showPercent = value
-              self:RefreshBreakdownData()
-            end,
-          },
-          maxSpells = {
-            type = "range",
+            refresh = "data",
+          }),
+          maxSpells = breakdownRows:Range("maxSpells", {
             name = "Maximum spells",
             desc = "Maximum spell rows visible at once in the breakdown. Scroll to see additional spells.",
             order = 80,
             min = 5,
             max = BREAKDOWN_ROW_POOL_SIZE,
-            step = 1,
-            get = function()
-              return self.db.profile.breakdown.maxSpells
-            end,
-            set = function(_, value)
-              self.db.profile.breakdown.maxSpells = value
-              self:RefreshBreakdownAppearance()
-            end,
-          },
-          showSpellTooltips = {
-            type = "toggle",
+          }),
+          showSpellTooltips = breakdownRows:Toggle("showSpellTooltips", {
             name = "Show spell tooltips",
             order = 90,
-            get = function()
-              return self.db.profile.breakdown.showSpellTooltips
-            end,
-            set = function(_, value)
-              self.db.profile.breakdown.showSpellTooltips = value
-            end,
-          },
+            refresh = false,
+          }),
         },
       },
     },
@@ -512,7 +337,6 @@ function DamageMeters:GetOptions()
   general.args = { feature = { type = "group", name = "Feature", inline = true, order = 10, args = general.args } }
   appearance.barHeight.name = "Height"
   appearance.barSpacing.name = "Spacing"
-  appearance.barAlpha.name = "Opacity"
   local breakdown = source.breakdown
   local details = breakdown.args
   breakdown.inline = nil
@@ -536,6 +360,10 @@ function DamageMeters:GetOptions()
   }
   for index = 1, MAX_WINDOWS do
     local windowIndex = index
+    local window = OptionsUtil.NewBuilder({
+      Get = function() return GetWindowDB(windowIndex) end,
+      Changed = function() self:ApplySettings() end,
+    })
     options.args["window" .. windowIndex] = {
       type = "group",
       name = "Window " .. windowIndex,
@@ -544,23 +372,19 @@ function DamageMeters:GetOptions()
         return windowIndex > self.db.profile.windowCount
       end,
       args = {
-        shown = {
-          type = "toggle",
+        shown = window:Toggle("shown", {
           name = "Show window",
           order = 10,
-          get = function()
-            return GetWindowDB(windowIndex).shown == true
-          end,
-          set = function(_, value)
+          refresh = false,
+          write = function(_, value)
             if value then
               self:ReopenWindow(windowIndex)
             else
               self:CloseWindow(windowIndex)
             end
           end,
-        },
-        autoHideThreat = {
-          type = "toggle",
+        }),
+        autoHideThreat = window:Toggle("autoHideThreat", {
           name = "Auto-hide Threat",
           desc = "Hide this window while solo or when there is no threat to show.",
           order = 15,
@@ -568,14 +392,7 @@ function DamageMeters:GetOptions()
             local windowDB = self.db.profile.windows[windowIndex]
             return not windowDB or windowDB.meter ~= "THREAT"
           end,
-          get = function()
-            return GetWindowDB(windowIndex).autoHideThreat == true
-          end,
-          set = function(_, value)
-            GetWindowDB(windowIndex).autoHideThreat = value
-            self:ApplySettings()
-          end,
-        },
+        }),
         resetPosition = {
           type = "execute",
           name = "Reset position",
@@ -598,8 +415,6 @@ function DamageMeters:GetOptions()
     }
   end
 
-  appearance.fontSize.name = "Font size"
-  appearance.fontSize.order = 60
   return options
 end
 

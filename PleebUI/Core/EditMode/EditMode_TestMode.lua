@@ -29,7 +29,6 @@ local TOGGLE_WIDTH = 136
 local TOGGLE_HEIGHT = 30
 local TOGGLE_GAP = 6
 local RANGE_HEIGHT = 66
-local WHITE8 = "Interface\\Buttons\\WHITE8x8"
 
 TestMode.participants = TestMode.participants or ns.Registry.TestModeParticipants
 TestMode.controls = TestMode.controls or ns.Registry.TestModeControls

@@ -4,6 +4,7 @@ local Cooldowns = ns.Modules.CooldownManager
 local AuraWidget = ns.AuraWidget
 local Options = ns.PCMOptions
 local P = ns.Pleebug:DropIn({})
+local OptionsUtil = ns.OptionsUtil
 local Config = ns.PCMConfig
 local _PCM_RefreshPreview = Config.RefreshPreview
 
@@ -80,7 +81,7 @@ local function _PCM_CreateNewSpellBar(draft)
   root[nextId] = cfg
 
   CM:Enable()
-  CM:SpellBars_Rebuild()
+  ns.PCMCustomBars.CooldownBars:Rebuild()
 
   return nextId, cfg
 end
@@ -118,7 +119,7 @@ local function _PCM_CreateNewChargeCooldownBar(draft)
   root[nextId] = cfg
 
   CM:Enable()
-  CM:CooldownStackBars_Rebuild()
+  ns.PCMCustomBars.ChargeBars:Rebuild()
 
   return nextId, cfg
 end
@@ -376,7 +377,7 @@ function ns.PCM_CreateCustomTrackerFromDraft(draft)
     local id, cfg = _PCM_CreateNewSpellBar(draft)
     ns.PCM_ApplyInstallerDraft(cfg, draft)
     Cooldowns.NormalizeSpellBarEntry(cfg, id)
-    Cooldowns:SpellBars_Rebuild()
+    ns.PCMCustomBars.CooldownBars:Rebuild()
     local key = "spell:" .. tostring(id)
     _PCM_RefreshCustomTrackerOptions(key)
     return key
@@ -386,7 +387,7 @@ function ns.PCM_CreateCustomTrackerFromDraft(draft)
     local id, cfg = _PCM_CreateNewChargeCooldownBar(draft)
     ns.PCM_ApplyInstallerDraft(cfg, draft)
     Cooldowns.NormalizeCooldownStackBarEntry(cfg, id)
-    Cooldowns:CooldownStackBars_Rebuild()
+    ns.PCMCustomBars.ChargeBars:Rebuild()
     local key = "chargeSpell:" .. tostring(id)
     _PCM_RefreshCustomTrackerOptions(key)
     return key
@@ -527,99 +528,62 @@ local function _PCM_BuildSpecializationSpellGroup(GetCfg, GetSpellList, OnChange
     },
   }
 
+  local assignments = OptionsUtil.NewBuilder({ Get = GetCfg, Changed = OnChanged })
+
   local function BuildEnabledOption(spec)
     local specID = spec.id
-    local specName = spec.name
-    local specIcon = spec.icon
-    local optionName = specName
-
-    if specIcon then
-      optionName = string.format("|T%s:16:16:0:0|t %s", tostring(specIcon), specName)
+    local optionName = spec.name
+    if spec.icon then
+      optionName = string.format("|T%s:16:16:0:0|t %s", tostring(spec.icon), spec.name)
     end
-
     if Cooldowns:GetCurrentSpecializationID() == specID then
       optionName = optionName .. " |cffffff00(Current)|r"
     end
 
-    return {
-      type = "toggle",
+    return assignments:Toggle("specAssignments", {
       name = optionName,
       order = spec.index,
-      get = function()
-        local cfg = GetCfg()
-        return cfg and _PCM_IsSpecializationEnabled(cfg, specID) or false
-      end,
-      set = function(_, value)
-        local cfg = GetCfg()
-        if not cfg then return end
-
-        if _PCM_SetSpecializationEnabled(cfg, specID, value) then
-          OnChanged()
-        end
-      end,
-    }
+      read = function(cfg) return _PCM_IsSpecializationEnabled(cfg, specID) end,
+      write = function(cfg, enabled) _PCM_SetSpecializationEnabled(cfg, specID, enabled) end,
+    })
   end
 
   local function BuildSpellOption(spec)
     local specID = spec.id
-    local specName = spec.name
 
-    local function GetDropdownData()
-      local cfg = GetCfg()
+    local function IsEnabled(cfg)
+      return cfg and _PCM_IsSpecializationEnabled(cfg, specID)
+    end
+
+    local function GetDropdownData(cfg)
       local assignment = cfg and _PCM_GetSpecAssignment(cfg, specID) or nil
-      local editable = cfg and _PCM_IsSpecializationEnabled(cfg, specID)
+      local editable = IsEnabled(cfg)
       local list, sorting
-
       if editable then
         list, sorting = GetSpellList(cfg)
       end
-
       return _PCM_BuildTrackedSpellDropdown(list, sorting, assignment, editable)
     end
 
-    return {
-      type = "select",
+    return assignments:Select("specAssignments", {
       name = "Tracked spell",
       order = spec.index,
-      disabled = function()
-        local cfg = GetCfg()
-        return not (cfg and _PCM_IsSpecializationEnabled(cfg, specID))
-      end,
-      desc = function()
-        local cfg = GetCfg()
-        if not (cfg and _PCM_IsSpecializationEnabled(cfg, specID)) then
-          return "Enable " .. specName .. " to use this specialization."
+      disabled = function(cfg) return not IsEnabled(cfg) end,
+      desc = function(cfg)
+        if not IsEnabled(cfg) then
+          return "Enable " .. spec.name .. " to use this specialization."
         end
-
         return "You can select any available Cooldown Manager spell, even if it is not currently shown there. Shown spells are listed first; spells not currently shown are grey."
       end,
-      values = function()
-        local values = GetDropdownData()
-        return values
+      values = function(cfg) return (GetDropdownData(cfg)) end,
+      sorting = function(cfg) return (select(2, GetDropdownData(cfg))) end,
+      default = "none",
+      read = function(cfg)
+        local assignment = _PCM_GetSpecAssignment(cfg, specID)
+        return assignment and assignment.spellID and tostring(assignment.spellID) or nil
       end,
-      sorting = function()
-        local _, sorting = GetDropdownData()
-        return sorting
-      end,
-      get = function()
-        local cfg = GetCfg()
-        local assignment = cfg and _PCM_GetSpecAssignment(cfg, specID) or nil
-        return assignment and assignment.spellID and tostring(assignment.spellID) or "none"
-      end,
-      set = function(_, key)
-        local cfg = GetCfg()
-        if not cfg then return end
-
-        local spellID = nil
-        key = tostring(key or "none")
-        if key ~= "none" then
-          spellID = tonumber(key)
-        end
-
-        _PCM_SaveTrackedSpellIdentity(cfg, specID, spellID)
-        OnChanged()
-      end,
-    }
+      write = function(cfg, key) _PCM_SaveTrackedSpellIdentity(cfg, specID, tonumber(key)) end,
+    })
   end
 
   for _, spec in ipairs(specs) do
@@ -653,18 +617,6 @@ local function _PCM_GetCustomBarSpellList(kind)
   cache.customBarSpellLists[kind] = cached
   return values, sorting
 end
-
-local TEXT_ANCHOR_VALUES = {
-  CENTER = "Center",
-  TOP = "Top",
-  BOTTOM = "Bottom",
-  LEFT = "Left",
-  RIGHT = "Right",
-  TOPLEFT = "Top left",
-  TOPRIGHT = "Top right",
-  BOTTOMLEFT = "Bottom left",
-  BOTTOMRIGHT = "Bottom right",
-}
 
 -- Refresh kinds for the option builders of the custom trackers.
 local REFRESH_STYLE = { presentation = true }
@@ -751,11 +703,11 @@ _PCM_BuildCustomBarsTreeNodes = function(buildLeaves)
   end
 
   for _, id in ipairs(_PCM_SortedCustomBarIds(spellRoot)) do
-    AddNode("spell", id, spellRoot[id], Cooldowns.IsSpellBarLoaded(spellRoot[id]), Config.BuildSpellBarLeafArgs)
+    AddNode("spell", id, spellRoot[id], ns.PCMCustomBars.CooldownBars.IsLoaded(spellRoot[id]), Config.BuildSpellBarLeafArgs)
   end
 
   for _, id in ipairs(_PCM_SortedCustomBarIds(chargeRoot)) do
-    AddNode("chargeSpell", id, chargeRoot[id], Cooldowns.IsChargeCooldownBarLoaded(chargeRoot[id]), Config.BuildChargeCooldownBarLeafArgs)
+    AddNode("chargeSpell", id, chargeRoot[id], ns.PCMCustomBars.ChargeBars.IsLoaded(chargeRoot[id]), Config.BuildChargeCooldownBarLeafArgs)
   end
 
   for _, id in ipairs(_PCM_SortedCustomBarIds(stackRoot)) do
@@ -885,7 +837,6 @@ Config.RefreshCustomTrackerOptions = _PCM_RefreshCustomTrackerOptions
 Config.GetSpellBarById = _PCM_GetSpellBarById
 Config.BuildSpecializationSpellGroup = _PCM_BuildSpecializationSpellGroup
 Config.GetCustomBarSpellList = _PCM_GetCustomBarSpellList
-Config.TEXT_ANCHOR_VALUES = TEXT_ANCHOR_VALUES
 Config.REFRESH_STYLE = REFRESH_STYLE
 Config.REFRESH_LAYOUT = REFRESH_LAYOUT
 Config.REFRESH_VISIBILITY = REFRESH_VISIBILITY
@@ -894,3 +845,473 @@ Config.REFRESH_STACK_ORDER = REFRESH_STACK_ORDER
 Config.IsAuraTracker = _PCM_IsAuraTracker
 Config.IsButtonTracker = _PCM_IsButtonTracker
 Config.BuildCustomBarsManagerArgs = _PCM_BuildCustomBarsManagerArgs
+local Glow = ns.Glow
+local _PCM_AddRefreshGlowOptions = Config.AddRefreshGlowOptions
+
+-- The glow is saved as <field>Style, <field>Color and <field>Design.
+local function _PCM_AddStateGlowOptions(args, options, field, order, spec)
+  local styleKey, colorKey, designKey = field .. "Style", field .. "Color", field .. "Design"
+  local optionPrefix = spec.optionPrefix or field
+  local colorOrder = order + (spec.orderStep or 1)
+
+  local function IsOff(settings)
+    return settings[styleKey] == "NONE"
+  end
+
+  args[spec.styleOption or styleKey] = options:Select(styleKey, {
+    name = spec.name,
+    order = order,
+    values = Glow.GetStyleValues(true),
+    hidden = spec.hidden,
+    read = function(settings) return Glow.ResolveStyle(settings[styleKey], settings[designKey]) end,
+    write = function(settings, value)
+      settings[styleKey], settings[designKey] = Glow.StoreStyle(value, settings[designKey])
+    end,
+  })
+  args[optionPrefix .. "Color"] = options:Color(colorKey, {
+    name = spec.name .. " color",
+    order = colorOrder,
+    hidden = spec.hideColorWhenOff and function(settings)
+      return IsOff(settings) or spec.hidden ~= nil and spec.hidden(settings)
+    end or nil,
+    disabled = function(settings)
+      return IsOff(settings) or Glow.UsesBlizzardColor(settings[styleKey], settings[designKey])
+    end,
+  })
+  Glow.AddDesignOptions(args, optionPrefix, colorOrder + 0.1, {
+    GetStyle = function()
+      local settings = options.owner.Get()
+      if not settings or spec.hidden and spec.hidden(settings) then return "NONE" end
+      return settings[styleKey]
+    end,
+    GetDesign = function() return options:GetValue(designKey) end,
+    SetDesign = function(design) options:SetValue(designKey, design) end,
+    GetColor = function() return options:GetValue(colorKey) end,
+    SetColor = function(color) options:SetValue(colorKey, color) end,
+    GetThickness = spec.GetThickness,
+    SetThickness = spec.SetThickness,
+  })
+end
+
+-- Lets the user pick the buff that marks a tracker as active.
+local function _PCM_AddActiveBuffOptions(args, options, keys, order, text, hidden)
+  args[keys.source] = options:Select("buffGlowSource", {
+    name = text.source,
+    order = order,
+    values = { CDM = "Buff from Cooldown Manager", CUSTOM = text.custom },
+    hidden = hidden,
+    write = function(cfg, value)
+      cfg.buffGlowSource = value
+      cfg.buffGlowSpellID = nil
+    end,
+  })
+  args[keys.cooldownManager] = options:Select("buffGlowSpellID", {
+    name = "Buff from Cooldown Manager",
+    desc = text.cooldownManagerDesc,
+    order = order + 0.01,
+    values = function() return (_PCM_GetCustomBarSpellList("aura")) end,
+    sorting = function() return (select(2, _PCM_GetCustomBarSpellList("aura"))) end,
+    hidden = function(cfg) return hidden(cfg) or cfg.buffGlowSource == "CUSTOM" end,
+    read = function(cfg) return cfg.buffGlowSpellID and tostring(cfg.buffGlowSpellID) or "none" end,
+    write = function(cfg, value) cfg.buffGlowSpellID = tonumber(value) end,
+  })
+  args[keys.custom] = options:Input("buffGlowSpellID", {
+    name = text.custom,
+    desc = text.customDesc,
+    order = order + 0.01,
+    hidden = function(cfg) return hidden(cfg) or cfg.buffGlowSource ~= "CUSTOM" end,
+    validate = function(_, value)
+      if value == "" then return true end
+      local spellID = tonumber(value)
+      return spellID and spellID > 0 and spellID == math.floor(spellID) or "Enter a whole spell ID."
+    end,
+    write = function(cfg, value) cfg.buffGlowSpellID = tonumber(value) end,
+  })
+end
+
+local function _PCM_BuildCustomIconGroup(GetCfg, RebuildRuntime, kind, order)
+  local auraKind = kind == "stack" or kind == "duration"
+  local chargeKind = kind == "charge"
+  local countKind = chargeKind or kind == "stack"
+  local InlineGroup = OptionsUtil.InlineGroup
+
+  local tracker = OptionsUtil.NewBuilder({ Get = GetCfg, Changed = RebuildRuntime })
+  -- Bars have no icon settings, so these options are only shown for buttons.
+  local options = OptionsUtil.NewBuilder({
+    Get = function()
+      local cfg = GetCfg()
+      return cfg and cfg.icon
+    end,
+    Changed = RebuildRuntime,
+  })
+
+  -- These icons are only visible without the buff, so they have no timer, count or active state.
+  local function ShowsMissing(icon)
+    return auraKind and icon.visibility == "INACTIVE"
+  end
+
+  local function IsActiveHidden(icon)
+    return ShowsMissing(icon) or not auraKind and icon.activeAuraEnabled ~= true
+  end
+
+  local function IsCfgActiveHidden(cfg)
+    return not cfg.icon or IsActiveHidden(cfg.icon)
+  end
+
+  local readyArgs = {
+    readyAlpha = options:Range("readyAlpha", {
+      name = auraKind and "Inactive opacity" or "Ready opacity",
+      desc = auraKind and "Opacity while the aura is inactive. Set this to 0 to hide the configured button until the aura appears."
+        or chargeKind and "Opacity while all charges are available. Set this to 0 to hide the button while charges are full."
+        or "Opacity while the cooldown is ready. Set this to 0 to hide the button while ready.",
+      field = ns.PCMFields.customIconOpacity,
+      order = 14,
+      hidden = function(icon) return icon.visibility == "ACTIVE" end,
+    }),
+    desaturateReady = options:Toggle("desaturateReady", {
+      name = auraKind and "Grayscale while inactive" or "Grayscale while ready",
+      order = 16,
+      hidden = function(icon) return icon.visibility == "ACTIVE" end,
+    }),
+  }
+
+  local timerArgs = {
+    showSwipe = options:Toggle("showSwipe", { name = "Show timer swipe", order = 20, hidden = ShowsMissing }),
+    showDuration = options:Toggle("showDuration", { name = "Show countdown", order = 21, hidden = ShowsMissing }),
+  }
+
+  local activeArgs = {
+    activeAuraAlpha = options:Range("activeAuraAlpha", {
+      name = "Active aura opacity",
+      field = ns.PCMFields.customIconOpacity,
+      order = 25.2,
+      hidden = IsActiveHidden,
+    }),
+    activeAuraDesaturate = options:Toggle("activeAuraDesaturate", {
+      name = "Grayscale while buff is active",
+      order = 25.3,
+      hidden = IsActiveHidden,
+    }),
+    activeAuraHideViewerIcon = tracker:Toggle("buffGlowHideViewerIcon", {
+      name = auraKind and "Hide tracked buff from Buff Icons" or "Hide glow buff from Buff Icons",
+      desc = auraKind
+        and "Hide this icon's tracked buff from the Buff Icons group when its active glow is enabled."
+        or "Hide the buff selected for the active glow from the Buff Icons group. The cooldown icon stays visible.",
+      order = 25.45,
+      hidden = function(cfg) return IsCfgActiveHidden(cfg) or cfg.icon.activeAuraGlowStyle == "NONE" end,
+    }),
+  }
+  _PCM_AddStateGlowOptions(activeArgs, options, "activeAuraGlow", 25.4, {
+    name = "Active aura glow",
+    orderStep = 0.1,
+    hidden = IsActiveHidden,
+    hideColorWhenOff = true,
+    GetThickness = function() return tracker:GetValue("buffGlowThickness") end,
+    SetThickness = function(value) tracker:SetValue("buffGlowThickness", value) end,
+  })
+  _PCM_AddRefreshGlowOptions(activeArgs, 31, {
+    Get = function(key) return options:GetValue(key) end,
+    Set = function(key, value)
+      local icon = options.owner.Get()
+      if icon then icon[key] = value end
+    end,
+    Refresh = RebuildRuntime,
+    IsHidden = options:Condition(IsActiveHidden),
+  })
+
+  local fontArgs = {
+    font = options:Font("font", { name = "Font", order = 60, hidden = ShowsMissing }),
+    outline = options:Select("outline", {
+      name = "Outline",
+      order = 61,
+      hidden = ShowsMissing,
+      values = function() return OptionsUtil.BuildOutlineValues(false) end,
+    }),
+  }
+  local function AddTextOptions(prefix, sizeKey, label, textOrder)
+    fontArgs[sizeKey] = options:FontSize(sizeKey, { name = label .. " font size", order = textOrder, hidden = ShowsMissing })
+    fontArgs[prefix .. "Scale"] = options:Range(prefix .. "Scale", { name = label .. " scale", order = textOrder + 1, min = 50, max = 200, hidden = ShowsMissing })
+    fontArgs[prefix .. "Anchor"] = options:Anchor(prefix .. "Anchor", { name = label .. " anchor", order = textOrder + 2, hidden = ShowsMissing })
+    fontArgs[prefix .. "X"] = options:OffsetX(prefix .. "X", { name = label .. " X", order = textOrder + 3, hidden = ShowsMissing })
+    fontArgs[prefix .. "Y"] = options:OffsetY(prefix .. "Y", { name = label .. " Y", order = textOrder + 4, hidden = ShowsMissing })
+    fontArgs[prefix .. "Color"] = options:Color(prefix .. "Color", { name = label .. " color", order = textOrder + 5, hidden = ShowsMissing })
+  end
+  AddTextOptions("durationText", "fontSize", "Countdown", 40)
+
+  local countArgs = {}
+  if countKind then
+    AddTextOptions("countText", "countFontSize", "Count", 50)
+    countArgs.showCount = options:Toggle("showCount", {
+      name = chargeKind and "Show charge count" or "Show stack count",
+      order = 22,
+      hidden = ShowsMissing,
+    })
+  end
+
+  local cooldownGroup
+  if auraKind then
+    if countKind then
+      activeArgs.showCount = countArgs.showCount
+      activeArgs.showStackStrip = options:Toggle("showStackStrip", { name = "Show stack strip", order = 24, hidden = ShowsMissing })
+    end
+    _PCM_AddStateGlowOptions(readyArgs, options, "readyGlow", 28, {
+      name = "Missing glow",
+      hidden = function(icon) return not ShowsMissing(icon) end,
+      hideColorWhenOff = true,
+    })
+  else
+    timerArgs.timerDisplay = options:Toggle("activeAuraEnabled", {
+      name = "Enable buff duration timer",
+      desc = "Tracks how long the buff, totem or other effect remains active. Its duration takes priority while active. When it ends, shows the spell cooldown if that timer is enabled.",
+      order = 1,
+    })
+    _PCM_AddActiveBuffOptions(activeArgs, tracker, {
+      source = "activeAuraSource",
+      cooldownManager = "activeAuraCDM",
+      custom = "activeAuraCustom",
+    }, 25.11, { source = "Active aura source", custom = "Custom player buff" }, IsCfgActiveHidden)
+    _PCM_AddStateGlowOptions(readyArgs, options, "readyGlow", 28, {
+      name = chargeKind and "Full-charge glow" or "Ready glow",
+      hideColorWhenOff = true,
+    })
+
+    local cooldownArgs = countArgs
+    cooldownArgs.onCooldownAlpha = options:Range("onCooldownAlpha", {
+      name = "On cooldown opacity",
+      desc = chargeKind and "Opacity while charges are recharging. Set this to 0 to hide the icon while recharging."
+        or "Opacity while the spell is cooling down. Set this to 0 to hide the icon while on cooldown.",
+      field = ns.PCMFields.customIconOpacity,
+      order = 15,
+      hidden = function(icon) return icon.visibility == "INACTIVE" end,
+    })
+    cooldownArgs.desaturateCooldown = options:Toggle("desaturateCooldown", {
+      name = chargeKind and "Grayscale while recharging" or "Grayscale on cooldown",
+      order = 17,
+      hidden = function(icon) return icon.visibility == "INACTIVE" end,
+    })
+    _PCM_AddStateGlowOptions(cooldownArgs, options, "cooldownGlow", 26, {
+      name = chargeKind and "Recharging glow" or "Cooldown glow",
+      hideColorWhenOff = true,
+    })
+    if chargeKind then
+      cooldownArgs.showPips = options:Toggle("showPips", { name = "Show charge pips", order = 23 })
+    end
+    cooldownGroup = InlineGroup(chargeKind and "When recharging" or "When on CD", 30, cooldownArgs)
+  end
+
+  return InlineGroup("Button settings", order, {
+    design = InlineGroup("Button Size & Design", 10, {
+      size = options:Range("size", { field = ns.PCMFields.customIconSize, order = 10 }),
+      visibility = options:Select("visibility", {
+        name = "Show icon",
+        order = 11,
+        values = auraKind and { ALWAYS = "Always", ACTIVE = "While aura is active", INACTIVE = "While aura is missing" }
+          or chargeKind and { ALWAYS = "Always", ACTIVE = "While recharging", INACTIVE = "At full charges" }
+          or { ALWAYS = "Always", ACTIVE = "While cooling down", INACTIVE = "While ready" },
+        write = function(icon, value)
+          icon.visibility = value
+          -- The inactive look is faded and gray by default, which is easy to miss for a reminder.
+          if ShowsMissing(icon) then
+            icon.readyAlpha = 100
+            icon.desaturateReady = false
+          end
+        end,
+      }),
+      combatOnly = options:Toggle("combatOnly", { name = "Only show in combat", order = 12 }),
+      outOfCombatAlpha = options:Range("outOfCombatAlpha", {
+        name = "Out-of-combat opacity",
+        field = ns.PCMFields.customIconOpacity,
+        order = 13,
+        hidden = function(icon) return icon.combatOnly ~= true end,
+      }),
+      showTooltip = options:Toggle("showTooltip", { name = "Show tooltips", order = 25, hidden = ShowsMissing }),
+      chromeStyle = options:Select("chromeStyle", {
+        name = "Icon style",
+        order = 30,
+        values = { PLEEBUI = "PleebUI", SQUARE = "Square", BLIZZARD = "Blizzard" },
+      }),
+      borderSize = options:BorderSize("borderSize", { order = 31 }),
+      borderColor = options:Color("borderColor", { name = "Border color", order = 32 }),
+      backgroundColor = options:Color("backgroundColor", { name = "Background color", order = 33 }),
+    }),
+    timer = InlineGroup("Timer", 15, timerArgs),
+    ready = InlineGroup(auraKind and "When inactive" or chargeKind and "At full charges" or "When ready", 20, readyArgs),
+    cooldown = cooldownGroup,
+    active = InlineGroup("When Active", 40, activeArgs),
+    fonts = InlineGroup("Font Settings", 50, fontArgs),
+  }, options:Condition(function() return false end))
+end
+
+Config.AddStateGlowOptions = _PCM_AddStateGlowOptions
+Config.AddActiveBuffOptions = _PCM_AddActiveBuffOptions
+Config.BuildCustomIconGroup = _PCM_BuildCustomIconGroup
+
+local DB = ns.PCM_DBExports
+local _PCM_NavigateAfterAceExecute = Config.NavigateAfterAceExecute
+
+local _PCM_BuildConsumablesTabArgs
+
+_PCM_BuildConsumablesTabArgs = function()
+  local InlineGroup = OptionsUtil.InlineGroup
+
+  local function Rebuild()
+    Cooldowns:ConsumableTracker_Rebuild()
+  end
+
+  local options = OptionsUtil.NewBuilder({ Get = DB.GetConsumableTrackerDB, Changed = Rebuild })
+
+  local function IsDurationTimerOff(cfg)
+    return cfg.timerSource == "COOLDOWN"
+  end
+
+  local args = {
+    general = InlineGroup("Tracker", 10, {
+      enabled = options:Toggle("enabled", {
+        name = "Enable tracker",
+        order = 1,
+        refresh = false,
+        write = function(_, enabled) Cooldowns:SetConsumableTrackerEnabled(enabled) end,
+      }),
+      combatOnly = options:Toggle("combatOnly", { name = "Only show in combat", order = 2 }),
+      countVisibility = options:Select("countVisibility", {
+        name = "Show counts",
+        order = 3,
+        values = { ALWAYS = "Always", OOC = "Out of combat", NEVER = "Never" },
+      }),
+      showItemQuality = options:Toggle("showItemQuality", {
+        name = "Show item quality",
+        desc = "Show the crafted quality rank on tracked potions.",
+        order = 4,
+      }),
+      showKeybinds = options:Toggle("showKeybinds", {
+        name = "Show keybinds",
+        order = 5,
+        write = function(cfg, enabled)
+          cfg.showKeybinds = enabled
+          Cooldowns:_Keybinds_Enable()
+        end,
+      }),
+      showTooltips = options:Toggle("showTooltips", { name = "Show tooltips", order = 6 }),
+      showCooldownText = options:Toggle("showCooldownText", { name = "Show cooldown countdown", order = 7 }),
+    }),
+    trinkets = InlineGroup("Trinkets", 15, {
+      onlyOnUseTrinkets = options:Toggle("onlyOnUseTrinkets", {
+        name = "Only show on-use trinkets",
+        desc = "Hide passive and proc trinkets.",
+        order = 1,
+      }),
+    }),
+    timer = InlineGroup("Timer", 16, {
+      timerDisplay = options:Toggle("timerSource", {
+        name = "Enable buff duration timer",
+        desc = "Tracks how long the buff, totem or other effect remains active. Its duration takes priority while active. When it ends, shows the spell cooldown if that timer is enabled.",
+        order = 1,
+        read = function(cfg) return cfg.timerSource ~= "COOLDOWN" end,
+        write = function(cfg, enabled) cfg.timerSource = enabled and "AUTOMATIC" or "COOLDOWN" end,
+      }),
+      showDurationSwipe = options:Toggle("showDurationSwipe", {
+        name = "Show duration swipe", order = 3, disabled = IsDurationTimerOff,
+      }),
+      showDurationText = options:Toggle("showDurationText", {
+        name = "Show duration countdown", order = 4, disabled = IsDurationTimerOff,
+      }),
+      glowDuringDurationSwipe = options:Toggle("glowDuringDurationSwipe", {
+        name = "Glow while aura is active", order = 5, disabled = IsDurationTimerOff,
+      }),
+    }),
+    layout = InlineGroup("Layout", 20, {
+      iconSize = options:Range("iconSize", { field = ns.PCMFields.consumableIconSize, order = 1 }),
+      spacing = options:Range("spacing", { field = ns.PCMFields.consumableSpacing, order = 2 }),
+      orientation = options:Select("orientation", {
+        name = "Orientation",
+        order = 3,
+        values = { HORIZONTAL = "Horizontal", VERTICAL = "Vertical" },
+        write = function(cfg, value)
+          cfg.orientation = value
+          cfg.growth = value == "VERTICAL" and "DOWN" or "RIGHT"
+        end,
+      }),
+      growth = options:Select("growth", {
+        name = "Growth direction",
+        order = 4,
+        values = function(cfg)
+          return cfg.orientation == "VERTICAL" and { DOWN = "Down", UP = "Up" }
+            or { RIGHT = "Right", LEFT = "Left", CENTER = "Center" }
+        end,
+      }),
+      wrap = options:Range("wrap", { name = "Icons per row or column", order = 5, min = 1, max = 8 }),
+    }),
+    appearance = InlineGroup("Appearance", 30, {
+      missingAlpha = options:Opacity("missingAlpha", { name = "Unavailable opacity", order = 1 }),
+      borderSize = options:BorderSize("borderSize", { order = 2 }),
+      backgroundColor = options:Color("backgroundColor", { name = "Background color", order = 3 }),
+      borderColor = options:Color("borderColor", { name = "Border color", order = 4 }),
+      font = options:Font("font", { name = "Font", order = 5 }),
+      cooldownFontSize = options:FontSize("cooldownFontSize", { name = "Countdown font size", order = 6 }),
+      countFontSize = options:FontSize("countFontSize", { name = "Count font size", order = 7 }),
+      keybindFontSize = options:FontSize("keybindFontSize", { name = "Keybind font size", order = 8 }),
+    }),
+  }
+
+  local definitions = Cooldowns:GetConsumableTrackerDefinitions()
+
+  local function SetSlotOrder(slotKey, newOrder)
+    local slots = DB.GetConsumableTrackerDB().slots
+    local slot = slots[slotKey]
+    for otherKey, otherSlot in pairs(slots) do
+      if otherKey ~= slotKey and otherSlot.order == newOrder then
+        otherSlot.order = slot.order
+        break
+      end
+    end
+    slot.order = newOrder
+  end
+
+  local function BuildSlotArgs(slotKey)
+    local recordKey = Cooldowns:GetConsumableTrackerRecordKey(slotKey)
+    local slot = OptionsUtil.NewBuilder({
+      Get = function() return DB.GetConsumableTrackerDB().slots[slotKey] end,
+      Changed = Rebuild,
+    })
+    return {
+      enabled = slot:Toggle("enabled", { name = "Enable", order = 1, default = true }),
+      group = Config.BuildGroupSelect("ICON", {
+        viewerKey = "ConsumableTracker",
+        entry = { catalogKey = recordKey },
+      }, {
+        order = 2,
+        GetGroupID = function()
+          return ns.PCMGroupManager:GetRecordGroupID(recordKey) or Config.CONSUMABLE_TRACKER_VALUE
+        end,
+      }),
+      missing = slot:Select("missing", {
+        name = "When unavailable", order = 3, values = { GRAY = "Gray", HIDE = "Hide" },
+      }),
+      order = slot:Range("order", {
+        name = "Order", order = 4, min = 1, max = #definitions,
+        write = function(_, value) SetSlotOrder(slotKey, value) end,
+      }),
+    }
+  end
+
+  local slotArgs = {}
+  for index, definition in ipairs(definitions) do
+    slotArgs[definition.key] = {
+      type = "group",
+      name = definition.label,
+      order = index,
+      args = BuildSlotArgs(definition.key),
+    }
+  end
+
+  local sections = Options:BuildSections(args, { items = true })
+  sections.slots = { type = "group", name = "Items", order = 80, childGroups = "select", args = slotArgs }
+  sections.returnToGroup = {
+    type = "execute", name = "Back to group entry", order = 0,
+    hidden = function() return Options.itemReturnPath == nil end,
+    func = function() _PCM_NavigateAfterAceExecute(Options.itemReturnPath) end,
+  }
+  return sections
+end
+
+Config.BuildConsumablesTabArgs = _PCM_BuildConsumablesTabArgs

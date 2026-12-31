@@ -29,17 +29,7 @@ local TEXT_MODE_VALUES = {
   HIDE        = "Hide",
 }
 
-local TEXT_ANCHOR_VALUES = {
-  LEFT         = "Left",
-  RIGHT        = "Right",
-  CENTER       = "Center",
-  TOP          = "Top",
-  BOTTOM       = "Bottom",
-  TOPLEFT      = "Top left",
-  TOPRIGHT     = "Top right",
-  BOTTOMLEFT   = "Bottom left",
-  BOTTOMRIGHT  = "Bottom right",
-}
+local TEXT_ANCHOR_VALUES = ns.IconSkin.TextAnchorValues
 
 local PORTRAIT_STYLE_VALUES = {
   ["2D"] = "2D",
@@ -359,22 +349,6 @@ function UF:SetQuickSetupValue(key, value)
   end
 end
 
-local InlineGroup = OptionsUtil.InlineGroup
-
--- A group that keeps the names and order given here. width is the share of a row each option takes.
-local function UFCB_BuildFixedGroup(name, order, args, width)
-  local group = InlineGroup(name, order, args)
-  group.arg = { puiExplicit = true }
-  if width then
-    for _, option in pairs(args) do
-      if option.type ~= "group" then
-        option.width, option.relWidth = "relative", width
-      end
-    end
-  end
-  return group
-end
-
 local function UFCB_NewBuilder(Get, Changed)
   return OptionsUtil.NewBuilder({ Get = Get, Changed = Changed, IsBlocked = UFCB_BlockCombat })
 end
@@ -389,62 +363,6 @@ local function UFCB_NewUnitBuilder(settings, unitKey, defaultRefresh)
       Addon:ApplyOptionsChange("UnitFrames", { mode = refresh, unit = unitKey })
     end
   end)
-end
-
-local function UFCB_IsUsingGlobalFont(fontKey, useGlobalFont)
-  if useGlobalFont ~= nil then
-    return useGlobalFont == true
-  end
-
-  return not fontKey or fontKey == "" or fontKey == ns.FontDropdown.STANDARD_FONT_KEY
-end
-
-local function UFCB_BuildFontValues()
-  return OptionsUtil.BuildFontValues(false)
-end
-
-local function UFCB_BuildGlobalFontToggle(options, fontKey, globalKey, option)
-  option.read = function(text)
-    return UFCB_IsUsingGlobalFont(text[fontKey] or text.font, text[globalKey])
-  end
-  return options:Toggle(globalKey, option)
-end
-
--- Choosing a font turns the global font off.
-local function UFCB_BuildFontSelect(options, fontKey, globalKey, option)
-  option.dialogControl = "LSM30_Font"
-  option.values = UFCB_BuildFontValues
-  option.disabled = function(text)
-    return UFCB_IsUsingGlobalFont(text[fontKey] or text.font, text[globalKey])
-  end
-  option.read = function(text)
-    return OptionsUtil.ResolveFontKey(text[fontKey] or text.font, text[globalKey])
-  end
-  option.write = function(text, value)
-    text[fontKey] = value
-    text[globalKey] = false
-  end
-  return options:Select(fontKey, option)
-end
-
--- readOutline(text) is only needed when the outline shown is not the one saved under key.
-local function UFCB_BuildOutlineSelect(options, key, option, readOutline)
-  local standardOutline = ns.Theme.STANDARD_OUTLINE_KEY
-  option.values = OptionsUtil.BuildOutlineValues(true, "Use global outline", standardOutline)
-  option.default = standardOutline
-  option.read = function(text)
-    local outline = text[key]
-    if readOutline then outline = readOutline(text) end
-    return ns.Theme.NormalizeOutlineFlags(outline)
-  end
-  option.write = function(text, value)
-    if value == standardOutline then
-      text[key] = nil
-    else
-      text[key] = ns.Theme.NormalizeOutlineFlags(value)
-    end
-  end
-  return options:Select(key, option)
 end
 
 -- refresh is the builder's own refresh value for the heal and absorb bars.
@@ -522,21 +440,19 @@ local function UFCB_BuildTextPlacementArgs(options, keys, shared)
     end
   end
 
-  local function Offset(key)
-    return options:Range(key, {
-      min = -40, max = 40, disabled = IsPositionShared, read = Read(key, IsPositionShared),
-    })
-  end
-
   return {
-    fontSize = options:Range(keys.size, {
-      min = 8, max = 32, disabled = IsTypographyShared, read = Read(keys.size, IsTypographyShared),
+    fontSize = options:FontSize(keys.size, {
+      disabled = IsTypographyShared, read = Read(keys.size, IsTypographyShared),
     }),
-    anchor = options:Select(keys.anchor, {
-      values = TEXT_ANCHOR_VALUES, disabled = IsPositionShared, read = Read(keys.anchor, IsPositionShared),
+    anchor = options:Anchor(keys.anchor, {
+      disabled = IsPositionShared, read = Read(keys.anchor, IsPositionShared),
     }),
-    offsetX = Offset(keys.offsetX),
-    offsetY = Offset(keys.offsetY),
+    offsetX = options:OffsetX(keys.offsetX, {
+      disabled = IsPositionShared, read = Read(keys.offsetX, IsPositionShared),
+    }),
+    offsetY = options:OffsetY(keys.offsetY, {
+      disabled = IsPositionShared, read = Read(keys.offsetY, IsPositionShared),
+    }),
   }
 end
 
@@ -594,7 +510,6 @@ UFCB_GetGroupedDB = P:Def("UFCB_GetGroupedDB", UFCB_GetGroupedDB)
 UFCB_SetGroupedModuleEnabled = P:Def("UFCB_SetGroupedModuleEnabled", UFCB_SetGroupedModuleEnabled)
 UFCB_RefreshGroupedTestPreview = P:Def("UFCB_RefreshGroupedTestPreview", UFCB_RefreshGroupedTestPreview)
 UFCB_MutateGrouped = P:Def("UFCB_MutateGrouped", UFCB_MutateGrouped)
-UFCB_IsUsingGlobalFont = P:Def("UFCB_IsUsingGlobalFont", UFCB_IsUsingGlobalFont)
 UF.GetQuickSetupValue = P:Def("UF.GetQuickSetupValue", UF.GetQuickSetupValue)
 UF.SetQuickSetupValue = P:Def("UF.SetQuickSetupValue", UF.SetQuickSetupValue)
 UFCB_RunGroupedRefreshNow = P:Def("UFCB_RunGroupedRefreshNow", UFCB_RunGroupedRefreshNow)
@@ -602,12 +517,7 @@ MergeGroupedRefreshFlags = P:Def("MergeGroupedRefreshFlags", MergeGroupedRefresh
 UFCB_RequestGroupedRefresh = P:Def("UFCB_RequestGroupedRefresh", UFCB_RequestGroupedRefresh)
 UFCB_AreAllPortraitsEnabled = P:Def("UFCB_AreAllPortraitsEnabled", UFCB_AreAllPortraitsEnabled)
 UFCB_BuildArenaPartyToggle = P:Def("UFCB_BuildArenaPartyToggle", UFCB_BuildArenaPartyToggle)
-UFCB_BuildFixedGroup = P:Def("UFCB_BuildFixedGroup", UFCB_BuildFixedGroup)
-UFCB_BuildFontSelect = P:Def("UFCB_BuildFontSelect", UFCB_BuildFontSelect)
-UFCB_BuildFontValues = P:Def("UFCB_BuildFontValues", UFCB_BuildFontValues)
-UFCB_BuildGlobalFontToggle = P:Def("UFCB_BuildGlobalFontToggle", UFCB_BuildGlobalFontToggle)
 UFCB_BuildNameFormatOption = P:Def("UFCB_BuildNameFormatOption", UFCB_BuildNameFormatOption)
-UFCB_BuildOutlineSelect = P:Def("UFCB_BuildOutlineSelect", UFCB_BuildOutlineSelect)
 UFCB_BuildTextModeSelect = P:Def("UFCB_BuildTextModeSelect", UFCB_BuildTextModeSelect)
 UFCB_BuildTextPlacementArgs = P:Def("UFCB_BuildTextPlacementArgs", UFCB_BuildTextPlacementArgs)
 UFCB_BuildHealthOverlayToggles = P:Def("UFCB_BuildHealthOverlayToggles", UFCB_BuildHealthOverlayToggles)
@@ -647,13 +557,8 @@ Config.CB_RefreshUnit = CB_RefreshUnit
 Config.AreAllPortraitsEnabled = UFCB_AreAllPortraitsEnabled
 Config.SetAllPortraitsEnabled = UFCB_SetAllPortraitsEnabled
 Config.RefreshAllPortraits = UFCB_RefreshAllPortraits
-Config.BuildFixedGroup = UFCB_BuildFixedGroup
 Config.NewBuilder = UFCB_NewBuilder
 Config.NewUnitBuilder = UFCB_NewUnitBuilder
-Config.BuildFontValues = UFCB_BuildFontValues
-Config.BuildGlobalFontToggle = UFCB_BuildGlobalFontToggle
-Config.BuildFontSelect = UFCB_BuildFontSelect
-Config.BuildOutlineSelect = UFCB_BuildOutlineSelect
 Config.BuildHealthOverlayToggles = UFCB_BuildHealthOverlayToggles
 Config.BuildTextureSelect = UFCB_BuildTextureSelect
 Config.TEXT_KEYS = TEXT_KEYS

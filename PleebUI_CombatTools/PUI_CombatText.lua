@@ -38,8 +38,9 @@ end
 
 -- A movable line of text. Its position and font size are saved in the convenience settings.
 -- options: name, template, width, height, moverKey, label, description, optionsTab, anchorKey, defaults,
---   sizeKey, minSize, maxSize, isAvailable, defaultVisibility, smartSnap, onPreviewVisibilityChanged
+--   sizeKey (also the key of its limits), isAvailable, defaultVisibility, smartSnap, onPreviewVisibilityChanged
 function CombatText.Create(options)
+  local sizeField = ns.QualityAPI.Fields[options.sizeKey]
   local frame = CreateFrame("Frame", options.name, UIParent, options.template)
   frame.options = options
   frame.ApplyAnchor = ApplyAnchor
@@ -78,13 +79,11 @@ function CombatText.Create(options)
         controls = {
           {
             type = "slider",
+            field = sizeField,
             label = "Font size",
-            min = options.minSize,
-            max = options.maxSize,
-            step = 1,
             get = function() return GetQ()[options.sizeKey] end,
             set = function(value)
-              value = ns.Util.Clamp(value, options.minSize, options.maxSize)
+              value = ns.Util.ClampField(value, sizeField)
               GetQ()[options.sizeKey] = value
               frame:SetFontSize(value)
             end,

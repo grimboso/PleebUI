@@ -1,4 +1,3 @@
-
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 local UFFrameGlow = {}
@@ -446,5 +445,501 @@ end
   TargetGlowFrame_OnShow = P:Def("TargetGlowFrame_OnShow", TargetGlowFrame_OnShow)
   TargetGlowFrame_OnHide = P:Def("TargetGlowFrame_OnHide", TargetGlowFrame_OnHide)
 
+-- oUF Mouseover element for UnitFrames tooltip and highlight handling.
 
+ns.UFMouseover = ns.UFMouseover or {}
 
+local UFMouseover = ns.UFMouseover
+P = ns.Pleebug:DropIn(UFMouseover, { name = "UnitFrames.Mouseover" })
+local GameTooltip = _G.GameTooltip
+local GameTooltip_SetDefaultAnchor = _G.GameTooltip_SetDefaultAnchor
+local __PUI_SHARED_MOUSEOVER_FRAME_GLOW_SIZE = 3
+local __PUI_MOUSEOVER_FRAME_GLOW_LEVEL = 40
+local MouseoverRuntimeConfig = nil
+
+local function Mouseover_SuppressGroupQuestLine(tooltip)
+  if tooltip == GameTooltip then
+    return true
+  end
+end
+
+_G.TooltipDataProcessor.AddLinePreCall(_G.Enum.TooltipDataLineType.QuestPlayer, Mouseover_SuppressGroupQuestLine)
+
+local function BuildMouseoverRuntimeConfig()
+  local db = ns.UnitFrames.db.profile
+  return {
+    tooltipsEnabled = db.enableMouseoverTooltips ~= false,
+    highlightEnabled = db.enableMouseoverHighlight ~= false,
+    highlightMode = db.mouseoverHighlightMode,
+    highlightStrength = db.mouseoverHighlightStrength,
+    borderSize = db.mouseoverHighlightBorderSize,
+  }
+end
+
+local function EnsureMouseoverRuntimeConfig()
+  if not MouseoverRuntimeConfig then
+    MouseoverRuntimeConfig = BuildMouseoverRuntimeConfig()
+  end
+
+  return MouseoverRuntimeConfig
+end
+
+function UFMouseover.InvalidateRuntimeConfigCache()
+  MouseoverRuntimeConfig = nil
+end
+
+local function PositionMouseoverTexture(frame, texture)
+  local health = frame.Health
+  local fill = health:GetStatusBarTexture()
+  if texture.__puiCachedHealthAnchor == health and texture.__puiCachedFillAnchor == fill then
+    return
+  end
+
+  texture:ClearAllPoints()
+  texture:SetPoint("TOPLEFT", health, "TOPLEFT", 0, 0)
+  texture:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
+
+  texture.__puiCachedHealthAnchor = health
+  texture.__puiCachedFillAnchor = fill
+  texture.__puiPositionReady = true
+end
+
+function UFMouseover.HideSharedMouseoverHighlight(frame)
+  if frame.__puiMouseoverActive ~= true
+    and frame.__puiMouseoverTextureShown ~= true
+    and frame.__puiMouseoverFrameGlowShown ~= true
+  then
+    return
+  end
+
+  local highlight = frame.__puiMouseoverHighlight
+  if not highlight then
+    frame.__puiIsMouseover = false
+    frame.__puiMouseoverActive = false
+    frame.__puiMouseoverTextureShown = false
+    frame.__puiMouseoverFrameGlowShown = false
+    frame.__puiMouseoverMode = nil
+    frame.__puiMouseoverStrength = nil
+    frame.__puiMouseoverShowTexture = nil
+    frame.__puiMouseoverShowFrameGlow = nil
+    return
+  end
+
+  local texture = highlight.Texture
+  if texture and frame.__puiMouseoverTextureShown == true then
+    texture:Hide()
+  end
+
+  local frameGlow = highlight.FrameGlow
+  if frameGlow and frame.__puiMouseoverFrameGlowShown == true then
+    frameGlow.__puiBorderShown = false
+    if frameGlow:IsShown() then
+      frameGlow:Hide()
+    end
+  end
+
+  frame.__puiIsMouseover = false
+  frame.__puiMouseoverActive = false
+  frame.__puiMouseoverTextureShown = false
+  frame.__puiMouseoverFrameGlowShown = false
+  frame.__puiMouseoverMode = nil
+  frame.__puiMouseoverStrength = nil
+  frame.__puiMouseoverShowTexture = nil
+  frame.__puiMouseoverShowFrameGlow = nil
+end
+
+function UFMouseover.EnsureSharedMouseoverHighlight(frame)
+  if frame.__puiMouseoverHighlight then
+    return frame.__puiMouseoverHighlight
+  end
+
+  local highlight = {}
+  frame.__puiMouseoverHighlight = highlight
+  return highlight
+end
+
+local function EnsureSharedMouseoverTexture(frame, highlight)
+  if highlight.Texture then
+    return highlight.Texture
+  end
+
+  local texture = frame.TextureParent:CreateTexture(nil, "ARTWORK", nil, 1)
+  texture:SetTexture("Interface\\Buttons\\WHITE8x8")
+  texture:Hide()
+  highlight.Texture = texture
+
+  return texture
+end
+
+local function EnsureSharedMouseoverFrameGlow(frame, highlight)
+  if highlight.FrameGlow then
+    return highlight.FrameGlow
+  end
+
+  local frameGlow = UFFrameGlow.EnsureSharedBorderHighlight(frame, "__puiMouseoverFrameGlow", __PUI_SHARED_MOUSEOVER_FRAME_GLOW_SIZE)
+  highlight.FrameGlow = frameGlow
+  return frameGlow
+end
+
+local function WarmMouseoverHighlight(frame)
+  local cfg = MouseoverRuntimeConfig or EnsureMouseoverRuntimeConfig()
+  if cfg.highlightEnabled ~= true then
+    return
+  end
+
+  local mode = cfg.highlightMode
+  local highlight = UFMouseover.EnsureSharedMouseoverHighlight(frame)
+  if mode == "BORDER" or mode == "BOTH" then
+    PositionMouseoverTexture(frame, EnsureSharedMouseoverTexture(frame, highlight))
+  end
+
+  if mode == "FRAME" or mode == "BOTH" then
+    local frameGlow = EnsureSharedMouseoverFrameGlow(frame, highlight)
+    UFFrameGlow.PositionBorderHighlight(frame, frameGlow, cfg.borderSize, __PUI_MOUSEOVER_FRAME_GLOW_LEVEL)
+  end
+end
+
+local function Mouseover_UpdateUnitTooltip(self)
+  local unit = self.__unit
+  if GameTooltip:IsForbidden() or type(unit) ~= "string" or unit == "" then
+    self.UpdateTooltip = nil
+    return false
+  end
+
+  GameTooltip_SetDefaultAnchor(GameTooltip, self)
+  if GameTooltip:SetUnit(unit) then
+    self.UpdateTooltip = Mouseover_UpdateUnitTooltip
+    return true
+  end
+
+  self.UpdateTooltip = nil
+  return false
+end
+
+local function Mouseover_HideUnitTooltip(self)
+  self.UpdateTooltip = nil
+
+  if self.__puiUnitTooltipActive == true and not GameTooltip:IsForbidden() then
+    GameTooltip:Hide()
+  end
+
+  self.__puiUnitTooltipActive = false
+end
+
+local function Mouseover_OnEnter(self)
+  self.__puiIsMouseover = true
+
+  local cfg = MouseoverRuntimeConfig or EnsureMouseoverRuntimeConfig()
+  if cfg.tooltipsEnabled == true then
+    if Mouseover_UpdateUnitTooltip(self) then
+      self.__puiUnitTooltipActive = true
+    else
+      Mouseover_HideUnitTooltip(self)
+    end
+  else
+    Mouseover_HideUnitTooltip(self)
+  end
+
+  if cfg.highlightEnabled ~= true then
+    return
+  end
+
+  local mode = cfg.highlightMode
+  local strength = cfg.highlightStrength
+  local borderSize = cfg.borderSize
+  local showTexture = mode == "BORDER" or mode == "BOTH"
+  local showFrameGlow = mode == "FRAME" or mode == "BOTH"
+  local highlight = self.__puiMouseoverHighlight
+
+  if not highlight then
+    return
+  end
+
+  if self.__puiMouseoverActive == true
+    and self.__puiMouseoverMode == mode
+    and self.__puiMouseoverStrength == strength
+    and self.__puiMouseoverBorderSize == borderSize
+    and self.__puiMouseoverShowTexture == showTexture
+    and self.__puiMouseoverShowFrameGlow == showFrameGlow
+  then
+    return
+  end
+
+  local texture = highlight.Texture
+  if texture then
+    if showTexture then
+      texture:SetVertexColor(1.0, 0.96, 0.78, strength * 0.30)
+      texture:Show()
+      self.__puiMouseoverTextureShown = true
+    elseif self.__puiMouseoverTextureShown == true then
+      texture:Hide()
+      self.__puiMouseoverTextureShown = false
+    end
+  end
+
+  local frameGlow = highlight.FrameGlow
+  if frameGlow then
+    if showFrameGlow then
+      if frameGlow.__puiForcePositionRefresh == true then
+        UFFrameGlow.PositionBorderHighlight(self, frameGlow, borderSize, __PUI_MOUSEOVER_FRAME_GLOW_LEVEL)
+      end
+
+      UFFrameGlow.ShowPreparedBorderHighlight(frameGlow, 1.0, 0.96, 0.78, strength * 0.85)
+      self.__puiMouseoverFrameGlowShown = true
+    elseif self.__puiMouseoverFrameGlowShown == true then
+      UFFrameGlow.HideBorderHighlight(frameGlow)
+      self.__puiMouseoverFrameGlowShown = false
+    end
+  end
+
+  self.__puiMouseoverActive = true
+  self.__puiMouseoverMode = mode
+  self.__puiMouseoverStrength = strength
+  self.__puiMouseoverBorderSize = borderSize
+  self.__puiMouseoverShowTexture = showTexture
+  self.__puiMouseoverShowFrameGlow = showFrameGlow
+end
+
+local function Mouseover_OnLeave(self)
+  self.__puiIsMouseover = false
+
+  Mouseover_HideUnitTooltip(self)
+
+  local highlight = self.__puiMouseoverHighlight
+  if highlight then
+    local texture = highlight.Texture
+    if texture and self.__puiMouseoverTextureShown == true then
+      texture:Hide()
+    end
+
+    local frameGlow = highlight.FrameGlow
+    if frameGlow and self.__puiMouseoverFrameGlowShown == true then
+      UFFrameGlow.HideBorderHighlight(frameGlow)
+    end
+  end
+
+  self.__puiMouseoverActive = false
+  self.__puiMouseoverTextureShown = false
+  self.__puiMouseoverFrameGlowShown = false
+  self.__puiMouseoverMode = nil
+  self.__puiMouseoverStrength = nil
+  self.__puiMouseoverShowTexture = nil
+  self.__puiMouseoverShowFrameGlow = nil
+end
+
+function UFMouseover.ApplyScripts(frame)
+  if frame.__puiMouseoverScriptsHooked ~= true then
+    frame:HookScript("OnEnter", Mouseover_OnEnter)
+    frame:HookScript("OnLeave", Mouseover_OnLeave)
+    frame.__puiMouseoverScriptsHooked = true
+  end
+
+  WarmMouseoverHighlight(frame)
+end
+
+function UFMouseover.RefreshFrame(frame)
+  local wasMouseover = frame.__puiIsMouseover == true
+
+  UFMouseover.ApplyScripts(frame)
+  UFMouseover.HideSharedMouseoverHighlight(frame)
+
+  if wasMouseover then
+    Mouseover_OnEnter(frame)
+  end
+end
+
+  BuildMouseoverRuntimeConfig = P:Def("BuildMouseoverRuntimeConfig", BuildMouseoverRuntimeConfig)
+  EnsureMouseoverRuntimeConfig = P:Def("EnsureMouseoverRuntimeConfig", EnsureMouseoverRuntimeConfig)
+  UFMouseover.InvalidateRuntimeConfigCache = P:Def("UFMouseover.InvalidateRuntimeConfigCache", UFMouseover.InvalidateRuntimeConfigCache)
+  UFMouseover.ApplyScripts = P:Def("UFMouseover.ApplyScripts", UFMouseover.ApplyScripts)
+  UFMouseover.RefreshFrame = P:Def("UFMouseover.RefreshFrame", UFMouseover.RefreshFrame)
+  PositionMouseoverTexture = P:Def("PositionMouseoverTexture", PositionMouseoverTexture)
+  UFMouseover.HideSharedMouseoverHighlight = P:Def("UFMouseover.HideSharedMouseoverHighlight", UFMouseover.HideSharedMouseoverHighlight)
+  UFMouseover.EnsureSharedMouseoverHighlight = P:Def("UFMouseover.EnsureSharedMouseoverHighlight", UFMouseover.EnsureSharedMouseoverHighlight)
+  EnsureSharedMouseoverTexture = P:Def("EnsureSharedMouseoverTexture", EnsureSharedMouseoverTexture)
+  EnsureSharedMouseoverFrameGlow = P:Def("EnsureSharedMouseoverFrameGlow", EnsureSharedMouseoverFrameGlow)
+  Mouseover_UpdateUnitTooltip = P:Def("Mouseover_UpdateUnitTooltip", Mouseover_UpdateUnitTooltip)
+  Mouseover_HideUnitTooltip = P:Def("Mouseover_HideUnitTooltip", Mouseover_HideUnitTooltip)
+  Mouseover_OnEnter = P:Def("Mouseover_OnEnter", Mouseover_OnEnter)
+  Mouseover_OnLeave = P:Def("Mouseover_OnLeave", Mouseover_OnLeave)
+  WarmMouseoverHighlight = P:Def("WarmMouseoverHighlight", WarmMouseoverHighlight)
+
+-- PleebUI styling for the oUF ThreatIndicator element.
+
+local UFThreat = {}
+ns.UFThreat = UFThreat
+P = ns.Pleebug:DropIn(UFThreat, { name = "UnitFrames.Threat" })
+
+local __PUI_SHARED_THREAT_BORDER_SIZE = 3
+local __PUI_SHARED_THREAT_FRAME_GLOW_SIZE = 3
+
+function UFThreat.GetThreatConfigForFrame(frame)
+  local module = frame.__puiGroupKind == "party" and ns.Modules.PartyFrames or ns.Modules.RaidFrames
+  return module.db.profile.threatIndicator
+end
+
+function UFThreat.HideThreatHighlight(frame)
+  if frame.__puiThreatHighlightShown == false then
+    return
+  end
+
+  local threat = frame.ThreatIndicator
+  UFFrameGlow.HideBorderHighlight(threat.BorderGlow)
+  UFFrameGlow.HideBorderHighlight(threat.MainGlow)
+  frame.__puiThreatHighlightShown = false
+end
+
+function UFThreat.Construct(frame)
+  local threat = CreateFrame("Frame", nil, frame)
+  threat:SetAllPoints(frame)
+  threat:EnableMouse(false)
+  threat:Hide()
+  threat.PostUpdate = UFThreat.PostUpdate
+  threat.BorderGlow = UFFrameGlow.EnsureSharedBorderHighlight(frame, "__puiThreatHighlight", __PUI_SHARED_THREAT_BORDER_SIZE)
+  threat.MainGlow = UFFrameGlow.EnsureSharedBorderHighlight(frame, "__puiThreatFrameGlow", __PUI_SHARED_THREAT_FRAME_GLOW_SIZE)
+
+  frame.ThreatIndicator = threat
+  return threat
+end
+
+function UFThreat.Configure(frame)
+  local cfg = UFThreat.GetThreatConfigForFrame(frame)
+  local threat = frame.ThreatIndicator
+  frame.__puiThreatConfig = cfg
+
+  if cfg.enabled == false or cfg.borderSize <= 0 then
+    frame.__puiThreatShowBorderGlow = false
+    frame.__puiThreatShowFrameGlow = false
+
+    if frame:IsElementEnabled("ThreatIndicator") then
+      frame:DisableElement("ThreatIndicator")
+    end
+
+    UFThreat.HideThreatHighlight(frame)
+    return threat
+  end
+
+  local style = cfg.style
+  local edge = cfg.borderSize
+  local level = UFFrameGlow.GetLayerLevelOffset("threat")
+  local showBorderGlow = style == "BORDER_GLOW" or style == "BOTH"
+  local showFrameGlow = style == "FRAME_GLOW" or style == "BOTH"
+  local presentationChanged = frame.__puiThreatShowBorderGlow ~= showBorderGlow
+    or frame.__puiThreatShowFrameGlow ~= showFrameGlow
+    or frame.__puiThreatBorderSize ~= edge
+    or frame.__puiThreatLevelOffset ~= level
+
+  frame.__puiThreatShowBorderGlow = showBorderGlow
+  frame.__puiThreatShowFrameGlow = showFrameGlow
+  frame.__puiThreatBorderSize = edge
+  frame.__puiThreatLevelOffset = level
+
+  if presentationChanged then
+    frame.__puiThreatColorObject = nil
+  end
+
+  if showBorderGlow and (threat.BorderGlow.__puiPositionReady ~= true
+    or threat.BorderGlow.__puiForcePositionRefresh == true
+    or threat.BorderGlow.__puiLogicalEdge ~= edge
+    or threat.BorderGlow.__puiCachedLevelOffset ~= level)
+  then
+    UFFrameGlow.PositionBorderHighlight(frame, threat.BorderGlow, edge, level)
+  end
+
+  if showFrameGlow and (threat.MainGlow.__puiPositionReady ~= true
+    or threat.MainGlow.__puiForcePositionRefresh == true
+    or threat.MainGlow.__puiLogicalEdge ~= edge
+    or threat.MainGlow.__puiCachedLevelOffset ~= level)
+  then
+    UFFrameGlow.PositionBorderHighlight(frame, threat.MainGlow, edge, level)
+  end
+
+  if not showBorderGlow then
+    UFFrameGlow.HideBorderHighlight(threat.BorderGlow)
+  end
+
+  if not showFrameGlow then
+    UFFrameGlow.HideBorderHighlight(threat.MainGlow)
+  end
+
+  threat.feedbackUnit = nil
+
+  if not frame:IsElementEnabled("ThreatIndicator") and not frame:IsElementPaused("ThreatIndicator") then
+    frame:EnableElement("ThreatIndicator")
+  end
+
+  return threat
+end
+
+function UFThreat.PostUpdate(self, unit, status, color)
+  local frame = self.__owner
+  local cfg = frame.__puiThreatConfig
+  -- The element runs once before its first Configure.
+  if not cfg or cfg.enabled == false or not color then
+    UFThreat.HideThreatHighlight(frame)
+    return
+  end
+
+  local border = self.BorderGlow
+  local glow = self.MainGlow
+  local showBorderGlow = frame.__puiThreatShowBorderGlow == true
+  local showFrameGlow = frame.__puiThreatShowFrameGlow == true
+  local edge = frame.__puiThreatBorderSize
+  local level = frame.__puiThreatLevelOffset
+
+  local borderNeedsPosition = showBorderGlow
+    and (border.__puiPositionReady ~= true
+      or border.__puiForcePositionRefresh == true
+      or border.__puiLogicalEdge ~= edge
+      or border.__puiCachedLevelOffset ~= level)
+  local glowNeedsPosition = showFrameGlow
+    and (glow.__puiPositionReady ~= true
+      or glow.__puiForcePositionRefresh == true
+      or glow.__puiLogicalEdge ~= edge
+      or glow.__puiCachedLevelOffset ~= level)
+
+  if frame.__puiThreatHighlightShown == true
+    and frame.__puiThreatColorObject == color
+    and not borderNeedsPosition
+    and not glowNeedsPosition
+  then
+    return
+  end
+
+  frame.__puiThreatColorObject = color
+  local r, g, b = color:GetRGB()
+
+  if showBorderGlow then
+    if borderNeedsPosition then
+      UFFrameGlow.PositionBorderHighlight(frame, border, edge, level)
+    end
+    UFFrameGlow.ShowPreparedBorderHighlight(border, r, g, b, 0.95)
+  else
+    UFFrameGlow.HideBorderHighlight(border)
+  end
+
+  if showFrameGlow then
+    if glowNeedsPosition then
+      UFFrameGlow.PositionBorderHighlight(frame, glow, edge, level)
+    end
+    UFFrameGlow.ShowPreparedBorderHighlight(glow, r, g, b, 0.95)
+  else
+    UFFrameGlow.HideBorderHighlight(glow)
+  end
+
+  frame.__puiThreatHighlightShown = true
+end
+
+function UFThreat.Refresh(frame)
+  local threat = UFThreat.Configure(frame)
+  if frame:IsElementEnabled("ThreatIndicator") and not frame:IsElementPaused("ThreatIndicator") then
+    threat:ForceUpdate()
+  end
+end
+
+UFThreat.GetThreatConfigForFrame = P:Def("UFThreat.GetThreatConfigForFrame", UFThreat.GetThreatConfigForFrame)
+UFThreat.HideThreatHighlight = P:Def("UFThreat.HideThreatHighlight", UFThreat.HideThreatHighlight)
+UFThreat.Construct = P:Def("UFThreat.Construct", UFThreat.Construct)
+UFThreat.Configure = P:Def("UFThreat.Configure", UFThreat.Configure)
+UFThreat.PostUpdate = P:Def("UFThreat.PostUpdate", UFThreat.PostUpdate)
+UFThreat.Refresh = P:Def("UFThreat.Refresh", UFThreat.Refresh)

@@ -175,7 +175,7 @@ end
 
 local function PCMPreview_ApplyFont(fontString, config, role, fallbackSize, zoom)
   local size = Clamp((config.size or fallbackSize) * zoom, 4, 96)
-  local flags = config.flags or "OUTLINE"
+  local flags = Theme.GetOutlineFlags(config, "flags")
 
   if config.font then
     Theme.SetRuntimeFont(fontString, ns.OptionsUtil.FetchFontPath(config.font), size, flags)

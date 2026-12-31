@@ -8,297 +8,238 @@ local IconSettings = ns.PCMIconSettings
 local DB = ns.PCM_DBExports
 local P = ns.Pleebug:DropIn({})
 local Config = ns.PCMConfig
-local _PCM_AddIconGlowDesignOptions = Config.AddIconGlowDesignOptions
-local _PCM_GetIconGlowStyle = Config.GetIconGlowStyle
-local _PCM_SetIconGlowStyle = Config.SetIconGlowStyle
-local _PCM_IsIconGlowColorDisabled = Config.IsIconGlowColorDisabled
+local CustomRows = OptionsUtil.CustomRows
 local ICON_INHERIT = Config.ICON_INHERIT
 local ICON_SETTING_SOURCES = Config.ICON_SETTING_SOURCES
-local _PCM_GetIconOutlineValues = Config.GetIconOutlineValues
-local _PCM_GetIconTriState = Config.GetIconTriState
-local _PCM_SetIconTriState = Config.SetIconTriState
 local _PCM_AddIconRefreshGlowOptions = Config.AddIconRefreshGlowOptions
 
-local _PCM_BuildIconOverrideArgs
+local function IsSet(value)
+  return value ~= nil
+end
+
+-- Builds options for the overrides of one icon. Each override is saved per section, and nil follows the group.
+-- show(value) and store(value) are optional and convert the saved value.
+local function _PCM_NewIconRows(viewerKey, entry, Refresh)
+  local builder = OptionsUtil.NewBuilder({ Get = function() return entry end, Changed = Refresh })
+  local rows = {}
+
+  function rows.Get(section, field)
+    return IconSettings:GetField(entry, section, field)
+  end
+
+  function rows.Set(section, field, value)
+    IconSettings:SetField(entry, section, field, value)
+  end
+
+  function rows.Add(method, section, field, option)
+    local show, store = option.show, option.store
+    option.show, option.store = nil, nil
+    option.read = function()
+      local value = rows.Get(section, field)
+      if show then return show(value) end
+      return value
+    end
+    option.write = option.write or function(_, value)
+      if store then value = store(value) end
+      rows.Set(section, field, value)
+    end
+    return builder[method](builder, field, option)
+  end
+
+  -- Turns an override on with the value from GetStart, or off.
+  function rows.Override(section, field, option, GetStart)
+    option.show = IsSet
+    option.write = function(_, enabled)
+      rows.Set(section, field, enabled and GetStart() or nil)
+    end
+    return rows.Add("Toggle", section, field, option)
+  end
+
+  function rows.IsOff(section, field)
+    return function() return rows.Get(section, field) == nil end
+  end
+
+  -- values: one label per choice, and the choice that is saved as true. The first choice follows the group.
+  function rows.Choice(section, field, option, inheritLabel)
+    local onKey, offKey = "SHOW", "HIDE"
+    if option.values then
+      onKey, offKey = option.onKey, option.offKey
+      option.onKey, option.offKey = nil, nil
+    else
+      option.values = { SHOW = "Show", HIDE = "Hide" }
+    end
+    option.values[ICON_INHERIT] = inheritLabel or "Use " .. ICON_SETTING_SOURCES[viewerKey] .. " settings"
+    option.show = function(value)
+      if value == nil then return ICON_INHERIT end
+      return value == true and onKey or offKey
+    end
+    option.write = function(_, value)
+      if value == ICON_INHERIT then
+        rows.Set(section, field, nil)
+      else
+        rows.Set(section, field, value == onKey)
+      end
+    end
+    return rows.Add("Select", section, field, option)
+  end
+
+  -- Adds an opacity or saturation with the toggle that turns it on.
+  function rows.AddPercent(args, field, order, overrideName, option)
+    args[field .. "Override"] = rows.Override("appearance", field, { name = overrideName, order = order },
+      function() return 1 end)
+    option.order = order + 1
+    option.default = 1
+    option.disabled = rows.IsOff("appearance", field)
+    args[field] = rows.Add("Opacity", "appearance", field, option)
+  end
+
+  function rows.AddGlow(args, field, order, context)
+    context.defaultStyle = "NONE"
+    context.keepColorRow = true
+    context.defaultColor = context.defaultColor or { 1, 1, 1, 1 }
+    context.Get = function(key) return rows.Get("appearance", key) end
+    context.Set = function(key, value) rows.Set("appearance", key, value) end
+    context.Refresh = Refresh
+    context.IsHidden = function() return false end
+    Glow.AddOptions(args, field, order, context)
+  end
+
+  function rows.Texture(order)
+    return rows.Add("Input", "appearance", "texture", {
+      name = "Custom texture",
+      desc = "Leave empty to use the spell icon. Enter a texture path or file ID.",
+      order = order,
+      store = function(value)
+        value = value:match("^%s*(.-)%s*$")
+        if value == "" then return nil end
+        return tonumber(value) or value
+      end,
+    })
+  end
+
+  function rows.Reset(order)
+    return {
+      type = "execute",
+      name = "Reset this icon to shared settings",
+      confirm = true,
+      confirmText = "Clear this icon's text, timer and appearance overrides for this specialization? Shared settings and group placement stay unchanged.",
+      order = order,
+      func = function()
+        IconSettings:ResetEntry(entry)
+        Refresh()
+      end,
+    }
+  end
+
+  return rows
+end
 
 local function _PCM_BuildIconTextSettingsArgs(args, viewerKey, entry, role, label, orderBase)
-  local function Refresh()
+  local rows = _PCM_NewIconRows(viewerKey, entry, function()
     Cooldowns:RefreshIndividualIconSettings(viewerKey)
-  end
+  end)
+  local prefix = role
 
   local function GetViewerFont()
     if viewerKey == "BuffIconCooldownViewer" then
-      local viewerFonts = ns.PCM_DBExports.GetProfileBuffsViewerFontDB(viewerKey)
-      return viewerFonts[role]
+      return DB.GetProfileBuffsViewerFontDB(viewerKey)[role]
     end
-
     return Cooldowns._ResolveFontOpts(role, viewerKey)
   end
 
-  local prefix = role
   args[prefix .. "Header"] = {
     type = "header",
     name = label,
     order = orderBase,
   }
-
-  args[prefix .. "Show"] = {
-    type = "select",
+  args[prefix .. "Show"] = rows.Choice(role, "show", {
     name = role == "cooldown" and (entry.settingsFamily == "buff" and "Show duration countdown" or "Show cooldown countdown")
       or role == "charge" and (entry.settingsFamily == "buff" and "Show stacks" or "Show charges")
       or "Show keybinds",
     order = orderBase + 1,
-    values = {
-      [ICON_INHERIT] = "Use " .. ICON_SETTING_SOURCES[viewerKey] .. " settings",
-      SHOW = "Show",
-      HIDE = "Hide",
-    },
-    get = function()
-      return _PCM_GetIconTriState(
-        IconSettings:GetField(entry, role, "show"),
-        "SHOW",
-        "HIDE"
-      )
-    end,
-    set = function(_, value)
-      _PCM_SetIconTriState(entry, role, "show", value, "SHOW")
-      Refresh()
-    end,
-  }
-
-  args[prefix .. "FontOverride"] = {
-    type = "toggle",
+  })
+  args[prefix .. "FontOverride"] = rows.Override(role, "font", {
     name = "Custom font",
     order = orderBase + 2,
-    get = function()
-      return IconSettings:GetField(entry, role, "font") ~= nil
-    end,
-    set = function(_, enabled)
-      IconSettings:SetField(
-        entry,
-        role,
-        "font",
-        enabled and OptionsUtil.ResolveFontKey(GetViewerFont().font) or nil
-      )
-      Refresh()
-    end,
-  }
-
-  args[prefix .. "Font"] = {
-    type = "select",
-    dialogControl = "LSM30_Font",
+  }, function() return OptionsUtil.ResolveFontKey(GetViewerFont().font) end)
+  args[prefix .. "Font"] = rows.Add("Font", role, "font", {
     name = "Font",
     order = orderBase + 2.5,
-    values = function()
-      return OptionsUtil.BuildFontValues(false)
-    end,
-    disabled = function()
-      return IconSettings:GetField(entry, role, "font") == nil
-    end,
-    get = function()
-      return IconSettings:GetField(entry, role, "font")
-        or OptionsUtil.ResolveFontKey(GetViewerFont().font)
-    end,
-    set = function(_, value)
-      IconSettings:SetField(entry, role, "font", value)
-      Refresh()
-    end,
-  }
-
-  args[prefix .. "SizeOverride"] = {
-    type = "toggle",
+    disabled = rows.IsOff(role, "font"),
+    show = function(value) return value or GetViewerFont().font end,
+  })
+  args[prefix .. "SizeOverride"] = rows.Override(role, "size", {
     name = "Custom font size",
     order = orderBase + 3,
-    get = function()
-      return IconSettings:GetField(entry, role, "size") ~= nil
-    end,
-    set = function(_, enabled)
-      IconSettings:SetField(
-        entry,
-        role,
-        "size",
-        enabled and (GetViewerFont().size or 12) or nil
-      )
-      Refresh()
-    end,
-  }
-
-  args[prefix .. "Size"] = {
-    type = "range",
-    name = "Font size",
+  }, function() return GetViewerFont().size or 12 end)
+  args[prefix .. "Size"] = rows.Add("FontSize", role, "size", {
     order = orderBase + 4,
-    min = 6,
-    max = 48,
-    step = 1,
-    disabled = function()
-      return IconSettings:GetField(entry, role, "size") == nil
-    end,
-    get = function()
-      return IconSettings:GetField(entry, role, "size") or GetViewerFont().size or 12
-    end,
-    set = function(_, value)
-      IconSettings:SetField(entry, role, "size", value)
-      Refresh()
-    end,
-  }
-
-  args[prefix .. "Outline"] = {
-    type = "select",
+    disabled = rows.IsOff(role, "size"),
+    show = function(value) return value or GetViewerFont().size or 12 end,
+  })
+  args[prefix .. "Outline"] = rows.Add("Select", role, "flags", {
     name = "Outline",
     desc = "Use " .. ICON_SETTING_SOURCES[viewerKey] .. " settings to match its text outline, or choose an outline for this icon.",
     order = orderBase + 5,
-    values = function() return _PCM_GetIconOutlineValues(viewerKey) end,
-    get = function()
-      local value = IconSettings:GetField(entry, role, "flags")
-      return value == nil and ICON_INHERIT or value
+    values = function()
+      return OptionsUtil.BuildOutlineValues(true, "Use " .. ICON_SETTING_SOURCES[viewerKey] .. " settings", ICON_INHERIT)
     end,
-    set = function(_, value)
-      IconSettings:SetField(
-        entry,
-        role,
-        "flags",
-        value == ICON_INHERIT and nil or value
-      )
-      Refresh()
-    end,
-  }
+    default = ICON_INHERIT,
+    store = function(value) return value ~= ICON_INHERIT and value or nil end,
+  })
 
   local function HasCustomPosition()
-    return IconSettings:GetField(entry, role, "point") ~= nil
-      or IconSettings:GetField(entry, role, "offsetX") ~= nil
-      or IconSettings:GetField(entry, role, "offsetY") ~= nil
+    return rows.Get(role, "point") ~= nil
+      or rows.Get(role, "offsetX") ~= nil
+      or rows.Get(role, "offsetY") ~= nil
   end
 
-  args[prefix .. "PositionOverride"] = {
-    type = "toggle",
+  local function HasGroupPosition()
+    return not HasCustomPosition()
+  end
+
+  args[prefix .. "PositionOverride"] = rows.Add("Toggle", role, "point", {
     name = "Custom position",
     order = orderBase + 6,
-    get = HasCustomPosition,
-    set = function(_, enabled)
-      if enabled then
-        local viewerFont = GetViewerFont()
-        IconSettings:SetField(entry, role, "point", IconSkin.GetTextAnchor(role, viewerFont.point))
-        IconSettings:SetField(entry, role, "offsetX", viewerFont.offsetX or 0)
-        IconSettings:SetField(entry, role, "offsetY", viewerFont.offsetY or 0)
-      else
-        IconSettings:SetField(entry, role, "point", nil)
-        IconSettings:SetField(entry, role, "offsetX", nil)
-        IconSettings:SetField(entry, role, "offsetY", nil)
-      end
-      Refresh()
+    show = HasCustomPosition,
+    write = function(_, enabled)
+      local viewerFont = GetViewerFont()
+      rows.Set(role, "point", enabled and IconSkin.GetTextAnchor(role, viewerFont.point) or nil)
+      rows.Set(role, "offsetX", enabled and (viewerFont.offsetX or 0) or nil)
+      rows.Set(role, "offsetY", enabled and (viewerFont.offsetY or 0) or nil)
     end,
-  }
-
-  args[prefix .. "Anchor"] = {
-    type = "select",
-    name = "Anchor point",
+  })
+  args[prefix .. "Anchor"] = rows.Add("Anchor", role, "point", {
     order = orderBase + 6.5,
-    values = IconSkin.TextAnchorValues,
-    sorting = IconSkin.TextAnchorOrder,
-    disabled = function()
-      return not HasCustomPosition()
-    end,
-    get = function()
-      local point = IconSettings:GetField(entry, role, "point")
-      return IconSkin.GetTextAnchor(role, point or GetViewerFont().point)
-    end,
-    set = function(_, value)
-      IconSettings:SetField(entry, role, "point", value)
-      Refresh()
-    end,
-  }
-
-  args[prefix .. "OffsetX"] = {
-    type = "range",
-    name = "X offset",
+    disabled = HasGroupPosition,
+    show = function(value) return IconSkin.GetTextAnchor(role, value or GetViewerFont().point) end,
+  })
+  args[prefix .. "OffsetX"] = rows.Add("OffsetX", role, "offsetX", {
     order = orderBase + 7,
-    min = -64,
-    max = 64,
-    step = 1,
-    disabled = function()
-      return not HasCustomPosition()
-    end,
-    get = function()
-      return IconSettings:GetField(entry, role, "offsetX") or GetViewerFont().offsetX or 0
-    end,
-    set = function(_, value)
-      IconSettings:SetField(entry, role, "offsetX", value)
-      Refresh()
-    end,
-  }
-
-  args[prefix .. "OffsetY"] = {
-    type = "range",
-    name = "Y offset",
+    min = -64, max = 64,
+    disabled = HasGroupPosition,
+    show = function(value) return value or GetViewerFont().offsetX or 0 end,
+  })
+  args[prefix .. "OffsetY"] = rows.Add("OffsetY", role, "offsetY", {
     order = orderBase + 8,
-    min = -64,
-    max = 64,
-    step = 1,
-    disabled = function()
-      return not HasCustomPosition()
-    end,
-    get = function()
-      return IconSettings:GetField(entry, role, "offsetY") or GetViewerFont().offsetY or 0
-    end,
-    set = function(_, value)
-      IconSettings:SetField(entry, role, "offsetY", value)
-      Refresh()
-    end,
-  }
-
-  args[prefix .. "ColorOverride"] = {
-    type = "toggle",
+    min = -64, max = 64,
+    disabled = HasGroupPosition,
+    show = function(value) return value or GetViewerFont().offsetY or 0 end,
+  })
+  args[prefix .. "ColorOverride"] = rows.Override(role, "color", {
     name = "Custom color",
     order = orderBase + 9,
-    get = function()
-      return IconSettings:GetField(entry, role, "color") ~= nil
-    end,
-    set = function(_, enabled)
-      local color
-      if enabled then
-        local r, g, b, a = UnpackColor(GetViewerFont().color)
-        color = { r, g, b, a }
-      end
-      IconSettings:SetField(entry, role, "color", color)
-      Refresh()
-    end,
-  }
-
-  args[prefix .. "Color"] = {
-    type = "color",
+  }, function() return { UnpackColor(GetViewerFont().color) } end)
+  args[prefix .. "Color"] = rows.Add("Color", role, "color", {
     name = "Color",
     order = orderBase + 10,
-    hasAlpha = true,
-    disabled = function()
-      return IconSettings:GetField(entry, role, "color") == nil
-    end,
-    get = function()
-      return UnpackColor(
-        IconSettings:GetField(entry, role, "color") or GetViewerFont().color
-      )
-    end,
-    set = function(_, r, g, b, a)
-      IconSettings:SetField(entry, role, "color", { r, g, b, a or 1 })
-      Refresh()
-    end,
-  }
+    disabled = rows.IsOff(role, "color"),
+    show = function(value) return value or GetViewerFont().color end,
+  })
 end
 
-_PCM_BuildIconOverrideArgs = function(viewerKey, entry)
-  local args = {}
-
-  if not entry then
-    return args
-  end
-
-  args.identity = {
-    type = "description",
-    name = "|T" .. tostring(entry.texture or 134400) .. ":20:20:0:0|t " .. entry.name,
-    order = 2,
-  }
-
-  args.previewState = {
-    type = "select",
+local function _PCM_BuildPreviewStateOption(viewerKey, entry)
+  return CustomRows:Select("previewState", {
     name = "Preview state",
     order = 3,
     values = function()
@@ -315,180 +256,60 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
       end
       return values
     end,
-    get = function()
-      return IconSettings:GetPreviewState(viewerKey) or "AUTO"
-    end,
-    set = function(_, value)
-      IconSettings:SetPreviewState(viewerKey, value == "AUTO" and nil or value)
+    read = function() return IconSettings:GetPreviewState(viewerKey) or "AUTO" end,
+    write = function(_, value)
+      IconSettings:SetPreviewState(viewerKey, value ~= "AUTO" and value or nil)
       ns.PCMPreview.Refresh()
     end,
+  })
+end
+
+local function _PCM_AddBuffIconArgs(args, viewerKey, entry)
+  local function RefreshAuraPreview()
+    IconSettings:SetPreviewState(viewerKey, "AURA", 3)
+    Cooldowns:RefreshIndividualIconSettings(viewerKey)
+    ns.PCMPreview.Refresh()
+  end
+  local rows = _PCM_NewIconRows(viewerKey, entry, RefreshAuraPreview)
+
+  _PCM_BuildIconTextSettingsArgs(args, viewerKey, entry, "cooldown", "Duration text", 10)
+  _PCM_BuildIconTextSettingsArgs(args, viewerKey, entry, "charge", "Stack text", 30)
+
+  args.swipeHeader = {
+    type = "header",
+    name = "Aura swipe",
+    order = 50,
   }
+  args.swipeShow = rows.Choice("swipe", "show", { name = "Visibility", order = 51 })
+  args.auraHeader = {
+    type = "header",
+    name = "Aura active",
+    order = 60,
+  }
+  rows.AddPercent(args, "auraAlpha", 61, "Custom opacity", { name = "Opacity" })
+  rows.AddPercent(args, "auraSaturation", 63, "Custom saturation", {
+    name = "Saturation",
+    desc = "0% is grayscale; 100% keeps full color.",
+  })
+  rows.AddGlow(args, "auraGlow", 65, {
+    name = "Glow",
+    colorName = "Glow color",
+    defaultColor = { 1, 0.55, 0.1, 1 },
+  })
+  _PCM_AddIconRefreshGlowOptions(args, viewerKey, entry, 66.3, RefreshAuraPreview)
+  args.customTexture = rows.Texture(67)
+  args.resetIcon = rows.Reset(80)
+end
 
-  if entry.settingsFamily == "buff" then
-    _PCM_BuildIconTextSettingsArgs(args, viewerKey, entry, "cooldown", "Duration text", 10)
-    _PCM_BuildIconTextSettingsArgs(args, viewerKey, entry, "charge", "Stack text", 30)
+local function _PCM_AddCooldownIconArgs(args, viewerKey, entry)
+  local function Refresh()
+    Cooldowns:RefreshIndividualIconSettings(viewerKey)
+  end
+  local rows = _PCM_NewIconRows(viewerKey, entry, Refresh)
+  local source = ICON_SETTING_SOURCES[viewerKey]
 
-    local function RefreshAuraPreview()
-      IconSettings:SetPreviewState(viewerKey, "AURA", 3)
-      Cooldowns:RefreshIndividualIconSettings(viewerKey)
-      ns.PCMPreview.Refresh()
-    end
-
-    args.swipeHeader = {
-      type = "header",
-      name = "Aura swipe",
-      order = 50,
-    }
-    args.swipeShow = {
-      type = "select",
-      name = "Visibility",
-      order = 51,
-      values = {
-        [ICON_INHERIT] = "Use " .. ICON_SETTING_SOURCES[viewerKey] .. " settings",
-        SHOW = "Show",
-        HIDE = "Hide",
-      },
-      get = function()
-        return _PCM_GetIconTriState(
-          IconSettings:GetField(entry, "swipe", "show"),
-          "SHOW",
-          "HIDE"
-        )
-      end,
-      set = function(_, value)
-        _PCM_SetIconTriState(entry, "swipe", "show", value, "SHOW")
-        RefreshAuraPreview()
-      end,
-    }
-
-    args.auraHeader = {
-      type = "header",
-      name = "Aura active",
-      order = 60,
-    }
-    args.auraAlphaOverride = {
-      type = "toggle",
-      name = "Custom opacity",
-      order = 61,
-      get = function()
-        return IconSettings:GetField(entry, "appearance", "auraAlpha") ~= nil
-      end,
-      set = function(_, enabled)
-        IconSettings:SetField(entry, "appearance", "auraAlpha", enabled and 1 or nil)
-        RefreshAuraPreview()
-      end,
-    }
-    args.auraAlpha = {
-      type = "range",
-      name = "Opacity",
-      order = 62,
-      min = 0,
-      max = 1,
-      step = 0.05,
-      isPercent = true,
-      disabled = function()
-        return IconSettings:GetField(entry, "appearance", "auraAlpha") == nil
-      end,
-      get = function()
-        return IconSettings:GetField(entry, "appearance", "auraAlpha") or 1
-      end,
-      set = function(_, value)
-        IconSettings:SetField(entry, "appearance", "auraAlpha", value)
-        RefreshAuraPreview()
-      end,
-    }
-    args.auraSaturationOverride = {
-      type = "toggle",
-      name = "Custom saturation",
-      order = 63,
-      get = function()
-        return IconSettings:GetField(entry, "appearance", "auraSaturation") ~= nil
-      end,
-      set = function(_, enabled)
-        IconSettings:SetField(entry, "appearance", "auraSaturation", enabled and 1 or nil)
-        RefreshAuraPreview()
-      end,
-    }
-    args.auraSaturation = {
-      type = "range",
-      name = "Saturation",
-      desc = "0% is grayscale; 100% keeps full color.",
-      order = 64,
-      min = 0,
-      max = 1,
-      step = 0.05,
-      isPercent = true,
-      disabled = function()
-        return IconSettings:GetField(entry, "appearance", "auraSaturation") == nil
-      end,
-      get = function()
-        return IconSettings:GetField(entry, "appearance", "auraSaturation") or 1
-      end,
-      set = function(_, value)
-        IconSettings:SetField(entry, "appearance", "auraSaturation", value)
-        RefreshAuraPreview()
-      end,
-    }
-    args.auraGlowStyle = {
-      type = "select",
-      name = "Glow",
-      order = 65,
-      values = Glow.GetStyleValues(true),
-      get = function() return _PCM_GetIconGlowStyle(entry, "auraGlow") end,
-      set = function(_, value)
-        _PCM_SetIconGlowStyle(entry, "auraGlow", value)
-        RefreshAuraPreview()
-      end,
-    }
-    args.auraGlowColor = {
-      type = "color",
-      name = "Glow color",
-      order = 66,
-      hasAlpha = true,
-      disabled = function() return _PCM_IsIconGlowColorDisabled(entry, "auraGlow") end,
-      get = function()
-        return UnpackColor(
-          IconSettings:GetField(entry, "appearance", "auraGlowColor") or { 1, 0.55, 0.1, 1 }
-        )
-      end,
-      set = function(_, r, g, b, a)
-        IconSettings:SetField(entry, "appearance", "auraGlowColor", { r, g, b, a or 1 })
-        RefreshAuraPreview()
-      end,
-    }
-    _PCM_AddIconGlowDesignOptions(args, entry, "auraGlow", 66.1, RefreshAuraPreview)
-    _PCM_AddIconRefreshGlowOptions(args, viewerKey, entry, 66.3, RefreshAuraPreview)
-    args.customTexture = {
-      type = "input",
-      name = "Custom texture",
-      desc = "Leave empty to use the spell icon. Enter a texture path or file ID.",
-      order = 67,
-      get = function()
-        local value = IconSettings:GetField(entry, "appearance", "texture")
-        return value == nil and "" or tostring(value)
-      end,
-      set = function(_, value)
-        value = type(value) == "string" and value:match("^%s*(.-)%s*$") or ""
-        local texture
-        if value ~= "" then
-          texture = tonumber(value) or value
-        end
-        IconSettings:SetField(entry, "appearance", "texture", texture)
-        RefreshAuraPreview()
-      end,
-    }
-    args.resetIcon = {
-      type = "execute",
-      name = "Reset this icon to shared settings",
-      confirm = true,
-      confirmText = "Clear this icon's text, timer and appearance overrides for this specialization? Shared settings and group placement stay unchanged.",
-      order = 80,
-      func = function()
-        IconSettings:ResetEntry(entry)
-        RefreshAuraPreview()
-      end,
-    }
-    return args
+  local function HasNoCharges()
+    return entry.hasCharges ~= true
   end
 
   _PCM_BuildIconTextSettingsArgs(args, viewerKey, entry, "cooldown", "Cooldown text", 10)
@@ -497,24 +318,15 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
 
   local resourceKey, _, countDefinition = ns.ResourceSettings:GetCooldownCountResourceKey(entry)
   if resourceKey then
-    args.chargeDisplay = {
-      type = "select",
+    args.chargeDisplay = CustomRows:Select("chargeDisplay", {
       name = countDefinition.countDisplayName,
       desc = countDefinition.countDisplayDescription,
       order = 29,
       values = { ICONS = "Icons only", BAR = "Bar only", BOTH = "Both", NONE = "Nothing" },
       sorting = { "ICONS", "BAR", "BOTH", "NONE" },
-      get = function()
-        return ns.ResourceSettings:GetResourceDisplayMode(resourceKey)
-      end,
-      set = function(_, value)
-        ns.ResourceSettings:SetResourceDisplayMode(resourceKey, value)
-      end,
-    }
-  end
-
-  local function Refresh()
-    Cooldowns:RefreshIndividualIconSettings(viewerKey)
+      read = function() return ns.ResourceSettings:GetResourceDisplayMode(resourceKey) end,
+      write = function(_, value) ns.ResourceSettings:SetResourceDisplayMode(resourceKey, value) end,
+    })
   end
 
   args.swipeHeader = {
@@ -522,453 +334,98 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
     name = "Swipes and timers",
     order = 70,
   }
-
-  args.swipeShow = {
-    type = "select",
-    name = "Cooldown swipe",
-    order = 71,
-    values = {
-      [ICON_INHERIT] = "Use " .. ICON_SETTING_SOURCES[viewerKey] .. " settings",
-      SHOW = "Show",
-      HIDE = "Hide",
-    },
-    get = function()
-      return _PCM_GetIconTriState(
-        IconSettings:GetField(entry, "swipe", "show"),
-        "SHOW",
-        "HIDE"
-      )
-    end,
-    set = function(_, value)
-      _PCM_SetIconTriState(entry, "swipe", "show", value, "SHOW")
-      Refresh()
-    end,
-  }
-
-  args.durationSwipe = {
-    type = "select",
-    name = "Duration swipe",
-    desc = "Draw the swipe for active auras, totems and similar effects when the duration timer is enabled.",
-    order = 71.1,
-    values = { [ICON_INHERIT] = "Use " .. ICON_SETTING_SOURCES[viewerKey] .. " settings", SHOW = "Show", HIDE = "Hide" },
-    get = function()
-      return _PCM_GetIconTriState(IconSettings:GetField(entry, "swipe", "showDuration"), "SHOW", "HIDE")
-    end,
-    set = function(_, value)
-      _PCM_SetIconTriState(entry, "swipe", "showDuration", value, "SHOW")
-      Refresh()
-    end,
-  }
-  args.durationText = {
-    type = "select",
-    name = "Duration text",
-    order = 71.2,
-    values = { [ICON_INHERIT] = "Use " .. ICON_SETTING_SOURCES[viewerKey] .. " settings", SHOW = "Show", HIDE = "Hide" },
-    get = function()
-      return _PCM_GetIconTriState(IconSettings:GetField(entry, "cooldown", "durationShow"), "SHOW", "HIDE")
-    end,
-    set = function(_, value)
-      _PCM_SetIconTriState(entry, "cooldown", "durationShow", value, "SHOW")
-      Refresh()
-    end,
-  }
-
-  args.swipeSource = {
-    type = "select",
+  args.swipeSource = rows.Add("Select", "swipe", "source", {
     name = "Enable buff duration timer",
-    desc = "Tracks how long the buff, totem or other effect remains active. Use " .. ICON_SETTING_SOURCES[viewerKey] .. " settings to follow its timer choice. Swipe and countdown controls apply to this timer.",
+    desc = "Tracks how long the buff, totem or other effect remains active. Use " .. source .. " settings to follow its timer choice. Swipe and countdown controls apply to this timer.",
     order = 70.5,
     values = {
-      [ICON_INHERIT] = "Use " .. ICON_SETTING_SOURCES[viewerKey] .. " settings",
+      [ICON_INHERIT] = "Use " .. source .. " settings",
       AUTOMATIC = "Enabled",
       COOLDOWN = "Disabled",
     },
-    get = function()
-      return IconSettings:GetField(entry, "swipe", "source") or ICON_INHERIT
-    end,
-    set = function(_, value)
-      IconSettings:SetField(
-        entry,
-        "swipe",
-        "source",
-        value == ICON_INHERIT and nil or value
-      )
-      Refresh()
-    end,
-  }
-
-  args.swipeEdge = {
-    type = "select",
+    default = ICON_INHERIT,
+    store = function(value) return value ~= ICON_INHERIT and value or nil end,
+  })
+  args.swipeShow = rows.Choice("swipe", "show", { name = "Cooldown swipe", order = 71 })
+  args.durationSwipe = rows.Choice("swipe", "showDuration", {
+    name = "Duration swipe",
+    desc = "Draw the swipe for active auras, totems and similar effects when the duration timer is enabled.",
+    order = 71.1,
+  })
+  args.durationText = rows.Choice("cooldown", "durationShow", { name = "Duration text", order = 71.2 })
+  args.swipeEdge = rows.Choice("swipe", "drawEdge", {
     name = "All swipe edges",
-    desc = "Overrides the " .. ICON_SETTING_SOURCES[viewerKey] .. " swipe edges for spell cooldowns, buff durations and the global cooldown. Recharge edge takes priority while charges recover.",
+    desc = "Overrides the " .. source .. " swipe edges for spell cooldowns, buff durations and the global cooldown. Recharge edge takes priority while charges recover.",
     order = 73,
-    values = {
-      [ICON_INHERIT] = "Use " .. ICON_SETTING_SOURCES[viewerKey] .. " settings",
-      SHOW = "Show",
-      HIDE = "Hide",
-    },
-    get = function()
-      return _PCM_GetIconTriState(
-        IconSettings:GetField(entry, "swipe", "drawEdge"),
-        "SHOW",
-        "HIDE"
-      )
-    end,
-    set = function(_, value)
-      _PCM_SetIconTriState(entry, "swipe", "drawEdge", value, "SHOW")
-      Refresh()
-    end,
-  }
-
-  args.swipeReverse = {
-    type = "select",
+  })
+  args.swipeReverse = rows.Choice("swipe", "reverse", {
     name = "Swipe direction",
     desc = "The default is normal for cooldowns and reverse for durations. This override applies to both.",
     order = 74,
-    values = {
-      [ICON_INHERIT] = "Default direction",
-      NORMAL = "Normal",
-      REVERSE = "Reverse",
-    },
-    get = function()
-      return _PCM_GetIconTriState(
-        IconSettings:GetField(entry, "swipe", "reverse"),
-        "REVERSE",
-        "NORMAL"
-      )
-    end,
-    set = function(_, value)
-      _PCM_SetIconTriState(entry, "swipe", "reverse", value, "REVERSE")
-      Refresh()
-    end,
-  }
-
-  args.swipeColorOverride = {
-    type = "toggle",
+    values = { NORMAL = "Normal", REVERSE = "Reverse" },
+    onKey = "REVERSE",
+    offKey = "NORMAL",
+  }, "Default direction")
+  args.swipeColorOverride = rows.Override("swipe", "color", {
     name = "Override all swipe colors",
-    desc = "Uses this icon color for spell cooldown, buff duration and global cooldown swipes instead of the " .. ICON_SETTING_SOURCES[viewerKey] .. " colors.",
+    desc = "Uses this icon color for spell cooldown, buff duration and global cooldown swipes instead of the " .. source .. " colors.",
     order = 75,
-    get = function()
-      return IconSettings:GetField(entry, "swipe", "color") ~= nil
-    end,
-    set = function(_, enabled)
-      local color
-      if enabled then
-        local viewerSwipe = DB.GetViewerSwipeDB(viewerKey)
-        local r, g, b, a = UnpackColor(viewerSwipe.cooldownColor or viewerSwipe.swipeColor)
-        color = { r, g, b, a }
-      end
-      IconSettings:SetField(entry, "swipe", "color", color)
-      Refresh()
-    end,
-  }
-
-  args.swipeColor = {
-    type = "color",
+  }, function()
+    local viewerSwipe = DB.GetViewerSwipeDB(viewerKey)
+    return { UnpackColor(viewerSwipe.cooldownColor or viewerSwipe.swipeColor) }
+  end)
+  args.swipeColor = rows.Add("Color", "swipe", "color", {
     name = "Swipe color",
     order = 76,
-    hasAlpha = true,
-    disabled = function()
-      return IconSettings:GetField(entry, "swipe", "color") == nil
-    end,
-    get = function()
-      local viewerSwipe = DB.GetViewerSwipeDB(viewerKey)
-      return UnpackColor(
-        IconSettings:GetField(entry, "swipe", "color") or viewerSwipe.swipeColor
-      )
-    end,
-    set = function(_, r, g, b, a)
-      IconSettings:SetField(entry, "swipe", "color", { r, g, b, a or 1 })
-      Refresh()
-    end,
-  }
+    disabled = rows.IsOff("swipe", "color"),
+    show = function(value) return value or DB.GetViewerSwipeDB(viewerKey).swipeColor end,
+  })
 
   args.alphaHeader = {
     type = "header",
     name = "State opacity",
     order = 80,
   }
-
-  args.readyAlphaOverride = {
-    type = "toggle",
-    name = "Custom ready opacity",
-    order = 81,
-    get = function()
-      return IconSettings:GetField(entry, "appearance", "readyAlpha") ~= nil
-    end,
-    set = function(_, enabled)
-      IconSettings:SetField(entry, "appearance", "readyAlpha", enabled and 1 or nil)
-      Refresh()
-    end,
-  }
-
-  args.readyAlpha = {
-    type = "range",
-    name = "Ready opacity",
-    order = 82,
-    min = 0,
-    max = 1,
-    step = 0.05,
-    isPercent = true,
-    disabled = function()
-      return IconSettings:GetField(entry, "appearance", "readyAlpha") == nil
-    end,
-    get = function()
-      return IconSettings:GetField(entry, "appearance", "readyAlpha") or 1
-    end,
-    set = function(_, value)
-      IconSettings:SetField(entry, "appearance", "readyAlpha", value)
-      Refresh()
-    end,
-  }
-
-  args.cooldownAlphaOverride = {
-    type = "toggle",
-    name = "Custom cooldown opacity",
-    order = 83,
-    get = function()
-      return IconSettings:GetField(entry, "appearance", "cooldownAlpha") ~= nil
-    end,
-    set = function(_, enabled)
-      IconSettings:SetField(entry, "appearance", "cooldownAlpha", enabled and 1 or nil)
-      Refresh()
-    end,
-  }
-
-  args.cooldownAlpha = {
-    type = "range",
+  rows.AddPercent(args, "readyAlpha", 81, "Custom ready opacity", { name = "Ready opacity" })
+  rows.AddPercent(args, "cooldownAlpha", 83, "Custom cooldown opacity", {
     name = entry.hasCharges and "Recharging opacity" or "On cooldown opacity",
     desc = "Set this to 0% to hide the icon while it is cooling down or recharging.",
-    order = 84,
-    min = 0,
-    max = 1,
-    step = 0.05,
-    isPercent = true,
-    disabled = function()
-      return IconSettings:GetField(entry, "appearance", "cooldownAlpha") == nil
-    end,
-    get = function()
-      return IconSettings:GetField(entry, "appearance", "cooldownAlpha") or 1
-    end,
-    set = function(_, value)
-      IconSettings:SetField(entry, "appearance", "cooldownAlpha", value)
-      Refresh()
-    end,
-  }
-
-  args.swipeGCD = {
-    type = "select",
-    name = "GCD swipe",
-    order = 85,
-    values = {
-      [ICON_INHERIT] = "Use " .. ICON_SETTING_SOURCES[viewerKey] .. " settings",
-      SHOW = "Show",
-      HIDE = "Hide",
-    },
-    get = function()
-      return _PCM_GetIconTriState(
-        IconSettings:GetField(entry, "swipe", "showGCD"),
-        "SHOW",
-        "HIDE"
-      )
-    end,
-    set = function(_, value)
-      _PCM_SetIconTriState(entry, "swipe", "showGCD", value, "SHOW")
-      Refresh()
-    end,
-  }
-
-  args.rechargeEdge = {
-    type = "select",
+  })
+  args.swipeGCD = rows.Choice("swipe", "showGCD", { name = "GCD swipe", order = 85 })
+  args.rechargeEdge = rows.Choice("swipe", "rechargeEdge", {
     name = "Recharge edge",
     order = 86,
-    hidden = function()
-      return entry.hasCharges ~= true
-    end,
-    values = {
-      [ICON_INHERIT] = "Use swipe setting",
-      SHOW = "Show",
-      HIDE = "Hide",
-    },
-    get = function()
-      return _PCM_GetIconTriState(
-        IconSettings:GetField(entry, "swipe", "rechargeEdge"),
-        "SHOW",
-        "HIDE"
-      )
-    end,
-    set = function(_, value)
-      _PCM_SetIconTriState(entry, "swipe", "rechargeEdge", value, "SHOW")
-      Refresh()
-    end,
-  }
-
-  args.rechargeCountdown = {
-    type = "select",
+    hidden = HasNoCharges,
+  }, "Use swipe setting")
+  args.rechargeCountdown = rows.Choice("cooldown", "rechargeShow", {
     name = "Recharge countdown",
     order = 87,
-    hidden = function()
-      return entry.hasCharges ~= true
-    end,
-    values = {
-      [ICON_INHERIT] = "Use cooldown text setting",
-      SHOW = "Show",
-      HIDE = "Hide",
-    },
-    get = function()
-      return _PCM_GetIconTriState(
-        IconSettings:GetField(entry, "cooldown", "rechargeShow"),
-        "SHOW",
-        "HIDE"
-      )
-    end,
-    set = function(_, value)
-      _PCM_SetIconTriState(entry, "cooldown", "rechargeShow", value, "SHOW")
-      Refresh()
-    end,
-  }
+    hidden = HasNoCharges,
+  }, "Use cooldown text setting")
 
   args.stateHeader = {
     type = "header",
     name = "State appearance",
     order = 90,
   }
-
-  args.readySaturationOverride = {
-    type = "toggle",
-    name = entry.hasCharges and "Custom maximum-charges saturation" or "Custom ready saturation",
-    order = 91,
-    get = function()
-      return IconSettings:GetField(entry, "appearance", "readySaturation") ~= nil
-    end,
-    set = function(_, enabled)
-      IconSettings:SetField(entry, "appearance", "readySaturation", enabled and 1 or nil)
-      Refresh()
-    end,
-  }
-
-  args.readySaturation = {
-    type = "range",
+  rows.AddPercent(args, "readySaturation", 91,
+    entry.hasCharges and "Custom maximum-charges saturation" or "Custom ready saturation", {
     name = entry.hasCharges and "Maximum charges saturation" or "Ready saturation",
     desc = "0% is grayscale; 100% keeps full color.",
-    order = 92,
-    min = 0,
-    max = 1,
-    step = 0.05,
-    isPercent = true,
-    disabled = function()
-      return IconSettings:GetField(entry, "appearance", "readySaturation") == nil
-    end,
-    get = function()
-      return IconSettings:GetField(entry, "appearance", "readySaturation") or 1
-    end,
-    set = function(_, value)
-      IconSettings:SetField(entry, "appearance", "readySaturation", value)
-      Refresh()
-    end,
-  }
-
-  args.cooldownSaturationOverride = {
-    type = "toggle",
-    name = entry.hasCharges and "Custom recharging saturation" or "Custom cooldown saturation",
-    order = 93,
-    get = function()
-      return IconSettings:GetField(entry, "appearance", "cooldownSaturation") ~= nil
-    end,
-    set = function(_, enabled)
-      IconSettings:SetField(entry, "appearance", "cooldownSaturation", enabled and 1 or nil)
-      Refresh()
-    end,
-  }
-
-  args.cooldownSaturation = {
-    type = "range",
+  })
+  rows.AddPercent(args, "cooldownSaturation", 93,
+    entry.hasCharges and "Custom recharging saturation" or "Custom cooldown saturation", {
     name = entry.hasCharges and "Recharging saturation" or "On cooldown saturation",
     desc = "0% is grayscale; 100% keeps full color.",
-    order = 94,
-    min = 0,
-    max = 1,
-    step = 0.05,
-    isPercent = true,
-    disabled = function()
-      return IconSettings:GetField(entry, "appearance", "cooldownSaturation") == nil
-    end,
-    get = function()
-      return IconSettings:GetField(entry, "appearance", "cooldownSaturation") or 1
-    end,
-    set = function(_, value)
-      IconSettings:SetField(entry, "appearance", "cooldownSaturation", value)
-      Refresh()
-    end,
-  }
-
-  args.readyGlowStyle = {
-    type = "select",
+  })
+  rows.AddGlow(args, "readyGlow", 95, {
     name = entry.hasCharges and "Maximum charges glow" or "Ready glow",
-    order = 95,
-    values = Glow.GetStyleValues(true),
-    get = function()
-      return _PCM_GetIconGlowStyle(entry, "readyGlow")
-    end,
-    set = function(_, value)
-      _PCM_SetIconGlowStyle(entry, "readyGlow", value)
-      Refresh()
-    end,
-  }
-
-  args.readyGlowColor = {
-    type = "color",
-    name = entry.hasCharges and "Maximum charges glow color" or "Ready glow color",
-    order = 96,
-    hasAlpha = true,
-    disabled = function()
-      return _PCM_IsIconGlowColorDisabled(entry, "readyGlow")
-    end,
-    get = function()
-      return UnpackColor(
-        IconSettings:GetField(entry, "appearance", "readyGlowColor") or { 1, 1, 1, 1 }
-      )
-    end,
-    set = function(_, r, g, b, a)
-      IconSettings:SetField(entry, "appearance", "readyGlowColor", { r, g, b, a or 1 })
-      Refresh()
-    end,
-  }
-  _PCM_AddIconGlowDesignOptions(args, entry, "readyGlow", 96.1, Refresh)
-
-  args.cooldownGlowStyle = {
-    type = "select",
+    colorName = entry.hasCharges and "Maximum charges glow color" or "Ready glow color",
+  })
+  rows.AddGlow(args, "cooldownGlow", 97, {
     name = entry.hasCharges and "Recharging glow" or "Cooldown glow",
-    order = 97,
-    values = Glow.GetStyleValues(true),
-    get = function()
-      return _PCM_GetIconGlowStyle(entry, "cooldownGlow")
-    end,
-    set = function(_, value)
-      _PCM_SetIconGlowStyle(entry, "cooldownGlow", value)
-      Refresh()
-    end,
-  }
-
-  args.cooldownGlowColor = {
-    type = "color",
-    name = entry.hasCharges and "Recharging glow color" or "Cooldown glow color",
-    order = 98,
-    hasAlpha = true,
-    disabled = function()
-      return _PCM_IsIconGlowColorDisabled(entry, "cooldownGlow")
-    end,
-    get = function()
-      return UnpackColor(
-        IconSettings:GetField(entry, "appearance", "cooldownGlowColor") or { 1, 1, 1, 1 }
-      )
-    end,
-    set = function(_, r, g, b, a)
-      IconSettings:SetField(entry, "appearance", "cooldownGlowColor", { r, g, b, a or 1 })
-      Refresh()
-    end,
-  }
-  _PCM_AddIconGlowDesignOptions(args, entry, "cooldownGlow", 98.01, Refresh)
+    colorName = entry.hasCharges and "Recharging glow color" or "Cooldown glow color",
+  })
 
   local function RefreshActiveAuraGlow()
     IconSettings:SetPreviewState(viewerKey, "AURA", 3)
@@ -976,76 +433,39 @@ _PCM_BuildIconOverrideArgs = function(viewerKey, entry)
     ns.PCMPreview.Refresh()
   end
 
-  args.auraGlowStyle = {
-    type = "select",
-    name = "Glow",
-    desc = "Show a glow while the spell's aura is active, including buffs with no duration. Requires the duration timer to be enabled.",
-    order = 98.1,
-    hidden = entry.hasAura ~= true or entry.hideAura == true,
-    values = Glow.GetStyleValues(true),
-    get = function()
-      return _PCM_GetIconGlowStyle(entry, "auraGlow")
-    end,
-    set = function(_, value)
-      _PCM_SetIconGlowStyle(entry, "auraGlow", value)
-      RefreshActiveAuraGlow()
-    end,
-  }
-
-  args.auraGlowColor = {
-    type = "color",
-    name = "Glow color",
-    order = 98.2,
-    hasAlpha = true,
-    hidden = entry.hasAura ~= true or entry.hideAura == true,
-    disabled = function() return _PCM_IsIconGlowColorDisabled(entry, "auraGlow") end,
-    get = function()
-      return UnpackColor(
-        IconSettings:GetField(entry, "appearance", "auraGlowColor") or { 1, 1, 1, 1 }
-      )
-    end,
-    set = function(_, r, g, b, a)
-      IconSettings:SetField(entry, "appearance", "auraGlowColor", { r, g, b, a or 1 })
-      RefreshActiveAuraGlow()
-    end,
-  }
-  _PCM_AddIconGlowDesignOptions(args, entry, "auraGlow", 98.21, RefreshActiveAuraGlow)
+  if entry.hasAura == true and entry.hideAura ~= true then
+    _PCM_NewIconRows(viewerKey, entry, RefreshActiveAuraGlow).AddGlow(args, "auraGlow", 98.1, {
+      name = "Glow",
+      desc = "Show a glow while the spell's aura is active, including buffs with no duration. Requires the duration timer to be enabled.",
+      colorName = "Glow color",
+    })
+  end
   _PCM_AddIconRefreshGlowOptions(args, viewerKey, entry, 98.4, RefreshActiveAuraGlow)
+  args.customTexture = rows.Texture(99)
+  args.resetIcon = rows.Reset(110)
+end
 
-  args.customTexture = {
-    type = "input",
-    name = "Custom texture",
-    desc = "Leave empty to use the spell icon. Enter a texture path or file ID.",
-    order = 99,
-    get = function()
-      local value = IconSettings:GetField(entry, "appearance", "texture")
-      return value == nil and "" or tostring(value)
-    end,
-    set = function(_, value)
-      value = type(value) == "string" and value:match("^%s*(.-)%s*$") or ""
-      local texture
-      if value ~= "" then
-        texture = tonumber(value) or value
-      end
-      IconSettings:SetField(entry, "appearance", "texture", texture)
-      Refresh()
-    end,
+local function _PCM_BuildIconOverrideArgs(viewerKey, entry)
+  local args = {}
+  if not entry then
+    return args
+  end
+
+  args.identity = {
+    type = "description",
+    name = "|T" .. tostring(entry.texture or 134400) .. ":20:20:0:0|t " .. entry.name,
+    order = 2,
   }
+  args.previewState = _PCM_BuildPreviewStateOption(viewerKey, entry)
 
-  args.resetIcon = {
-    type = "execute",
-    name = "Reset this icon to shared settings",
-      confirm = true,
-      confirmText = "Clear this icon's text, timer and appearance overrides for this specialization? Shared settings and group placement stay unchanged.",
-    order = 110,
-    func = function()
-      IconSettings:ResetEntry(entry)
-      Refresh()
-    end,
-  }
-
+  if entry.settingsFamily == "buff" then
+    _PCM_AddBuffIconArgs(args, viewerKey, entry)
+  else
+    _PCM_AddCooldownIconArgs(args, viewerKey, entry)
+  end
   return args
 end
+
 _PCM_BuildIconTextSettingsArgs = P:Def('_PCM_BuildIconTextSettingsArgs', _PCM_BuildIconTextSettingsArgs)
 _PCM_BuildIconOverrideArgs = P:Def('_PCM_BuildIconOverrideArgs', _PCM_BuildIconOverrideArgs)
 

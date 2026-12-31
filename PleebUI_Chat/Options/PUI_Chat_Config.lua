@@ -7,7 +7,6 @@ local ClampInt = Shared.ClampInt
 local IsLocked = Shared.GetLockingAddon
 local ChatLinks = ns.Modules.ChatLinks
 local InlineGroup = OptionsUtil.InlineGroup
-local STANDARD_OUTLINE_KEY = ns.Theme.STANDARD_OUTLINE_KEY
 
 local function LockedOr(condition)
   return function(settings) return IsLocked() or condition(settings) end
@@ -40,11 +39,10 @@ local function BuildFeatureOptions()
           .. " in the AddOns list to use PleebUI Chat.") or ""
       end,
     },
-    enabled = {
-      type = "toggle", name = "Enable PleebUI Chat", order = 1, disabled = IsLocked,
-      get = function() return not ChatLinks.db.profile.manualDisabled end,
-      set = function(_, value)
-        local db = ChatLinks.db.profile
+    enabled = features:Toggle("manualDisabled", {
+      name = "Enable PleebUI Chat", order = 1, disabled = IsLocked, refresh = false,
+      read = function(db) return not db.manualDisabled end,
+      write = function(db, value)
         db.enabled, db.manualDisabled = value, not value
         if not value then
           ChatLinks:OnDisable()
@@ -52,15 +50,14 @@ local function BuildFeatureOptions()
           ChatLinks:OnEnable()
         end
       end,
-    },
-    clickableUrls = {
-      type = "toggle", name = "Clickable URLs", order = 2, disabled = IsLocked,
-      get = function() return ChatLinks.db.profile.enableUrlCopy end,
-      set = function(_, value)
-        ChatLinks.db.profile.enableUrlCopy = value
+    }),
+    clickableUrls = features:Toggle("enableUrlCopy", {
+      name = "Clickable URLs", order = 2, disabled = IsLocked, refresh = false,
+      write = function(db, value)
+        db.enableUrlCopy = value
         ChatLinks:SetUrlFiltersEnabled(value and ChatLinks._puiRuntimeEnabled == true)
       end,
-    },
+    }),
     copyWindow = features:Toggle("enableCopyFrame", { name = "Copy button and window", order = 3, disabled = IsLocked }),
     chatTools = features:Toggle("enableChatTools", { name = "Compact chat tools", order = 4, disabled = IsLocked }),
     timestamps = formatting:Toggle("timestamps", { name = "Timestamps", order = 50, disabled = IsLocked }),
@@ -97,14 +94,12 @@ local function BuildHistoryOptions()
       name = "History lines per tab", order = 3, min = 10, max = 5000, refresh = "lines", disabled = historyOff,
       desc = "Maximum saved messages per tab and per whisper conversation. The 50 most recent conversations are kept. Trade and Services are never saved.",
     }),
-    historyTypes = {
-      type = "multiselect", name = "History types", order = 4,
+    historyTypes = options:Multiselect("historyTypes", {
+      name = "History types", order = 4, refresh = false,
       desc = "Save and restore these chat types. Channels exclude Trade and Services.",
       values = ChatLinks.ChatHistoryTypes,
-      disabled = options:Condition(historyOff),
-      get = function(_, category) return ChatLinks.db.profile.chatTweaks.historyTypes[category] end,
-      set = function(_, category, enabled) ChatLinks.db.profile.chatTweaks.historyTypes[category] = enabled end,
-    },
+      disabled = historyOff,
+    }),
     clearHistory = {
       type = "execute", name = "Clear saved history", order = 6,
       disabled = options:Condition(historyOff),
@@ -128,9 +123,7 @@ local function BuildStyleOptions(options)
   return {
     bg = options:Color("bg", { name = "Background color", order = 1, disabled = IsLocked }),
     border = options:Color("border", { name = "Border color", order = 2, disabled = IsLocked }),
-    borderSize = options:Range("borderSize", {
-      name = "Border thickness", order = 3, min = 0, max = 8, disabled = IsLocked,
-    }),
+    borderSize = options:BorderSize("borderSize", { order = 3, disabled = IsLocked }),
   }
 end
 
@@ -140,20 +133,7 @@ local function BuildTypographyOptions(areaKey)
     Changed = function() ChatLinks:ApplyChatTypography() end,
     IsBlocked = IsLocked,
   })
-  return {
-    useGlobalFont = options:Toggle("useGlobalFont", { name = "Use global font", order = 1, disabled = IsLocked }),
-    font = options:Font("font", {
-      name = "Font", order = 2, disabled = LockedOr(function(area) return area.useGlobalFont end),
-    }),
-    outline = options:Select("outline", {
-      name = "Outline", order = 3, disabled = IsLocked,
-      values = function() return OptionsUtil.BuildOutlineValues(true, "Use global outline", STANDARD_OUTLINE_KEY) end,
-      read = function(area) return OptionsUtil.GetStoredOutlineValue(area.outline, STANDARD_OUTLINE_KEY) end,
-      write = function(area, value)
-        area.outline = OptionsUtil.SetStoredOutlineValue(value, STANDARD_OUTLINE_KEY)
-      end,
-    }),
-  }
+  return options:FontRows({ font = "font", global = "useGlobalFont", outline = "outline" }, { disabled = IsLocked })
 end
 
 local function BuildCopyOptions()
@@ -188,12 +168,12 @@ local function BuildWindowFadeOptions()
       name = "Fade-out delay (seconds)", order = 6, min = 0, max = 30, step = 0.5, disabled = fadeOff,
       desc = "Seconds to wait after a new message, leaving the chat window, or finishing typing.",
     }),
-    windowFadeInAlpha = options:Range("windowFadeInAlpha", {
-      name = "Fade-in opacity", order = 7, min = 0, max = 1, step = 0.05, isPercent = true, disabled = fadeOff,
+    windowFadeInAlpha = options:Opacity("windowFadeInAlpha", {
+      name = "Fade-in opacity", order = 7, disabled = fadeOff,
       desc = "Chat opacity while typing, hovering, or reading a new message.",
     }),
-    windowFadeOutAlpha = options:Range("windowFadeOutAlpha", {
-      name = "Fade-out opacity", order = 8, min = 0, max = 1, step = 0.05, isPercent = true, disabled = fadeOff,
+    windowFadeOutAlpha = options:Opacity("windowFadeOutAlpha", {
+      name = "Fade-out opacity", order = 8, disabled = fadeOff,
       desc = "Chat opacity after the fade-out delay.",
     }),
     windowFadeInDuration = options:Range("windowFadeInDuration", {

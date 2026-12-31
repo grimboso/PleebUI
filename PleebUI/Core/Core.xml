@@ -11,7 +11,6 @@
   <Script file="GUI\PUI_Theme.lua"/>
   <Script file="GUI\PUI_BlizzardFonts.lua"/>
   <Script file="GUI\PUI_WidgetSkins.lua"/>
-  <Script file="GUI\PUI_ThemeOptions.lua"/>
   <Script file="GUI\PUI_OptionsMotion.lua"/>
   <Script file="GUI\PUI_KeyboardNavigation.lua"/>
   <Script file="GUI\PUI_Button.lua"/>
@@ -37,6 +36,7 @@
   <Script file="GUI\PUI_PalettePreview.lua"/>
   <Script file="GUI\PUI_OptionsUtil.lua"/>
   <Script file="GUI\PUI_OptionsSchema.lua"/>
+  <Script file="GUI\PUI_ThemeOptions.lua"/>
   <Script file="GUI\PUI_PageShell.lua"/>
   <Script file="GUI\PUI_PreviewBox.lua"/>
   <Script file="GUI\PUI_OptionsTree.lua"/>

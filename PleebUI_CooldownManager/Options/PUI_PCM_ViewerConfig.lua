@@ -3,20 +3,16 @@ local Addon = ns.Addon
 local Cooldowns = ns.Modules.CooldownManager
 local OptionsUtil = ns.OptionsUtil
 local Glow = ns.Glow
-local Clamp = ns.Util.Clamp
 local UnpackColor = ns.Util.UnpackColor
-local IconSkin = ns.IconSkin
 local DB = ns.PCM_DBExports
 local GetPCMRoot = DB.GetConfiguredRoot
 local P = ns.Pleebug:DropIn({})
 local Config = ns.PCMConfig
+local CustomRows = OptionsUtil.CustomRows
 local _PCM_ConfigRefreshViewers = Config.ConfigRefreshViewers
 local GetViewerBorderDB = Config.GetViewerBorderDB
 local GetViewerIconSize = Config.GetViewerIconSize
 local GetViewerIconSpacing = Config.GetViewerIconSpacing
-local SetViewerFixedWidth = Config.SetViewerFixedWidth
-local GetViewerIconsPerRow = Config.GetViewerIconsPerRow
-local SetViewerIconsPerRow = Config.SetViewerIconsPerRow
 local GetViewerFontConfig = Config.GetViewerFontConfig
 
 local function _PCM_RefreshBuffIconViewer(viewerKey)
@@ -32,151 +28,46 @@ local function _PCM_RefreshBuffIconViewer(viewerKey)
   })
 end
 
-local function _PCM_BuildBuffIconFontArgs(cm, viewerKey, prefix, fontKey, orderBase)
-  local args = {}
+-- Settings that are saved per viewer in one table of the style, such as style.viewerSizes[viewerKey].
+local function _PCM_NewViewerStyleRows(cm, tableKey, Refresh)
+  return OptionsUtil.NewBuilder({
+    Get = function() return cm.style[tableKey] end,
+    Changed = Refresh,
+  })
+end
 
-  local function GetFontTable()
-    local viewerFonts = ns.PCM_DBExports.GetProfileBuffsViewerFontDB(viewerKey)
-    viewerFonts[fontKey] = viewerFonts[fontKey] or {}
-    return viewerFonts[fontKey]
-  end
+local function _PCM_AddViewerBorderArgs(args, cm, viewerKey, sizeKey, colorKey, order)
+  local border = OptionsUtil.NewBuilder({
+    Get = function() return GetViewerBorderDB(cm, viewerKey) end,
+    Changed = function() Cooldowns._RefreshOwnedViewers(viewerKey) end,
+  })
+  args[sizeKey] = border:BorderSize("thickness", {
+    field = ns.PCMFields.viewerBorderSize,
+    order = order,
+    write = function(settings, value)
+      settings.useModule = false
+      Cooldowns.SetViewerBorderThickness(viewerKey, value)
+    end,
+  })
+  args[colorKey] = border:Color("color", {
+    name = "Border color",
+    order = order + 1,
+    write = function(settings, color)
+      settings.useModule = false
+      Cooldowns.SetViewerBorderColor(viewerKey, UnpackColor(color))
+    end,
+  })
+end
 
-  args[prefix .. "Size"] = {
-    type = "range",
-    name = "Font size",
-    desc = "Set to 0 to use the UI theme.",
-    order = orderBase + 2,
-    min = 0,
-    max = 48,
-    step = 1,
-
-    get = function()
-      local f = GetFontTable()
-      return Clamp(f.size, 0, 48)
+local function _PCM_AddViewerText(args, GetFonts, Refresh, prefix, role, order, sizeKey)
+  OptionsUtil.NewBuilder({
+    Get = function()
+      local fonts = GetFonts()
+      fonts[role] = fonts[role] or {}
+      return fonts[role]
     end,
-    set = function(_, v)
-      local f = GetFontTable()
-      if v <= 0 then
-        f.size = nil
-      else
-        f.size = v
-      end
-      _PCM_RefreshBuffIconViewer(viewerKey)
-    end,
-  }
-
-  args[prefix .. "Font"] = {
-    type = "select",
-    dialogControl = "LSM30_Font",
-    name = "Font",
-    order = orderBase + 1,
-
-    values = function()
-      return OptionsUtil.BuildFontValues(false, "Use theme default", "")
-    end,
-    get = function()
-      local f = GetFontTable()
-      return OptionsUtil.ResolveFontKey(f.font)
-    end,
-    set = function(_, key)
-      local f = GetFontTable()
-      f.font = (key ~= "") and key or nil
-      _PCM_RefreshBuffIconViewer(viewerKey)
-    end,
-  }
-
-  args[prefix .. "Outline"] = {
-    type = "select",
-    name = "Font outline",
-    order = orderBase + 3,
-
-    values = function()
-      return OptionsUtil.BuildOutlineValues(true, "Use theme default", "")
-    end,
-    get = function()
-      local f = GetFontTable()
-      return f.flags or ""
-    end,
-    set = function(_, key)
-      local f = GetFontTable()
-      f.flags = (key ~= "") and key or nil
-      _PCM_RefreshBuffIconViewer(viewerKey)
-    end,
-  }
-
-  args[prefix .. "Anchor"] = {
-    type = "select",
-    name = "Anchor point",
-    order = orderBase + 5,
-    values = IconSkin.TextAnchorValues,
-    sorting = IconSkin.TextAnchorOrder,
-
-    get = function()
-      local f = GetFontTable()
-      return IconSkin.GetTextAnchor(fontKey, f.point)
-    end,
-    set = function(_, value)
-      local f = GetFontTable()
-      f.point = value
-      _PCM_RefreshBuffIconViewer(viewerKey)
-    end,
-  }
-
-  args[prefix .. "OffsetX"] = {
-    type = "range",
-    name = "X offset",
-    order = orderBase + 6,
-    min = -64,
-    max = 64,
-    step = 1,
-
-    get = function()
-      local f = GetFontTable()
-      return Clamp(f.offsetX or 0, -64, 64)
-    end,
-    set = function(_, v)
-      local f = GetFontTable()
-      f.offsetX = v
-      _PCM_RefreshBuffIconViewer(viewerKey)
-    end,
-  }
-
-  args[prefix .. "OffsetY"] = {
-    type = "range",
-    name = "Y offset",
-    order = orderBase + 7,
-    min = -64,
-    max = 64,
-    step = 1,
-
-    get = function()
-      local f = GetFontTable()
-      return Clamp(f.offsetY or 0, -64, 64)
-    end,
-    set = function(_, v)
-      local f = GetFontTable()
-      f.offsetY = v
-      _PCM_RefreshBuffIconViewer(viewerKey)
-    end,
-  }
-
-  args[prefix .. "Color"] = {
-    type = "color",
-    name = "Font color",
-    order = orderBase + 4,
-    hasAlpha = true,
-
-    get = function()
-      return UnpackColor(GetFontTable().color)
-    end,
-    set = function(_, r, g, b, a)
-      local f = GetFontTable()
-      f.color = { r, g, b, a or 1 }
-      _PCM_RefreshBuffIconViewer(viewerKey)
-    end,
-  }
-
-  return args
+    Changed = Refresh,
+  }):AddIconText(args, prefix, { role = role, order = order, sizeKey = sizeKey })
 end
 
 local function _PCM_ParseCustomBuffSpellIDs(value)
@@ -224,66 +115,56 @@ local function _PCM_BuildBuffIconsTabArgs()
     return args
   end
 
-  args.showTooltips = {
-    type = "toggle",
+  local function Refresh()
+    _PCM_RefreshBuffIconViewer(viewerKey)
+  end
+
+  local function GetFonts()
+    return DB.GetProfileBuffsViewerFontDB(viewerKey)
+  end
+
+  -- Saves a tracked buff and reports whether it was added.
+  local function SetTracked(key)
+    return function(tracking, enabled)
+      local addedBuff = enabled and tracking[key] ~= true
+      tracking[key] = enabled
+      _PCM_RefreshCustomBuffTracking(addedBuff)
+    end
+  end
+
+  local tracking = OptionsUtil.NewBuilder({ Get = DB.GetBuffIconTrackingDB })
+
+  args.showTooltips = CustomRows:Toggle("showTooltips", {
     name = "Show tooltips",
     desc = "Show tooltips when hovering tracked buff icons.",
     order = 7,
-    get = function()
-      return Cooldowns:GetViewerTooltipsEnabled(viewerKey)
-    end,
-    set = function(_, enabled)
-      Cooldowns:SetViewerTooltipsEnabled(viewerKey, enabled == true)
-    end,
-  }
+    read = function() return Cooldowns:GetViewerTooltipsEnabled(viewerKey) end,
+    write = function(_, enabled) Cooldowns:SetViewerTooltipsEnabled(viewerKey, enabled) end,
+  })
 
-  args.hideWhenInactive = {
-    type = "toggle",
+  args.hideWhenInactive = CustomRows:Toggle("hideWhenInactive", {
     name = "Hide when inactive",
     desc = "Only show tracked buff icons while their aura is active.",
     order = 8,
-    get = function()
-      return Cooldowns:GetViewerHideWhenInactive(viewerKey)
-    end,
-    set = function(_, enabled)
-      Cooldowns:SetViewerHideWhenInactive(viewerKey, enabled == true)
-    end,
-  }
+    read = function() return Cooldowns:GetViewerHideWhenInactive(viewerKey) end,
+    write = function(_, enabled) Cooldowns:SetViewerHideWhenInactive(viewerKey, enabled) end,
+  })
 
-  args.powerInfusion = {
-    type = "toggle",
+  args.powerInfusion = tracking:Toggle("powerInfusion", {
     name = "Track Power Infusion",
     desc = "Add Power Infusion to this Buff Icon group even when it is not tracked in Blizzard's Cooldown Manager.",
     order = 1,
-    get = function()
-      return ns.PCM_DBExports.GetBuffIconTrackingDB().powerInfusion == true
-    end,
-    set = function(_, enabled)
-      local tracking = ns.PCM_DBExports.GetBuffIconTrackingDB()
-      local addedBuff = enabled == true and tracking.powerInfusion ~= true
-      tracking.powerInfusion = enabled == true
-      _PCM_RefreshCustomBuffTracking(addedBuff)
-    end,
-  }
+    write = SetTracked("powerInfusion"),
+  })
 
-  args.bloodlust = {
-    type = "toggle",
+  args.bloodlust = tracking:Toggle("bloodlust", {
     name = "Track Bloodlust effects",
     desc = "Track Bloodlust, Heroism, Time Warp, Primal Rage, Fury of the Aspects, and Harrier's Cry as one icon.",
     order = 2,
-    get = function()
-      return ns.PCM_DBExports.GetBuffIconTrackingDB().bloodlust == true
-    end,
-    set = function(_, enabled)
-      local tracking = ns.PCM_DBExports.GetBuffIconTrackingDB()
-      local addedBuff = enabled == true and tracking.bloodlust ~= true
-      tracking.bloodlust = enabled == true
-      _PCM_RefreshCustomBuffTracking(addedBuff)
-    end,
-  }
+    write = SetTracked("bloodlust"),
+  })
 
-  args.customBuffSpellIDs = {
-    type = "input",
+  args.customBuffSpellIDs = tracking:Input("customSpellIDs", {
     name = "Custom buff spell IDs",
     desc = "Add buffs on you or your pet that are not tracked in Blizzard's Cooldown Manager. Separate multiple spell IDs with commas or spaces.",
     order = 3,
@@ -292,16 +173,14 @@ local function _PCM_BuildBuffIconsTabArgs()
       local _, errorMessage = _PCM_ParseCustomBuffSpellIDs(value)
       return errorMessage or true
     end,
-    get = function()
-      return table.concat(ns.PCM_DBExports.GetBuffIconTrackingDB().customSpellIDs, ", ")
-    end,
-    set = function(_, value)
+    read = function(settings) return table.concat(settings.customSpellIDs, ", ") end,
+    write = function(settings, value)
       local spellIDs = _PCM_ParseCustomBuffSpellIDs(value)
-      local tracking = ns.PCM_DBExports.GetBuffIconTrackingDB()
       local previousIDs = {}
-      for _, spellID in ipairs(tracking.customSpellIDs) do
+      for _, spellID in ipairs(settings.customSpellIDs) do
         previousIDs[spellID] = true
       end
+
       local addedBuff = false
       for _, spellID in ipairs(spellIDs) do
         if not previousIDs[spellID] then
@@ -309,13 +188,13 @@ local function _PCM_BuildBuffIconsTabArgs()
           break
         end
       end
-      tracking.customSpellIDs = spellIDs
+
+      settings.customSpellIDs = spellIDs
       _PCM_RefreshCustomBuffTracking(addedBuff)
     end,
-  }
+  })
 
-  args.growth = {
-    type = "select",
+  args.growth = _PCM_NewViewerStyleRows(cm, "viewerGrowth", Refresh):Select(viewerKey, {
     name = "Growth direction",
     order = 9,
     values = {
@@ -323,126 +202,39 @@ local function _PCM_BuildBuffIconsTabArgs()
       RIGHT = "Grow right",
       LEFT = "Grow left",
     },
-    get = function()
-      return cm.style.viewerGrowth[viewerKey] or "CENTER"
-    end,
-    set = function(_, value)
-      cm.style.viewerGrowth[viewerKey] = value
-      _PCM_RefreshBuffIconViewer(viewerKey)
-    end,
-  }
+    default = "CENTER",
+  })
 
-  args.iconSize = {
-    type = "range",
-    name = "Icon size",
-    order = 10,
-    min = 12,
-    max = 86,
-    step = 1,
+  args.iconSize = _PCM_NewViewerStyleRows(cm, "viewerSizes", Refresh):Range(viewerKey, {
+    name = "Icon size", order = 10, min = 12, max = 86,
+    read = function() return GetViewerIconSize(cm, viewerKey) end,
+  })
 
-    get = function()
-      return GetViewerIconSize(cm, viewerKey)
-    end,
-    set = function(_, v)
-      cm.style.viewerSizes[viewerKey] = v
-      _PCM_RefreshBuffIconViewer(viewerKey)
-    end,
-  }
+  args.iconSpacing = _PCM_NewViewerStyleRows(cm, "viewerSpacing", Refresh):Range(viewerKey, {
+    name = "Icon spacing", order = 11, min = 0, max = 8,
+    read = function() return GetViewerIconSpacing(cm, viewerKey) end,
+  })
 
-  args.iconSpacing = {
-    type = "range",
-    name = "Icon spacing",
-    order = 11,
-    min = 0,
-    max = 8,
-    step = 1,
-
-    get = function()
-      return GetViewerIconSpacing(cm, viewerKey)
-    end,
-    set = function(_, v)
-      cm.style.viewerSpacing[viewerKey] = v
-      _PCM_RefreshBuffIconViewer(viewerKey)
-    end,
-  }
-
-  args.iconsPerRow = {
-    type = "range",
-    name = "Max icons per row",
+  args.iconsPerRow = _PCM_NewViewerStyleRows(cm, "viewerColumns", Refresh):Range(viewerKey, {
+    name = "Maximum icons per row",
     desc = "Set 0 to keep the Buff Icons group on one row.",
-    order = 12,
-    min = 0,
-    max = 40,
-    step = 1,
+    order = 12, min = 0, max = 40,
+  })
 
-    get = function()
-      return GetViewerIconsPerRow(cm, viewerKey)
-    end,
-    set = function(_, v)
-      SetViewerIconsPerRow(cm, viewerKey, v)
-      _PCM_RefreshBuffIconViewer(viewerKey)
-    end,
-  }
+  _PCM_AddViewerBorderArgs(args, viewerCM, viewerKey, "viewerBorderSize", "viewerBorderColor", 20)
 
-  args.viewerBorderSize = {
-    type = "range",
-    name = "Border size",
-    order = 20,
-    min = 0,
-    max = 6,
-    step = 1,
-
-    get = function()
-      local vb = GetViewerBorderDB(viewerCM, viewerKey)
-      return Clamp(vb.thickness or 2, 0, 6)
-    end,
-    set = function(_, value)
-      local vb = GetViewerBorderDB(viewerCM, viewerKey)
-      vb.thickness = value
-      vb.useModule = false
-      Cooldowns.SetViewerBorderThickness(viewerKey, value)
-      Cooldowns._RefreshOwnedViewers(viewerKey)
-    end,
-  }
-
-  args.viewerBorderColor = {
-    type = "color",
-    name = "Border color",
-    order = 21,
-    hasAlpha = true,
-
-    get = function()
-      local vb = GetViewerBorderDB(viewerCM, viewerKey)
-      return UnpackColor(vb.color)
-    end,
-    set = function(_, r, g, b, a)
-      local vb = GetViewerBorderDB(viewerCM, viewerKey)
-      vb.color = { r, g, b, a or 1 }
-      vb.useModule = false
-      Cooldowns.SetViewerBorderColor(viewerKey, r, g, b, a or 1)
-      Cooldowns._RefreshOwnedViewers(viewerKey)
-    end,
-  }
-
-  args.showCountdown = {
-    type = "toggle", name = "Show countdown", order = 1,
-    get = function() return Cooldowns:GetDurationCountEnabled(viewerKey) end,
-    set = function(_, enabled) Cooldowns:SetDurationCountEnabled(viewerKey, enabled == true) end,
-  }
-  args.countBuff = {
-    type = "toggle", name = "Show stacks", order = 1,
-    get = function() return Cooldowns:GetBuffCountEnabled(viewerKey) end,
-    set = function(_, enabled) Cooldowns:SetBuffCountEnabled(viewerKey, enabled == true) end,
-  }
-  local durationArgs = _PCM_BuildBuffIconFontArgs(cm, viewerKey, "Duration", "cooldown", 30)
-  for k, v in pairs(durationArgs) do
-    args[k] = v
-  end
-
-  local stackArgs = _PCM_BuildBuffIconFontArgs(cm, viewerKey, "Stack", "charge", 50)
-  for k, v in pairs(stackArgs) do
-    args[k] = v
-  end
+  args.showCountdown = CustomRows:Toggle("showCountdown", {
+    name = "Show countdown", order = 1,
+    read = function() return Cooldowns:GetDurationCountEnabled(viewerKey) end,
+    write = function(_, enabled) Cooldowns:SetDurationCountEnabled(viewerKey, enabled) end,
+  })
+  args.countBuff = CustomRows:Toggle("countBuff", {
+    name = "Show stacks", order = 1,
+    read = function() return Cooldowns:GetBuffCountEnabled(viewerKey) end,
+    write = function(_, enabled) Cooldowns:SetBuffCountEnabled(viewerKey, enabled) end,
+  })
+  _PCM_AddViewerText(args, GetFonts, Refresh, "Duration", "cooldown", 30)
+  _PCM_AddViewerText(args, GetFonts, Refresh, "Stack", "charge", 50)
 
   return {
     tracking = {
@@ -541,16 +333,25 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
   opts = opts or {}
   local args = {}
 
-  local function GetViewerBorder()
-    return GetViewerBorderDB(cm, viewerKey)
+  local function Refresh()
+    _PCM_ConfigRefreshViewers(viewerKey, opts)
   end
 
-  local function GetViewerFonts()
+  local function RefreshRows()
+    _PCM_ConfigRefreshViewers(viewerKey, opts, "layout")
+  end
+
+  local function RefreshSize()
+    RefreshRows()
+    ns.FrameUtil.RefreshSmartSnapState("PCM_" .. viewerKey)
+  end
+
+  local function GetFonts()
     return GetViewerFontConfig(viewerKey)
   end
 
   local function GetViewerBorderPad()
-    local border = GetViewerBorder()
+    local border = GetViewerBorderDB(cm, viewerKey)
     local thickness = border.enabled ~= false and border.thickness or 0
     return ns.Pixel.Round(thickness * 2)
   end
@@ -565,831 +366,182 @@ local function _PCM_BuildCooldownViewerArgs(cm, viewerKey, opts)
     if width and width > 1 then
       return ns.Pixel.Round(width)
     end
-
     return ns.Pixel.Round(Cooldowns._GetFixedWidthForViewer(viewerKey, style) + GetViewerBorderPad())
   end
 
-  local function SetViewerTotalWidth(value)
-    local totalWidth = Clamp(value, 1, 1000)
-    style.viewerWidthMode[viewerKey] = "fixed"
-    SetViewerFixedWidth(
-      cm,
-      viewerKey,
-      math.max(1, ns.Pixel.Round(totalWidth - GetViewerBorderPad()))
-    )
-    _PCM_ConfigRefreshViewers(viewerKey, opts, "layout")
-    ns.FrameUtil.RefreshSmartSnapState("PCM_" .. viewerKey)
-  end
-
-  args.widthMode = {
-    type = "select",
+  args.widthMode = _PCM_NewViewerStyleRows(cm, "viewerWidthMode", RefreshSize):Select(viewerKey, {
     name = "Width mode",
     order = 10,
-
     values = {
       icon = "Icon size",
       fixed = "Fixed width",
     },
-    get = function()
-      return Cooldowns._GetWidthModeForViewer(viewerKey, style)
-    end,
-    set = function(_, key)
-      style.viewerWidthMode[viewerKey] = key
-      _PCM_ConfigRefreshViewers(viewerKey, opts, "layout")
-      ns.FrameUtil.RefreshSmartSnapState("PCM_" .. viewerKey)
-    end,
-  }
+    read = function() return Cooldowns._GetWidthModeForViewer(viewerKey, style) end,
+  })
 
-  args.iconSize = {
-    type = "range",
-    name = "Icon size",
-    order = 11,
-    min = 8,
-    max = 96,
-    step = 1,
+  args.iconSize = _PCM_NewViewerStyleRows(cm, "viewerSizes", RefreshSize):Range(viewerKey, {
+    field = ns.PCMFields.viewerIconSize, order = 11,
+    hidden = function() return Cooldowns._GetWidthModeForViewer(viewerKey, style) == "fixed" end,
+    read = function() return GetViewerIconSize(cm, viewerKey) end,
+  })
 
-    hidden = function()
-      return Cooldowns._GetWidthModeForViewer(viewerKey, style) == "fixed"
+  args.fixedWidth = _PCM_NewViewerStyleRows(cm, "viewerFixedWidth", RefreshSize):Range(viewerKey, {
+    field = ns.PCMFields.viewerWidth, order = 12,
+    read = GetViewerTotalWidth,
+    write = function(widths, value)
+      style.viewerWidthMode[viewerKey] = "fixed"
+      widths[viewerKey] = ns.Util.ClampField(ns.Pixel.Round(value - GetViewerBorderPad()), ns.PCMFields.viewerWidth)
     end,
-    get = function()
-      return GetViewerIconSize(cm, viewerKey)
-    end,
-    set = function(_, v)
-      cm.style.viewerSizes[viewerKey] = v
-      _PCM_ConfigRefreshViewers(viewerKey, opts, "layout")
-      ns.FrameUtil.RefreshSmartSnapState("PCM_" .. viewerKey)
-    end,
-  }
+  })
 
-  args.fixedWidth = {
-    type = "range",
-    name = "Width",
-    order = 12,
-    min = 1,
-    max = 1000,
-    step = 1,
-
-    get = function()
-      return GetViewerTotalWidth()
-    end,
-    set = function(_, v)
-      SetViewerTotalWidth(v)
-    end,
-  }
-
-  args.iconSpacing = {
-    type = "range",
-    name = "Icon spacing",
-    order = 13,
-    min = -20,
-    max = 40,
-    step = 1,
-
-    get = function()
-      return GetViewerIconSpacing(cm, viewerKey)
-    end,
-    set = function(_, v)
-      cm.style.viewerSpacing[viewerKey] = v
-      _PCM_ConfigRefreshViewers(viewerKey, opts, "layout")
-      ns.FrameUtil.RefreshSmartSnapState("PCM_" .. viewerKey)
-    end,
-  }
+  args.iconSpacing = _PCM_NewViewerStyleRows(cm, "viewerSpacing", RefreshSize):Range(viewerKey, {
+    field = ns.PCMFields.viewerSpacing, order = 13,
+    read = function() return GetViewerIconSpacing(cm, viewerKey) end,
+  })
 
   if viewerKey == "EssentialCooldownViewer" or viewerKey == "UtilityCooldownViewer" then
-    args.iconsPerRow = {
-      type = "range",
-      name = "Max icons on first row",
+    args.iconsPerRow = _PCM_NewViewerStyleRows(cm, "viewerColumns", RefreshRows):Range(viewerKey, {
+      name = "Maximum icons on first row",
       desc = "Set 0 to keep this group on one row.",
-      order = 14,
-      min = 0,
-      max = 40,
-      step = 1,
+      order = 14, min = 0, max = 40,
+    })
 
-      get = function()
-        return GetViewerIconsPerRow(cm, viewerKey)
-      end,
-      set = function(_, v)
-        SetViewerIconsPerRow(cm, viewerKey, v)
-        _PCM_ConfigRefreshViewers(viewerKey, opts, "layout")
-      end,
-    }
-
-    args.growUp = {
-      type = "toggle",
+    args.growUp = _PCM_NewViewerStyleRows(cm, "viewerRowGrowth", RefreshRows):Toggle(viewerKey, {
       name = "Grow up",
       desc = "Place overflow icons above the first row.",
       order = 15,
-      get = function()
-        return style.viewerRowGrowth[viewerKey] == "UP"
-      end,
-      set = function(_, enabled)
-        style.viewerRowGrowth[viewerKey] = enabled and "UP" or "DOWN"
-        _PCM_ConfigRefreshViewers(viewerKey, opts, "layout")
-      end,
-    }
+      read = function(growth) return growth[viewerKey] == "UP" end,
+      write = function(growth, enabled) growth[viewerKey] = enabled and "UP" or "DOWN" end,
+    })
   end
 
-  args.showTooltips = {
-    type = "toggle",
+  args.showTooltips = CustomRows:Toggle("showTooltips", {
     name = "Show tooltips",
     desc = "Show tooltips when hovering cooldown icons.",
     order = 16,
-    disabled = function()
-      return not DB.IsRendererMigrationComplete()
-    end,
-    get = function()
-      return Cooldowns:GetViewerTooltipsEnabled(viewerKey)
-    end,
-    set = function(_, enabled)
-      Cooldowns:SetViewerTooltipsEnabled(viewerKey, enabled == true)
-    end,
-  }
+    disabled = function() return not DB.IsRendererMigrationComplete() end,
+    read = function() return Cooldowns:GetViewerTooltipsEnabled(viewerKey) end,
+    write = function(_, enabled) Cooldowns:SetViewerTooltipsEnabled(viewerKey, enabled) end,
+  })
 
-  args.borderThickness = {
-    type = "range",
-    name = "Border thickness",
-    order = 30,
-    min = 0,
-    max = 8,
-    step = 1,
+  _PCM_AddViewerBorderArgs(args, cm, viewerKey, "borderThickness", "borderColor", 30)
 
-    get = function()
-      return Clamp(GetViewerBorder().thickness, 0, 8)
-    end,
-    set = function(_, v)
-      local vb = GetViewerBorder()
-      vb.thickness = v
-      vb.useModule = false
+  local swipe = OptionsUtil.NewBuilder({
+    Get = function() return DB.GetViewerSwipeDB(viewerKey) end,
+    Changed = Refresh,
+  })
 
-      Cooldowns.SetViewerBorderThickness(viewerKey, v)
-      Cooldowns._RefreshOwnedViewers(viewerKey)
-    end,
-  }
+  local function IsCooldownTimerOff()
+    return DB.GetViewerSwipeDB(viewerKey).cooldownTimerEnabled == false
+  end
 
-  args.borderColor = {
-    type = "color",
-    name = "Border color",
-    order = 31,
-    hasAlpha = true,
+  local function IsDurationTimerOff()
+    return DB.GetViewerSwipeDB(viewerKey).forceCooldownSwipe == true
+  end
 
-    get = function()
-      return UnpackColor(GetViewerBorder().color)
-    end,
-    set = function(_, r, g, b, a)
-      local vb = GetViewerBorder()
-      vb.color = { r, g, b, a or 1 }
-      vb.useModule = false
-
-      Cooldowns.SetViewerBorderColor(viewerKey, r, g, b, a or 1)
-      Cooldowns._RefreshOwnedViewers(viewerKey)
-    end,
-  }
-
-  args.swipeGCD = {
-    type = "toggle",
-    name = "Show global cooldown swipe",
-    order = 40,
-
-    get = function()
-      local v = DB.GetViewerSwipeDB(viewerKey)
-      return v.gcd ~= false
-    end,
-    set = function(_, enabled)
-      local v = DB.GetViewerSwipeDB(viewerKey)
-      v.gcd = enabled == true
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.cooldownTimerEnabled = {
-    type = "toggle",
+  args.forceCooldown = swipe:Toggle("forceCooldownSwipe", {
+    name = "Enable buff duration timer",
+    desc = "Tracks how long the buff, totem or other effect remains active. Its duration takes priority while active. When it ends, shows the spell cooldown if that timer is enabled.",
+    order = 1,
+    read = function(settings) return settings.forceCooldownSwipe ~= true end,
+    write = function(settings, enabled) settings.forceCooldownSwipe = not enabled end,
+  })
+  args.cooldownTimerEnabled = swipe:Toggle("cooldownTimerEnabled", {
     name = "Enable spell cooldown timer",
     desc = "Tracks how long until the spell is ready again. An enabled buff duration timer takes priority while a buff, totem or other effect is active.",
     order = 1,
-    get = function()
-      local v = DB.GetViewerSwipeDB(viewerKey)
-      return v.cooldownTimerEnabled ~= false
-    end,
-    set = function(_, enabled)
-      local v = DB.GetViewerSwipeDB(viewerKey)
-      v.cooldownTimerEnabled = enabled == true
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.swipeCooldown = {
-    type = "toggle",
-    name = "Show cooldown swipe",
-    disabled = function() return DB.GetViewerSwipeDB(viewerKey).cooldownTimerEnabled == false end,
-    order = 41,
-
-    get = function()
-      local v = DB.GetViewerSwipeDB(viewerKey)
-      return v.cooldown ~= false
-    end,
-    set = function(_, enabled)
-      local v = DB.GetViewerSwipeDB(viewerKey)
-      v.cooldown = enabled == true
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.swipeDuration = {
-    type = "toggle",
-    name = "Show duration swipe",
-    desc = "Draw a swipe for active auras, totems and similar effects when the duration timer is enabled.",
-    disabled = function() return DB.GetViewerSwipeDB(viewerKey).forceCooldownSwipe == true end,
-    order = 42,
-
-    get = function()
-      local v = DB.GetViewerSwipeDB(viewerKey)
-      return v.duration ~= false
-    end,
-    set = function(_, enabled)
-      local v = DB.GetViewerSwipeDB(viewerKey)
-      v.duration = enabled == true
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.desaturateCooldown = {
-    type = "toggle",
+    default = true,
+  })
+  args.desaturateCooldown = swipe:Toggle("desaturateCooldown", {
     name = "Grayscale on cooldown",
     desc = "Turns icons gray during a spell cooldown. The global cooldown keeps their colors. Individual saturation settings take priority.",
     order = 39,
-    get = function()
-      local v = DB.GetViewerSwipeDB(viewerKey)
-      return v.desaturateCooldown ~= false
-    end,
-    set = function(_, enabled)
-      local v = DB.GetViewerSwipeDB(viewerKey)
-      v.desaturateCooldown = enabled == true
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
+  })
+  args.swipeGCD = swipe:Toggle("gcd", { name = "Show global cooldown swipe", order = 40 })
+  args.swipeCooldown = swipe:Toggle("cooldown", {
+    name = "Show cooldown swipe",
+    order = 41,
+    disabled = IsCooldownTimerOff,
+  })
+  args.swipeDuration = swipe:Toggle("duration", {
+    name = "Show duration swipe",
+    desc = "Draw a swipe for active auras, totems and similar effects when the duration timer is enabled.",
+    order = 42,
+    disabled = IsDurationTimerOff,
+  })
 
   for index, kind in ipairs({ "cooldown", "duration", "gcd" }) do
     local label = kind == "gcd" and "GCD" or kind == "duration" and "Duration" or "Cooldown"
     local colorField = kind .. "Color"
     local edgeField = kind .. "Edge"
-    local edgeColorField = kind .. "EdgeColor"
-    args[kind .. "SwipeColor"] = {
-      type = "color",
+    args[kind .. "SwipeColor"] = swipe:Color(colorField, {
       name = label .. " swipe color",
       order = 47 + index * 2,
-      hasAlpha = true,
-      get = function()
-        local v = DB.GetViewerSwipeDB(viewerKey)
-        return UnpackColor(v[colorField] or v.swipeColor)
-      end,
-      set = function(_, r, g, b, a)
-        local v = DB.GetViewerSwipeDB(viewerKey)
-        v[colorField] = { r, g, b, a }
-        _PCM_ConfigRefreshViewers(viewerKey, opts)
-      end,
-    }
-    args[kind .. "SwipeEdge"] = {
-      type = "toggle",
+      read = function(settings) return settings[colorField] or settings.swipeColor end,
+    })
+    args[kind .. "SwipeEdge"] = swipe:Toggle(edgeField, {
       name = label .. " swipe edge",
       order = 48 + index * 2,
-      get = function()
-        local v = DB.GetViewerSwipeDB(viewerKey)
-        if v[edgeField] ~= nil then return v[edgeField] end
-        return v.drawEdge ~= false
+      read = function(settings)
+        if settings[edgeField] ~= nil then return settings[edgeField] end
+        return settings.drawEdge ~= false
       end,
-      set = function(_, enabled)
-        local v = DB.GetViewerSwipeDB(viewerKey)
-        v[edgeField] = enabled == true
-        _PCM_ConfigRefreshViewers(viewerKey, opts)
-      end,
-    }
-    args[kind .. "SwipeEdgeColor"] = {
-      type = "color",
+    })
+    args[kind .. "SwipeEdgeColor"] = swipe:Color(kind .. "EdgeColor", {
       name = label .. " swipe edge color",
       order = 49 + index * 2,
-      hasAlpha = true,
-      get = function()
-        local v = DB.GetViewerSwipeDB(viewerKey)
-        return UnpackColor(v[edgeColorField])
-      end,
-      set = function(_, r, g, b, a)
-        local v = DB.GetViewerSwipeDB(viewerKey)
-        v[edgeColorField] = { r, g, b, a }
-        _PCM_ConfigRefreshViewers(viewerKey, opts)
-      end,
-    }
+    })
   end
 
-  args.countCooldown = {
-    type = "toggle",
+  args.countCooldown = CustomRows:Toggle("countCooldown", {
     name = "Show cooldown text",
-    disabled = function() return DB.GetViewerSwipeDB(viewerKey).cooldownTimerEnabled == false end,
     order = 44,
-
-    get = function()
-      return DB.GetViewerCountDB(viewerKey).cooldown ~= false
-    end,
-    set = function(_, enabled)
-      Cooldowns:SetCooldownCountEnabled(viewerKey, enabled == true)
-    end,
-  }
-
-  args.countDuration = {
-    type = "toggle",
+    disabled = IsCooldownTimerOff,
+    read = function() return DB.GetViewerCountDB(viewerKey).cooldown ~= false end,
+    write = function(_, enabled) Cooldowns:SetCooldownCountEnabled(viewerKey, enabled) end,
+  })
+  args.countDuration = CustomRows:Toggle("countDuration", {
     name = "Show duration text",
-    disabled = function() return DB.GetViewerSwipeDB(viewerKey).forceCooldownSwipe == true end,
     order = 45,
-
-    get = function()
-      return Cooldowns:GetDurationCountEnabled(viewerKey)
-    end,
-    set = function(_, enabled)
-      Cooldowns:SetDurationCountEnabled(viewerKey, enabled == true)
-    end,
-  }
-
-  args.countCharge = {
-    type = "toggle",
+    disabled = IsDurationTimerOff,
+    read = function() return Cooldowns:GetDurationCountEnabled(viewerKey) end,
+    write = function(_, enabled) Cooldowns:SetDurationCountEnabled(viewerKey, enabled) end,
+  })
+  args.countCharge = CustomRows:Toggle("countCharge", {
     name = "Show charge count",
     order = 45,
-
-    get = function()
-      return Cooldowns:GetChargeCountEnabled(viewerKey)
-    end,
-    set = function(_, enabled)
-      Cooldowns:SetChargeCountEnabled(viewerKey, enabled == true)
-    end,
-  }
-
-  args.forceCooldown = {
-    type = "toggle",
-    name = "Enable buff duration timer",
-    desc = "Tracks how long the buff, totem or other effect remains active. Its duration takes priority while active. When it ends, shows the spell cooldown if that timer is enabled.",
-    order = 1,
-    get = function()
-      local v = DB.GetViewerSwipeDB(viewerKey)
-      return v.forceCooldownSwipe ~= true
-    end,
-    set = function(_, value)
-      local v = DB.GetViewerSwipeDB(viewerKey)
-      v.forceCooldownSwipe = value ~= true
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.countBuff = {
-    type = "toggle",
+    read = function() return Cooldowns:GetChargeCountEnabled(viewerKey) end,
+    write = function(_, enabled) Cooldowns:SetChargeCountEnabled(viewerKey, enabled) end,
+  })
+  args.countBuff = CustomRows:Toggle("countBuff", {
     name = "Show buff stacks",
     order = 47,
-
     hidden = true,
-    get = function()
-      return Cooldowns:GetBuffCountEnabled(viewerKey)
-    end,
-    set = function(_, enabled)
-      Cooldowns:SetBuffCountEnabled(viewerKey, enabled == true)
-    end,
-  }
-
-  args.keybindToggle = {
-    type = "toggle",
+    read = function() return Cooldowns:GetBuffCountEnabled(viewerKey) end,
+    write = function(_, enabled) Cooldowns:SetBuffCountEnabled(viewerKey, enabled) end,
+  })
+  args.keybindToggle = CustomRows:Toggle("keybindToggle", {
     name = "Show keybinds",
     order = 50,
-
-    get = function()
-      return Cooldowns:GetKeybindTextEnabled(viewerKey)
-    end,
-    set = function(_, enabled)
-      Cooldowns:SetKeybindTextEnabled(viewerKey, not not enabled)
-    end,
-  }
-
-  args.cooldownFontSize = {
-    type = "range",
-    name = "Cooldown font size",
-    desc = "Set to 0 to use the UI theme.",
-    order = 60,
-    min = 0,
-    max = 48,
-    step = 1,
-
-    get = function()
-      local f = GetViewerFonts().cooldown
-      return Clamp(f.size, 0, 48)
-    end,
-    set = function(_, v)
-      local vf = GetViewerFonts()
-      if v <= 0 then
-        vf.cooldown.size = nil
-      else
-        vf.cooldown.size = v
-      end
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.cooldownFont = {
-    type = "select",
-    dialogControl = "LSM30_Font",
-    name = "Cooldown font",
-    order = 61,
-
-    values = function()
-      return OptionsUtil.BuildFontValues(false, "Use theme default", "")
-    end,
-    get = function()
-      local f = GetViewerFonts().cooldown
-      return OptionsUtil.ResolveFontKey(f.font)
-    end,
-    set = function(_, key)
-      local vf = GetViewerFonts()
-      vf.cooldown.font = (key ~= "") and key or nil
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.cooldownOutline = {
-    type = "select",
-    name = "Cooldown font outline",
-    order = 62,
-
-    values = function()
-      return OptionsUtil.BuildOutlineValues(true, "Use theme default", "")
-    end,
-    get = function()
-      local f = GetViewerFonts().cooldown
-      return f.flags or ""
-    end,
-    set = function(_, key)
-      local vf = GetViewerFonts()
-      vf.cooldown.flags = (key ~= "") and key or nil
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.cooldownAnchor = {
-    type = "select",
-    name = "Anchor point",
-    order = 62.5,
-    values = IconSkin.TextAnchorValues,
-    sorting = IconSkin.TextAnchorOrder,
-
-    get = function()
-      local f = GetViewerFonts().cooldown
-      return IconSkin.GetTextAnchor("cooldown", f.point)
-    end,
-    set = function(_, value)
-      local vf = GetViewerFonts()
-      vf.cooldown.point = value
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.cooldownOffsetX = {
-    type = "range",
-    name = "Cooldown X offset",
-    order = 63,
-    min = -64,
-    max = 64,
-    step = 1,
-
-    get = function()
-      local f = GetViewerFonts().cooldown
-      return Clamp(f.offsetX or 0, -64, 64)
-    end,
-    set = function(_, v)
-      local vf = GetViewerFonts()
-      vf.cooldown.offsetX = v
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.cooldownOffsetY = {
-    type = "range",
-    name = "Cooldown Y offset",
-    order = 64,
-    min = -64,
-    max = 64,
-    step = 1,
-
-    get = function()
-      local f = GetViewerFonts().cooldown
-      return Clamp(f.offsetY or 0, -64, 64)
-    end,
-    set = function(_, v)
-      local vf = GetViewerFonts()
-      vf.cooldown.offsetY = v
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.cooldownColor = {
-    type = "color",
-    name = "Cooldown font color",
-    order = 65,
-    hasAlpha = true,
-
-    get = function()
-      local f = GetViewerFonts().cooldown
-      return UnpackColor(f.color)
-    end,
-    set = function(_, r, g, b, a)
-      local vf = GetViewerFonts()
-      vf.cooldown.color = { r, g, b, a or 1 }
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.keybindFontSize = {
-    type = "range",
-    name = "Keybind font size",
-    desc = "Set to 0 to use the UI theme.",
-    order = 70,
-    min = 0,
-    max = 32,
-    step = 1,
-
-    get = function()
-      local f = GetViewerFonts().keybind or {}
-      return Clamp(f.size, 0, 32)
-    end,
-    set = function(_, v)
-      local vf = GetViewerFonts()
-      vf.keybind = vf.keybind or {}
-      if v <= 0 then
-        vf.keybind.size = nil
-      else
-        vf.keybind.size = v
-      end
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.keybindFont = {
-    type = "select",
-    dialogControl = "LSM30_Font",
-    name = "Keybind font",
-    order = 71,
-
-    values = function()
-      return OptionsUtil.BuildFontValues(false, "Use theme default", "")
-    end,
-    get = function()
-      local f = GetViewerFonts().keybind or {}
-      return OptionsUtil.ResolveFontKey(f.font)
-    end,
-    set = function(_, key)
-      local vf = GetViewerFonts()
-      vf.keybind = vf.keybind or {}
-      vf.keybind.font = (key ~= "") and key or nil
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.keybindOutline = {
-    type = "select",
-    name = "Keybind font outline",
-    order = 72,
-
-    values = function()
-      return OptionsUtil.BuildOutlineValues(true, "Use theme default", "")
-    end,
-    get = function()
-      local f = GetViewerFonts().keybind or {}
-      return f.flags or ""
-    end,
-    set = function(_, key)
-      local vf = GetViewerFonts()
-      vf.keybind = vf.keybind or {}
-      vf.keybind.flags = (key ~= "") and key or nil
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.keybindAnchor = {
-    type = "select",
-    name = "Anchor point",
-    order = 72.5,
-    values = IconSkin.TextAnchorValues,
-    sorting = IconSkin.TextAnchorOrder,
-
-    get = function()
-      local f = GetViewerFonts().keybind or {}
-      return IconSkin.GetTextAnchor("keybind", f.point)
-    end,
-    set = function(_, value)
-      local vf = GetViewerFonts()
-      vf.keybind = vf.keybind or {}
-      vf.keybind.point = value
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.keybindOffsetX = {
-    type = "range",
-    name = "Keybind X offset",
-    order = 73,
-    min = -64,
-    max = 64,
-    step = 1,
-
-    get = function()
-      local f = GetViewerFonts().keybind or {}
-      return Clamp(f.offsetX or 0, -64, 64)
-    end,
-    set = function(_, v)
-      local vf = GetViewerFonts()
-      vf.keybind = vf.keybind or {}
-      vf.keybind.offsetX = v
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.keybindOffsetY = {
-    type = "range",
-    name = "Keybind Y offset",
-    order = 74,
-    min = -64,
-    max = 64,
-    step = 1,
-
-    get = function()
-      local f = GetViewerFonts().keybind or {}
-      return Clamp(f.offsetY or 0, -64, 64)
-    end,
-    set = function(_, v)
-      local vf = GetViewerFonts()
-      vf.keybind = vf.keybind or {}
-      vf.keybind.offsetY = v
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.keybindColor = {
-    type = "color",
-    name = "Keybind font color",
-    order = 75,
-    hasAlpha = true,
-
-    get = function()
-      local f = GetViewerFonts().keybind or {}
-      return UnpackColor(f.color)
-    end,
-    set = function(_, r, g, b, a)
-      local vf = GetViewerFonts()
-      vf.keybind = vf.keybind or {}
-      vf.keybind.color = { r, g, b, a or 1 }
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.chargeFontSize = {
-    type = "range",
-    name = "Charge font size",
-    desc = "Set to 0 to use the UI theme.",
-    order = 80,
-    min = 0,
-    max = 48,
-    step = 1,
-
-    get = function()
-      local f = GetViewerFonts().charge
-      return Clamp(f.size, 0, 48)
-    end,
-    set = function(_, v)
-      local vf = GetViewerFonts()
-      if v <= 0 then
-        vf.charge.size = nil
-      else
-        vf.charge.size = v
-      end
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.chargeFont = {
-    type = "select",
-    dialogControl = "LSM30_Font",
-    name = "Charge font",
-    order = 81,
-
-    values = function()
-      return OptionsUtil.BuildFontValues(false, "Use theme default", "")
-    end,
-    get = function()
-      local f = GetViewerFonts().charge
-      return OptionsUtil.ResolveFontKey(f.font)
-    end,
-    set = function(_, key)
-      local vf = GetViewerFonts()
-      vf.charge.font = (key ~= "") and key or nil
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.chargeOutline = {
-    type = "select",
-    name = "Charge font outline",
-    order = 82,
-
-    values = function()
-      return OptionsUtil.BuildOutlineValues(true, "Use theme default", "")
-    end,
-    get = function()
-      local f = GetViewerFonts().charge
-      return f.flags or ""
-    end,
-    set = function(_, key)
-      local vf = GetViewerFonts()
-      vf.charge.flags = (key ~= "") and key or nil
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.chargeAnchor = {
-    type = "select",
-    name = "Anchor point",
-    order = 82.5,
-    values = IconSkin.TextAnchorValues,
-    sorting = IconSkin.TextAnchorOrder,
-
-    get = function()
-      local f = GetViewerFonts().charge
-      return IconSkin.GetTextAnchor("charge", f.point)
-    end,
-    set = function(_, value)
-      local vf = GetViewerFonts()
-      vf.charge.point = value
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.chargeOffsetX = {
-    type = "range",
-    name = "Charge X offset",
-    order = 83,
-    min = -64,
-    max = 64,
-    step = 1,
-
-    get = function()
-      local f = GetViewerFonts().charge
-      return Clamp(f.offsetX or 0, -64, 64)
-    end,
-    set = function(_, v)
-      local vf = GetViewerFonts()
-      vf.charge.offsetX = v
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.chargeOffsetY = {
-    type = "range",
-    name = "Charge Y offset",
-    order = 84,
-    min = -64,
-    max = 64,
-    step = 1,
-
-    get = function()
-      local f = GetViewerFonts().charge
-      return Clamp(f.offsetY or 0, -64, 64)
-    end,
-    set = function(_, v)
-      local vf = GetViewerFonts()
-      vf.charge.offsetY = v
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.chargeColor = {
-    type = "color",
-    name = "Charge font color",
-    order = 85,
-    hasAlpha = true,
-
-    get = function()
-      local f = GetViewerFonts().charge
-      return UnpackColor(f.color)
-    end,
-    set = function(_, r, g, b, a)
-      local vf = GetViewerFonts()
-      vf.charge.color = { r, g, b, a or 1 }
-      _PCM_ConfigRefreshViewers(viewerKey, opts)
-    end,
-  }
-
-  args.showCountdown = {
-    type = "toggle", name = "Show countdown", order = 1,
+    read = function() return Cooldowns:GetKeybindTextEnabled(viewerKey) end,
+    write = function(_, enabled) Cooldowns:SetKeybindTextEnabled(viewerKey, enabled) end,
+  })
+  args.showCountdown = CustomRows:Toggle("showCountdown", {
+    name = "Show countdown",
     desc = "Show countdown text for cooldowns and active durations. Use Timers & Swipes to control each timer separately.",
-    get = function()
+    order = 1,
+    read = function()
       return Cooldowns:GetCooldownCountEnabled(viewerKey) or Cooldowns:GetDurationCountEnabled(viewerKey)
     end,
-    set = function(_, enabled)
-      Cooldowns:SetCooldownCountEnabled(viewerKey, enabled == true)
-      Cooldowns:SetDurationCountEnabled(viewerKey, enabled == true)
+    write = function(_, enabled)
+      Cooldowns:SetCooldownCountEnabled(viewerKey, enabled)
+      Cooldowns:SetDurationCountEnabled(viewerKey, enabled)
     end,
-  }
+  })
+
+  _PCM_AddViewerText(args, GetFonts, Refresh, "cooldown", "cooldown", 60, "FontSize")
+  _PCM_AddViewerText(args, GetFonts, Refresh, "keybind", "keybind", 70, "FontSize")
+  _PCM_AddViewerText(args, GetFonts, Refresh, "charge", "charge", 80, "FontSize")
   return args
 end
 
@@ -1397,75 +549,42 @@ local function _PCM_BuildEssentialGlowArgs(cm)
   local args = {}
   local glow = cm.glow
 
-  args.enabled = {
-    type = "toggle",
-    name = "Enable custom glow",
-    order = 1,
+  local function Refresh()
+    Cooldowns:RefreshViewerGlows()
+  end
 
-    get = function()
-      return glow.enabled ~= false
-    end,
-    set = function(_, v)
-      glow.enabled = (v and true) or false
-      Cooldowns:RefreshViewerGlows()
-    end,
-  }
+  local options = OptionsUtil.NewBuilder({ Get = function() return glow end, Changed = Refresh })
 
-  args.showOnCooldown = {
-    type = "toggle",
+  args.enabled = options:Toggle("enabled", { name = "Enable custom glow", order = 1 })
+  args.showOnCooldown = options:Toggle("showOnCooldown", {
     name = "Allow proc glow while spell is on cooldown",
     desc = "When off, the glow stays hidden until the spell is ready. The global cooldown does not count.",
     order = 1.5,
-
-    get = function() return glow.showOnCooldown == true end,
-    set = function(_, v)
-      glow.showOnCooldown = v == true
-      Cooldowns:RefreshViewerGlows()
-    end,
-  }
-
-  args.type = {
-    type = "select",
+  })
+  args.type = options:Select("type", {
     name = "Glow style",
     order = 2,
-
     values = Glow.GetStyleValues(),
-    get = function() return DB.GetProcGlowStyle(glow) end,
-    set = function(_, style)
-      DB.SetProcGlowStyle(glow, style)
-      Cooldowns:RefreshViewerGlows()
-    end,
-  }
-
-  args.color = {
-    type = "color",
+    read = DB.GetProcGlowStyle,
+    write = DB.SetProcGlowStyle,
+  })
+  args.color = options:Color("color", {
     name = "Glow color",
     order = 4,
-    hasAlpha = true,
-
-    disabled = function()
-      return Glow.UsesBlizzardColor(DB.GetProcGlowStyle(glow), glow)
-    end,
-    get = function()
-      return UnpackColor(glow.color)
-    end,
-    set = function(_, r, g, b, a)
-      glow.color = { r, g, b, a or 1 }
-      Cooldowns:RefreshViewerGlows()
-    end,
-  }
+    disabled = function() return Glow.UsesBlizzardColor(DB.GetProcGlowStyle(glow), glow) end,
+  })
 
   Glow.AddDesignOptions(args, "procGlow", 5, {
     GetStyle = function() return glow.enabled ~= false and DB.GetProcGlowStyle(glow) or "NONE" end,
     GetDesign = function() return DB.GetProcGlowDesign(glow) end,
     SetDesign = function(design)
       DB.SetProcGlowDesign(glow, design)
-      Cooldowns:RefreshViewerGlows()
+      Refresh()
     end,
     GetColor = function() return glow.color end,
     SetColor = function(color)
       glow.color = color
-      Cooldowns:RefreshViewerGlows()
+      Refresh()
     end,
   })
 
@@ -1634,7 +753,6 @@ local function _PCM_BuildEssentialTabArgs()
   return args
 end
 _PCM_RefreshBuffIconViewer = P:Def('_PCM_RefreshBuffIconViewer', _PCM_RefreshBuffIconViewer)
-_PCM_BuildBuffIconFontArgs = P:Def('_PCM_BuildBuffIconFontArgs', _PCM_BuildBuffIconFontArgs)
 _PCM_BuildBuffIconsTabArgs = P:Def('_PCM_BuildBuffIconsTabArgs', _PCM_BuildBuffIconsTabArgs)
 _PCM_BuildCooldownViewerArgs = P:Def('_PCM_BuildCooldownViewerArgs', _PCM_BuildCooldownViewerArgs)
 _PCM_BuildEssentialGlowArgs = P:Def('_PCM_BuildEssentialGlowArgs', _PCM_BuildEssentialGlowArgs)

@@ -224,6 +224,44 @@ function Pixel.AllPoints(object, relativeTo, ...)
   object:SetAllPoints(relativeTo, ...)
 end
 
+-- The four textures of a border, for LayoutEdges.
+function Pixel.CreateEdges(owner, layer, subLevel)
+  return {
+    top = owner:CreateTexture(nil, layer, nil, subLevel),
+    bottom = owner:CreateTexture(nil, layer, nil, subLevel),
+    left = owner:CreateTexture(nil, layer, nil, subLevel),
+    right = owner:CreateTexture(nil, layer, nil, subLevel),
+  }
+end
+
+-- offset moves the border outside the anchor. With sideInset set to the thickness the side edges
+-- stop at the top and bottom edges, so a see-through border keeps even corners.
+function Pixel.LayoutEdges(edges, anchor, thickness, offset, sideInset, bottomAnchor)
+  local top, bottom, left, right = edges.top, edges.bottom, edges.left, edges.right
+  local sideOffset = offset - sideInset
+  bottomAnchor = bottomAnchor or anchor
+
+  top:ClearAllPoints()
+  top:SetPoint("TOPLEFT", anchor, "TOPLEFT", -offset, offset)
+  top:SetPoint("TOPRIGHT", anchor, "TOPRIGHT", offset, offset)
+  top:SetHeight(thickness)
+
+  bottom:ClearAllPoints()
+  bottom:SetPoint("BOTTOMLEFT", bottomAnchor, "BOTTOMLEFT", -offset, -offset)
+  bottom:SetPoint("BOTTOMRIGHT", bottomAnchor, "BOTTOMRIGHT", offset, -offset)
+  bottom:SetHeight(thickness)
+
+  left:ClearAllPoints()
+  left:SetPoint("TOPLEFT", anchor, "TOPLEFT", -offset, sideOffset)
+  left:SetPoint("BOTTOMLEFT", bottomAnchor, "BOTTOMLEFT", -offset, -sideOffset)
+  left:SetWidth(thickness)
+
+  right:ClearAllPoints()
+  right:SetPoint("TOPRIGHT", anchor, "TOPRIGHT", offset, sideOffset)
+  right:SetPoint("BOTTOMRIGHT", bottomAnchor, "BOTTOMRIGHT", offset, -sideOffset)
+  right:SetWidth(thickness)
+end
+
 function FrameScale:RegisterScaleListener(func)
   registered[func] = true
   func(self, px)

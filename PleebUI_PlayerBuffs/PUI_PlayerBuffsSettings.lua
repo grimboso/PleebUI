@@ -2,7 +2,7 @@ local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
 local Addon = ns.Addon
 local Theme = ns.Theme
-local Clamp = ns.Util.Clamp
+local ClampField = ns.Util.ClampField
 
 local PlayerBuffs = Addon:NewModule("PlayerBuffs", "NumyAceEvent-3.0")
 ns.Modules.PlayerBuffs = PlayerBuffs
@@ -62,7 +62,7 @@ function PlayerBuffs:GetTextColor(kind)
 end
 
 function PlayerBuffs:GetBorderThickness(kind)
-  return ns.Pixel.Round(Clamp(self.db[kind].borderSize, 0, 8) * ns.Pixel.GetOnePixel())
+  return ns.Pixel.Round(ClampField(self.db[kind].borderSize, ns.OptionsUtil.BORDER_SIZE) * ns.Pixel.GetOnePixel())
 end
 
 -- textSize replaces the saved size while a slider is being dragged.
@@ -72,7 +72,7 @@ function PlayerBuffs:ApplyFont(kind, textSize)
   Theme.SetRuntimeFont(
     font,
     ns.OptionsUtil.FetchFontPath(db.font, db.font == nil),
-    Theme.ResolveFontSize(Clamp(textSize or db.textSize, 8, 32), "playerBuffs"),
+    Theme.ResolveFontSize(ClampField(textSize or db.textSize, ns.OptionsUtil.FONT_SIZE), "playerBuffs"),
     Theme.NormalizeOutlineFlags(db.fontOutline) or "OUTLINE"
   )
   font:SetTextColor(self:GetTextColor(kind))
@@ -110,13 +110,13 @@ local function BuildAuraOptions(kind, name, order)
       [isForever and "frameScale" or "iconSize"] = PlayerBuffs.BuildSizeOption(kind, options, {
         order = 10, width = "relative", relWidth = 1 / 3,
       }),
-      borderSize = options:Range("borderSize", {
-        name = "Border thickness", order = 20, width = "relative", relWidth = 1 / 3, min = 0, max = 8,
+      borderSize = options:BorderSize("borderSize", {
+        order = 20, width = "relative", relWidth = 1 / 3,
         desc = kind == "debuffs" and "Uses Blizzard's debuff-type colors. Zero hides the border."
           or "Uses the UI theme border color. Zero hides the border.",
       }),
-      textSize = options:Range("textSize", {
-        name = "Font size", order = 30, width = "relative", relWidth = 1 / 3, min = 8, max = 32,
+      textSize = options:FontSize("textSize", {
+        order = 30, width = "relative", relWidth = 1 / 3,
         arg = {
           puiRefreshOnRelease = true,
           puiLivePreview = function(value) PlayerBuffs:PreviewTextSize(kind, value) end,

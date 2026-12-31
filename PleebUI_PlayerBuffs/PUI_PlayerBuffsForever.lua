@@ -125,11 +125,10 @@ end
 
 function PlayerBuffs.BuildSizeOption(kind, _, option)
   local moverKey = kind == "debuffs" and "PlayerDebuffs" or "PlayerBuffs"
-  option.type, option.name = "range", "Frame size (%)"
-  option.min, option.max, option.step = 75, HUD.GetMaxScalePercent(moverKey), 5
-  option.get = function() return HUD.GetScale(moverKey) * 100 end
-  option.set = function(_, value) HUD.SetScale(moverKey, value / 100) end
-  return option
+  option.field, option.name = HUD.GetScaleField(moverKey), "Frame size (%)"
+  option.read = function() return HUD.GetScale(moverKey) * 100 end
+  option.write = function(_, value) HUD.SetScale(moverKey, value / 100) end
+  return ns.OptionsUtil.CustomRows:Range("frameScale", option)
 end
 
 TintDebuffBorder = P:Def("TintDebuffBorder", TintDebuffBorder)

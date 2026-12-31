@@ -222,46 +222,17 @@ local function ResolveAuraPreviewNameColor(context, frameColors, themeColors)
 end
 
 local function CreatePreviewBorder(frame)
-  if frame.__puiPreviewBorder then
-    return
-  end
-
-  local top = frame:CreateTexture(nil, "OVERLAY", nil, 7)
-  top:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-  top:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-
-  local bottom = frame:CreateTexture(nil, "OVERLAY", nil, 7)
-  bottom:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
-  bottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-
-  local left = frame:CreateTexture(nil, "OVERLAY", nil, 7)
-  left:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-  left:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
-
-  local right = frame:CreateTexture(nil, "OVERLAY", nil, 7)
-  right:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-  right:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-
-  frame.__puiPreviewBorder = {
-    top,
-    bottom,
-    left,
-    right,
-  }
+  frame.__puiPreviewBorder = frame.__puiPreviewBorder or ns.Pixel.CreateEdges(frame, "OVERLAY", 7)
 end
 
 local function SetPreviewBorder(frame, color, thickness)
   local border = frame.__puiPreviewBorder
   thickness = math_max(0, ns.Pixel.Round(thickness * ns.Pixel.GetOnePixel()))
 
-  border[1]:SetHeight(thickness)
-  border[2]:SetHeight(thickness)
-  border[3]:SetWidth(thickness)
-  border[4]:SetWidth(thickness)
-
-  for index = 1, 4 do
-    border[index]:SetColorTexture(color[1], color[2], color[3], color[4])
-    border[index]:SetShown(thickness > 0)
+  ns.Pixel.LayoutEdges(border, frame, thickness, 0, 0)
+  for _, edge in pairs(border) do
+    edge:SetColorTexture(color[1], color[2], color[3], color[4])
+    edge:SetShown(thickness > 0)
   end
 end
 
@@ -279,12 +250,7 @@ local function EnsureDispelPreviewVisuals(frame)
   borderHost:EnableMouse(false)
   borderHost:SetFrameLevel(frame:GetFrameLevel() + 5)
 
-  local border = {
-    top = borderHost:CreateTexture(nil, "OVERLAY", nil, 5),
-    bottom = borderHost:CreateTexture(nil, "OVERLAY", nil, 5),
-    left = borderHost:CreateTexture(nil, "OVERLAY", nil, 5),
-    right = borderHost:CreateTexture(nil, "OVERLAY", nil, 5),
-  }
+  local border = ns.Pixel.CreateEdges(borderHost, "OVERLAY", 5)
 
   local icon = frame:CreateTexture(nil, "OVERLAY", nil, 6)
   icon:Hide()
@@ -313,26 +279,7 @@ end
 local function ConfigureDispelPreviewBorder(visuals, health, bottom, thickness, color)
   local border = visuals.border
   local edge = math_max(0, ns.Pixel.Round(thickness))
-
-  border.top:ClearAllPoints()
-  border.top:SetPoint("BOTTOMLEFT", health, "TOPLEFT", -edge, 0)
-  border.top:SetPoint("BOTTOMRIGHT", health, "TOPRIGHT", edge, 0)
-  border.top:SetHeight(edge)
-
-  border.bottom:ClearAllPoints()
-  border.bottom:SetPoint("TOPLEFT", bottom, "BOTTOMLEFT", -edge, 0)
-  border.bottom:SetPoint("TOPRIGHT", bottom, "BOTTOMRIGHT", edge, 0)
-  border.bottom:SetHeight(edge)
-
-  border.left:ClearAllPoints()
-  border.left:SetPoint("TOPRIGHT", health, "TOPLEFT", 0, edge)
-  border.left:SetPoint("BOTTOMRIGHT", bottom, "BOTTOMLEFT", 0, -edge)
-  border.left:SetWidth(edge)
-
-  border.right:ClearAllPoints()
-  border.right:SetPoint("TOPLEFT", health, "TOPRIGHT", 0, edge)
-  border.right:SetPoint("BOTTOMLEFT", bottom, "BOTTOMRIGHT", 0, -edge)
-  border.right:SetWidth(edge)
+  ns.Pixel.LayoutEdges(border, health, edge, edge, 0, bottom)
 
   for _, texture in pairs(border) do
     texture:SetColorTexture(color:GetRGBA())
@@ -1094,7 +1041,7 @@ local function ConfigureUnitFramePreviewInteractions(context)
   )
 end
 
-local function AcquireAuraPreviewFrame(box, canvas)
+local function AcquireAuraPreviewFrame(box, canvas, config)
   local pool = box.__puiAuraPreviewFramePool
   if not pool then
     pool = {}
@@ -1108,6 +1055,7 @@ local function AcquireAuraPreviewFrame(box, canvas)
   if not frame then
     frame = Presentation.Create("UnitFrame", canvas, {
       unit = "player",
+      config = config,
     })
 
     local roleIndicator = CreateFrame("Frame", nil, frame)
@@ -1182,7 +1130,7 @@ local function BuildAuraPreviewFrame(box, canvas, context)
     useClassColor = frameDB.useClassColor ~= false
   end
 
-  local frame = AcquireAuraPreviewFrame(box, canvas)
+  local frame = AcquireAuraPreviewFrame(box, canvas, frameDB)
   ClearUnitFramePreviewInteractionAnchors(frame)
   frame:SetScale(scale)
   frame:SetParent(canvas)

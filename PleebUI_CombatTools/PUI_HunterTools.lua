@@ -664,7 +664,7 @@ function HunterTools:GetOptions()
   local function Off(db) return not db.enabled end
 
   local warning = ns.OptionsSchema.BuildTextGroup("Warning", 20, {
-    fontSize = builder:Range("emergencySalveFontSize", { min = 16, max = 80 }),
+    fontSize = builder:FontSize("emergencySalveFontSize", { min = 16, max = 80 }),
     textColor = builder:NamedColor("emergencySalveColor", {}),
   })
   warning.disabled = builder:Condition(Off)

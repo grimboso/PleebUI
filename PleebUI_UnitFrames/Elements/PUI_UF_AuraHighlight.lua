@@ -90,12 +90,7 @@ end
 
 local function CreateBorderPresentation(button)
   local host = CreatePresentationHost(button)
-  local border = {
-    top = host:CreateTexture(nil, "OVERLAY", nil, 7),
-    bottom = host:CreateTexture(nil, "OVERLAY", nil, 7),
-    left = host:CreateTexture(nil, "OVERLAY", nil, 7),
-    right = host:CreateTexture(nil, "OVERLAY", nil, 7),
-  }
+  local border = ns.Pixel.CreateEdges(host, "OVERLAY", 7)
 
   for _, texture in pairs(border) do
     texture:SetColorTexture(1, 1, 1, 1)
@@ -116,28 +111,6 @@ local function CreateBlizzardIndicator(button)
     HIGH_RES_DISPEL_ICON_ASSETS
   )
   return host
-end
-
-local function ConfigureBorderTextures(border, health, bottom, edge)
-  border.top:ClearAllPoints()
-  border.top:SetPoint("BOTTOMLEFT", health, "TOPLEFT", -edge, 0)
-  border.top:SetPoint("BOTTOMRIGHT", health, "TOPRIGHT", edge, 0)
-  border.top:SetHeight(edge)
-
-  border.bottom:ClearAllPoints()
-  border.bottom:SetPoint("TOPLEFT", bottom, "BOTTOMLEFT", -edge, 0)
-  border.bottom:SetPoint("TOPRIGHT", bottom, "BOTTOMRIGHT", edge, 0)
-  border.bottom:SetHeight(edge)
-
-  border.left:ClearAllPoints()
-  border.left:SetPoint("TOPRIGHT", health, "TOPLEFT", 0, edge)
-  border.left:SetPoint("BOTTOMRIGHT", bottom, "BOTTOMLEFT", 0, -edge)
-  border.left:SetWidth(edge)
-
-  border.right:ClearAllPoints()
-  border.right:SetPoint("TOPLEFT", health, "TOPRIGHT", 0, edge)
-  border.right:SetPoint("BOTTOMLEFT", bottom, "BOTTOMRIGHT", 0, -edge)
-  border.right:SetWidth(edge)
 end
 
 function AuraHighlight.BuildRuntimeKey(frame)
@@ -202,7 +175,7 @@ local function ConfigureSlot(runtime)
   runtime.borderHost:SetFrameStrata(frame:GetFrameStrata())
   runtime.borderHost:SetFrameLevel(frame:GetFrameLevel() + 1)
   runtime.borderHost:SetShown(showBorder)
-  ConfigureBorderTextures(runtime.border, health, bottom, edge)
+  ns.Pixel.LayoutEdges(runtime.border, health, edge, edge, 0, bottom)
 
   runtime.blizzardIndicator:ClearAllPoints()
   runtime.blizzardIndicator:SetPoint(
@@ -268,7 +241,6 @@ CreatePresentationHost = P:Def("CreatePresentationHost", CreatePresentationHost)
 CreateFillPresentation = P:Def("CreateFillPresentation", CreateFillPresentation)
 CreateBorderPresentation = P:Def("CreateBorderPresentation", CreateBorderPresentation)
 CreateBlizzardIndicator = P:Def("CreateBlizzardIndicator", CreateBlizzardIndicator)
-ConfigureBorderTextures = P:Def("ConfigureBorderTextures", ConfigureBorderTextures)
 ConfigureSlot = P:Def("ConfigureSlot", ConfigureSlot)
 InitializeSlot = P:Def("InitializeSlot", InitializeSlot)
 AuraHighlight.BuildRuntimeKey = P:Def(

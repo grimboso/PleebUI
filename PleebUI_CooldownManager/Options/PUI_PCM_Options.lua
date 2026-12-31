@@ -322,7 +322,6 @@ function Options:BuildSections(source, context)
           option.confirm = true
           option.confirmText = option.confirmText or "Delete this tracker?"
         end
-        option.name = ns.OptionsSchema.GetCompactLabel(option.name)
         local inlineDefinition = INLINE_GROUPS[bucketPrefix]
         if inlineDefinition then bucketLabel = inlineDefinition[1] end
         option.hidden = CombineCondition(hidden, option.hidden)
@@ -436,8 +435,8 @@ function Options.ResolvePath(path)
     local candidates = {}
     local owner = ns.Modules.CooldownManager
     for _, source in ipairs({
-      { "spell", owner:GetSpellBarsDB(), owner.IsSpellBarLoaded },
-      { "chargeSpell", owner:GetCooldownStackBarsDB(), owner.IsChargeCooldownBarLoaded },
+      { "spell", owner:GetSpellBarsDB(), ns.PCMCustomBars.CooldownBars.IsLoaded },
+      { "chargeSpell", owner:GetCooldownStackBarsDB(), ns.PCMCustomBars.ChargeBars.IsLoaded },
       { "bb", ns.Modules.PCM_BB.GetStackBarsDB(), owner.IsBuffBarLoaded },
     }) do
       for id, config in pairs(source[2]) do
@@ -530,8 +529,8 @@ function Options.GetSearchEntries()
     for id, config in pairs(source[2]) do
       local key = source[1] .. ":" .. tostring(id)
       local path = { "CooldownManager", "customTrackers", key }
-      local loaded = source[1] == "spell" and owner.IsSpellBarLoaded(config)
-        or source[1] == "chargeSpell" and owner.IsChargeCooldownBarLoaded(config)
+      local loaded = source[1] == "spell" and ns.PCMCustomBars.CooldownBars.IsLoaded(config)
+        or source[1] == "chargeSpell" and ns.PCMCustomBars.ChargeBars.IsLoaded(config)
         or source[1] == "bb" and owner.IsBuffBarLoaded(config)
       if not loaded then path = { "CooldownManager", "customTrackers", "__disabledNotLoaded", key } end
       local keywords = "custom tracker " .. tostring(config.label or "") .. " " .. tostring(config.kind or source[1])
@@ -571,3 +570,336 @@ function Options.GetSearchEntries()
   Add("Advanced", { "CooldownManager", "advanced" }, "developer diagnostics native opacity reset groups")
   return results
 end
+
+local Config = {}
+ns.PCMConfig = Config
+
+local Addon = ns.Addon
+local Cooldowns = ns.Modules.CooldownManager
+local OptionsUtil = ns.OptionsUtil
+local Glow = ns.Glow
+local IconSettings = ns.PCMIconSettings
+local DB = ns.PCM_DBExports
+local P = ns.Pleebug:DropIn(Addon, { name = "PCM", bucket = "Config" })
+
+-- Let AceConfigDialog finish its execute callback before replacing its controls.
+local function _PCM_NavigateAfterAceExecute(path)
+  local optionsFrame = Addon._OptionsWindow
+  C_Timer.After(0, function()
+    if optionsFrame and optionsFrame:IsShown() then
+      Addon:OpenOptions(path, false, true)
+    end
+  end)
+end
+
+local function _PCM_RefreshPreview()
+  ns.PCMPreview.Refresh()
+end
+
+local function _PCM_ConfigRefreshViewers(viewerKey, opts, refreshMode)
+  opts = opts or {}
+
+  if opts.requireReload then
+    if opts.markReload then
+      opts.markReload()
+    end
+    if opts.previewRefresh then
+      opts.previewRefresh()
+    end
+    return
+  end
+
+  if not ns.PCM_IsModuleEnabledFast() then
+    return
+  end
+
+  Cooldowns._InvalidateViewerRuleSettingCache(viewerKey)
+  Cooldowns._PrimeViewerCountCache()
+
+  if refreshMode == "layout" and viewerKey then
+    Cooldowns:_RequestViewerRefresh("layout", viewerKey)
+  elseif opts.borderOnly or opts.fontOnly and viewerKey then
+    Cooldowns._RefreshOwnedViewers(viewerKey)
+  elseif viewerKey then
+    Cooldowns:_RequestViewerRefresh("all", viewerKey)
+  else
+    Cooldowns:_RequestViewerRefresh("all")
+  end
+
+  if opts.previewRefresh then
+    opts.previewRefresh()
+  end
+end
+
+local function GetViewerBorderDB(cm, viewerKey)
+  cm.borders.viewer.viewers = cm.borders.viewer.viewers or {}
+
+  local viewers = cm.borders.viewer.viewers
+  local border = viewers[viewerKey]
+  if not border then
+    border = {
+      enabled = true,
+      thickness = 2,
+      color = { 0.20, 0.20, 0.24, 1.00 },
+    }
+    viewers[viewerKey] = border
+  end
+  if border.thickness == nil then
+    border.thickness = 2
+  end
+
+  return border
+end
+
+local function GetViewerIconSize(cm, viewerKey)
+  return cm.style.viewerSizes[viewerKey] or cm.style.iconSize
+end
+
+local function GetViewerIconSpacing(cm, viewerKey)
+  return cm.style.viewerSpacing[viewerKey] or cm.style.iconSpacing
+end
+
+local function GetViewerFontConfig(viewerKey)
+  local viewers = Cooldowns._GetFontDB().viewers
+  viewers[viewerKey] = viewers[viewerKey] or {}
+
+  local fonts = viewers[viewerKey]
+  fonts.cooldown = fonts.cooldown or {}
+  fonts.charge = fonts.charge or {}
+  return fonts
+end
+
+local ICON_INHERIT = "__INHERIT"
+local ICON_SETTING_SOURCES = {
+  EssentialCooldownViewer = "Essential",
+  UtilityCooldownViewer = "Utility",
+  BuffIconCooldownViewer = "Buff Icons",
+  BuffBarCooldownViewer = "Buff Bars",
+}
+
+local function _PCM_AddRefreshGlowOptions(args, order, context)
+  context.name = "Refresh window glow"
+  context.desc = "Glow when the buff or debuff can be refreshed without losing time. Not every aura has a refresh window."
+  context.colorName = "Refresh glow color"
+  context.defaultStyle = "NONE"
+  context.defaultColor = Glow.REFRESH_COLOR
+  Glow.AddOptions(args, "refreshGlow", order, context)
+end
+
+local function _PCM_AddCueGlowOptions(args, order, context)
+  context.name = "Buff glow style"
+  context.colorName = "Buff glow color"
+  context.defaultStyle = "PROC"
+  context.defaultColor = Glow.PROC_COLOR
+  Glow.AddOptions(args, "cueGlow", order, context)
+end
+
+local function _PCM_AddViewerRefreshGlowOptions(args, viewerKey, order)
+  local shared = DB.GetViewerRefreshGlowDB(viewerKey)
+  _PCM_AddRefreshGlowOptions(args, order, {
+    Get = function(key) return shared[key] end,
+    Set = function(key, value) shared[key] = value end,
+    Refresh = function() Cooldowns:RefreshIndividualIconSettings(viewerKey) end,
+    IsHidden = function() return false end,
+  })
+end
+
+local function _PCM_AddViewerCueGlowOptions(args, viewerKey, order)
+  local shared = DB.GetViewerCueGlowDB(viewerKey)
+  _PCM_AddCueGlowOptions(args, order, {
+    desc = "Look of the glow that shows while you have a chosen buff. Choose the buff in the settings of each icon or bar.",
+    Get = function(key) return shared[key] end,
+    Set = function(key, value) shared[key] = value end,
+    Refresh = function() Cooldowns:RefreshIndividualIconSettings(viewerKey) end,
+    IsHidden = function() return false end,
+  })
+end
+
+local function _PCM_AddIconRefreshGlowOptions(args, viewerKey, entry, order, Refresh)
+  _PCM_AddRefreshGlowOptions(args, order, {
+    shared = DB.GetViewerRefreshGlowDB(viewerKey),
+    sharedLabel = "Use " .. ICON_SETTING_SOURCES[viewerKey] .. " settings",
+    Get = function(key) return IconSettings:GetField(entry, "appearance", key) end,
+    Set = function(key, value) IconSettings:SetField(entry, "appearance", key, value) end,
+    Refresh = Refresh,
+    IsHidden = function()
+      return entry.hideAura == true or entry.settingsFamily ~= "buff" and entry.hasAura ~= true
+    end,
+  })
+end
+
+_PCM_RefreshPreview = P:Def('_PCM_RefreshPreview', _PCM_RefreshPreview)
+_PCM_ConfigRefreshViewers = P:Def('_PCM_ConfigRefreshViewers', _PCM_ConfigRefreshViewers)
+GetViewerBorderDB = P:Def('GetViewerBorderDB', GetViewerBorderDB)
+GetViewerIconSize = P:Def('GetViewerIconSize', GetViewerIconSize)
+GetViewerIconSpacing = P:Def('GetViewerIconSpacing', GetViewerIconSpacing)
+GetViewerFontConfig = P:Def('GetViewerFontConfig', GetViewerFontConfig)
+
+Config.NavigateAfterAceExecute = _PCM_NavigateAfterAceExecute
+Config.RefreshPreview = _PCM_RefreshPreview
+Config.ConfigRefreshViewers = _PCM_ConfigRefreshViewers
+Config.GetViewerBorderDB = GetViewerBorderDB
+Config.GetViewerIconSize = GetViewerIconSize
+Config.GetViewerIconSpacing = GetViewerIconSpacing
+Config.GetViewerFontConfig = GetViewerFontConfig
+Config.ICON_INHERIT = ICON_INHERIT
+Config.ICON_SETTING_SOURCES = ICON_SETTING_SOURCES
+Config.AddRefreshGlowOptions = _PCM_AddRefreshGlowOptions
+Config.AddCueGlowOptions = _PCM_AddCueGlowOptions
+Config.AddViewerRefreshGlowOptions = _PCM_AddViewerRefreshGlowOptions
+Config.AddViewerCueGlowOptions = _PCM_AddViewerCueGlowOptions
+Config.AddIconRefreshGlowOptions = _PCM_AddIconRefreshGlowOptions
+
+P = ns.Pleebug:DropIn({})
+
+local _PCM_BuildDeveloperTabArgs
+
+_PCM_BuildDeveloperTabArgs = function()
+  return {
+    help = {
+      type = "description",
+      name = "PleebUI automatically enables Blizzard's Cooldown Manager when you use its reminder sounds, and disables it when you do not. Blizzard's own icons stay hidden unless you raise the comparison opacity below.",
+      order = 1,
+    },
+    nativeState = {
+      type = "group",
+      name = "Blizzard Cooldown Manager",
+      order = 10,
+      inline = true,
+      args = {
+        status = {
+          type = "description",
+          name = function()
+            local value = C_CVar.GetCVar("cooldownViewerEnabled")
+            local enabled = value == "1"
+            return "Blizzard Cooldown Manager: "
+              .. tostring(value)
+              .. " - "
+              .. (enabled and "Enabled" or "Disabled")
+          end,
+          order = 1,
+        },
+        settings = {
+          type = "execute",
+          name = "Open Blizzard settings",
+          desc = "Open Blizzard's Cooldown Manager settings to choose tracked spells and reminder sounds.",
+          order = 2,
+          disabled = function()
+            return InCombatLockdown()
+          end,
+          func = function()
+            Settings.OpenToCategory(
+              Settings.ADVANCED_OPTIONS_CATEGORY_ID,
+              ENABLE_COOLDOWN_VIEWER
+            )
+          end,
+        },
+        alpha = OptionsUtil.CustomRows:Opacity("alpha", {
+          name = "Blizzard icon opacity",
+          desc = "Set above zero to compare Blizzard's icons with the PleebUI groups. This does not enable or disable Blizzard's Cooldown Manager.",
+          order = 3,
+          disabled = function()
+            return InCombatLockdown()
+              or C_CVar.GetCVar("cooldownViewerEnabled") ~= "1"
+          end,
+          read = function() return ns.PCMNativeBridge:GetDevNativeViewerAlpha() end,
+          write = function(_, alpha) ns.PCMNativeBridge:SetDevNativeViewerAlpha(alpha) end,
+        }),
+      },
+    },
+  }
+end
+
+local function _PCM_WrapPreviewRefresh(option)
+  if option.set then
+    local set = option.set
+    option.set = function(...)
+      set(...)
+      _PCM_RefreshPreview()
+    end
+  end
+
+  if option.func then
+    local func = option.func
+    option.func = function(...)
+      func(...)
+      _PCM_RefreshPreview()
+    end
+  end
+
+  if option.args then
+    for _, child in pairs(option.args) do
+      _PCM_WrapPreviewRefresh(child)
+    end
+  end
+end
+
+function Options.GetSearchSections(kind, id, config)
+  if kind == "groups" then
+    local source = config.isDefault and Config.BuildDefaultGroupSettings(config)
+      or Config.BuildCustomGroupSettings(id, config)
+    return Options:BuildSections(source, { buffBars = config.defaultViewerKey == "BuffBarCooldownViewer" })
+  elseif kind == "consumables" then
+    return Config.BuildConsumablesTabArgs()
+  end
+  local source
+  if kind == "spell" then source = Config.BuildSpellBarLeafArgs(id)
+  elseif kind == "chargeSpell" then source = Config.BuildChargeCooldownBarLeafArgs(id)
+  elseif kind == "bb" then source = Config.BuildBuffBarLeafArgs(id) end
+  return Options:BuildSections(source, {
+    customTracker = true, auraTracker = config.kind == "duration" or config.kind == "stack",
+  })
+end
+
+local function PCMOptionsProvider(Addon)
+  local provider = {}
+
+  function provider:GetOptions()
+    wipe(Config.ValueCache)
+
+    ns.Flags.__puiPCM_OptionsOpen = true
+
+    local activePath = ns._PUIActiveOptionsPath
+    local activeKey = activePath
+      and activePath[1] == "CooldownManager"
+      and activePath[2]
+      or "overview"
+
+    local options = {
+      type = "group",
+      name = "Cooldown Manager",
+      childGroups = "tree",
+      args = Config.BuildUnifiedManagerArgs(activeKey, activePath or {}),
+    }
+
+    _PCM_WrapPreviewRefresh(options)
+    return options
+  end
+
+  return provider
+end
+
+Addon:RegisterOptionsSection("CooldownManager", PCMOptionsProvider, 50, "Cooldown Manager", nil, {
+  navDescription = "Cooldown groups, consumables, buff displays, and custom trackers.",
+  pageTitle = "Cooldown Manager",
+  pageDescription = "Arrange cooldowns, buffs, bars, consumables, and custom trackers in one place.",
+  pageHelp = "100% preview zoom matches the in-game widget size. Click an icon to open its settings.",
+  page = {
+    previewWidth = 380,
+    previewHeight = 180,
+    previewAlwaysShown = function(path)
+      local group = path[2] == "groups" and ns.PCMGroupManager:GetGroups().byID[path[3]]
+      return group and group.isDefault == true
+    end,
+    buildPreview = ns.PCMPreview.Build,
+  },
+})
+
+ns.Registry.Options.CooldownManager.dynamicOptions = true
+ns.Registry.Options.CooldownManager.optionsCacheKey = Options.CacheKey
+ns.Registry.Options.CooldownManager.resolveOptionsPath = Options.ResolvePath
+ns.Registry.Options.CooldownManager.getSearchEntries = Options.GetSearchEntries
+_PCM_WrapPreviewRefresh = P:Def('_PCM_WrapPreviewRefresh', _PCM_WrapPreviewRefresh)
+PCMOptionsProvider = P:Def('PCMOptionsProvider', PCMOptionsProvider)
+
+Config.BuildDeveloperTabArgs = _PCM_BuildDeveloperTabArgs

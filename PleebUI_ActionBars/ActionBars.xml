@@ -4,8 +4,7 @@
   <Script file="ExperienceBar.lua"/>
   <Script file="ActionButton.lua"/>
   <Script file="ActionBars.lua"/>
-  <Script file="PetActionBar.lua"/>
-  <Script file="StanceActionBar.lua"/>
+  <Script file="PetStanceBars.lua"/>
   <Script file="SpecialActionBar.lua"/>
   <Script file="Preview\ActionBars_Preview.lua"/>
   <Script file="Options\ActionBars_config.lua"/>

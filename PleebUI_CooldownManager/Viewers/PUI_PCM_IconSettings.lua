@@ -1,13 +1,7 @@
 local ns = LibStub("AceAddon-3.0"):GetAddon("PleebUI").ModuleNamespace
 
-local GetSpecialization = GetSpecialization
-local GetSpecializationInfo = GetSpecializationInfo
-if ns.Client.IsForever then
-  GetSpecialization = C_SpecializationInfo.GetSpecialization
-  GetSpecializationInfo = C_SpecializationInfo.GetSpecializationInfo
-end
-
 local Addon = ns.Addon
+local GetCurrentSpecializationID = ns.ResourceCounts.GetCurrentSpecializationID
 
 local IconSettings = {}
 ns.PCMIconSettings = IconSettings
@@ -59,14 +53,6 @@ local ownedStyleCache = setmetatable({}, { __mode = "k" })
 
 local function GetSettingsFamily(viewerKey)
   return VIEWER_FAMILIES[viewerKey]
-end
-
-local function GetCurrentSpecializationID()
-  local specializationIndex = GetSpecialization()
-  if not specializationIndex then
-    return nil
-  end
-  return GetSpecializationInfo(specializationIndex)
 end
 
 local function GetProfileRoot(create)
@@ -277,6 +263,7 @@ local function ResolveOwnedFont(record, role, viewerOptions, destination)
     end
     destination[field] = value
   end
+  destination.flagsUseGlobal = override.flags == nil and viewerOptions and viewerOptions.flagsUseGlobal or nil
   return destination
 end
 
@@ -647,7 +634,7 @@ function IconSettings:ResetEntry(entry)
   self:InvalidateSettings()
 end
 
-IconSettings.GetCurrentSpecializationID = P:Def("GetCurrentSpecializationID", GetCurrentSpecializationID)
+IconSettings.GetCurrentSpecializationID = GetCurrentSpecializationID
 GetSettingsFamily = P:Def("GetSettingsFamily", GetSettingsFamily)
 IconSettings.GetCueGlow = P:Def("IconSettings:GetCueGlow", IconSettings.GetCueGlow)
 IconSettings.InvalidateCatalog = P:Def("IconSettings:InvalidateCatalog", IconSettings.InvalidateCatalog)
