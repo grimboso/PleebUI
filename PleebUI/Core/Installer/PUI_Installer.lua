@@ -534,11 +534,38 @@ local function Onboarding()
   return Addon.db.profile.pui.onboarding
 end
 
+local PAGE_MODULES = {
+  unitframes = { "PleebUI_UnitFrames" },
+  group = { "PleebUI_UnitFrames" },
+  auras = { "PleebUI_UnitFrames" },
+  bars = { "PleebUI_ActionBars" },
+  prd = { "PleebUI_PRD" },
+  spec = { "PleebUI_PRD" },
+  cooldowns = { "PleebUI_CooldownManager" },
+  trackerCooldown = { "PleebUI_CooldownManager" },
+  trackerStacks = { "PleebUI_CooldownManager" },
+  trackerCharges = { "PleebUI_CooldownManager" },
+  utility = { "PleebUI_CooldownManager", "PleebUI_CombatTools" },
+  meters = { "PleebUI_DamageMeters" },
+}
+
+local function UsesSelectedModule(pageKey)
+  local modules = PAGE_MODULES[pageKey]
+  if not modules then return true end
+  local enabled = Addon.db.profile.childAddons
+  for _, addonName in ipairs(modules) do
+    if enabled[addonName] then return true end
+  end
+  return false
+end
+
 local function BuildRoute(target)
   wipe(pages)
   currentPage = 1
   for _, definition in ipairs(PAGE_DEFINITIONS) do
-    if not definition[3] or sections[definition[3]] ~= false or definition[1] == target then
+    if definition[1] == target
+      or (not definition[3] or sections[definition[3]] ~= false) and UsesSelectedModule(definition[1])
+    then
       pages[#pages + 1] = definition
       if definition[1] == target then currentPage = #pages end
     end
@@ -646,13 +673,18 @@ local function OpenTracker(draft)
   end, draft, true)
 end
 
-local function Finish(reload)
-  if InCombatLockdown() then SetStatus("Finish setup after combat ends.") return end
+local function MarkSetupDone()
   local db = Onboarding()
   db.installComplete = true
   db.installVersion = ns.InstallFlowVersion
   Addon.db.global.installed = true
   ns.Flags.FirstRunPending = false
+end
+
+local function Finish(reload)
+  if InCombatLockdown() then SetStatus("Finish setup after combat ends.") return end
+  local db = Onboarding()
+  MarkSetupDone()
   reload = reload or db.installerReload == true or Addon:ChildAddonProfileNeedsReload()
   db.installerReload = nil
   wizardFrame:Hide()
@@ -886,6 +918,12 @@ local function BuildFrame()
       BuildRoute(target)
       RefreshPage()
     end,
+    changedModules = function()
+      local scroll = frame.Scroll:GetVerticalScroll()
+      BuildRoute(pages[currentPage][1])
+      RefreshPage()
+      frame.Scroll:SetVerticalScroll(scroll)
+    end,
   })
   frame.Content:SetPoint("TOPLEFT", canvas, "TOPLEFT")
   frame.Content:SetPoint("TOPRIGHT", canvas, "TOPRIGHT")
@@ -905,6 +943,7 @@ local function BuildFrame()
   end)
   frame.Previous:SetPoint("BOTTOMLEFT", 18, 22)
   frame.Save = Button(frame, "Save and exit", 145, function()
+    MarkSetupDone()
     frame:Hide()
     Addon:QueueChildAddonProfileCheck()
   end)

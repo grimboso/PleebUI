@@ -76,22 +76,58 @@ local PUI_ROOT_NAV_SEARCH_MAX_RESULTS = 40
 local PUI_ROOT_NAV_SEARCH_INDEX_MS = 2
 
 local PUI_ROOT_NAV_SEARCH_ALIAS_BY_KEY = {
-  UITheme = "General UI Settings Th",
-  Accessibility = "Accessibility",
-  BlizzardWindows = "Blizzard Window Skins",
-  unitframes = "UF",
-  PLAYER_BUFFS = "PB",
-  PRD = "RD",
-  ACTIONBARS = "AB",
-  CooldownManager = "CD",
-  DamageMeters = "DM",
-  Chat = "CH",
-  Minimap = "MM",
-  Dragonriding = "SK",
-  CombatTools = "Quality of Life",
-  Quality = "Quality of Life",
-  Profiles = "PR",
-  PluginsOverview = "Plugins Integrations",
+  UITheme = "general theme colors font scale",
+  Accessibility = "text size contrast keyboard",
+  BlizzardWindows = "windows skins bags",
+  unitframes = "uf player target focus pet boss party raid health cast bar",
+  PLAYER_BUFFS = "pb aura",
+  PRD = "rd personal health power mana class",
+  ACTIONBARS = "ab buttons keybinds",
+  CooldownManager = "cd custom trackers",
+  DamageMeters = "dm dps hps",
+  Minimap = "mm map",
+  Dragonriding = "vigor",
+  CombatTools = "quality of life battle resurrection bloodlust cursor crosshair",
+  Quality = "quality of life loot repair sell",
+  Profiles = "import export copy",
+  PluginsOverview = "plugins integrations",
+}
+
+-- Common words and nicknames for terms the settings call something else. A setting matches the typed word or any of these.
+local PUI_SEARCH_SYNONYMS = {
+  alpha = { "opacity" },
+  behavior = { "behaviour" },
+  behaviour = { "behavior" },
+  brez = { "battle resurrection" },
+  bres = { "battle resurrection" },
+  castbar = { "cast bar" },
+  castbars = { "cast bar" },
+  cdm = { "cooldown manager" },
+  cds = { "cooldown" },
+  colour = { "color" },
+  colours = { "color" },
+  dragonriding = { "skyriding" },
+  editmode = { "edit mode" },
+  font = { "text size" },
+  grey = { "gray" },
+  greyscale = { "grayscale" },
+  healthbar = { "health" },
+  heroism = { "bloodlust" },
+  hotkey = { "keybind" },
+  hotkeys = { "keybind" },
+  hp = { "health" },
+  keybinding = { "keybind" },
+  keybindings = { "keybind" },
+  lust = { "bloodlust" },
+  prd = { "resource display" },
+  resurrect = { "resurrection" },
+  shield = { "absorb" },
+  shields = { "absorb" },
+  transparency = { "opacity" },
+  transparent = { "opacity" },
+  unitframe = { "unit frame" },
+  unitframes = { "unit frame" },
+  vendor = { "junk" },
 }
 
 local function _PUI_GetRootNavGroup(key)
@@ -345,9 +381,34 @@ local function _PUI_GetOptionNodeSearchText(opt, labelPath)
 end
 _PUI_GetOptionNodeSearchText = PUI_OptionsProfiler:Def("_PUI_GetOptionNodeSearchText", _PUI_GetOptionNodeSearchText)
 
-local function _PUI_SearchTextMatches(text, tokens)
-  for i = 1, #tokens do
-    if not text:find(tokens[i], 1, true) then
+local function _PUI_GetSearchTerms(searchText)
+  local terms = {}
+  for token in searchText:gmatch("%S+") do
+    local words = { token }
+    for _, synonym in ipairs(PUI_SEARCH_SYNONYMS[token] or {}) do
+      words[#words + 1] = synonym
+    end
+    if #token > 3 and token:find("[^s]s$") then
+      words[#words + 1] = token:sub(1, -2)
+    end
+    terms[#terms + 1] = words
+  end
+  return terms
+end
+_PUI_GetSearchTerms = PUI_OptionsProfiler:Def("_PUI_GetSearchTerms", _PUI_GetSearchTerms)
+
+local function _PUI_TextHasTerm(text, words)
+  for i = 1, #words do
+    if text:find(words[i], 1, true) then
+      return true
+    end
+  end
+  return false
+end
+
+local function _PUI_SearchTextMatches(text, terms)
+  for i = 1, #terms do
+    if not _PUI_TextHasTerm(text, terms[i]) then
       return false
     end
   end
@@ -542,9 +603,9 @@ local function _PUI_BeginRootNavProviderIndex(node)
 end
 _PUI_BeginRootNavProviderIndex = PUI_OptionsProfiler:Def("_PUI_BeginRootNavProviderIndex", _PUI_BeginRootNavProviderIndex)
 
-local function _PUI_SearchNameMatches(name, tokens)
-  for i = 1, #tokens do
-    if name:find(tokens[i], 1, true) then
+local function _PUI_SearchNameMatches(name, terms)
+  for i = 1, #terms do
+    if _PUI_TextHasTerm(name, terms[i]) then
       return true
     end
   end
@@ -571,10 +632,7 @@ local function _PUI_GetRootRegistryNavNodes(searchText)
     end
   end
 
-  local tokens = {}
-  for token in searchText:gmatch("%S+") do
-    tokens[#tokens + 1] = token
-  end
+  local terms = _PUI_GetSearchTerms(searchText)
 
   -- Pages, groups and settings with a matching name come before matches in a description.
   local buckets, seen, total = { {}, {}, {}, {}, {}, {} }, {}, 0
@@ -582,11 +640,11 @@ local function _PUI_GetRootRegistryNavNodes(searchText)
     local entries = roots[i].rec.__puiSearchEntries
     for j = 1, #entries do
       local entry = entries[j]
-      if not seen[entry.key] and _PUI_SearchTextMatches(entry.searchText, tokens) then
+      if not seen[entry.key] and _PUI_SearchTextMatches(entry.searchText, terms) then
         seen[entry.key] = true
         total = total + 1
         local rank = entry.searchRank
-        if not _PUI_SearchNameMatches(entry.searchName, tokens) then
+        if not _PUI_SearchNameMatches(entry.searchName, terms) then
           rank = rank + 3
         end
         local bucket = buckets[rank]
@@ -1134,7 +1192,9 @@ local function _PUI_RefreshRootRegistryNav(frame)
     frame.__puiRootNavNoResults:SetParent(frame.__puiNavShell)
     frame.__puiRootNavNoResults:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 8, -18)
     frame.__puiRootNavNoResults:SetPoint("RIGHT", search, "RIGHT", -8, 0)
-    frame.__puiRootNavNoResults:SetText(nodes and "No settings match your search." or "Searching settings…")
+    frame.__puiRootNavNoResults:SetText(nodes
+      and "No settings match your search. Try fewer or shorter words, such as opacity or portrait."
+      or "Searching settings…")
     frame.__puiRootNavNoResults:Show()
     return
   end

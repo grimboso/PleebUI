@@ -36,6 +36,16 @@ local ChildAddonLabels = {
   PleebUI_CombatTools = "Combat Tools",
   PleebUI_Chat = "Chat",
 }
+local ChildAddonDescriptions = {
+  PleebUI_ActionBars = "Your action, pet and stance bars, with keybind mode.",
+  PleebUI_DamageMeters = "Damage, healing and other combat numbers in movable windows.",
+  PleebUI_PRD = "Your health, power and class resources together near your character.",
+  PleebUI_CooldownManager = "Your cooldowns and buffs as icons and bars, plus trackers you make yourself.",
+  PleebUI_UnitFrames = "Player, target, focus, pet, boss, party and raid frames, with auras and cast bars.",
+  PleebUI_PlayerBuffs = "Your own buffs and debuffs, with adjustable icon sizes.",
+  PleebUI_CombatTools = "Cursor ring, crosshair, combat timer, warnings, battle resurrection and bloodlust.",
+  PleebUI_Chat = "Chat window styling, timestamps and clickable web links.",
+}
 
 function Addon:GetChildAddonChoices()
   local choices = {}
@@ -43,6 +53,7 @@ function Addon:GetChildAddonChoices()
     choices[#choices + 1] = {
       name = addonName,
       label = ChildAddonLabels[addonName],
+      description = ChildAddonDescriptions[addonName],
       installed = C_AddOns.DoesAddOnExist(addonName),
       enabled = self.db.profile.childAddons[addonName] == true,
     }

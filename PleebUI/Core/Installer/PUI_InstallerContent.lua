@@ -26,70 +26,70 @@ Content.Chapters = chapterOrder
 
 local specGuides = {
   DEATHKNIGHT = {
-    { "Blood", "Runes and Bone Shield", "Bone Shield is a tracked effect, not a power resource." },
-    { "Frost", "Runes", "Explore rune recharge direction and ready-state indicators." },
-    { "Unholy", "Runes", "Pet warnings are configured separately under Combat Tools." },
+    { "Blood", "Runes and Bone Shield", "Bone Shield is a buff, so it has its own bar." },
+    { "Frost", "Runes", "You can choose which way runes fill and how a ready rune looks." },
+    { "Unholy", "Runes", "Pet warnings are under Combat Tools." },
   },
   DEMONHUNTER = {
-    { "Havoc", "Primary power", "A secondary resource is not required; trackers are optional." },
-    { "Vengeance", "Soul Fragments", "Choose the Resource Display, supported cooldown icon counts, or both." },
-    { "Devourer", "Soul Fragments (tracked effect)", "Maximum and availability can depend on your current talents." },
+    { "Havoc", "Primary power", "This specialization has no second resource." },
+    { "Vengeance", "Soul Fragments", "Show them as a bar, as a number on cooldown icons, or both." },
+    { "Devourer", "Soul Fragments (tracked effect)", "The maximum can change with your talents." },
   },
   DRUID = {
-    { "Balance", "Alternate Mana; Cat Form Combo Points", "Combo Points depend on Cat Form and can appear outside Feral." },
+    { "Balance", "Alternate Mana; Cat Form Combo Points", "Combo Points only show in Cat Form." },
     { "Feral", "Combo Points", "The primary power changes with your form." },
-    { "Guardian", "Ironfur; Cat Form Combo Points", "Ironfur is a Bear Form effect. Cat Combo Points are contextual." },
-    { "Restoration", "Primary power; contextual Combo Points", "Cat Form can expose Combo Points; group indicators have separate settings." },
+    { "Guardian", "Ironfur; Cat Form Combo Points", "Ironfur shows in Bear Form, Combo Points in Cat Form." },
+    { "Restoration", "Primary power; Cat Form Combo Points", "Combo Points only show in Cat Form. Healing indicators are in Unit Frames." },
   },
   EVOKER = {
-    { "Devastation", "Essence", "Choose readable segments and recharge cues." },
-    { "Preservation", "Essence", "Also explore healing indicators and empower cast bars." },
-    { "Augmentation", "Essence", "Effect-duration trackers are available separately." },
+    { "Devastation", "Essence", "You can choose how big each segment is and how it refills." },
+    { "Preservation", "Essence", "Healing indicators and empowered cast bars are in Unit Frames." },
+    { "Augmentation", "Essence", "Use an effect tracker to follow how long a buff lasts." },
   },
   HUNTER = {
-    { "Beast Mastery", "Primary power", "Pet warnings and pet bar settings are separate." },
-    { "Marksmanship", "Primary power", "Pet controls are only useful when a pet is available." },
-    { "Survival", "Tip of the Spear", "This effect tracks stacks rather than the primary resource." },
+    { "Beast Mastery", "Primary power", "Pet warnings are under Combat Tools, the pet bar under Action Bars." },
+    { "Marksmanship", "Primary power", "This specialization has no second resource." },
+    { "Survival", "Tip of the Spear", "This bar shows the stacks of the buff." },
   },
   MAGE = {
-    { "Arcane", "Arcane Charges; Arcane Salvo", "Charges are power. Arcane Salvo is a tracked effect." },
-    { "Fire", "Primary power", "Add an optional tracker only for a spell you can use." },
-    { "Frost", "Icicles; Freezing; Fingers of Frost", "Freezing is target-related; the others represent different effects." },
+    { "Arcane", "Arcane Charges; Arcane Salvo", "Arcane Salvo is a buff, so it has its own bar." },
+    { "Fire", "Primary power", "This specialization has no second resource." },
+    { "Frost", "Icicles; Freezing; Fingers of Frost", "Freezing is on your target, the other two are on you." },
   },
   MONK = {
-    { "Brewmaster", "Stagger", "Stagger severity and fill thresholds have dedicated options." },
-    { "Mistweaver", "Sheilun's Gift", "The supported count display is separate from ordinary power." },
-    { "Windwalker", "Chi", "Configure segments, text and visibility for a true resource." },
+    { "Brewmaster", "Stagger", "The bar can change color as your Stagger rises." },
+    { "Mistweaver", "Sheilun's Gift", "This bar shows how many clouds you have." },
+    { "Windwalker", "Chi", "You can choose the size, text and visibility of the segments." },
   },
   PALADIN = {
-    { "Holy", "Holy Power", "Group indicators can be customized in Unit Frames." },
-    { "Protection", "Holy Power; Shining Light", "Shining Light is a tracked effect, not Holy Power." },
-    { "Retribution", "Holy Power", "Choose the supported segments, text and resource cues." },
+    { "Holy", "Holy Power", "Healing indicators are in Unit Frames." },
+    { "Protection", "Holy Power; Shining Light", "Shining Light is a buff, so it has its own bar." },
+    { "Retribution", "Holy Power", "You can choose the size, text and visibility of the segments." },
   },
   PRIEST = {
-    { "Discipline", "Primary power", "Healing indicators and optional effect trackers have separate settings." },
-    { "Holy", "Lightweaver", "This tracked effect can depend on your current talents." },
-    { "Shadow", "Alternate Mana; Void Volley", "Void Volley is a tracked effect and appears while the buff or Voidform is active." },
+    { "Discipline", "Primary power", "Healing indicators are in Unit Frames." },
+    { "Holy", "Lightweaver", "This buff can depend on your talents." },
+    { "Shadow", "Alternate Mana; Void Volley", "Void Volley shows while its buff or Voidform is active." },
   },
   ROGUE = {
-    { "Assassination", "Combo Points", "Charged points and ordinary segment fill are separate." },
-    { "Outlaw", "Combo Points", "An optional ability tracker is independent of Combo Points." },
-    { "Subtlety", "Combo Points", "Charged-point coloring has its own configuration." },
+    { "Assassination", "Combo Points", "Charged points can have their own color." },
+    { "Outlaw", "Combo Points", "You can choose the size, text and visibility of the segments." },
+    { "Subtlety", "Combo Points", "Charged points can have their own color." },
   },
   SHAMAN = {
-    { "Elemental", "Primary power; alternate Mana", "Alternate Mana and primary power are different displays." },
-    { "Enhancement", "Maelstrom Weapon; Hailstorm; Overflowing Maelstrom", "These are tracked stacks/effects, not new basic power types." },
-    { "Restoration", "Primary power", "Group indicators and effect-duration trackers are optional." },
+    { "Elemental", "Primary power; alternate Mana", "Your Mana can have its own bar next to your primary power." },
+    { "Enhancement", "Maelstrom Weapon; Hailstorm; Overflowing Maelstrom", "Each bar shows the stacks of a buff." },
+    { "Restoration", "Primary power", "Healing indicators are in Unit Frames." },
   },
   WARLOCK = {
-    { "Affliction", "Soul Shards", "Choose segment visibility and count text." },
-    { "Demonology", "Soul Shards", "Pet warnings have a separate control." },
-    { "Destruction", "Soul Shards", "Partial-shard fill and darkening are available in detailed options." },
+    { "Affliction", "Soul Shards", "You can choose the size, text and visibility of the segments." },
+    { "Demonology", "Soul Shards", "Pet warnings are under Combat Tools." },
+    { "Destruction", "Soul Shards", "The bar also shows partly filled shards." },
   },
   WARRIOR = {
-    { "Arms", "Sweeping Strikes", "Other tracked effects are available without changing spec.", preferredResource = "SWEEPING_STRIKES" },
-    { "Fury", "Optional Whirlwind stacks", "Check talent availability; an optional effect can start disabled.", preferredResource = "WHIRLWIND_STACKS" },
-    { "Protection", "Optional Ignore Pain", "Percentage and tick presentation are separate from power.", preferredResource = "IGNORE_PAIN" },
+    { "Arms", "Sweeping Strikes", "This bar shows the buff while it is active.", preferredResource = "SWEEPING_STRIKES" },
+    { "Fury", "Optional Whirlwind stacks", "This buff can depend on your talents, and its bar can start turned off.", preferredResource = "WHIRLWIND_STACKS" },
+    { "Protection", "Optional Ignore Pain", "This bar shows how much Ignore Pain you have left.", preferredResource = "IGNORE_PAIN" },
   },
 }
 Content.SpecializationGuides = specGuides
@@ -236,7 +236,7 @@ local function Rebuild()
 end
 
 local function Accessibility()
-  Text("Make setup comfortable. These choices also apply to PleebUI options.")
+  Text("Make setup comfortable. These choices also apply to the settings window. You can leave at any time and come back with /pui install.")
   Slider("Text size", Theme.GetOptionsFontSize(), Theme.OptionsFontSizeRange.min, Theme.OptionsFontSizeRange.max,
     Theme.OptionsFontSizeRange.step, function(value) Theme.SetOptionsFontSize(value); Rebuild() end)
   Slider("Window scale", Theme.GetOptionsUIScale(), Theme.OptionsUIScaleRange.min, Theme.OptionsUIScaleRange.max,
@@ -327,9 +327,9 @@ local function TrackerPage(key)
     draft.presentation = "BAR"
     drafts[key] = draft
   end
-  local introduction = kind == "charge" and "Charge trackers show available charges and recharge progress."
-    or kind == "stack" and "Effect trackers show stacks or how long an effect lasts."
-    or "Custom cooldowns give one spell its own button or bar."
+  local introduction = kind == "charge" and "A charge tracker shows how many charges a spell has and when the next one is ready."
+    or kind == "stack" and "An effect tracker shows the stacks of a buff or debuff, or how long it lasts."
+    or "A custom cooldown gives one spell its own button or bar."
   Text(introduction .. "\n• Try the example; nothing is created.\n• Add a tracker only if you need one.")
   if key == "trackerStacks" then
     Dropdown("Example", { stack = "Stacks", duration = "Effect duration" }, { "stack", "duration" }, draft.kind, function(value)
@@ -355,7 +355,7 @@ local function TrackerPage(key)
   previewHost:Show()
   ns.InstallerPreview.ShowDraft(previewHost, draft)
   AnimationToggle()
-  Text("Tip: the optional creator handles spell selection, sources, text, and visibility.")
+  Text("Tip: in the creator you choose the spell first. You can create the tracker right after that; the other steps are optional.")
   Action(ns.PCMCustomTrackerInstaller:HasDraft() and "Continue unfinished tracker (optional)" or "Create a tracker (optional)", function()
     if ns.PCMCustomTrackerInstaller:HasDraft() then callbacks.openTracker() else callbacks.openTracker(draft) end
   end)
@@ -439,17 +439,17 @@ local function BuildPage(key)
     end
   elseif key == "modules" then
     Heading("Choose modules for " .. Addon.db:GetCurrentProfile())
-    Text("Uncheck modules you do not need or handle with another addon. Their saved settings are kept.")
-    Text("These choices belong to this profile and take effect after a reload. Until then, setup pages show the modules currently loaded.")
+    Text("Turn off what you don't need or already have another addon for. Its settings are kept, and its setup pages are left out.")
     for _, choice in ipairs(Addon:GetChildAddonChoices()) do
       local addonName = choice.name
       local checkbox = Check(choice.label .. (choice.installed and "" or " (not installed)"), choice.enabled, function(value)
         Addon.db.profile.childAddons[addonName] = value
-        Rebuild()
+        callbacks.changedModules()
       end, true)
       checkbox:SetDisabled(not choice.installed)
+      Text(choice.description)
     end
-    Text("Apply now to configure newly enabled modules, or continue and apply all choices when you finish setup.")
+    Text("Module changes need a reload. Reload now to set up a module you just turned on, or continue and reload when you finish.")
     Action("Apply and reload", function() Addon:ApplyChildAddonProfile() end, not Addon:ChildAddonProfileNeedsReload())
   elseif key == "appearance" then
     Text("Choose a readable look.\n• Global font affects PleebUI text.\n• Game UI scale resizes the whole interface.")
@@ -467,9 +467,9 @@ local function BuildPage(key)
       Action("Undo combat readability", function() Addon:UndoCombatReadabilityPreset(); Rebuild() end, not Addon:CanUndoCombatReadabilityPreset())
     end
   elseif key == "navigation" then
-    Text("Find a feature now, or come back later.\n• Use the numbered pages, Back, and Continue.\n• Type /pui for full settings; close them to return here.")
+    Text("Setup only shows the most used settings.\n• Type /pui for all of them; close the window to return here.\n• Use the search box there to find a setting, such as cast bar or opacity.\n• Type /pe to move things on your screen.")
     Text("Tip: settings save as you change them. Examples use sample data.")
-    Action("Open full options (optional)", function() callbacks.openOptions({ "unitframes", "player" }) end)
+    Action("Open full settings (optional)", function() callbacks.openOptions({ "unitframes", "player" }) end)
   elseif key == "unitframes" then
     if not ns.Modules.UnitFrames then
       Preview("unitframes", { "unitframes" })
@@ -550,11 +550,17 @@ local function BuildPage(key)
       return
     end
     local className, class = UnitClass("player")
-    local index = C_SpecializationInfo.GetSpecialization()
-    if not index then Text("Choose a specialization in the game to see its resource settings.") return end
-    local id, name = C_SpecializationInfo.GetSpecializationInfo(index)
-    local guide = Content.SpecializationGuides[class][index]
-    Heading(className .. " — " .. name)
+    local id, guide
+    if ns.Client.IsForever then
+      Heading(className)
+    else
+      local index = C_SpecializationInfo.GetSpecialization()
+      if not index then Text("Choose a specialization in the game to see its resource settings.") return end
+      local name
+      id, name = C_SpecializationInfo.GetSpecializationInfo(index)
+      guide = Content.SpecializationGuides[class][index]
+      Heading(className .. " — " .. name)
+    end
     PrimaryPowerIntroduction()
     if guide then Text(guide[2] .. ". " .. guide[3]) end
     local choices = {}
@@ -573,7 +579,7 @@ local function BuildPage(key)
       end
       Settings(choice[2])
     end)
-    else Text("This specialization has no dedicated secondary tracker. Configure its primary power or choose an optional custom tracker.") end
+    else Text("There is no extra resource bar here. Your primary power is on the Resource Display page, and you can add a custom tracker later.") end
   elseif key == "cooldowns" then
     if not ns.Modules.CooldownManager then
       Preview("cooldowns", { "CooldownManager" })

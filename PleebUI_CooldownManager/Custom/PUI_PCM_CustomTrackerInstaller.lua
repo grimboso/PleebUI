@@ -27,13 +27,15 @@ local CONTENT_WIDTH = 540
 local guideSettings
 
 local PAGES = {
-  "Choose a widget",
-  "Choose what to track",
-  "Choose a spell",
-  "Style",
-  "Behaviour",
-  "Active glow",
+  "Button or bar",
+  "What to track",
+  "Spell",
+  "Look (optional)",
+  "When to show it (optional)",
+  "Active glow (optional)",
 }
+local SPELL_PAGE = 3
+local MAX_SPELL_ID = 2147483647
 
 local GLOW_STYLES = {
   NONE = "None",
@@ -120,6 +122,19 @@ function Installer:CreateDraft(kind)
   return value
 end
 
+local function GetSpellLabel(spellID)
+  local name = C_Spell.GetSpellName(spellID)
+  if not name then return "Spell " .. spellID end
+  return string.format("|T%s:16:16:0:0|t %s (%d)", C_Spell.GetSpellTexture(spellID) or 134400, name, spellID)
+end
+
+local function GetSpellProblem(spellID)
+  if not spellID then return "Choose a spell to create this tracker." end
+  if not C_Spell.DoesSpellExist(spellID) then
+    return "There is no spell with ID " .. spellID .. ". Check the number, or choose a spell from the list."
+  end
+end
+
 function Installer:GetDraftChoices(value)
   local values, sorting, available = Cooldowns:GetCustomBarSpellDropdown(
     (value.kind == "stack" or value.kind == "duration") and "aura" or "cooldown")
@@ -141,13 +156,12 @@ function Installer:GetDraftChoices(value)
   local key = value.spellID and tostring(value.spellID)
   local canCreate = key ~= nil and values[key] ~= nil and available[key] == true
   if key and not values[key] then
-    values[key] = "Spell " .. key .. " (unavailable)"
+    values[key] = GetSpellLabel(value.spellID)
     sorting[#sorting + 1] = key
   end
-  local reason
-  if not key then reason = "Choose a spell before creating this tracker."
-  elseif not canCreate then
-    reason = "Your selected spell is kept, but it is not currently available for this tracker. Check your specialization, talents, and tracked spells, or choose another spell."
+  local reason = GetSpellProblem(value.spellID)
+  if not reason and not canCreate then
+    reason = "You can't track this spell right now. Check your specialization, talents and tracked spells, or choose another spell."
   end
   return values, sorting, canCreate, reason
 end
@@ -405,14 +419,17 @@ local function SetPage(newPage)
   controls:ReleaseChildren()
   controls:SetScroll(0)
   local spellValues, spellOrder, availabilityReason
-  local canCreate = draft.spellID ~= nil
+  local canCreate
   if requireAvailableSpell then
     spellValues, spellOrder, canCreate, availabilityReason = Installer:GetDraftChoices(draft)
+  else
+    availabilityReason = GetSpellProblem(draft.spellID)
+    canCreate = availabilityReason == nil
   end
 
   if page == 1 then
     AddHeading("Button or bar")
-    AddDescription("Buttons and bars are independent trackers with their own settings and mover. You can create both for the same spell if you want both presentations.")
+    AddDescription("A button is a square icon with a timer. A bar fills or drains over time. You can make one of each for the same spell.")
     AddButton("Button", function()
       draft.presentation = "BUTTON"
       PreviewChanged(DefaultPreviewState())
@@ -431,26 +448,30 @@ local function SetPage(newPage)
     end)
   elseif page == 2 then
     AddHeading("What to track")
-    AddDescription("Spell cooldown tracks when a spell is ready again. Charge cooldown also shows recharge progress and available charges. Aura stacks tracks stack count with optional duration. Effect duration tracks how long a buff, debuff, ground effect, totem or summon remains active.")
-    AddButton("Spell cooldown", function() draft.kind = "cooldown" PreviewChanged(DefaultPreviewState()) SetPage(3) end)
-    AddButton("Charge cooldown", function() draft.kind = "charge" PreviewChanged(DefaultPreviewState()) SetPage(3) end)
-    AddButton("Aura stacks", function() draft.kind = "stack" draft.maximum = 3 PreviewChanged(DefaultPreviewState()) SetPage(3) end)
-    AddButton("Effect duration", function() draft.kind = "duration" PreviewChanged(DefaultPreviewState()) SetPage(3) end)
-  elseif page == 3 then
+    AddButton("Spell cooldown", function() draft.kind = "cooldown" PreviewChanged(DefaultPreviewState()) SetPage(SPELL_PAGE) end)
+    AddDescription("Shows when a spell is ready again.")
+    AddButton("Charge cooldown", function() draft.kind = "charge" PreviewChanged(DefaultPreviewState()) SetPage(SPELL_PAGE) end)
+    AddDescription("For spells with charges. Shows how many you have and when the next one is ready.")
+    AddButton("Aura stacks", function() draft.kind = "stack" draft.maximum = 3 PreviewChanged(DefaultPreviewState()) SetPage(SPELL_PAGE) end)
+    AddDescription("Counts the stacks of a buff or debuff.")
+    AddButton("Effect duration", function() draft.kind = "duration" PreviewChanged(DefaultPreviewState()) SetPage(SPELL_PAGE) end)
+    AddDescription("Shows how long a buff, debuff, ground effect, totem or summon lasts.")
+  elseif page == SPELL_PAGE then
     AddHeading("Spell")
-    if draft.kind == "cooldown" or draft.kind == "charge" then
-      AddDescription("Choose a spell found by Blizzard's Cooldown Manager or enter a spell ID. This creates a PleebUI tracker; use /cd if you also want to change Blizzard's Cooldown Manager lists.")
-    else
-      AddDescription("Choose a spell found by the Cooldown Manager or enter its spell ID. Create separate trackers for its effect or summon duration and its buff/debuff if you want to see both.")
-    end
+    AddDescription("Choose a spell from the list, or type its spell ID and press Enter. You can then create the tracker, or continue to change how it looks.")
     local listKind = (draft.kind == "cooldown" or draft.kind == "charge") and "cooldown" or "aura"
     local values, sorting
     if requireAvailableSpell then values, sorting = spellValues, spellOrder
     else values, sorting = Cooldowns:GetCustomBarSpellDropdown(listKind) end
     values.none = "-- Select --"
-    local tracked = AddDropdown("Tracked spell", values, sorting, draft.spellID and tostring(draft.spellID) or "none", function(value)
+    local selectedKey = draft.spellID and tostring(draft.spellID)
+    if selectedKey and not values[selectedKey] then
+      values[selectedKey] = GetSpellLabel(draft.spellID)
+      sorting[#sorting + 1] = selectedKey
+    end
+    local tracked = AddDropdown("Tracked spell", values, sorting, selectedKey or "none", function(value)
       draft.spellID = value ~= "none" and tonumber(value) or nil
-      if requireAvailableSpell then SetPage(3) end
+      SetPage(SPELL_PAGE)
     end, "ACTIVE")
     AddItemTooltips(tracked, values)
 
@@ -461,17 +482,18 @@ local function SetPage(newPage)
     spellID:SetWidth(ControlWidth())
     spellID:SetCallback("OnEnterPressed", function(_, _, value)
       value = tonumber(value)
-      draft.spellID = value and value > 0 and value or nil
+      draft.spellID = value and value > 0 and value <= MAX_SPELL_ID and value == math.floor(value) and value or nil
       PreviewChanged("ACTIVE")
-      SetPage(3)
+      SetPage(SPELL_PAGE)
     end)
     controls:AddChild(spellID)
+    if draft.spellID and availabilityReason then AddDescription(availabilityReason) end
 
     if draft.kind == "duration" then
       local source = AddDropdown("Duration source", ns.PCMCustomDurationSource.sourceValues,
         { "automatic", "ground", "aura" }, draft.durationSource, function(value)
           draft.durationSource = value
-          SetPage(3)
+          SetPage(SPELL_PAGE)
         end, "ACTIVE")
       source:SetFullWidth(true)
       source:SetCallback("OnEnter", function(widget)
@@ -503,18 +525,17 @@ local function SetPage(newPage)
     if draft.kind == "stack" then
       AddCheckbox("Detect maximum stacks", draft.autoMaximum, function(value)
         draft.autoMaximum = value
-        SetPage(3)
+        SetPage(SPELL_PAGE)
       end, "ACTIVE")
       if draft.autoMaximum then
-        AddDescription("Uses the maximum of the buff itself. If the game does not report one, the tracker starts with "
-          .. draft.maximum .. " stacks.")
+        AddDescription("Uses the buff's own maximum, or " .. draft.maximum .. " stacks if the game does not give one.")
       else
         AddSlider("Maximum stacks", draft.maximum, 2, 30, 1, function(value) draft.maximum = math.floor(value + 0.5) end, "ACTIVE")
       end
     end
   elseif page == 4 then
     AddHeading(draft.presentation == "BUTTON" and "Button style" or "Bar style")
-    AddDescription("This controls the tracker's appearance. After finishing, use /pe to position the tracker and Smart Snap it to other buttons if wanted.")
+    AddDescription("Watch the preview while you change these. Use /pe to move the tracker once it is created.")
     if draft.presentation == "BUTTON" then
       local timedState = draft.kind == "charge" and "RECHARGING"
         or (draft.kind == "duration" or draft.kind == "stack") and "ACTIVE"
@@ -523,7 +544,6 @@ local function SetPage(newPage)
       AddCheckbox("Show timer swipe", draft.icon.showSwipe, function(value) draft.icon.showSwipe = value end, timedState)
       AddCheckbox("Show countdown", draft.icon.showDuration, function(value) draft.icon.showDuration = value end, timedState)
       AddCheckbox("Show tooltips", draft.icon.showTooltip, function(value) draft.icon.showTooltip = value end)
-      AddDescription("Tooltips apply to the live tracker. The setup preview stays display-only.")
       if draft.kind == "charge" or draft.kind == "stack" then
         AddCheckbox(draft.kind == "charge" and "Show charge count" or "Show stack count", draft.icon.showCount, function(value) draft.icon.showCount = value end, draft.kind == "charge" and "RECHARGING" or "ACTIVE")
       end
@@ -563,26 +583,26 @@ local function SetPage(newPage)
     end
     if draft.kind == "stack" then
       AddCheckbox("Add color shift", draft.addColorShift, function(value) draft.addColorShift = value end, "ACTIVE")
-      AddDescription("Creates a starter stack-color threshold. You can edit its stack count and color after creating the tracker.")
+      AddDescription("Changes the color at a number of stacks. You can choose the number and color once the tracker is created.")
     end
   elseif page == 5 then
-    AddHeading("Visibility and states")
-    AddDescription((ns.OptionsMotion.IsEnabled()
-        and "The preview rotates through each supported state every three seconds. Changing a state option immediately previews that state."
-        or "Options animation is off, so the preview stays on one state. Changing a state option previews that state.")
-      .. " Opacity at 0% fully hides that state. Combat-only visibility applies to the live tracker; the setup preview stays visible while you configure it.")
+    AddHeading("When to show it")
+    AddDescription("The preview shows what you change. Set an opacity to 0% to hide the tracker in that state.")
     AddCheckbox("Only show in combat", draft.combatOnly, function(value) draft.combatOnly = value end)
     if draft.kind == "cooldown" or draft.kind == "charge" then
+      AddHeading(draft.kind == "charge" and "At full charges" or "While ready")
       AddCheckbox(draft.kind == "charge" and "Show at full charges" or "Show while ready", draft.showReady, function(value) draft.showReady = value end, "READY")
       AddSlider(draft.kind == "charge" and "Full-charge opacity" or "Ready opacity", draft.readyAlpha, 0, 100, 1, function(value) draft.readyAlpha = value end, "READY")
       AddCheckbox(draft.kind == "charge" and "Grayscale at full charges" or "Grayscale while ready", draft.desaturateReady, function(value) draft.desaturateReady = value end, "READY")
       AddDropdown(draft.kind == "charge" and "Full-charge glow" or "Ready glow", GLOW_STYLES, GLOW_ORDER, draft.readyGlowStyle, function(value) draft.readyGlowStyle = value end, "READY")
 
+      AddHeading(draft.kind == "charge" and "While recharging" or "While on cooldown")
       AddCheckbox(draft.kind == "charge" and "Show while recharging" or "Show while on cooldown", draft.showCooldown, function(value) draft.showCooldown = value end, draft.kind == "charge" and "RECHARGING" or "COOLDOWN")
       AddSlider(draft.kind == "charge" and "Recharging opacity" or "On cooldown opacity", draft.cooldownAlpha, 0, 100, 1, function(value) draft.cooldownAlpha = value end, draft.kind == "charge" and "RECHARGING" or "COOLDOWN")
       AddCheckbox(draft.kind == "charge" and "Grayscale while recharging" or "Grayscale on cooldown", draft.desaturateCooldown, function(value) draft.desaturateCooldown = value end, draft.kind == "charge" and "RECHARGING" or "COOLDOWN")
       AddDropdown(draft.kind == "charge" and "Recharging glow" or "On cooldown glow", GLOW_STYLES, GLOW_ORDER, draft.cooldownGlowStyle, function(value) draft.cooldownGlowStyle = value end, draft.kind == "charge" and "RECHARGING" or "COOLDOWN")
 
+      AddHeading("While its buff is active")
       if draft.presentation == "BUTTON" then
         AddDropdown("Timer display", {
           AUTOMATIC = "Buff duration while active",
@@ -597,7 +617,7 @@ local function SetPage(newPage)
           if not value then draft.customGlowEnabled = false end
         end, "ACTIVE")
       end
-      AddDescription("Buff duration tracks how long the buff remains active, then shows the spell cooldown or charge recharge. Choose the active buff and glow on the Active glow page.")
+      AddDescription("The buff timer comes first, then the spell's cooldown or recharge. You can choose the buff on the next step.")
     else
       draft.showActive = true
       if draft.presentation == "BUTTON" then
@@ -631,10 +651,10 @@ local function SetPage(newPage)
     end
   elseif page == 6 and ShowsMissing() then
     AddHeading("Active glow")
-    AddDescription("This icon only shows while the aura is missing, so there is no active glow. You can choose a missing glow on the previous page.")
+    AddDescription("This icon only shows while the aura is missing, so there is no active glow. You can choose a missing glow on the previous step.")
   elseif page == 6 then
     AddHeading("Active glow")
-    AddDescription("Cooldown and charge trackers can use the tracked spell's aura automatically or an optional different buff. Glow is separate and is off by default.")
+    AddDescription("Makes the tracker glow while its buff or effect is active.")
 
     local buffSource
     local cdmBuff
@@ -683,7 +703,7 @@ local function SetPage(newPage)
       end, "ACTIVE")
 
       local values, sorting = Cooldowns:GetCustomBarSpellDropdown("aura")
-      AddDescription("Leave the active buff unselected to use the tracked spell's aura when available.")
+      AddDescription("Leave the buff empty to use the one from the tracked spell.")
 
       cdmBuff = AddDropdown("Cooldown Manager buff", values, sorting, draft.activeAuraSpellID and tostring(draft.activeAuraSpellID) or "none", function(value)
         draft.activeAuraSpellID = value ~= "none" and tonumber(value) or nil
@@ -693,8 +713,6 @@ local function SetPage(newPage)
         local spellID = tonumber(value)
         draft.activeAuraSpellID = spellID and spellID > 0 and math.floor(spellID) or nil
       end, "ACTIVE")
-    else
-      AddDescription("This tracker follows its selected duration or stack source for the active state.")
     end
 
     AddCheckbox("Glow while active", draft.customGlowEnabled, function(value)
@@ -725,9 +743,9 @@ local function SetPage(newPage)
   end
 
   frame.Previous:SetDisabled(page <= 1)
-  frame.Next.frame:SetShown(page < #PAGES)
-  frame.Finish.frame:SetShown(page == #PAGES)
-  if availabilityReason then AddDescription(availabilityReason) end
+  frame.Next:SetDisabled(page >= #PAGES)
+  frame.Finish.frame:SetShown(page >= SPELL_PAGE)
+  if availabilityReason and page > SPELL_PAGE then AddDescription(availabilityReason) end
   frame.Finish:SetDisabled(not canCreate)
   ApplyPreviewState(previewState)
   if keepFocus then
@@ -875,7 +893,7 @@ local function BuildFrame()
   nextButton.frame:SetPoint("LEFT", discard.frame, "RIGHT", 12, 0)
   window.Next = nextButton
 
-  local finish = CreateWindowButton(window, "Finish tracker", function()
+  local finish = CreateWindowButton(window, "Create tracker", function()
     if InCombatLockdown() then return end
     if requireAvailableSpell then
       local _, _, available = Installer:GetDraftChoices(draft)
@@ -901,7 +919,7 @@ local function BuildFrame()
     end
   end)
   finish.frame:ClearAllPoints()
-  finish.frame:SetPoint("LEFT", discard.frame, "RIGHT", 12, 0)
+  finish.frame:SetPoint("LEFT", nextButton.frame, "RIGHT", 12, 0)
   window.Finish = finish
 
   CreatePreview(window)

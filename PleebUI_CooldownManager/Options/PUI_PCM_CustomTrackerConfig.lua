@@ -779,7 +779,7 @@ local function _PCM_BuildCustomBarsManagerArgs(buildContent)
       args = {
         description = {
           type = "description",
-          name = "Build a button or bar in a guided setup with a live state preview.",
+          name = "Make a button or bar for any spell, step by step, with a live preview.",
           order = 1,
         },
         createButton = {
@@ -788,7 +788,7 @@ local function _PCM_BuildCustomBarsManagerArgs(buildContent)
             return ns.PCMCustomTrackerInstaller:HasDraft()
               and "Resume custom tracker" or "Create custom tracker"
           end,
-          desc = "Open the guided tracker installer.",
+          desc = "Opens the tracker creator.",
           order = 2,
           width = 1.5,
           func = function()
