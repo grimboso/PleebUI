@@ -311,8 +311,6 @@ function Addon:ActivateExistingProfile(profileName)
 end
 
 function Addon:OnProfileChanged(event, db, newProfile)
-  self.__puiCombatReadabilityUndo = nil
-
   if newProfile == "Default" and not db:IsDualSpecEnabled() and not db.__puiRedirectingDefaultProfile then
     local profileName = PUI_GetCharKey()
 
@@ -339,21 +337,18 @@ function Addon:OnProfileChanged(event, db, newProfile)
 end
 
 function Addon:OnProfileCopied(event, db, sourceProfile)
-  self.__puiCombatReadabilityUndo = nil
   ns.FrameUtil.BeginProfileTransition()
   self:EnsureSchema()
   self:StaggeredUpdateAll()
 end
 
 function Addon:OnProfileReset(event, db)
-  self.__puiCombatReadabilityUndo = nil
   ns.FrameUtil.BeginProfileTransition()
   self:EnsureSchema()
   self:StaggeredUpdateAll()
 end
 
 function Addon:OnNewProfile(event, db)
-  self.__puiCombatReadabilityUndo = nil
   ns.FrameUtil.BeginProfileTransition()
   self:EnsureSchema()
 

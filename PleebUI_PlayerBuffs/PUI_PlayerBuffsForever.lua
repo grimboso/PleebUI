@@ -9,20 +9,19 @@ local ICON_CROP = 0.07
 local P = ns.Pleebug:DropIn(PlayerBuffs, { name = "Modules.PlayerBuffs" })
 
 local auraButtons
-local debuffDisplay = AuraUtil.GetDebuffDisplayInfoTable()
-local debuffBorderColors = {}
-for _, info in pairs(debuffDisplay) do
-  debuffBorderColors[info.basicAtlas] = info.color
-  if info.dispelAtlas then debuffBorderColors[info.dispelAtlas] = info.color end
+local dispelTypesByAtlas = {}
+for dispelType, info in pairs(AuraUtil.GetDebuffDisplayInfoTable()) do
+  dispelTypesByAtlas[info.basicAtlas] = dispelType
+  if info.dispelAtlas then dispelTypesByAtlas[info.dispelAtlas] = dispelType end
 end
-local defaultDebuffColor = debuffDisplay.None.color
 
 local function TintDebuffBorder(appearance, atlas)
   local edges = appearance.borderEdges
   if not edges then return end
 
-  local color = defaultDebuffColor
-  if not issecretvalue(atlas) then color = debuffBorderColors[atlas] or color end
+  local dispelType
+  if not issecretvalue(atlas) then dispelType = dispelTypesByAtlas[atlas] end
+  local color = Theme.GetDispelColor(dispelType or "None")
   if appearance.borderColor == color then return end
   appearance.borderColor = color
 

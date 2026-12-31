@@ -69,6 +69,8 @@ local function RegisterDispelTexture(button, texture, style, customDispelAssetMa
     showWhenHelpful = false,
     showWithoutDispelType = false,
     customDispelAssetMap = customDispelAssetMap,
+    -- A color would also tint the dispel icon.
+    customDispelColorMap = not customDispelAssetMap and ns.Theme.GetDispelColorMap() or nil,
   })
 end
 

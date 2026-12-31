@@ -193,13 +193,17 @@ local function UpdateButtonUsable(button, action, isUsable, notEnoughMana)
   button.LevelLinkLockIcon:SetShown(locked == true)
 end
 
+local function UsesPleebUIProcGlow()
+  return useOwnedProcGlow or Glow.IsCalm()
+end
+
 local function RefreshButtonProcGlowCooldown(button)
   local duration
   if not Core.procGlowOnCooldown and button.action and button.__puiHasAction then
     duration = GetActionCooldownDuration(button.action, true)
   end
 
-  if useOwnedProcGlow then
+  if UsesPleebUIProcGlow() then
     Glow.HideDuringCooldown(button.__puiProcGlow, duration)
   elseif duration then
     button.SpellActivationAlert:SetAlphaFromBoolean(duration:IsActive(), 0, 1)
@@ -209,14 +213,14 @@ local function RefreshButtonProcGlowCooldown(button)
 end
 
 local function IsButtonProcGlowShown(button)
-  if useOwnedProcGlow then
+  if UsesPleebUIProcGlow() then
     return button.__puiProcGlow ~= nil and button.__puiProcGlow.shown
   end
   return button.SpellActivationAlert ~= nil and button.SpellActivationAlert:IsShown()
 end
 
 local function SetButtonProcGlow(button, shown)
-  if useOwnedProcGlow then
+  if UsesPleebUIProcGlow() then
     local glow = button.__puiProcGlow
     if shown then
       if not glow then

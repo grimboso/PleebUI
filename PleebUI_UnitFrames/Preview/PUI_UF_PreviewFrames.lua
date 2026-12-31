@@ -8,7 +8,6 @@ ns.UFPreview = Preview
 local P = select(1, ns.Pleebug:DropIn(Preview))
 
 local _G = _G
-local AuraUtil = _G.AuraUtil
 local CreateFrame = _G.CreateFrame
 local GetTime = _G.GetTime
 local RAID_CLASS_COLORS = _G.RAID_CLASS_COLORS
@@ -50,13 +49,6 @@ local NESTED_UNIT_FRAME_PREVIEW_UNITS = {
   focustarget = true,
 }
 
-local PREVIEW_DISPEL_COLORS = {
-  MAGIC = { 0.20, 0.60, 1.00, 1 },
-  CURSE = { 0.60, 0.00, 1.00, 1 },
-  DISEASE = { 0.60, 0.40, 0.00, 1 },
-  POISON = { 0.00, 0.60, 0.00, 1 },
-}
-
 local PREVIEW_BUFF_SPELL_IDS = {
   21562,
   139,
@@ -76,10 +68,10 @@ local PREVIEW_DEFENSIVE_SPELL_IDS = {
 }
 
 local PREVIEW_DEBUFF_SAMPLES = {
-  { spellID = 118, dispelColor = PREVIEW_DISPEL_COLORS.MAGIC },
-  { spellID = 51514, dispelColor = PREVIEW_DISPEL_COLORS.CURSE },
-  { spellID = 55078, dispelColor = PREVIEW_DISPEL_COLORS.DISEASE },
-  { spellID = 2818, dispelColor = PREVIEW_DISPEL_COLORS.POISON },
+  { spellID = 118, dispelType = "Magic" },
+  { spellID = 51514, dispelType = "Curse" },
+  { spellID = 55078, dispelType = "Disease" },
+  { spellID = 2818, dispelType = "Poison" },
   { spellID = 589 },
 }
 
@@ -296,7 +288,7 @@ local function ApplyDispelPreviewVisuals(frame, context, dispelType)
 
   HideDispelPreviewVisuals(frame)
 
-  local color = AuraUtil.GetAuraBorderColor(dispelType)
+  local color = Theme.GetDispelColor(dispelType)
   local health = frame.Health
   local healthTexture = health:GetStatusBarTexture()
   local power = frame.Power
@@ -662,7 +654,7 @@ local function GetPreviewAuraSample(display, index)
   if display.builtInKey == "CROWD_CONTROL" then
     return {
       spellID = 118,
-      dispelColor = PREVIEW_DISPEL_COLORS.MAGIC,
+      dispelType = "Magic",
       duration = 8,
       applications = 0,
     }
@@ -679,8 +671,8 @@ local function GetPreviewAuraSample(display, index)
 
     return {
       spellID = spellIDs[((index - 1) % #spellIDs) + 1],
-      dispelColor = display.auraType == "HARMFUL"
-        and PREVIEW_DEBUFF_SAMPLES[((index - 1) % #PREVIEW_DEBUFF_SAMPLES) + 1].dispelColor
+      dispelType = display.auraType == "HARMFUL"
+        and PREVIEW_DEBUFF_SAMPLES[((index - 1) % #PREVIEW_DEBUFF_SAMPLES) + 1].dispelType
         or nil,
     }
   end

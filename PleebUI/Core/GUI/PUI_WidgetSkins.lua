@@ -716,6 +716,10 @@ local function _PUI_ApplyCreatedWidgetSizing(widget)
     height = math.max(height, widget.frame:GetHeight(), 140)
   end
 
+  if widget.stacked then
+    height = widget:GetRowHeight()
+  end
+
   widget.alignoffset = 0
   widget.__puiWidgetBoxHeight = height
   widget.height = height

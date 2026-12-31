@@ -134,41 +134,69 @@ local function ApplyCombatReadabilityPRDStyle(style)
   end
 end
 
-local function CaptureCombatReadabilityProfiles()
-  local profiles = {}
-  local modules = {
-    unitFrames = ns.Modules.UnitFrames,
-    partyFrames = ns.Modules.PartyFrames,
-    raidFrames = ns.Modules.RaidFrames,
-    resourceDisplay = ns.Modules.PRD,
-  }
+local COMBAT_READABILITY_MODULES = { "UnitFrames", "PartyFrames", "RaidFrames", "PRD" }
 
-  for _, module in pairs(modules) do
-    profiles[module] = module.db.profile
+local function GetCombatReadabilityProfile(moduleName)
+  if not moduleName then return Addon.db.profile end
+  local module = ns.Modules[moduleName]
+  return module and module.db.profile
+end
+
+-- A saved undo cannot keep the changed tables themselves, only the way to them.
+local function AddCombatReadabilityPaths(settings, moduleName, path, changesByTarget, saved)
+  for _, change in ipairs(changesByTarget[settings] or {}) do
+    saved[change] = {
+      module = moduleName, path = { unpack(path) }, key = change.key,
+      previous = change.previous, applied = change.applied, owner = change.owner,
+    }
+  end
+  for key, value in pairs(settings) do
+    if type(value) == "table" then
+      path[#path + 1] = key
+      AddCombatReadabilityPaths(value, moduleName, path, changesByTarget, saved)
+      path[#path] = nil
+    end
+  end
+end
+
+local function SaveCombatReadabilityUndo(changes)
+  local changesByTarget, saved = {}, {}
+  for _, change in ipairs(changes) do
+    local list = changesByTarget[change.target] or {}
+    changesByTarget[change.target] = list
+    list[#list + 1] = change
   end
 
-  return profiles
+  local pui = Addon.db.profile.pui
+  -- Changes from an earlier run stay first, because undo works backward.
+  local undo = pui.combatReadabilityUndo or {}
+  pui.combatReadabilityUndo = nil
+  AddCombatReadabilityPaths(Addon.db.profile, nil, {}, changesByTarget, saved)
+  for _, moduleName in ipairs(COMBAT_READABILITY_MODULES) do
+    local profile = GetCombatReadabilityProfile(moduleName)
+    if profile then AddCombatReadabilityPaths(profile, moduleName, {}, changesByTarget, saved) end
+  end
+  for _, change in ipairs(changes) do
+    undo[#undo + 1] = saved[change]
+  end
+  pui.combatReadabilityUndo = undo
+end
+
+-- Returns the settings table of a change that can still be undone.
+local function GetCombatReadabilityTarget(change)
+  local target = GetCombatReadabilityProfile(change.module)
+  for _, key in ipairs(change.path) do
+    if type(target) ~= "table" then return nil end
+    target = rawget(target, key)
+  end
+  return type(target) == "table" and target[change.key] == change.applied and target or nil
 end
 
 function Addon:CanUndoCombatReadabilityPreset()
-  local undo = self.__puiCombatReadabilityUndo
-  if not undo then
-    return false
+  for _, change in ipairs(self.db.profile.pui.combatReadabilityUndo or {}) do
+    if GetCombatReadabilityTarget(change) then return true end
   end
-
-  if undo.profile ~= self.db.profile then
-    self.__puiCombatReadabilityUndo = nil
-    return false
-  end
-
-  for module, profile in pairs(undo.moduleProfiles) do
-    if module.db.profile ~= profile then
-      self.__puiCombatReadabilityUndo = nil
-      return false
-    end
-  end
-
-  return #undo.changes > 0
+  return false
 end
 
 function Addon:UndoCombatReadabilityPreset()
@@ -176,16 +204,18 @@ function Addon:UndoCombatReadabilityPreset()
     return false
   end
 
-  local changes = self.__puiCombatReadabilityUndo.changes
-  self.__puiCombatReadabilityUndo = nil
+  local pui = self.db.profile.pui
+  local changes = pui.combatReadabilityUndo
+  pui.combatReadabilityUndo = nil
 
   local affected = {}
 
   for i = #changes, 1, -1 do
     local change = changes[i]
 
-    if rawget(change.target, change.key) == change.applied then
-      change.target[change.key] = change.previous
+    local target = GetCombatReadabilityTarget(change)
+    if target then
+      target[change.key] = change.previous
       affected[change.owner] = true
     end
   end
@@ -258,10 +288,8 @@ function Addon:ApplyCombatReadabilityPreset()
     return false
   end
 
-  self.__puiCombatReadabilityUndo = nil
   CombatReadabilityChanges = {}
 
-  local moduleProfiles = CaptureCombatReadabilityProfiles()
   local UF = ns.Modules.UnitFrames
   if UF then
     local ufDB = UF.db.profile
@@ -467,11 +495,7 @@ function Addon:ApplyCombatReadabilityPreset()
   CombatReadabilityChanges = nil
 
   if #changes > 0 then
-    self.__puiCombatReadabilityUndo = {
-      profile = self.db.profile,
-      moduleProfiles = moduleProfiles,
-      changes = changes,
-    }
+    SaveCombatReadabilityUndo(changes)
 
     SetStatus("Combat readability applied. Undo is available in Accessibility.")
   else

@@ -9,6 +9,10 @@ local AceConfigDialog = LibStub("AceConfigDialog-3.0")
 local TYPE = "PUI_Slider"
 local VERSION = 8
 local WHITE8 = "Interface\\Buttons\\WHITE8x8"
+local STACKED_GAP = 8
+local HOLD_DELAY = 0.4
+local HOLD_INTERVAL = 0.06
+local HOLD_FAST_AFTER = 15
 
 local math_floor = math.floor
 local math_max = math.max
@@ -27,19 +31,27 @@ end
 FormatValue = PUI_OptionsProfiler:Def("FormatValue", FormatValue)
 
 
+-- Stacked sliders put the buttons and the number box on a second line.
+local function GetRowHeight(self, geom)
+  return geom.rowHeight + (self.stacked and geom.controlHeight + STACKED_GAP or 0)
+end
+GetRowHeight = PUI_OptionsProfiler:Def("GetRowHeight", GetRowHeight)
+
+
 local function RefreshValidationMessage(self)
   local geom = Theme.GetWidgetRowGeometry(self)
+  local rowHeight = GetRowHeight(self, geom)
   local message = self.inputErrorText
   Theme.ApplyFont(message, "body")
   local colors = Theme.GetColors()
   local color = self.disabled and colors.disabledText or colors.text
   message:SetTextColor(color[1], color[2], color[3], color[4])
   message:ClearAllPoints()
-  Pixel.Point(message, "TOPLEFT", self.frame, "TOPLEFT", geom.controlLeft, -geom.rowHeight)
-  Pixel.Point(message, "TOPRIGHT", self.frame, "TOPRIGHT", -geom.controlRight, -geom.rowHeight)
+  Pixel.Point(message, "TOPLEFT", self.frame, "TOPLEFT", geom.controlLeft, -rowHeight)
+  Pixel.Point(message, "TOPRIGHT", self.frame, "TOPRIGHT", -geom.controlRight, -rowHeight)
   message:SetText(self.inputError or "")
   message:SetShown(self.inputError ~= nil)
-  local height = geom.rowHeight + (self.inputError and message:GetStringHeight() + 4 or 0)
+  local height = rowHeight + (self.inputError and message:GetStringHeight() + 4 or 0)
   if self.frame.height ~= height then
     self:SetHeight(height)
     if self.parent then self.parent:DoLayout() end
@@ -164,6 +176,19 @@ local function LayoutWidget(self, width)
   local geom = Theme.GetWidgetRowGeometry(self)
   local frameWidth = tonumber(width) or self.frame:GetWidth() or 200
   local valueWidth, valueGap, buttonWidth = GetValueGeometry(frameWidth, geom)
+  local trackRight = geom.controlRight + valueWidth + buttonWidth * 2 + valueGap * 3
+  local valueTop = geom.controlTop
+  if self.stacked then
+    local availableWidth = math_max(4, frameWidth - geom.controlLeft - geom.controlRight)
+    valueGap = geom.valueGap
+    buttonWidth = math_max(1, math_min(
+      math_max(geom.controlHeight, Theme.GetOptionsPointerTargetSize(0)),
+      math_floor((availableWidth - valueGap * 2) / 3)
+    ))
+    valueWidth = math_max(1, availableWidth - buttonWidth * 2 - valueGap * 2)
+    trackRight = geom.controlRight
+    valueTop = geom.controlTop + geom.controlHeight + STACKED_GAP
+  end
 
   self.label:ClearAllPoints()
   Pixel.Point(self.label, "TOPLEFT", self.frame, "TOPLEFT", geom.labelLeft, -geom.labelTop)
@@ -177,14 +202,14 @@ local function LayoutWidget(self, width)
       "TOPRIGHT",
       self.frame,
       "TOPRIGHT",
-      -(geom.controlRight + valueWidth + buttonWidth * 2 + valueGap * 3),
+      -trackRight,
       -geom.controlTop
     )
     Pixel.Height(self.slider, geom.controlHeight)
   end
 
   self.plusButton:ClearAllPoints()
-  Pixel.Point(self.plusButton, "TOPRIGHT", self.frame, "TOPRIGHT", -geom.controlRight, -geom.controlTop)
+  Pixel.Point(self.plusButton, "TOPRIGHT", self.frame, "TOPRIGHT", -geom.controlRight, -valueTop)
   Pixel.Size(self.plusButton, buttonWidth, geom.controlHeight)
   self.editbox:ClearAllPoints()
   Pixel.Point(self.editbox, "TOPRIGHT", self.plusButton, "TOPLEFT", -valueGap, 0)
@@ -365,9 +390,54 @@ SliderOnMouseWheel = PUI_OptionsProfiler:Def("SliderOnMouseWheel", SliderOnMouse
 
 
 local function StepButtonOnClick(button)
+  -- The repeat already changed the value. A keyboard press comes without one.
+  if button.__puiHeld then
+    button.__puiHeld = nil
+    return
+  end
   AdjustValue(button.obj, button.direction)
 end
 StepButtonOnClick = PUI_OptionsProfiler:Def("StepButtonOnClick", StepButtonOnClick)
+
+
+local function StopStepHold(button, commit)
+  if not button.__puiHoldTimer then return end
+  button.__puiHoldTimer:Cancel()
+  button.__puiHoldTimer = nil
+  if commit and button.__puiHeld and button.obj.value ~= button.__puiHoldValue then
+    FireSliderCommit(button.obj)
+  end
+end
+StopStepHold = PUI_OptionsProfiler:Def("StopStepHold", StopStepHold)
+
+
+local function RepeatStep(button)
+  local self = button.obj
+  button.__puiHeld = button.__puiHeld + 1
+  local step = GetAdjustmentStep(self)
+  -- Long ranges speed up, so holding the button crosses them in a few seconds.
+  if button.__puiHeld > HOLD_FAST_AFTER then
+    step = step * math_max(1, math_floor((self.max - self.min) / step / 100))
+  end
+  local value = math_max(self.min, math_min(self.max, self.value + button.direction * step))
+  if value ~= self.value then self.slider:SetValue(value) end
+  if value == self.min or value == self.max then StopStepHold(button, true) end
+end
+RepeatStep = PUI_OptionsProfiler:Def("RepeatStep", RepeatStep)
+
+
+local function StartStepHold(button)
+  button.__puiHeld = nil
+  button.__puiHoldTimer = C_Timer.NewTimer(HOLD_DELAY, PUI_OptionsProfiler:DefCallback("StartStepHold > C_Timer.NewTimer", function()
+    AceGUI:ClearFocus()
+    button.__puiHeld = 0
+    button.__puiHoldValue = button.obj.value
+    button.__puiHoldTimer = C_Timer.NewTicker(HOLD_INTERVAL, PUI_OptionsProfiler:DefCallback("StartStepHold > C_Timer.NewTicker", function()
+      RepeatStep(button)
+    end))
+  end))
+end
+StartStepHold = PUI_OptionsProfiler:Def("StartStepHold", StartStepHold)
 
 
 local function StepButtonOnEnter(button)
@@ -379,6 +449,8 @@ StepButtonOnEnter = PUI_OptionsProfiler:Def("StepButtonOnEnter", StepButtonOnEnt
 
 
 local function StepButtonOnLeave(button)
+  StopStepHold(button, true)
+  button.__puiHeld = nil
   button.__puiHovered = nil
   button.__puiPressed = nil
   RefreshStepButtonVisualState(button)
@@ -389,9 +461,10 @@ StepButtonOnLeave = PUI_OptionsProfiler:Def("StepButtonOnLeave", StepButtonOnLea
 
 
 local function StepButtonOnMouseDown(button, mouseButton)
-  if mouseButton ~= "LeftButton" then return end
+  if mouseButton ~= "LeftButton" or not button:IsEnabled() then return end
   button.__puiPressed = true
   RefreshStepButtonVisualState(button)
+  StartStepHold(button)
 end
 StepButtonOnMouseDown = PUI_OptionsProfiler:Def("StepButtonOnMouseDown", StepButtonOnMouseDown)
 
@@ -400,6 +473,7 @@ local function StepButtonOnMouseUp(button, mouseButton)
   if mouseButton ~= "LeftButton" then return end
   button.__puiPressed = nil
   RefreshStepButtonVisualState(button)
+  StopStepHold(button, true)
 end
 StepButtonOnMouseUp = PUI_OptionsProfiler:Def("StepButtonOnMouseUp", StepButtonOnMouseUp)
 
@@ -413,6 +487,7 @@ local function SliderOnHide(frame)
   self.editbox:ClearFocus()
   self.editbox.__puiHovered = nil
   for _, button in ipairs({ self.minusButton, self.plusButton }) do
+    StopStepHold(button)
     button.__puiHovered = nil
     button.__puiPressed = nil
   end
@@ -509,6 +584,7 @@ local methods = {
     self:SetValue(0)
     self.slider:EnableMouseWheel(false)
     self.inputError = nil
+    self.stacked = nil
     self.slider.__puiHovered = nil
     LayoutWidget(self, self.frame:GetWidth())
     RefreshVisualState(self)
@@ -531,6 +607,17 @@ local methods = {
 
   OnWidthSet = PUI_OptionsProfiler:Def("OnWidthSet", function(self, width)
     LayoutWidget(self, width)
+  end),
+
+  GetRowHeight = PUI_OptionsProfiler:Def("GetRowHeight", function(self)
+    return GetRowHeight(self, Theme.GetWidgetRowGeometry(self))
+  end),
+
+  -- Called before the page lays out its rows, so the row already has its height then.
+  SetStacked = PUI_OptionsProfiler:Def("SetStacked", function(self, stacked)
+    self.stacked = stacked == true
+    local height = self:GetRowHeight()
+    if not self.inputError and self.frame.height ~= height then self:SetHeight(height) end
   end),
 
   SetCommitOnRelease = PUI_OptionsProfiler:Def("SetCommitOnRelease", function(self, enabled)

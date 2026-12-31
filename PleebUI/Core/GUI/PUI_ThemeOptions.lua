@@ -208,6 +208,17 @@ local function PresetTextContrast(preview)
 end
 PresetTextContrast = PUI_OptionsProfiler:Def("PresetTextContrast", PresetTextContrast)
 
+local function OfferReload(text)
+  Addon:PUI_ConfirmAction({
+    title = "Reload required",
+    text = text .. "\n\nReload the UI now?",
+    yesText = "Reload",
+    noText = "Later",
+    reloadUI = true,
+  })
+end
+OfferReload = PUI_OptionsProfiler:Def("OfferReload", OfferReload)
+
 local function AccessibilityOptionsProvider()
   local provider = {}
 
@@ -278,8 +289,7 @@ local function AccessibilityOptionsProvider()
                 .. "- Larger cooldown, charge, and stack text\n"
                 .. "- Thicker text outlines\n\n"
                 .. "Undo restores the preset's changes unless you have edited "
-                .. "those values afterward. It remains available until you "
-                .. "switch profiles or reload.",
+                .. "those values afterward. It stays available after a reload.",
               order = 1,
               width = "full",
             },
@@ -385,6 +395,20 @@ local function AccessibilityOptionsProvider()
           order = 7,
           func = PUI_OptionsProfiler:DefCallback("AccessibilityOptionsProvider > provider.GetOptions > func #5", function()
             Theme.ApplyColorPreset(selectedAccessibilityPreset)
+            ns.OptionsLifecycle.RefreshModel({ "Accessibility" })
+          end),
+        },
+        undo = {
+          type = "execute",
+          name = "Undo color preset",
+          desc = "Brings back the colors you had before the preset. Colors you changed afterward stay.",
+          order = 7.5,
+          disabled = PUI_OptionsProfiler:DefCallback("AccessibilityOptionsProvider > provider.GetOptions > disabled #3", function()
+            return not Theme.CanUndoColorPreset()
+          end),
+          func = PUI_OptionsProfiler:DefCallback("AccessibilityOptionsProvider > provider.GetOptions > func #6", function()
+            Theme.UndoColorPreset()
+            ns.OptionsLifecycle.RefreshModel({ "Accessibility" })
           end),
         },
         guidance = {
@@ -393,6 +417,16 @@ local function AccessibilityOptionsProvider()
           order = 8,
           width = "full",
         },
+        colorblindDispelColors = CustomRows:Toggle("colorblindDispelColors", {
+          name = "Colorblind-friendly dispel colors",
+          order = 9,
+          desc = "Use magic, curse, disease, poison, and bleed colors that are easier to tell apart on unit frames and your own debuffs. Works with any color preset. Changes after a reload.",
+          read = function() return Addon:GetOptionsDB().colorblindDispelColors == true end,
+          write = function(_, enabled)
+            Addon:GetOptionsDB().colorblindDispelColors = enabled == true
+            OfferReload("Dispel colors change after a reload.")
+          end,
+        }),
       },
     }
 
@@ -420,6 +454,17 @@ local function AccessibilityOptionsProvider()
       desc = "Fade in the options window, pages, and dropdowns, and soften navigation highlights.",
       read = ns.OptionsMotion.IsEnabled,
       write = function(_, enabled) ns.OptionsMotion.SetEnabled(enabled) end,
+    })
+
+    controls.calmGlows = CustomRows:Toggle("calmGlows", {
+      name = "Calmer glows",
+      order = 7,
+      desc = "Show PleebUI's glows without pulsing or movement. They still appear at the same moments. Changes after a reload.",
+      read = function() return Addon:GetOptionsDB().calmGlows == true end,
+      write = function(_, enabled)
+        Addon:GetOptionsDB().calmGlows = enabled == true
+        OfferReload("Glows change after a reload.")
+      end,
     })
 
     return options

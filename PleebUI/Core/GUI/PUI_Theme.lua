@@ -981,13 +981,13 @@ Theme.ColorPresets = {
   },
   highContrastYellow = {
     label = "High Contrast - Yellow",
-    description = "Yellow on black",
+    description = "Yellow on black with white borders",
     colors = {
       backgroundColor = { 0.000000, 0.000000, 0.000000, 1.00 },
       controlBgColor = { 0.000000, 0.000000, 0.000000, 1.00 },
       accentColor = { 1.000000, 1.000000, 0.000000, 1.00 },
-      borderColor = { 1.000000, 1.000000, 0.000000, 1.00 },
-      controlBorderColor = { 1.000000, 1.000000, 0.000000, 1.00 },
+      borderColor = { 1.000000, 1.000000, 1.000000, 1.00 },
+      controlBorderColor = { 1.000000, 1.000000, 1.000000, 1.00 },
       textColor = { 1.000000, 1.000000, 0.000000, 1.00 },
     },
   },
@@ -1028,6 +1028,33 @@ Theme.ColorPresets = {
     },
   },
 }
+
+-- Chosen to stay apart with every common kind of color blindness.
+local COLORBLIND_DISPEL_COLORS = {
+  Magic = CreateColor(0.40, 0.75, 1.00),
+  Curse = CreateColor(0.25, 0.20, 0.90),
+  Disease = CreateColor(1.00, 1.00, 0.60),
+  Poison = CreateColor(0.00, 0.45, 0.30),
+  Bleed = CreateColor(1.00, 0.50, 0.00),
+}
+
+local usesColorblindDispelColors
+
+-- Returns nil while Blizzard's own colors are used. Aura buttons keep the colors they were built with,
+-- so the choice stays the same until a reload.
+function Theme.GetDispelColorMap()
+  if usesColorblindDispelColors == nil then
+    usesColorblindDispelColors = Addon:GetOptionsDB().colorblindDispelColors == true
+  end
+  return usesColorblindDispelColors and COLORBLIND_DISPEL_COLORS or nil
+end
+Theme.GetDispelColorMap = PUI_OptionsProfiler:Def("Theme.GetDispelColorMap", Theme.GetDispelColorMap)
+
+function Theme.GetDispelColor(dispelType)
+  local colors = Theme.GetDispelColorMap()
+  return colors and colors[dispelType] or AuraUtil.GetAuraBorderColor(dispelType)
+end
+Theme.GetDispelColor = PUI_OptionsProfiler:Def("Theme.GetDispelColor", Theme.GetDispelColor)
 
 Theme.ColorPresetOrder = {
   "default",
@@ -1079,12 +1106,61 @@ function Theme.GetColorPresetPreviewColors(key)
 end
 Theme.GetColorPresetPreviewColors = PUI_OptionsProfiler:Def("Theme.GetColorPresetPreviewColors", Theme.GetColorPresetPreviewColors)
 
-function Theme.ApplyColorPreset(key)
-  local skinDB = Addon:GetOptionsDB().skin
+local function IsSameColor(first, second)
+  if not first or not second then return first == second end
+  return first[1] == second[1] and first[2] == second[2] and first[3] == second[3]
+    and (first[4] or 1) == (second[4] or 1)
+end
+IsSameColor = PUI_OptionsProfiler:Def("IsSameColor", IsSameColor)
 
+-- A color changed by hand after the preset stays as it is.
+local function CanRestorePresetColor(undo, dbKey)
+  local color = Addon:GetOptionsDB().skin[dbKey]
+  return IsSameColor(color, undo.applied[dbKey]) and not IsSameColor(color, undo.previous[dbKey])
+end
+CanRestorePresetColor = PUI_OptionsProfiler:Def("CanRestorePresetColor", CanRestorePresetColor)
+
+function Theme.CanUndoColorPreset()
+  local undo = Addon:GetOptionsDB().colorPresetUndo
+  if not undo then return false end
   for i = 1, #COLOR_PRESET_DB_KEYS do
-    skinDB[COLOR_PRESET_DB_KEYS[i]] = nil
+    if CanRestorePresetColor(undo, COLOR_PRESET_DB_KEYS[i]) then return true end
   end
+  return false
+end
+Theme.CanUndoColorPreset = PUI_OptionsProfiler:Def("Theme.CanUndoColorPreset", Theme.CanUndoColorPreset)
+
+function Theme.UndoColorPreset()
+  local options = Addon:GetOptionsDB()
+  local undo = options.colorPresetUndo
+  for i = 1, #COLOR_PRESET_DB_KEYS do
+    local dbKey = COLOR_PRESET_DB_KEYS[i]
+    if CanRestorePresetColor(undo, dbKey) then options.skin[dbKey] = undo.previous[dbKey] end
+  end
+  options.colorPresetUndo = nil
+
+  Theme.InvalidateColors()
+  RefreshThemeColors()
+end
+Theme.UndoColorPreset = PUI_OptionsProfiler:Def("Theme.UndoColorPreset", Theme.UndoColorPreset)
+
+function Theme.ApplyColorPreset(key)
+  local options = Addon:GetOptionsDB()
+  local skinDB = options.skin
+  local lastUndo = options.colorPresetUndo
+  local presetColors = Theme.ColorPresets[key].colors or {}
+  local undo = { previous = {}, applied = {} }
+
+  -- Trying several presets in a row still goes back to the player's own colors.
+  for i = 1, #COLOR_PRESET_DB_KEYS do
+    local dbKey = COLOR_PRESET_DB_KEYS[i]
+    local color = skinDB[dbKey]
+    if lastUndo and CanRestorePresetColor(lastUndo, dbKey) then color = lastUndo.previous[dbKey] end
+    undo.previous[dbKey] = color
+    undo.applied[dbKey] = presetColors[dbKey] and CopyColor(presetColors[dbKey])
+    skinDB[dbKey] = nil
+  end
+  options.colorPresetUndo = undo
 
   for dbKey, color in pairs(Theme.ColorPresets[key].colors or {}) do
     skinDB[dbKey] = CopyColor(color)

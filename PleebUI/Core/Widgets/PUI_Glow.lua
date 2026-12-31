@@ -67,6 +67,8 @@ Glow.REFRESH_COLOR = { 1, 0.3, 0.2, 1 }
 Glow.PROC_COLOR = { 0.95, 0.95, 0.32, 1 }
 
 local ART_STYLES = { PROC = true, ANTS = true }
+-- These have no still look of their own, so calm glows show the outline of a pulse instead.
+local STYLES_CALMED_AS_PULSE = { PROC = true, ANTS = true, SHINE = true }
 local STYLES_SAVED_AS_PIXEL = { PULSE = true, SHINE = true, ANTS = true }
 
 local DESIGN_RANGES = {
@@ -87,6 +89,16 @@ local function GetDesignNumber(design, key)
   local range = DESIGN_RANGES[key]
   local value = design and tonumber(design[key]) or range[1]
   return math_max(range[2], math_min(range[3], value))
+end
+
+local isCalm
+
+-- Stays the same until a reload, so running glows never mix both looks.
+function Glow.IsCalm()
+  if isCalm == nil then
+    isCalm = ns.Addon:GetOptionsDB().calmGlows == true
+  end
+  return isCalm
 end
 
 function Glow.GetStyleValues(includeNone)
@@ -752,6 +764,13 @@ function Glow.Configure(glow, width, height, style, color, design, thickness)
   height = math_max(1, tonumber(height) or 1)
   design = type(design) == "table" and design or nil
   style = Glow.ResolveStyle(style, design)
+  local calm = Glow.IsCalm()
+  if calm and STYLES_CALMED_AS_PULSE[style] then
+    if Glow.UsesBlizzardColor(style, design) then
+      color = { Glow.PROC_COLOR[1], Glow.PROC_COLOR[2], Glow.PROC_COLOR[3], color[4] }
+    end
+    style = "PULSE"
+  end
   glow.style = style
 
   for name, parts in pairs(glow.styles) do
@@ -780,6 +799,9 @@ function Glow.Configure(glow, width, height, style, color, design, thickness)
   thickness = tonumber(thickness) or GetDesignNumber(design, "thickness")
   thickness = math_max(range[2], math_min(range[3], thickness))
   local auraGroups, loopGroups = builder.configure(parts, width, height, design, thickness)
+  if calm then
+    auraGroups, loopGroups = nil, nil
+  end
   if glow.auraButton then
     SetAuraGroups(glow, auraGroups)
   end

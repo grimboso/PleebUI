@@ -113,6 +113,7 @@ local function ApplyAuraButtonBorder(display, button)
         showWhenHarmful = true,
         showWhenHelpful = false,
         showWithoutDispelType = true,
+        customDispelColorMap = Theme.GetDispelColorMap(),
       })
     end
   end

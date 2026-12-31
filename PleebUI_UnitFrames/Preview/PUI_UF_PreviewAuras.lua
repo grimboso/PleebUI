@@ -385,7 +385,7 @@ local function GetPreviewAuraState(display, displayIndex, iconIndex, sample)
   return {
     duration = sample.duration or duration,
     applications = sample.applications or applications,
-    dispelColor = sample.dispelColor,
+    dispelColor = sample.dispelType and Theme.GetDispelColor(sample.dispelType),
     elapsedFraction = 0.18 + ((seed % 5) * 0.12),
     isRefreshable = iconIndex == 1,
   }

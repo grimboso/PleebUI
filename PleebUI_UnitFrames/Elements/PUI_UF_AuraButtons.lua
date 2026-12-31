@@ -645,7 +645,7 @@ local function BuildIconButton(element, options, button, appearance)
         showWhenHarmful = true,
         showWhenHelpful = false,
         showWithoutDispelType = false,
-        customDispelColorMap = element.__owner.colors.dispel,
+        customDispelColorMap = Theme.GetDispelColorMap() or element.__owner.colors.dispel,
       })
     end
   end

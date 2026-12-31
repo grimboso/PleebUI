@@ -15,7 +15,6 @@ local AuraFilters = ns.UFAuraFilters
 local Glow = ns.Glow
 local Inspector = ns.UFTestInspector
 
-local AuraUtil = _G.AuraUtil
 local CreateFrame = _G.CreateFrame
 local InCombatLockdown = _G.InCombatLockdown
 local RAID_CLASS_COLORS = _G.RAID_CLASS_COLORS
@@ -595,7 +594,7 @@ local function ApplyTestDispelHighlight(frame, sample, visuals)
     return
   end
 
-  local color = AuraUtil.GetAuraBorderColor(dispelType)
+  local color = Theme.GetDispelColor(dispelType)
 
   if cfg.hideHealth ~= true and (mode == "FILL" or mode == "BOTH") then
     local healthTexture = frame.Health:GetStatusBarTexture()

@@ -621,6 +621,11 @@ function OptionsUI.ApplyColumnWidths(container)
         _PUI_UpdateColumnFit(ns.Theme.GetFittingOptionsColumns(availableWidth))
       end
     end
+    if child.SetStacked and availableWidth > 0 then
+      local rowWidth = child.width == "relative" and availableWidth * child.relWidth
+        or child.width == "fill" and availableWidth
+      child:SetStacked(rowWidth and rowWidth < ns.Theme.GetOptionsRowMinimumWidth())
+    end
   end
 end
 OptionsUI.ApplyColumnWidths = PUI_OptionsProfiler:Def("OptionsUI.ApplyColumnWidths", OptionsUI.ApplyColumnWidths)
