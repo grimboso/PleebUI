@@ -22,7 +22,7 @@ local UnpackColor = ns.Util.UnpackColor
 
 local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8x8"
 local DEFAULT_BAR_COLOR = { 0.28, 0.67, 0.95, 1 }
-local INTERPOLATION = Enum.StatusBarInterpolation.None
+local INTERPOLATION = Enum.StatusBarInterpolation.Immediate
 local REMAINING_TIME = Enum.StatusBarTimerDirection.RemainingTime
 local BAR_GAP = 6
 

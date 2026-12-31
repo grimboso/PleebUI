@@ -502,7 +502,7 @@ function _customBarsAuraDriver:ApplyCombinedStyle(sub, f, cfg)
 
     AuraWidget.ConfigureDurationBar(
       sub,
-      Enum.StatusBarInterpolation.None,
+      Enum.StatusBarInterpolation.Immediate,
       timerDirection
     )
 
@@ -777,7 +777,7 @@ function _customBarsAuraDriver:ApplyGroundStyle(f, cfg, duration)
   bar:GetStatusBarTexture():SetDesaturated(desaturated)
   parts.button:SetAlpha(appearanceEnabled and cfg.activeAlpha / 100 or 1)
   if parts.groundDuration then
-    bar:SetTimerDuration(parts.groundDuration, Enum.StatusBarInterpolation.None, parts.durationDirection)
+    bar:SetTimerDuration(parts.groundDuration, Enum.StatusBarInterpolation.Immediate, parts.durationDirection)
     parts.durationBinding:SetDuration(parts.groundDuration)
     if textEnabled then parts.durationBinding:Enable() else parts.durationBinding:Disable() end
   end

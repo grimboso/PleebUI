@@ -20,7 +20,7 @@ local CustomIcons = ns.PCMCustomIcons
 local Round = ns.Pixel.Round
 local Clamp = ns.Util.Clamp
 
-local INTERPOLATION = Enum.StatusBarInterpolation.None
+local INTERPOLATION = Enum.StatusBarInterpolation.Immediate
 local ELAPSED_TIME = Enum.StatusBarTimerDirection.ElapsedTime
 local REMAINING_TIME = Enum.StatusBarTimerDirection.RemainingTime
 
