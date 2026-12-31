@@ -373,6 +373,7 @@ local function ProfilesProvider(Addon)
         current = { type = "group", name = "Current profile", order = 1, args = current },
         specializations = { type = "group", name = "Specializations", order = 2, args = specializations },
         maintenance = { type = "group", name = "Copy, reset, and delete", order = 3, args = maintenance },
+        modules = ns.ModuleSettings.GetOptions(),
       }
       provider.__puiProfileOptions = options
     end

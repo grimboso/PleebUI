@@ -22,6 +22,7 @@
   <Script file="Shared\PUI_JobQueue.lua"/>
   <Script file="PUI_CooldownLayouts.lua"/>
   <Script file="PUI_Profiles.lua"/>
+  <Script file="PUI_ModuleSettings.lua"/>
   <Script file="PUI_ChildAddons.lua"/>
   <Script file="GUI\PUI_TabGroup.lua"/>
   <Script file="GUI\PUI_Groups.lua"/>
