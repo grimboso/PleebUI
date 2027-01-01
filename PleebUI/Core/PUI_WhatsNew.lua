@@ -445,7 +445,7 @@ local RELEASE_1_2 = {
 
 local CURRENT_RELEASE = {
   version = CURRENT_RELEASE_VERSION,
-  intro = "New glows, smoother bars, more aura options, and a reworked Resource Display and custom trackers. Try a few settings right here, or read the full list below.",
+  intro = "New glows, smoother bars, more aura options, easier settings, and a reworked Resource Display and custom trackers. Try a few settings right here, or read the full list below.",
   items = {
     {
       title = "Glows",
@@ -474,13 +474,23 @@ local CURRENT_RELEASE = {
     },
     {
       title = "Unit frame preview",
-      description = "The preview is centered, can be moved, has more room and shows auras on every frame.",
+      description = "The preview is centered, can be moved, has more room and shows auras on every frame. The raid preview also works at small interface scales.",
       location = "PleebUI > Unit Frames",
     },
     {
       title = "Custom trackers",
-      description = "Custom cooldown, charge, duration and stack bars were rebuilt. They have new icon, text and charge count options, rules for when to show or hide, automatic max stacks, and icons for missing buffs and debuffs.",
+      description = "Custom cooldown, charge, duration and stack bars were rebuilt. They have new icon, text and charge count options, rules for when to show or hide, automatic max stacks, and icons for missing buffs and debuffs. A new tracker can be created as soon as you pick a spell.",
       location = "PleebUI > Cooldown Manager > Custom trackers",
+    },
+    {
+      title = "Trinkets, potions and racials",
+      description = "Their cooldowns keep showing in combat where the game hides spell cooldowns. Trinket keybinds follow the trinket you have equipped.",
+      location = "PleebUI > Cooldown Manager",
+    },
+    {
+      title = "Copy or reset modules",
+      description = "Copy single modules from another profile, or reset them to their defaults, without touching the rest of your profile.",
+      location = "PleebUI > Profiles > Copy or reset modules",
     },
     {
       title = "Cooldown Manager in profiles",
@@ -489,7 +499,7 @@ local CURRENT_RELEASE = {
     },
     {
       title = "Resource Display",
-      description = "The resource bars were rebuilt, and power ticks can follow what your spells cost.",
+      description = "The resource bars were rebuilt, and power ticks can follow what your spells cost. Blizzard's own bars return when you turn the Resource Display off.",
       location = "PleebUI > Resource Display",
     },
     {
@@ -500,7 +510,7 @@ local CURRENT_RELEASE = {
     },
     {
       title = "Action bars",
-      description = "Dragging and clicking action buttons was rewritten, and you can drag spells from the talent window again. Vehicle bars and several cooldown display problems were fixed.",
+      description = "Dragging and clicking action buttons was rewritten, and you can drag spells from the talent window again. Vehicle bars and several cooldown display problems were fixed, and text settings now also reach the extra action and zone ability buttons.",
       location = "PleebUI > Action bars",
     },
     {
@@ -537,8 +547,33 @@ local CURRENT_RELEASE = {
     },
     {
       title = "Settings window",
-      description = "Settings were reorganized with clearer names, and the freezes while searching, scrolling or moving the window were fixed. Every popup that asks for a reload can now do it for you.",
+      description = "Settings were reorganized with clearer names, and the freezes while searching, scrolling or moving the window were fixed. Search also understands words like castbar, bres and HP. Every popup that asks for a reload can now do it for you.",
       location = "PleebUI options",
+    },
+    {
+      title = "Sliders and columns",
+      description = "Sliders stay wide enough to use in small windows, and you can hold - or + to keep changing a value. The Columns setting now works on every page.",
+      location = "PleebUI options",
+    },
+    {
+      title = "Accessibility",
+      description = "New options for calmer glows and dispel colors that are easier to tell apart. Color presets can be undone, and the yellow high contrast preset has clearer borders.",
+      location = "PleebUI > Accessibility",
+    },
+    {
+      title = "Fonts, outlines and borders",
+      description = "\"Use global outline\" is kept after a reload, \"None\" removes the outline, and the shadow outlines show their shadow. Cast bar borders change size right away. If your outline choice was lost before, pick it once more.",
+      location = "PleebUI > Unit Frames / Resource Display / Action bars / Chat / Cooldown Manager",
+    },
+    {
+      title = "Edit Mode",
+      description = "The grid stays on when you open Edit Mode again, and screen dimming comes back after you set it to 0.",
+      location = "Edit Mode (/pe)",
+    },
+    {
+      title = "Installer",
+      description = "The installer explains what each module does and skips the pages of modules you turn off. \"Save and exit\" now closes it for good. Use /pui install to open it again.",
+      location = "/pui install",
     },
   },
 }
@@ -623,6 +658,15 @@ local SETTING_CARDS = {
     controls = {
       { label = "Track weapon buffs per hand", path = { "CombatTools", "buffTab", "weaponWarnings", "enabled" } },
       { label = "Remind me on ready checks", path = { "CombatTools", "buffTab", "consumableReminder", "enabled" } },
+    },
+  },
+  {
+    title = "Want calmer glows or clearer dispel colors?",
+    description = "Calmer glows don't pulse or move. The dispel colors are easier to tell apart if you are colorblind. Both change after a reload.",
+    settingsPath = { "Accessibility", "controls" },
+    controls = {
+      { label = "Calmer glows", path = { "Accessibility", "controls", "calmGlows" } },
+      { label = "Colorblind-friendly dispel colors", path = { "Accessibility", "colors", "colorblindDispelColors" } },
     },
   },
   {

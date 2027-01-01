@@ -462,7 +462,7 @@ local function BuildPage(key)
     Text("Tip: Accessibility above has text size and contrast. Combat readability is optional.")
     Check("Combat readability (optional)", combatReadability, function(value) combatReadability = value; Rebuild() end, true)
     if combatReadability then
-      Text("Enlarge combat text and aura icons. Undo is available until profile change or reload.")
+      Text("Enlarge combat text and aura icons. You can undo it later, also after a reload.")
       Action("Apply combat readability", function() Addon:ApplyCombatReadabilityPreset(); Rebuild() end)
       Action("Undo combat readability", function() Addon:UndoCombatReadabilityPreset(); Rebuild() end, not Addon:CanUndoCombatReadabilityPreset())
     end
