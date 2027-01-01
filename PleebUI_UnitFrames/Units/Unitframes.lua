@@ -1969,7 +1969,7 @@ function UF.AfterStyleCallback(frame)
     end
   end
 
-  if frame.config.hideHealth == true then
+  if frame.config and frame.config.hideHealth == true then
     frame:DisableElement("Health")
   end
 

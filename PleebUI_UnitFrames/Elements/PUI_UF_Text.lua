@@ -461,7 +461,7 @@ local function ConfigureRaidLabelBox(fontString, row, healthBar, isRaid, isPrevi
     return
   end
 
-  local onePixel = PixelUtil.ConvertPixelsToUIForRegion(1, fontString)
+  local onePixel = PixelUtil.GetNearestPixelSize(1, fontString:GetEffectiveScale(), 1)
   local heightPixels = math_ceil(fontString:GetLineHeight() / onePixel - PIXEL_ROUNDING_TOLERANCE)
   if row == "MIDDLE" then
     -- Match the bar's height parity so a centred box has whole-pixel edges.
@@ -1193,7 +1193,7 @@ function Tags.RegisterOUFTags()
 end
 
 local function RefreshFrameTags(frame)
-  if frame.NameText.UpdateTag then
+  if frame.NameText and frame.NameText.UpdateTag then
     frame.NameText:UpdateTag()
   end
 end
