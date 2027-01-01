@@ -851,6 +851,12 @@ local function _RestoreOriginalBarLayout(self, key, bar)
   bar:Show()
 end
 
+-- Runs before the bars are moved for the first time, so they can go back when the display is turned off.
+function M:StoreBlizzardBars()
+  _StoreOriginalBarLayout(self, "health", self.blizz.health)
+  _StoreOriginalBarLayout(self, "primary", self.blizz.primary)
+end
+
 function M:RestoreBlizzardBars()
   if InCombatLockdown() then
     self._puiNativeRestorePending = true
@@ -1160,6 +1166,7 @@ end
   M.HookBlizzardSetupOnce = P:Def("HookBlizzardSetupOnce", M.HookBlizzardSetupOnce)
   _StoreOriginalBarLayout = P:Def("_StoreOriginalBarLayout", _StoreOriginalBarLayout)
   _RestoreOriginalBarLayout = P:Def("_RestoreOriginalBarLayout", _RestoreOriginalBarLayout)
+  M.StoreBlizzardBars = P:Def("StoreBlizzardBars", M.StoreBlizzardBars)
   M.RestoreBlizzardBars = P:Def("RestoreBlizzardBars", M.RestoreBlizzardBars)
   M.MountPrimaryBar = P:Def("MountPrimaryBar", M.MountPrimaryBar)
   M.MountHealthBar = P:Def("MountHealthBar", M.MountHealthBar)

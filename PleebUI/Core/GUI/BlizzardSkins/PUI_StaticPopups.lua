@@ -36,7 +36,6 @@ local function _PUI_SkinStaticPopupItemFrame(itemFrame)
 
   Theme.ApplyFont(count, "body", 11, "OUTLINE")
   count:SetTextColor(1, 1, 1, 1)
-  count:Show()
 
   Theme.ApplyFont(itemText, "body", 12)
   itemText:SetTextColor(colors.text[1], colors.text[2], colors.text[3], colors.text[4])
@@ -63,7 +62,6 @@ local function SkinStaticPopup(popup)
 
   alertIcon:SetAlpha(1)
   alertIcon:SetVertexColor(1, 1, 1, 1)
-  alertIcon:Show()
 
   _PUI_SkinStaticPopupItemFrame(popup:GetItemFrame())
 

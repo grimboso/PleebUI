@@ -199,7 +199,7 @@ local function LessonControls(path, node)
   elseif path[1] == "CooldownManager" then
     local definitions = {}
     local fields = path[2] == "consumables"
-      and { { "enabled", "Show items and racials" }, { "onlyOnUseTrinkets", "Only on-use trinkets" }, { "iconSize", "Icon size" }, { "showCountdown", "Show countdown" } }
+      and { { "enabled", "Show items and racials" }, { "onlyOnUseTrinkets", "Only on-use trinkets" }, { "iconSize", "Icon size" }, { "showCooldownText", "Show countdown" } }
       or { { "iconSize", "Icon size" }, { "iconSpacing", "Icon spacing" }, { "iconsPerRow", "Icons per row" },
         { "spacing", "Spacing" }, { "columns", "Icons per row" }, { "countCooldown", "Show cooldown countdown" },
         { "countDuration", "Show effect countdown" } }

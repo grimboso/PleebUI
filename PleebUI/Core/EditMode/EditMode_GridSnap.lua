@@ -102,6 +102,14 @@ local function BuildGrid(size)
   TrimGridLines(index)
 end
 
+function FrameUtil.RefreshGrid()
+  local shown = FrameUtil._showGrid and ns.Flags.IsEditing == true
+  if shown then
+    BuildGrid(FrameUtil._gridSize)
+  end
+  EnsureGridOverlay():SetShown(shown)
+end
+
 function FrameUtil.SetGridSize(size)
   size = tonumber(size)
   if not size or size <= 0 then
@@ -113,10 +121,7 @@ function FrameUtil.SetGridSize(size)
   local db = FrameUtil._GetEditModeDB()
   db.gridSize = FrameUtil._gridSize
 
-  if FrameUtil._showGrid and ns.Flags.IsEditing then
-    BuildGrid(FrameUtil._gridSize)
-    EnsureGridOverlay():Show()
-  end
+  FrameUtil.RefreshGrid()
 end
 
 function FrameUtil.ShowGrid(show)
@@ -125,14 +130,7 @@ function FrameUtil.ShowGrid(show)
   local db = FrameUtil._GetEditModeDB()
   db.showGrid = FrameUtil._showGrid
 
-  local f = EnsureGridOverlay()
-
-  if FrameUtil._showGrid and ns.Flags.IsEditing then
-    BuildGrid(FrameUtil._gridSize)
-    f:Show()
-  else
-    f:Hide()
-  end
+  FrameUtil.RefreshGrid()
 end
 
 function FrameUtil.SetSnapTolerance(px)

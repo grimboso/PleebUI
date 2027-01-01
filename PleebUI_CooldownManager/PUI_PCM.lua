@@ -99,8 +99,6 @@ local function _PCM_IsModuleEnabledFast()
   return PCMEnabled
 end
 
-ns.PCM_IsModuleEnabledFast = _PCM_IsModuleEnabledFast
-
 local function _PCM_HasSoundAlerts()
   local configuration = ns.PCMCatalog:GetNativeConfiguration()
   if not configuration then
@@ -689,7 +687,7 @@ _PCM_RunHardViewerTransition = function(owner, invalidateClassSpellCache)
     IconSettings:InvalidateCatalog()
   end
 
-  ns.PCMAbilityCatalog:Invalidate("hard-transition")
+  ns.PCMAbilityCatalog:Invalidate()
   ns.PCMAbilityCatalog:Refresh()
   ns.PCMAbilityRuntime:Flush()
   ns.PCMAuraRuntime:Flush()
@@ -741,7 +739,7 @@ local function _PCM_ReconcileRuntimeViewers(owner, catalogReady)
 
   local generation = ns.PCMAbilityCatalog:GetGeneration()
   if not catalogReady then
-    ns.PCMAbilityCatalog:Invalidate("transition-finalize")
+    ns.PCMAbilityCatalog:Invalidate()
     ns.PCMAbilityCatalog:Refresh()
   end
   if not ns.PCMAbilityCatalog:GetNativeConfiguration() then
@@ -868,7 +866,7 @@ local function _PCM_FlushTransition(token)
 
   if not fullTransition then
     IconSettings:InvalidateCatalog()
-    ns.PCMAbilityCatalog:Invalidate("spells-changed")
+    ns.PCMAbilityCatalog:Invalidate()
     local changed = ns.PCMAbilityCatalog:Refresh()
     if not ns.PCMAbilityCatalog:GetNativeConfiguration() then
       return
@@ -1341,7 +1339,7 @@ local function _RefreshViewerOwnershipAfterBlizzardEditMode(self)
     return
   end
 
-  if PCMHooks.InBlizzardEditMode() then
+  if Addon:IsBlizzardEditModeActive() then
     return
   end
 
@@ -1619,7 +1617,7 @@ local function _RunPCMStartupRefresh(self)
 end
 
 local function _PCM_RunViewerLayoutPass(owner)
-  ns.PCMAbilityCatalog:Invalidate("viewer-layout-pass")
+  ns.PCMAbilityCatalog:Invalidate()
   ns.PCMAbilityCatalog:Refresh()
   if ns.PCMAbilityCatalog:GetGeneration() == 0 then
     return false

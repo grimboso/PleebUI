@@ -604,9 +604,7 @@ local function _PCM_BuildUnifiedManagerArgs(activeKey, activePath)
       disabled = function() return InCombatLockdown() end,
       read = function() return Cooldowns:IsModuleEnabledByUser() end,
       write = function(_, enabled)
-        if Cooldowns:SetModuleEnabled(enabled) then
-          ns.PCMHooks.RefreshRuntimeState()
-        end
+        Cooldowns:SetModuleEnabled(enabled)
       end,
     })
     overviewArgs.addTracker = {

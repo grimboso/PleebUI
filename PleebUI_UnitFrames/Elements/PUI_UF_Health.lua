@@ -7,7 +7,6 @@ local P = select(1, ns.Pleebug:DropIn(UFHealPrediction, { name = "UnitFrames.Hea
 local _G = _G
 local CreateFrame = _G.CreateFrame
 local Enum = _G.Enum
--- local Round = ns.Pixel.Round
 local LSM = ns.LSM
 
 local STRIPES_TEXTURE = LSM:Fetch("statusbar", "PUI Stripes")
@@ -26,17 +25,6 @@ local function CreatePredictionBar(parent)
   bar:Hide()
   return bar
 end
-
--- Overflow strips for incoming heals and heal absorbs are off. They are anchored outside the clipped health bar,
--- so they need anchors inside it before the commented lines here and in DrawHealth are enabled again.
--- local function CreatePredictionTexture(parent, texturePath)
---   local texture = parent:CreateTexture(nil, "OVERLAY")
---   texture:SetTexture(texturePath)
---   texture:SetBlendMode("ADD")
---   texture:SetAlpha(0)
---   texture:Hide()
---   return texture
--- end
 
 function UFHealPrediction.ConfigurePredictionTexture(bar, texture)
   bar:SetStatusBarTexture(texture)
@@ -70,28 +58,10 @@ local function AnchorPredictionBar(bar, healthBar, relativeTexture, orientation,
   bar:SetPoint(point, relativeTexture, relativePoint, 0, 0)
 end
 
--- local function AnchorOverflowIndicator(indicator, healthBar, orientation, point, relativePoint)
---   indicator:ClearAllPoints()
---
---   if orientation == "VERTICAL" then
---     indicator:SetPoint("LEFT", healthBar, "LEFT", 0, 0)
---     indicator:SetPoint("RIGHT", healthBar, "RIGHT", 0, 0)
---     indicator:SetPoint(point, healthBar, relativePoint, 0, 0)
---     indicator:SetHeight(Round(8))
---   else
---     indicator:SetPoint("TOP", healthBar, "TOP", 0, 0)
---     indicator:SetPoint("BOTTOM", healthBar, "BOTTOM", 0, 0)
---     indicator:SetPoint(point, healthBar, relativePoint, 0, 0)
---     indicator:SetWidth(Round(8))
---   end
--- end
-
 local function HidePredictionWidgets(widgets)
   widgets.healingAll:Hide()
   widgets.damageAbsorb:Hide()
   widgets.healAbsorb:Hide()
-  -- widgets.overHealIndicator:Hide()
-  -- widgets.overHealAbsorbIndicator:Hide()
 end
 
 -- The shared setting turns a bar off everywhere. Each frame type can also turn it off for itself.
@@ -124,20 +94,16 @@ local function ApplyNativePredictionWidgets(frame)
     frame:DisableElement("Health")
   end
   healthBar.HealingAll = incomingHeals and widgets.healingAll or nil
-  -- healthBar.OverHealIndicator = incomingHeals and widgets.overHealIndicator or nil
   healthBar.DamageAbsorb = damageAbsorbs and widgets.damageAbsorb or nil
   healthBar.HealAbsorb = healAbsorbs and widgets.healAbsorb or nil
-  -- healthBar.OverHealAbsorbIndicator = healAbsorbs and widgets.overHealAbsorbIndicator or nil
   if not incomingHeals then
     widgets.healingAll:Hide()
-    -- widgets.overHealIndicator:Hide()
   end
   if not damageAbsorbs then
     widgets.damageAbsorb:Hide()
   end
   if not healAbsorbs then
     widgets.healAbsorb:Hide()
-    -- widgets.overHealAbsorbIndicator:Hide()
   end
   if rebind then
     frame:EnableElement("Health")
@@ -150,8 +116,6 @@ function UFHealPrediction.Construct(healthBar)
     healingAll = CreatePredictionBar(healthBar),
     damageAbsorb = CreatePredictionBar(healthBar),
     healAbsorb = CreatePredictionBar(healthBar),
-    -- overHealIndicator = CreatePredictionTexture(healthBar, [[Interface\RaidFrame\Shield-Overshield]]),
-    -- overHealAbsorbIndicator = CreatePredictionTexture(healthBar, [[Interface\RaidFrame\Absorb-Overabsorb]]),
   }
   healthBar.damageAbsorbClampMode = DAMAGE_ABSORB_CLAMP_MODE
   healthBar.healAbsorbClampMode = HEAL_ABSORB_CLAMP_MODE
@@ -197,7 +161,6 @@ function UFHealPrediction.Configure(frame, predictionTexture)
     ConfigurePredictionBar(widgets.healingAll, predictionTexture, baseLevel + 1, orientation, reverseFill, frameStrata)
     widgets.healingAll:SetStatusBarColor(incomingHealColor[1], incomingHealColor[2], incomingHealColor[3], incomingHealColor[4])
     AnchorPredictionBar(widgets.healingAll, healthBar, healthTexture, orientation, point, relativePoint)
-    -- AnchorOverflowIndicator(widgets.overHealIndicator, healthBar, orientation, point, relativePoint)
   end
   if damageAbsorbs then
     ConfigurePredictionBar(widgets.damageAbsorb, predictionTexture, baseLevel + 3, orientation, not reverseFill, frameStrata)
@@ -208,7 +171,6 @@ function UFHealPrediction.Configure(frame, predictionTexture)
     ConfigurePredictionBar(widgets.healAbsorb, predictionTexture, baseLevel + 4, orientation, not reverseFill, frameStrata)
     widgets.healAbsorb:SetStatusBarColor(healAbsorbColor[1], healAbsorbColor[2], healAbsorbColor[3], healAbsorbColor[4])
     AnchorPredictionBar(widgets.healAbsorb, healthBar, healthTexture, orientation, backfillPoint, backfillPoint)
-    -- AnchorOverflowIndicator(widgets.overHealAbsorbIndicator, healthBar, orientation, relativePoint, point)
   end
   if rebound then
     healthBar:ForceUpdate()
@@ -216,14 +178,12 @@ function UFHealPrediction.Configure(frame, predictionTexture)
 end
 
 CreatePredictionBar = P:Def("CreatePredictionBar", CreatePredictionBar)
--- CreatePredictionTexture = P:Def("CreatePredictionTexture", CreatePredictionTexture)
 UFHealPrediction.ConfigurePredictionTexture = P:Def(
   "UFHealPrediction.ConfigurePredictionTexture",
   UFHealPrediction.ConfigurePredictionTexture
 )
 ConfigurePredictionBar = P:Def("ConfigurePredictionBar", ConfigurePredictionBar)
 AnchorPredictionBar = P:Def("AnchorPredictionBar", AnchorPredictionBar)
--- AnchorOverflowIndicator = P:Def("AnchorOverflowIndicator", AnchorOverflowIndicator)
 HidePredictionWidgets = P:Def("HidePredictionWidgets", HidePredictionWidgets)
 UFHealPrediction.GetEnabledBars = P:Def("UFHealPrediction.GetEnabledBars", UFHealPrediction.GetEnabledBars)
 GetPredictionFlags = P:Def("GetPredictionFlags", GetPredictionFlags)
@@ -308,7 +268,6 @@ local function DrawHealth(frame, unit)
   local healingAll = healthBar.HealingAll
   if healingAll then
     healingAll:SetValue((values:GetIncomingHeals()))
-    -- healthBar.OverHealIndicator:SetAlphaFromBoolean(select(4, values:GetIncomingHeals()), 1, 0)
   end
 
   local damageAbsorb = healthBar.DamageAbsorb
@@ -319,7 +278,6 @@ local function DrawHealth(frame, unit)
   local healAbsorb = healthBar.HealAbsorb
   if healAbsorb then
     healAbsorb:SetValue((values:GetHealAbsorbs()))
-    -- healthBar.OverHealAbsorbIndicator:SetAlphaFromBoolean(select(2, values:GetHealAbsorbs()), 1, 0)
   end
 
   if healthBar.PostUpdate then

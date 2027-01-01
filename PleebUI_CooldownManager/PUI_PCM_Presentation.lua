@@ -195,7 +195,6 @@ local function CreateChargeParts(parent, context)
   countTextHolder:EnableMouse(false)
   parts.countText = countTextHolder:CreateFontString(nil, "OVERLAY")
   ApplyFont(parts.countText, nil, 14)
-  parts.countText:SetShadowOffset(1, -1)
 
   if ns.Client.IsRetail122 then
     parts.chargeTrackerBar:Hide()

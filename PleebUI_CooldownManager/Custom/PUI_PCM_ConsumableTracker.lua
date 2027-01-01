@@ -634,18 +634,10 @@ local function ResolveDefinition(definition, cfg)
   return itemID, nil, count, available, nil, BuildDurationSpellIDs(definition, itemID), false
 end
 
-local function GetCooldown(definition, itemID, spellID)
+local function GetItemCooldown(definition, itemID)
   local startTime, duration, enabled
   if definition.equipSlot then
     startTime, duration, enabled = GetInventoryItemCooldown("player", definition.equipSlot)
-  elseif spellID then
-    local info = C_Spell.GetSpellCooldown(spellID)
-    if IsSecret(info) or type(info) ~= "table" then
-      return nil, nil, nil
-    end
-    startTime = info.startTime
-    duration = info.duration
-    enabled = info.isEnabled
   elseif itemID then
     startTime, duration, enabled = C_Item.GetItemCooldown(itemID)
   end
@@ -1149,7 +1141,18 @@ local function SetIconCooldown(icon, definition, itemID, spellID)
     return
   end
 
-  local startTime, duration, enabled = GetCooldown(definition, itemID, spellID)
+  -- Spell cooldowns can be secret in combat. A duration object can still be shown then.
+  if spellID and not definition.equipSlot then
+    local spellDuration = C_Spell.GetSpellCooldownDuration(spellID)
+    if spellDuration then
+      icon.cooldown:SetCooldownFromDurationObject(spellDuration, true)
+    else
+      icon.cooldown:Clear()
+    end
+    return
+  end
+
+  local startTime, duration, enabled = GetItemCooldown(definition, itemID)
   if startTime and duration and duration > 0 and enabled ~= false and enabled ~= 0 then
     icon.cooldown:SetCooldown(startTime, duration)
   else

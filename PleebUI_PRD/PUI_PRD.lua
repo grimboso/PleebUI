@@ -1904,10 +1904,11 @@ function M:RefreshActive()
 
   self:SeedHidePrimaryBySpec()
   self:EnsureInitialized()
+  self:AcquireBlizzardFrames()
+  self:StoreBlizzardBars()
   self._puiRuntimeStarted = true
 
   self:ReassertBlizzardPRDRoot()
-  self:AcquireBlizzardFrames()
   self:RefreshPrimaryResourceMaximum()
   self:RefreshHealthTexture()
   self:RefreshPrimaryTexture()

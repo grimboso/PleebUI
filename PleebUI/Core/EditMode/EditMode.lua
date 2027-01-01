@@ -67,16 +67,14 @@ local function EnsureDimmer()
 end
 
 function FrameUtil._RefreshDimmerAlpha()
-  if overlayFrame and overlayFrame:IsShown() then
+  if overlayFrame and ns.Flags.IsEditing then
     if overlayFade:IsPlaying() then
       overlayFade:Stop()
     end
     local alpha = FrameUtil._disableDimming and 0 or (FrameUtil._dimAlpha or 0.7)
     overlayFrame._puiTargetAlpha = alpha
     overlayFrame:SetAlpha(alpha)
-    if alpha == 0 then
-      overlayFrame:Hide()
-    end
+    overlayFrame:SetShown(alpha > 0)
   end
 end
 
@@ -583,8 +581,8 @@ function FrameUtil.OnEditModeChanged(enable)
     FrameUtil._ClearSelection()
     ClearSmartSnapCandidate(nil)
     ClearFrameSnapFeedback()
-    FrameUtil.ShowGrid(false)
   end
+  FrameUtil.RefreshGrid()
 
   if enable then
     PlayDimmerFade(not FrameUtil._disableDimming)

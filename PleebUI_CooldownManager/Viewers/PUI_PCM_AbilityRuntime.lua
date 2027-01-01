@@ -5,7 +5,6 @@ ns.PCMAbilityRuntime = AbilityRuntime
 
 local AbilityCatalog = ns.PCMAbilityCatalog
 local PCMRuntime = ns.PCMRuntime
-local AbilityLayout = ns.PCMAbilityLayout
 local PCMPresentation = ns.PCMPresentation
 local IconSettings = ns.PCMIconSettings
 local PCMKeybinds = ns.PCMKeybinds
@@ -70,7 +69,6 @@ AbilityRuntime.DIRTY_ALL = DIRTY_ALL
 local enabled = false
 local readyNotified = false
 local presentationActive = false
-local groupLayoutEnabled = false
 local groupLayoutReady = false
 local activeByCooldownID = {}
 local retiredByCooldownID = {}
@@ -1070,10 +1068,6 @@ local function RefreshItemCooldown(record, itemID)
     return
   end
 
-  if C_Secrets.ShouldCooldownsBeSecret() == true then
-    return
-  end
-
   local startTime, duration = C_Item.GetItemCooldown(itemID)
   if IsSecret(startTime) or IsSecret(duration) then
     return
@@ -1087,10 +1081,6 @@ local function RefreshEquipmentCooldown(record)
   if not equipSlot then
     PCMPresentation.SetItemCooldown(record.parts, 0, 0)
     ApplyStateAppearance(record, "READY", false)
-    return
-  end
-
-  if C_Secrets.ShouldCooldownsBeSecret() == true then
     return
   end
 
@@ -1376,7 +1366,7 @@ local function RefreshRecordAppearance(record, appearanceMask)
 end
 
 local function RefreshRecordVisibility(record)
-  if groupLayoutEnabled and not presentationActive then
+  if not presentationActive then
     record.parts.frame:Hide()
     return
   end
@@ -1811,26 +1801,6 @@ local function FlushDirtyRecords()
   dirtyTail = 0
 end
 
-local function RegisterViewerLayout(viewer)
-  if groupLayoutEnabled then
-    return
-  end
-
-  AbilityLayout:RegisterOwnedViewer(viewer.key, viewer.frame, {
-    getOrderedRecords = function()
-      return viewer.orderedRuntimes
-    end,
-    getResolvedStyle = function()
-      return viewer.resolvedStyle
-    end,
-    layoutApplied = function(_, plan)
-      if viewer.parent and viewer.parent ~= UIParent then
-        viewer.parent:SetSize(plan.width, plan.height)
-      end
-    end,
-  })
-end
-
 function AbilityRuntime:InitializeViewer(viewerKey, parent)
   local viewer = GetViewer(viewerKey)
   if not viewer then
@@ -1849,8 +1819,6 @@ function AbilityRuntime:InitializeViewer(viewerKey, parent)
   frame:Hide()
 
   viewer.frame = frame
-  viewer.parent = parent
-  RegisterViewerLayout(viewer)
   return frame
 end
 
@@ -1867,23 +1835,6 @@ end
 function AbilityRuntime:GetOrderedRecords(viewerKey)
   local viewer = GetViewer(viewerKey)
   return viewer and viewer.orderedRuntimes or nil
-end
-
-function AbilityRuntime:SetGroupLayoutEnabled(active)
-  groupLayoutEnabled = active == true
-  groupLayoutReady = false
-
-  for _, viewer in pairs(viewers) do
-    AbilityLayout:UnregisterOwnedViewer(viewer.key)
-    viewer.layoutDirty = true
-    if not groupLayoutEnabled and viewer.frame then
-      RegisterViewerLayout(viewer)
-    end
-  end
-
-  if not groupLayoutEnabled then
-    ScheduleFlush()
-  end
 end
 
 function AbilityRuntime:SetGroupLayoutReady(ready)
@@ -1906,9 +1857,7 @@ function AbilityRuntime:SetPresentationActive(active)
       viewer.frame:SetShown(presentationActive)
     end
     for _, record in ipairs(viewer.orderedRuntimes) do
-      if groupLayoutEnabled then
-        record.parts.frame:SetShown(presentationActive)
-      end
+      record.parts.frame:SetShown(presentationActive)
       ConfigureAuraSlots(record)
     end
   end
@@ -1975,19 +1924,6 @@ function AbilityRuntime:ApplyEntrySettings(cooldownID)
     STATE_ALL,
     APPEARANCE_ALL
   )
-end
-
-function AbilityRuntime:RefreshLayout(viewerKey)
-  local viewer = GetViewer(viewerKey)
-  if not viewer then
-    return
-  end
-
-  if groupLayoutEnabled then
-    ns.PCMGroupManager:RequestLayout()
-  else
-    AbilityLayout:RequestLayout(viewerKey)
-  end
 end
 
 function AbilityRuntime:MarkBucketDirty(bucketName, dirtyMask)
@@ -2068,14 +2004,10 @@ function AbilityRuntime:Flush()
   for _, viewer in pairs(viewers) do
     if viewer.layoutDirty then
       viewer.layoutDirty = false
-      if groupLayoutEnabled then
-        groupLayoutDirty = true
-      else
-        AbilityLayout:RequestLayout(viewer.key)
-      end
+      groupLayoutDirty = true
     end
   end
-  if groupLayoutEnabled and groupLayoutDirty then
+  if groupLayoutDirty then
     ns.PCMGroupManager:RequestLayout(catalogChanged ~= nil)
   end
 
@@ -2100,7 +2032,6 @@ function AbilityRuntime:Enable()
 
   for _, viewer in pairs(viewers) do
     if viewer.frame then
-      RegisterViewerLayout(viewer)
       local entries, generation = AbilityCatalog:GetViewerEntries(viewer.key)
       viewer.pendingEntries = entries
       viewer.pendingGeneration = generation
@@ -2135,7 +2066,6 @@ function AbilityRuntime:Disable()
   end
 
   for _, viewer in pairs(viewers) do
-    AbilityLayout:UnregisterOwnedViewer(viewer.key)
     for _, record in ipairs(viewer.orderedRuntimes) do
       ReleaseRecord(record)
     end
@@ -2168,11 +2098,7 @@ function AbilityRuntime:IsReady()
     and viewers[ESSENTIAL_VIEWER].resolvedStyle ~= nil
     and viewers[UTILITY_VIEWER].resolvedStyle ~= nil
     and viewers[ESSENTIAL_VIEWER].generation == viewers[UTILITY_VIEWER].generation
-    and (
-      groupLayoutEnabled and groupLayoutReady
-      or AbilityLayout:GetLastPlan(ESSENTIAL_VIEWER) ~= nil
-        and AbilityLayout:GetLastPlan(UTILITY_VIEWER) ~= nil
-    )
+    and groupLayoutReady
 end
 
 eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4, arg5)
@@ -2273,14 +2199,12 @@ AbilityRuntime.InitializeViewer = P:Def("AbilityRuntime:InitializeViewer", Abili
 AbilityRuntime.GetViewerFrame = P:Def("AbilityRuntime:GetViewerFrame", AbilityRuntime.GetViewerFrame)
 AbilityRuntime.GetViewerStyle = P:Def("AbilityRuntime:GetViewerStyle", AbilityRuntime.GetViewerStyle)
 AbilityRuntime.GetOrderedRecords = P:Def("AbilityRuntime:GetOrderedRecords", AbilityRuntime.GetOrderedRecords)
-AbilityRuntime.SetGroupLayoutEnabled = P:Def("AbilityRuntime:SetGroupLayoutEnabled", AbilityRuntime.SetGroupLayoutEnabled)
 AbilityRuntime.SetGroupLayoutReady = P:Def("AbilityRuntime:SetGroupLayoutReady", AbilityRuntime.SetGroupLayoutReady)
 AbilityRuntime.SetPresentationActive = P:Def("AbilityRuntime:SetPresentationActive", AbilityRuntime.SetPresentationActive)
 AbilityRuntime.ReconcileCatalog = P:Def("AbilityRuntime:ReconcileCatalog", AbilityRuntime.ReconcileCatalog)
 AbilityRuntime.OnCatalogChanged = P:Def("AbilityRuntime:OnCatalogChanged", AbilityRuntime.OnCatalogChanged)
 AbilityRuntime.ApplyViewerStyle = P:Def("AbilityRuntime:ApplyViewerStyle", AbilityRuntime.ApplyViewerStyle)
 AbilityRuntime.ApplyEntrySettings = P:Def("AbilityRuntime:ApplyEntrySettings", AbilityRuntime.ApplyEntrySettings)
-AbilityRuntime.RefreshLayout = P:Def("AbilityRuntime:RefreshLayout", AbilityRuntime.RefreshLayout)
 AbilityRuntime.MarkBucketDirty = P:Def("AbilityRuntime:MarkBucketDirty", AbilityRuntime.MarkBucketDirty)
 AbilityRuntime.RequestSpellOverrideRefresh = P:Def("AbilityRuntime:RequestSpellOverrideRefresh", AbilityRuntime.RequestSpellOverrideRefresh)
 AbilityRuntime.RefreshKeybinds = P:Def("AbilityRuntime:RefreshKeybinds", AbilityRuntime.RefreshKeybinds)

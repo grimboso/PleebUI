@@ -159,12 +159,6 @@ function CastBar:CreatePlayerCastbarExtras(frame, holder, element, unit)
 
   holder.safeZoneBorder = CreateFrame("Frame", nil, element, "BackdropTemplate")
   holder.safeZoneBorder:SetFrameLevel(element:GetFrameLevel() + 5)
-  holder.__puiSafeZoneBorderBackdrop = {
-    edgeFile = "Interface\\Buttons\\WHITE8X8",
-    edgeSize = ns.Pixel.GetOnePixel(),
-  }
-  holder.safeZoneBorder:SetBackdrop(holder.__puiSafeZoneBorderBackdrop)
-  holder.safeZoneBorder:SetBackdropBorderColor(1, 0.15, 0.15, 0.90)
   holder.safeZoneBorder:SetAllPoints(holder.safeZone)
   holder.safeZoneBorder:Hide()
   frame.safeZoneBorder = holder.safeZoneBorder
@@ -216,11 +210,15 @@ end
 
 function CastBar:LayoutPlayerCastbar(bar, unit, cfg, statusHost)
   local edgeSize = ns.Pixel.GetOnePixel()
-  local backdrop = bar.__puiSafeZoneBorderBackdrop
 
-  if backdrop.edgeSize ~= edgeSize then
-    backdrop.edgeSize = edgeSize
-    bar.safeZoneBorder:SetBackdrop(backdrop)
+  -- SetBackdrop ignores a table it already has and resets the color.
+  if bar.__puiSafeZoneEdgeSize ~= edgeSize then
+    bar.__puiSafeZoneEdgeSize = edgeSize
+    bar.safeZoneBorder:SetBackdrop({
+      edgeFile = "Interface\\Buttons\\WHITE8X8",
+      edgeSize = edgeSize,
+    })
+    bar.safeZoneBorder:SetBackdropBorderColor(1, 0.15, 0.15, 0.90)
   end
 
   CastBar.ApplyBorder(bar.instantStatus, cfg)

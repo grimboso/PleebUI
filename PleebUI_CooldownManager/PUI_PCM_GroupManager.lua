@@ -1565,8 +1565,6 @@ function GroupManager:Enable()
   profileDB = DB.GetCooldownGroupsDB()
   enabled = true
   ready = false
-  AbilityRuntime:SetGroupLayoutEnabled(true)
-  AuraRuntime:SetGroupLayoutEnabled(true)
   PCMRuntime:SetSubscriberEnabled("GroupManager", true)
   self:RequestLayout(true)
 end
@@ -1594,8 +1592,6 @@ function GroupManager:Disable()
     FrameUtil:UnregisterMover("PCM_Group_" .. groupID)
     frame:Hide()
   end
-  AbilityRuntime:SetGroupLayoutEnabled(false)
-  AuraRuntime:SetGroupLayoutEnabled(false)
 end
 
 FrameUtil.RegisterEditModeParticipant("PCM.Groups", GroupManager, 45)

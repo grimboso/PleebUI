@@ -66,21 +66,19 @@ function ChatLinks:ApplyChatWindowStyle()
 end
 
 local function _ApplyBorderSize(frame, edgeSize)
-  -- Cache a stable "base" backdrop table once, then only mutate edgeSize.
-  -- This avoids flicker/white flash from swapping backdrop tables repeatedly.
-  frame.__puiBackdropBase = frame.__puiBackdropBase or frame:GetBackdrop()
-  local bd = frame.__puiBackdropBase
-  if not bd then
+  if frame.__puiBackdropEdgeSize == edgeSize then
     return
   end
 
-  if frame.__puiBackdropEdgeSize == edgeSize then
+  -- GetBackdrop returns a copy. SetBackdrop would ignore a table it already has.
+  local backdrop = frame:GetBackdrop()
+  if not backdrop then
     return
   end
   frame.__puiBackdropEdgeSize = edgeSize
 
-  bd.edgeSize = edgeSize
-  frame:SetBackdrop(bd)
+  backdrop.edgeSize = edgeSize
+  frame:SetBackdrop(backdrop)
 end
 
 local function _ApplyBackdropStyle(frame, style)

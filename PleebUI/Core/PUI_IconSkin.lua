@@ -305,7 +305,6 @@ end
 
 function IconSkin.StyleCooldownText(cd, opts)
   if cd:IsForbidden() then return end
-  local cooldownState = GetIconObjectState(cd)
 
   local roleStyle = Theme.ResolveIconTextRole("cooldown")
   local fontPath = ns.OptionsUtil.FetchFontPath(opts.font)
@@ -315,16 +314,6 @@ function IconSkin.StyleCooldownText(cd, opts)
   -- Do not inspect current FontString font data here; Midnight can return
   -- secret strings from frame APIs, and our own cached keys are enough.
   local fs = ResolveCooldownText(cd)
-
-  if cooldownState.countdownFontPath ~= fontPath
-    or cooldownState.countdownFontSize ~= size
-    or cooldownState.countdownFontFlags ~= flags
-  then
-    cooldownState.countdownFontPath = fontPath
-    cooldownState.countdownFontSize = size
-    cooldownState.countdownFontFlags = flags
-    cd:SetCountdownFont(fontPath, size, flags)
-  end
 
   ApplyFontStringStyle(fs, fontPath, size, flags, opts.color or roleStyle.color, roleStyle)
 

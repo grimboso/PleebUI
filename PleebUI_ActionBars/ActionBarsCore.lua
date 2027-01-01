@@ -520,7 +520,7 @@ function Core:ApplyAuxiliaryFonts(button, skin, changes)
   end
 end
 
-function Core:QueueCooldownFont(cooldown, skin)
+function Core:ApplyCooldownFont(cooldown, skin)
   if cooldown and not cooldown:IsForbidden() and skin.showCooldownText then
     IconSkin.QueueCooldownText(cooldown, {
       font = skin.cooldownFontFace,
@@ -529,7 +529,22 @@ function Core:QueueCooldownFont(cooldown, skin)
       color = skin.cooldownFontColor,
       scope = "actionBars",
     })
+    -- Does nothing in combat. The queue then runs when combat ends.
+    IconSkin.ProcessFontQueue()
   end
+end
+
+function Core:RefreshButtonText(button, skin, changes)
+  self:ApplyAuxiliaryFonts(button, skin, changes)
+  local cooldown = changes.cooldown
+  if cooldown then
+    if cooldown.font or cooldown.visibility then
+      self:ApplyCooldownFont(button.cooldown, skin)
+      self:ApplyCooldownFont(button.chargeCooldown, skin)
+    end
+    self:ApplyButtonCooldownAppearance(button, skin)
+  end
+  button.__puiActionBarSkin = skin
 end
 
 function Core:RefreshOptionState(flags, barKey)
@@ -545,16 +560,7 @@ function Core:RefreshOptionState(flags, barKey)
       end
       for _, button in ipairs(bar.buttons) do
         if flags.text then
-          self:ApplyAuxiliaryFonts(button, skin, flags.text)
-          local cooldown = flags.text.cooldown
-          if cooldown then
-            if cooldown.font or cooldown.visibility then
-              self:QueueCooldownFont(button.cooldown, skin)
-              self:QueueCooldownFont(button.chargeCooldown, skin)
-            end
-            self:ApplyButtonCooldownAppearance(button, skin)
-          end
-          button.__puiActionBarSkin = skin
+          self:RefreshButtonText(button, skin, flags.text)
         end
         if STANDARD_BAR_KEYS[key] then
           if flags.buttonLock then button:SetAttribute("buttonlock", self.lockActionBars) end
@@ -569,13 +575,11 @@ function Core:RefreshOptionState(flags, barKey)
   if flags.text and (not barKey or barKey == "1") then
     local skin = self:GetEffectiveSkin("1")
     for button in pairs(self.subsystems.standard.skinnedFlyoutButtons) do
-      self:ApplyAuxiliaryFonts(button, skin, flags.text)
-      if flags.text.cooldown then
-        self:QueueCooldownFont(button.cooldown, skin)
-        self:ApplyButtonCooldownAppearance(button, skin)
-      end
-      button.__puiActionBarSkin = skin
+      self:RefreshButtonText(button, skin, flags.text)
     end
+  end
+  if flags.text then
+    self.subsystems.special:RefreshText(flags.text, barKey)
   end
   if flags.grid or flags.buttonLock or flags.petCooldowns then
     local pet = self.subsystems.pet
@@ -620,7 +624,7 @@ function Core:ApplyCooldownAppearance(cooldown, skin, hideNumbers, swipeColor)
       cooldown:SetHideCountdownNumbers(true)
     end
 
-    self:QueueCooldownFont(cooldown, skin)
+    self:ApplyCooldownFont(cooldown, skin)
 
     cooldown.__puiActionBarStyleVersion = version
   end
@@ -1858,12 +1862,6 @@ function Core:RefreshAll(flags)
   end
 
   local barRequests = flags.bars
-  local cooldownTextChanged = flags.text and flags.text.cooldown
-  if not cooldownTextChanged and barRequests then
-    for _, barFlags in pairs(barRequests) do
-      if barFlags.text and barFlags.text.cooldown then cooldownTextChanged = true; break end
-    end
-  end
   if not flags.full and barRequests then
     for barKey, barFlags in pairs(barRequests) do
       self:RefreshBar(barKey, barFlags)
@@ -1886,15 +1884,6 @@ function Core:RefreshAll(flags)
 
   if flags.full or flags.layout or flags.visibility or flags.backdrop then
     FrameUtil:RefreshAllGhostMovers()
-  end
-
-  if (flags.full
-      or flags.fonts
-      or flags.skin
-      or cooldownTextChanged
-      or HasBarStyleRefresh(barRequests))
-  then
-    IconSkin.ProcessFontQueue()
   end
 
   if flags.full then
@@ -2028,7 +2017,8 @@ Core.GetSpecialSkin = P:Def("Core:GetSpecialSkin", Core.GetSpecialSkin)
 Core.GetBarSkin = P:Def("Core:GetBarSkin", Core.GetBarSkin)
 Core.ApplyTextColor = P:Def("Core:ApplyTextColor", Core.ApplyTextColor)
 Core.ApplyAuxiliaryFonts = P:Def("Core:ApplyAuxiliaryFonts", Core.ApplyAuxiliaryFonts)
-Core.QueueCooldownFont = P:Def("Core:QueueCooldownFont", Core.QueueCooldownFont)
+Core.ApplyCooldownFont = P:Def("Core:ApplyCooldownFont", Core.ApplyCooldownFont)
+Core.RefreshButtonText = P:Def("Core:RefreshButtonText", Core.RefreshButtonText)
 Core.RefreshOptionState = P:Def("Core:RefreshOptionState", Core.RefreshOptionState)
 Core.ApplyCooldownAppearance = P:Def("Core:ApplyCooldownAppearance", Core.ApplyCooldownAppearance)
 Core.ApplyButtonCooldownAppearance = P:Def("Core:ApplyButtonCooldownAppearance", Core.ApplyButtonCooldownAppearance)

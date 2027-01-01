@@ -717,17 +717,15 @@ local function FocusTreeLine(widget, index)
       if button.uniquevalue == line.uniquevalue then visible = true end
     end
   end
-  if widget.__puiBlizzardTree and widget.__puiTreeViewport then
-    local step = widget.__puiTreeSmoothStep
-    if step then
-      local top = (index - 1) * step
-      local bottom = top + step - ns.Theme.GetControlMetrics().treeButtonGap
-      local scroll = (widget.__puiTreeSmoothScroll or 0) * step
-      if top < scroll then
-        widget.scrollbar:SetValue(top / step)
-      elseif bottom > scroll + widget.__puiTreeViewport:GetHeight() then
-        widget.scrollbar:SetValue((bottom - widget.__puiTreeViewport:GetHeight()) / step)
-      end
+  if widget.__puiTreePixelScroll and widget.__puiTreeViewport then
+    local step, viewportHeight = ns.Theme.GetTreePixelGeometry(widget, #widget.lines)
+    local top = (index - 1) * step
+    local bottom = top + step - ns.Theme.GetControlMetrics().treeButtonGap
+    local scroll = (widget.__puiTreeSmoothScroll or 0) * step
+    if top < scroll then
+      widget.scrollbar:SetValue(top / step)
+    elseif bottom > scroll + viewportHeight then
+      widget.scrollbar:SetValue((bottom - viewportHeight) / step)
     end
   elseif not visible then
     local status = widget.status or widget.localstatus

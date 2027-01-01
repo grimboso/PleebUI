@@ -909,7 +909,7 @@ function Catalog:UnregisterListener(owner)
   listeners[owner] = nil
 end
 
-function Catalog:Invalidate(reason)
+function Catalog:Invalidate()
   state.dirty = true
   state.invalidationSerial = state.invalidationSerial + 1
 end

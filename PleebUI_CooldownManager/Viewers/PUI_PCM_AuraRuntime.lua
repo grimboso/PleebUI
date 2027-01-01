@@ -5,7 +5,6 @@ ns.PCMAuraRuntime = AuraRuntime
 
 local Catalog = ns.PCMCatalog
 local PCMRuntime = ns.PCMRuntime
-local AuraLayout = ns.PCMAuraLayout
 local AuraSlotDriver = ns.AuraSlotDriver
 local IconSettings = ns.PCMIconSettings
 local PCMPresentation = ns.PCMPresentation
@@ -27,7 +26,6 @@ local AURA_UNITS = { "player", "target", "pet" }
 local enabled = false
 local presentationActive = false
 local readyNotified = false
-local groupLayoutEnabled = false
 local groupLayoutReady = false
 local hiddenResolver
 local retiredRecords = {
@@ -122,7 +120,7 @@ local function UpdateRecordVisibility(record)
   local visible = presentationActive and RecordOccupiesLayout(record)
   local layoutChanged = record.layoutVisible ~= visible
   record.layoutVisible = visible
-  local shown = visible and (not groupLayoutEnabled or record.layoutPrepared == true)
+  local shown = visible and record.layoutPrepared == true
   record.presentationShown = shown
   record.parts.frame:SetShown(shown)
   if record.layoutFrame then
@@ -130,11 +128,7 @@ local function UpdateRecordVisibility(record)
   end
   SetSlotActive(record, shown)
   if layoutChanged then
-    if groupLayoutEnabled then
-      ns.PCMGroupManager:RequestLayout()
-    else
-      AuraLayout:RequestLayout(record.viewerKey)
-    end
+    ns.PCMGroupManager:RequestLayout()
   end
 end
 
@@ -243,12 +237,12 @@ local function InitializeAuraButton(record, button, unit)
     sizeAssistant:SetSize(0.001, 0.001)
     sizeAssistant:SetPoint("TOPLEFT", button, "BOTTOMRIGHT", record.horizontalPadding / 2, 0)
     record.boundsAssistants[unit] = sizeAssistant
-    if groupLayoutEnabled and record.collapseWhenInactive then
+    if record.collapseWhenInactive then
       ns.PCMGroupManager:RequestDynamicBoundsRefresh()
     end
   end
 
-  if record.viewerKey == BUFF_BAR_VIEWER and groupLayoutEnabled and record.layoutPrepared then
+  if record.viewerKey == BUFF_BAR_VIEWER and record.layoutPrepared then
     ns.PCMGroupManager:RequestLayout()
   end
 end
@@ -261,7 +255,7 @@ local function EntryTracksUnit(entry, unit)
 end
 
 SetSlotActive = function(record, active)
-  active = active and (not groupLayoutEnabled or record.layoutPrepared == true)
+  active = active and record.layoutPrepared == true
   for unit, handle in pairs(record.slots) do
     if handle then
       AuraSlotDriver:SetSlotActive(
@@ -278,7 +272,7 @@ SetSlotActive = function(record, active)
       button:SetShown(shown)
       if record.boundsAssistants.totem then
         record.boundsAssistants.totem:SetShown(shown)
-        if groupLayoutEnabled and record.collapseWhenInactive then
+        if record.collapseWhenInactive then
           ns.PCMGroupManager:RequestDynamicBoundsRefresh()
         end
       end
@@ -358,7 +352,7 @@ local function ConfigureRecordSlots(record)
 
   record.slotConfigurationPending = nil
   SetSlotActive(record, enabled and presentationActive and RecordOccupiesLayout(record))
-  if groupLayoutEnabled and record.collapseWhenInactive then
+  if record.collapseWhenInactive then
     ns.PCMGroupManager:RequestDynamicBoundsRefresh()
   end
 end
@@ -447,11 +441,7 @@ SetRecordTotem = function(record, binding)
   record.totemShown = nil
   SetSlotActive(record, record.presentationShown == true)
   if wasActive ~= (duration ~= nil) then
-    if groupLayoutEnabled then
-      ns.PCMGroupManager:RequestLayout()
-    else
-      AuraLayout:RequestLayout(record.viewerKey)
-    end
+    ns.PCMGroupManager:RequestLayout()
   end
 end
 
@@ -618,43 +608,8 @@ local function ReconcileViewer(viewer, entries, generation, restricted)
   if not deferred or viewer.generation > 0 then
     viewer.generation = generation
   end
-  if groupLayoutEnabled then
-    ns.PCMGroupManager:RequestLayout(true)
-  else
-    AuraLayout:RequestLayout(viewer.key)
-  end
+  ns.PCMGroupManager:RequestLayout(true)
   return deferred
-end
-
-local function GetLayoutFrames(viewer)
-  local frames = {}
-  for index = 1, #viewer.orderedRecords do
-    local record = viewer.orderedRecords[index]
-    if record.layoutVisible == true then
-      frames[#frames + 1] = record.layoutFrame or record.parts.frame
-    end
-  end
-  return frames
-end
-
-local function RegisterLayout(viewer)
-  if groupLayoutEnabled then
-    return
-  end
-
-  AuraLayout:RegisterViewer(
-    viewer.key,
-    viewer.frame,
-    function()
-      return GetLayoutFrames(viewer)
-    end,
-    function()
-      return viewer.style
-    end,
-    function()
-      ns.FrameUtil.RefreshSmartSnapRuntimeLayout(viewer.key)
-    end
-  )
 end
 
 function AuraRuntime:InitializeViewer(viewerKey, parent)
@@ -668,7 +623,6 @@ function AuraRuntime:InitializeViewer(viewerKey, parent)
     viewer.frame:SetPoint("CENTER", parent or UIParent, "CENTER", 0, 0)
     viewer.frame:Hide()
   end
-  RegisterLayout(viewer)
   return viewer.frame
 end
 
@@ -687,39 +641,12 @@ function AuraRuntime:GetOrderedRecords(viewerKey)
   return viewer and viewer.orderedRecords or nil
 end
 
-function AuraRuntime:SetGroupLayoutEnabled(active)
-  groupLayoutEnabled = active == true
-  groupLayoutReady = false
-
-  for _, viewer in pairs(viewers) do
-    AuraLayout:UnregisterViewer(viewer.key)
-    if viewer.frame then
-      viewer.frame:SetShown(presentationActive and not groupLayoutEnabled)
-    end
-    for _, record in ipairs(viewer.orderedRecords) do
-      if groupLayoutEnabled then
-        record.layoutPrepared = nil
-      end
-      UpdateRecordVisibility(record)
-    end
-    if not groupLayoutEnabled and viewer.frame then
-      RegisterLayout(viewer)
-    end
-  end
-
-  if not groupLayoutEnabled then
-    for _, viewer in pairs(viewers) do
-      AuraLayout:RequestLayout(viewer.key)
-    end
-  end
-end
-
 function AuraRuntime:SetGroupLayoutReady(ready)
   groupLayoutReady = ready == true
   for _, viewer in pairs(viewers) do
     if viewer.frame then
       viewer.frame:SetShown(
-        presentationActive and (not groupLayoutEnabled or groupLayoutReady)
+        presentationActive and groupLayoutReady
       )
     end
   end
@@ -739,11 +666,7 @@ function AuraRuntime:SetViewerStyle(viewerKey, style)
     ApplyRecordAppearance(record)
     UpdateRecordVisibility(record)
   end
-  if groupLayoutEnabled then
-    ns.PCMGroupManager:RequestLayout()
-  else
-    AuraLayout:RequestLayout(viewerKey)
-  end
+  ns.PCMGroupManager:RequestLayout()
   ScheduleFlush()
 end
 
@@ -752,7 +675,7 @@ function AuraRuntime:SetPresentationActive(active)
   for _, viewer in pairs(viewers) do
     if viewer.frame then
       viewer.frame:SetShown(
-        presentationActive and (not groupLayoutEnabled or groupLayoutReady)
+        presentationActive and groupLayoutReady
       )
     end
     for _, record in ipairs(viewer.orderedRecords) do
@@ -772,11 +695,7 @@ function AuraRuntime:RefreshBuffIconVisibility()
   for _, record in ipairs(viewer.orderedRecords) do
     UpdateRecordVisibility(record)
   end
-  if groupLayoutEnabled then
-    ns.PCMGroupManager:RequestLayout()
-  else
-    AuraLayout:RequestLayout(BUFF_ICON_VIEWER)
-  end
+  ns.PCMGroupManager:RequestLayout()
 end
 
 function AuraRuntime:RefreshAppearance(viewerKey)
@@ -787,16 +706,8 @@ function AuraRuntime:RefreshAppearance(viewerKey)
   for _, record in ipairs(viewer.orderedRecords) do
     ApplyRecordAppearance(record)
   end
-  if viewerKey == BUFF_BAR_VIEWER and groupLayoutEnabled then
+  if viewerKey == BUFF_BAR_VIEWER then
     ns.PCMGroupManager:RequestLayout()
-  end
-end
-
-function AuraRuntime:RefreshLayout(viewerKey)
-  if groupLayoutEnabled then
-    ns.PCMGroupManager:RequestLayout()
-  else
-    AuraLayout:RequestLayout(viewerKey)
   end
 end
 
@@ -1067,9 +978,6 @@ function AuraRuntime:Flush()
     RefreshTotemBindings()
   end
 
-  if not groupLayoutEnabled then
-    AuraLayout:Flush()
-  end
   if not readyNotified and self:IsReady() then
     readyNotified = true
     ns.PCMNativeBridge:Refresh()
@@ -1111,7 +1019,6 @@ function AuraRuntime:Disable()
   pendingSlotConfiguration = false
   pendingTotems = false
   for _, viewer in pairs(viewers) do
-    AuraLayout:UnregisterViewer(viewer.key)
     for _, record in ipairs(viewer.orderedRecords) do
       ReleaseRecord(viewer, record)
     end
@@ -1133,11 +1040,7 @@ function AuraRuntime:IsReady()
     and viewers[BUFF_ICON_VIEWER].style ~= nil
     and viewers[BUFF_BAR_VIEWER].style ~= nil
     and viewers[BUFF_ICON_VIEWER].generation == viewers[BUFF_BAR_VIEWER].generation
-    and (
-      groupLayoutEnabled and groupLayoutReady
-      or AuraLayout:GetLastPlan(BUFF_ICON_VIEWER) ~= nil
-        and AuraLayout:GetLastPlan(BUFF_BAR_VIEWER) ~= nil
-    )
+    and groupLayoutReady
 end
 
 restrictionFrame:SetScript("OnEvent", function(_, event, restrictionType, state)
@@ -1177,14 +1080,12 @@ AuraRuntime.InitializeViewer = P:Def("AuraRuntime:InitializeViewer", AuraRuntime
 AuraRuntime.GetViewerFrame = P:Def("AuraRuntime:GetViewerFrame", AuraRuntime.GetViewerFrame)
 AuraRuntime.GetViewerStyle = P:Def("AuraRuntime:GetViewerStyle", AuraRuntime.GetViewerStyle)
 AuraRuntime.GetOrderedRecords = P:Def("AuraRuntime:GetOrderedRecords", AuraRuntime.GetOrderedRecords)
-AuraRuntime.SetGroupLayoutEnabled = P:Def("AuraRuntime:SetGroupLayoutEnabled", AuraRuntime.SetGroupLayoutEnabled)
 AuraRuntime.SetGroupLayoutReady = P:Def("AuraRuntime:SetGroupLayoutReady", AuraRuntime.SetGroupLayoutReady)
 AuraRuntime.SetViewerStyle = P:Def("AuraRuntime:SetViewerStyle", AuraRuntime.SetViewerStyle)
 AuraRuntime.SetPresentationActive = P:Def("AuraRuntime:SetPresentationActive", AuraRuntime.SetPresentationActive)
 AuraRuntime.SetBuffIconHiddenResolver = P:Def("AuraRuntime:SetBuffIconHiddenResolver", AuraRuntime.SetBuffIconHiddenResolver)
 AuraRuntime.RefreshBuffIconVisibility = P:Def("AuraRuntime:RefreshBuffIconVisibility", AuraRuntime.RefreshBuffIconVisibility)
 AuraRuntime.RefreshAppearance = P:Def("AuraRuntime:RefreshAppearance", AuraRuntime.RefreshAppearance)
-AuraRuntime.RefreshLayout = P:Def("AuraRuntime:RefreshLayout", AuraRuntime.RefreshLayout)
 AuraRuntime.UsesCollapsedLayout = P:Def("AuraRuntime:UsesCollapsedLayout", AuraRuntime.UsesCollapsedLayout)
 AuraRuntime.PrepareRecordLayout = P:Def("AuraRuntime:PrepareRecordLayout", AuraRuntime.PrepareRecordLayout)
 AuraRuntime.FinalizeRecordLayout = P:Def("AuraRuntime:FinalizeRecordLayout", AuraRuntime.FinalizeRecordLayout)

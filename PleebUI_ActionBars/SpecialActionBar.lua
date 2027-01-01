@@ -414,6 +414,23 @@ function SpecialBar:RefreshSkin()
   end
 end
 
+-- Text settings change without a new skin version.
+function SpecialBar:RefreshText(changes, barKey)
+  if self.extraBar and (not barKey or barKey == "extraAbility") then
+    local button = self.extraBar.content.button
+    if button then
+      local width, height = button:GetSize()
+      Core:RefreshButtonText(button, Core:GetSpecialSkin("extraAbility", math_max(width, height)), changes)
+    end
+  end
+  if self.zoneBar and (not barKey or barKey == "zoneAbility") then
+    for button in _G.ZoneAbilityFrame.SpellButtonContainer:EnumerateActive() do
+      local width, height = button:GetSize()
+      Core:RefreshButtonText(button, Core:GetSpecialSkin("zoneAbility", math_max(width, height)), changes)
+    end
+  end
+end
+
 function SpecialBar:RefreshLayout()
   self:EnsureExtraBar()
   self:EnsureZoneBar()
@@ -528,6 +545,7 @@ SpecialBar.UpdateVehicleButton = P:Def("SpecialBar:UpdateVehicleButton", Special
 SpecialBar.EnsureVehicleBar = P:Def("SpecialBar:EnsureVehicleBar", SpecialBar.EnsureVehicleBar)
 SpecialBar.RefreshSkin = P:Def("SpecialBar:RefreshSkin", SpecialBar.RefreshSkin)
 SpecialBar.RefreshLayout = P:Def("SpecialBar:RefreshLayout", SpecialBar.RefreshLayout)
+SpecialBar.RefreshText = P:Def("SpecialBar:RefreshText", SpecialBar.RefreshText)
 SpecialBar.RefreshFull = P:Def("SpecialBar:RefreshFull", SpecialBar.RefreshFull)
 SpecialBar.ReconcileWorldState = P:Def("SpecialBar:ReconcileWorldState", SpecialBar.ReconcileWorldState)
 SpecialBar.Refresh = P:Def("SpecialBar:Refresh", SpecialBar.Refresh)

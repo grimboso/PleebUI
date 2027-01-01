@@ -47,16 +47,14 @@ local function CB_ApplyBorder(frame, cfg)
   border:SetPoint("TOPLEFT", frame, "TOPLEFT", -thickness, thickness)
   border:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", thickness, -thickness)
 
-  border.__puiBackdrop = border.__puiBackdrop or {
-    edgeFile = "Interface\\Buttons\\WHITE8X8",
-    edgeSize = thickness,
-  }
-
-  if border.__puiBackdrop.edgeSize ~= thickness then
-    border.__puiBackdrop.edgeSize = thickness
+  -- SetBackdrop ignores a table it already has, so a new thickness needs a new table.
+  if border.__puiEdgeSize ~= thickness then
+    border.__puiEdgeSize = thickness
+    border:SetBackdrop({
+      edgeFile = "Interface\\Buttons\\WHITE8X8",
+      edgeSize = thickness,
+    })
   end
-
-  border:SetBackdrop(border.__puiBackdrop)
   local color = cfg.borderColor
   border:SetBackdropBorderColor(color[1], color[2], color[3], color[4])
 end

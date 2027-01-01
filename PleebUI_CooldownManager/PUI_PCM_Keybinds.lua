@@ -884,14 +884,16 @@ function Cooldowns:GetEquipmentSlotKeybind(equipSlot)
   equipSlot = _KB_PositiveNumber(equipSlot)
   if not equipSlot then return nil, false end
 
-  local cached = _kbEquipSlotKeyCache[equipSlot]
-  if cached ~= nil then
-    return cached or nil, false
-  end
-
   local itemID = GetInventoryItemID("player", equipSlot)
   if _KB_IsSecret(itemID) then return nil, true end
   itemID = _KB_PositiveNumber(itemID)
+
+  local cached = _kbEquipSlotKeyCache[equipSlot]
+  if cached ~= nil and _kbEquipSlotKeyItemIDs[equipSlot] == itemID then
+    return cached or nil, false
+  end
+
+  _kbEquipSlotKeyCache[equipSlot] = nil
   _kbEquipSlotKeyItemIDs[equipSlot] = itemID
   if itemID then
     local key, blocked = self:GetItemKeybind(itemID)

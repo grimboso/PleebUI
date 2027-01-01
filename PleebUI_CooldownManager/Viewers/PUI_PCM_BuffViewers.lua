@@ -238,7 +238,7 @@ local function RegisterBarMover(frame)
     end,
     onDragStop = function()
       SaveBarPosition(frame)
-      ns.PCMAuraRuntime:RefreshLayout(BUFF_BAR_VIEWER)
+      ns.PCMGroupManager:RequestLayout()
     end,
     resetPosition = function()
       ns.PCM_DBExports.GetStyleDB().buffBar.pos = {

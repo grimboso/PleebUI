@@ -137,6 +137,7 @@ local function _PUI_GetTreePixelGeometry(widget, lineCount)
   return step, viewportHeight, math.max(0, (contentHeight - viewportHeight) / step), contentHeight
 end
 _PUI_GetTreePixelGeometry = PUI_OptionsProfiler:Def("_PUI_GetTreePixelGeometry", _PUI_GetTreePixelGeometry)
+Theme.GetTreePixelGeometry = _PUI_GetTreePixelGeometry
 
 
 local function _PUI_PositionScrolledTreeButtons(widget)
